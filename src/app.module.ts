@@ -14,6 +14,7 @@ import { RequestIdMiddleware } from './common/middleware/RequestIdMiddleware';
 import { TenantResolutionMiddleware } from './common/middleware/TenantResolutionMiddleware';
 import { selectTypeOrmModule } from './infrastructure/database/typeorm/typeorm.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BusinessesModule } from './modules/businesses/businesses.module';
 import { DynamicPropertiesModule } from './modules/dynamic-properties/dynamic-properties.module';
 import { InventoryAreasModule } from './modules/inventory-areas/inventory-areas.module';
 import { InventoryItemsModule } from './modules/inventory-items/inventory-items.module';
@@ -88,6 +89,7 @@ import { UserModule } from './modules/users/user.module';
         DynamicPropertiesModule,
         ReportsModule,
         TenantsModule,
+        BusinessesModule,
         LocationsModule,
         TenantProvisioningModule,
         SettingsModule,
