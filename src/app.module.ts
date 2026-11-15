@@ -15,7 +15,6 @@ import { TenantResolutionMiddleware } from './common/middleware/TenantResolution
 import { selectTypeOrmModule } from './infrastructure/database/typeorm/typeorm.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DynamicPropertiesModule } from './modules/dynamic-properties/dynamic-properties.module';
-import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module';
 import { InventoryAreasModule } from './modules/inventory-areas/inventory-areas.module';
 import { InventoryItemsModule } from './modules/inventory-items/inventory-items.module';
 import { LabelsModule } from './modules/labels/labels.module';
@@ -92,7 +91,6 @@ import { UserModule } from './modules/users/user.module';
         LocationsModule,
         TenantProvisioningModule,
         SettingsModule,
-        FeatureFlagsModule,
         SquareModule,
     ],
 

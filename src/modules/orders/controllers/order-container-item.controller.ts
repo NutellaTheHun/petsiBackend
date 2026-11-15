@@ -22,8 +22,6 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -37,7 +35,6 @@ import { OrderContainerItemService } from '../services/order-container-item.serv
 
 @ApiTags('Order Container Item')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.ORDER_MANAGEMENT)
 @Controller('order-container-items')
 @ApiExtraModels(OrderContainerItem)
 export class OrderContainerItemController extends ControllerBase<OrderContainerItemEntity> {

@@ -8,8 +8,6 @@ import * as request from 'supertest';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
-import { TenantFeature } from '../../feature-flags/entities/tenant-feature.entity';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
@@ -58,7 +56,6 @@ describe('Square webhook endpoint (HTTP)', () => {
 
     let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
-    let featureRepo: Repository<TenantFeature>;
     let connectionRepo: Repository<SquareConnection>;
     let locationLinkRepo: Repository<SquareLocationLink>;
     let variationRepo: Repository<SquareVariationLink>;
@@ -73,10 +70,10 @@ describe('Square webhook endpoint (HTTP)', () => {
     let catalogRepos: Repository<{ tenantId: number }>[];
 
     let tenant: Tenant;
-    let flaglessTenant: Tenant;
+    let reauthTenant: Tenant;
     let location: Location;
     let connection: SquareConnection;
-    let flaglessConnection: SquareConnection;
+    let reauthConnection: SquareConnection;
     let large: MenuItemSize;
     let applePie: MenuItem;
 
@@ -202,7 +199,6 @@ describe('Square webhook endpoint (HTTP)', () => {
 
         tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
-        featureRepo = module.get(getRepositoryToken(TenantFeature));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         locationLinkRepo = module.get(getRepositoryToken(SquareLocationLink));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
@@ -222,14 +218,10 @@ describe('Square webhook endpoint (HTTP)', () => {
 
         const locationUtil = module.get(LocationTestUtil);
         tenant = await locationUtil.seedTenant(P);
-        flaglessTenant = await locationUtil.seedTenant(`${P}-flagless`);
+        reauthTenant = await locationUtil.seedTenant(`${P}-reauth`);
         ({
             locations: [location],
         } = await locationUtil.seedLocations(P, tenant, 1));
-        await featureRepo.save({
-            tenantId: tenant.id,
-            feature: FEATURE_REGISTRY.SQUARE_INTEGRATION,
-        });
 
         large = await sizeRepo.save({
             tenantId: tenant.id,
@@ -248,12 +240,13 @@ describe('Square webhook endpoint (HTTP)', () => {
         connection = await squareTestUtil.seedConnection(P, tenant.id, {
             catalogSyncedAt: CATALOG_CURSOR,
         });
-        flaglessConnection = await squareTestUtil.seedConnection(
+        reauthConnection = await squareTestUtil.seedConnection(
             P,
-            flaglessTenant.id,
+            reauthTenant.id,
+            { status: 'needs_reauth' },
         );
         await locationLinkRepo.save(
-            [tenant, flaglessTenant].map((t) => ({
+            [tenant, reauthTenant].map((t) => ({
                 tenantId: t.id,
                 squareLocationId: SQ_LOCATION,
                 squareName: `${P} Main`,
@@ -278,7 +271,7 @@ describe('Square webhook endpoint (HTTP)', () => {
     });
 
     afterAll(async () => {
-        for (const t of [tenant, flaglessTenant]) {
+        for (const t of [tenant, reauthTenant]) {
             await variationRepo.delete({ tenantId: t.id });
             await hintRepo.delete({ tenantId: t.id });
             for (const repo of catalogRepos) {
@@ -286,12 +279,11 @@ describe('Square webhook endpoint (HTTP)', () => {
             }
             await locationLinkRepo.delete({ tenantId: t.id });
             await connectionRepo.delete({ tenantId: t.id });
-            await featureRepo.delete({ tenantId: t.id });
         }
         await menuItemRepo.delete({ tenantId: tenant.id });
         await sizeRepo.delete({ tenantId: tenant.id });
         await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete([tenant.id, flaglessTenant.id]);
+        await tenantRepo.delete([tenant.id, reauthTenant.id]);
         await app.close();
     });
 
@@ -300,7 +292,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         fake.reset();
         appendRevision.mockClear();
         testCtx.addCleanupFunction(async () => {
-            for (const t of [tenant, flaglessTenant]) {
+            for (const t of [tenant, reauthTenant]) {
                 await receiptRepo.delete({ tenantId: t.id });
                 await issueRepo.delete({ tenantId: t.id });
                 await unresolvedRepo.delete({ tenantId: t.id });
@@ -400,25 +392,25 @@ describe('Square webhook endpoint (HTTP)', () => {
             expect(appendRevision).not.toHaveBeenCalled();
         });
 
-        it('acknowledges and drops events for a tenant without SQUARE_INTEGRATION', async () => {
+        it('acknowledges and drops events for a connection that needs reauth', async () => {
             const get = stubOrder(1);
 
             await post(
                 orderEvent(newOrderId(), 1, {
-                    merchantId: flaglessConnection.merchantId,
+                    merchantId: reauthConnection.merchantId,
                 }),
             ).expect(200);
 
             expect(get).not.toHaveBeenCalled();
-            expect(await ordersOf(flaglessTenant)).toEqual([]);
+            expect(await ordersOf(reauthTenant)).toEqual([]);
             expect(
                 await orderLinkRepo.count({
-                    where: { tenantId: flaglessTenant.id },
+                    where: { tenantId: reauthTenant.id },
                 }),
             ).toBe(0);
             expect(
                 await receiptRepo.count({
-                    where: { tenantId: flaglessTenant.id },
+                    where: { tenantId: reauthTenant.id },
                 }),
             ).toBe(0);
         });
@@ -572,8 +564,8 @@ describe('Square webhook endpoint (HTTP)', () => {
     });
 
     describe('oauth.authorization.revoked', () => {
-        it('disconnects the tenant and keeps its link tables, even without the flag', async () => {
-            for (const target of [connection, flaglessConnection]) {
+        it('disconnects the tenant and keeps its link tables, even when it needs reauth', async () => {
+            for (const target of [connection, reauthConnection]) {
                 await post(
                     envelope(target.merchantId, 'oauth.authorization.revoked', {
                         revocation: {

@@ -23,8 +23,6 @@ import {
     ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
 import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { UpdateSquareLocationLinkEnabledDto } from '../dto/update-square-location-link-enabled.dto';
@@ -40,11 +38,9 @@ export const SQUARE_RESYNC_THROTTLE = { limit: 3, ttl: 60_000 };
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @UseGuards(TenantAdminGuard)
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not a tenant admin',
+    description: 'Caller is not a tenant admin',
 })
 @Controller('square/location-links')
 export class SquareLocationLinkController {

@@ -314,11 +314,6 @@ describe('square catalog controller (access + wiring)', () => {
         });
     });
 
-    it('rejects a tenant without SQUARE_INTEGRATION with 403', async () => {
-        currentUser = { ...withRoles('admin'), features: ['ORDER_MANAGEMENT'] };
-        expect((await getCatalog()).status).toBe(403);
-    });
-
     it('rejects an unauthenticated request with 401', async () => {
         currentUser = undefined;
         expect((await getCatalog()).status).toBe(401);

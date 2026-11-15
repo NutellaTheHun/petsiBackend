@@ -18,8 +18,6 @@ import {
     ApiOperation,
     ApiTags,
 } from '@nestjs/swagger';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { SquareAuthorizeUrlDto } from '../dto/square-authorize-url.dto';
 import { SquareConnectionStatusDto } from '../dto/square-connection-status.dto';
 import { UpdateSquareDefaultCategoryDto } from '../dto/update-square-default-category.dto';
@@ -29,11 +27,9 @@ import { SquareOAuthService } from '../services/square-oauth.service';
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @UseGuards(TenantAdminGuard)
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not a tenant admin',
+    description: 'Caller is not a tenant admin',
 })
 @Controller('square/connection')
 export class SquareConnectionController {

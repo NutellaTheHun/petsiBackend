@@ -146,10 +146,6 @@ describe('square order issue controller (location scope + wiring)', () => {
             'a manager at another location',
             () => at(otherLocation.id, 'manager'),
         ],
-        [
-            'a tenant without SQUARE_INTEGRATION',
-            (): TestUser => ({ ...at(location.id, 'manager'), features: [] }),
-        ],
     ])('rejects %s with 403', async (_label, user) => {
         const issue = await seedIssue();
         currentUser = user();

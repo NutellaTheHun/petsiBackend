@@ -12,8 +12,6 @@ import { Request } from 'express';
 import { LoggerModule } from 'nestjs-pino';
 import * as request from 'supertest';
 import { Public } from '../common/decorators/PublicLogin';
-import { RequiresFeature } from '../common/decorators/RequiresFeature';
-import { Feature } from '../modules/feature-flags/utils/feature.registry';
 import { RequestContextService } from '../modules/request-context/RequestContextService';
 import { createHttpTestApp } from './http-test-app';
 import { TestRequestContextService } from './mocks/test-request-context.service';
@@ -23,8 +21,6 @@ import { TestUser } from './test-user-guard';
  * The harness itself: production create options (raw body) and the production
  * global-guard list, without a database.
  */
-const FEATURE: Feature = 'ORDER_MANAGEMENT';
-
 @Controller('harness-probe')
 class ProbeController {
     @Public()
@@ -39,12 +35,6 @@ class ProbeController {
 
     @Get('authed')
     authed() {
-        return { ok: true };
-    }
-
-    @RequiresFeature(FEATURE)
-    @Get('featured')
-    featured() {
         return { ok: true };
     }
 }
@@ -110,26 +100,10 @@ describe('createHttpTestApp', () => {
                 .expect(401);
         });
 
-        it('runs FeatureGuard: denied without the feature, allowed with it', async () => {
-            currentUser = {
-                tenantId: 1,
-                isTenantAdmin: true,
-                locations: [],
-                features: [],
-            };
+        it('passes a non-public route with a user (200)', async () => {
+            currentUser = { tenantId: 1, isTenantAdmin: false, locations: [] };
             await request(app.getHttpServer())
-                .get('/harness-probe/featured')
-                .expect(403);
-
-            currentUser = { ...currentUser, features: [FEATURE] };
-            await request(app.getHttpServer())
-                .get('/harness-probe/featured')
-                .expect(200);
-
-            // Omitted features default to every registered feature
-            currentUser = { tenantId: 1, isTenantAdmin: true, locations: [] };
-            await request(app.getHttpServer())
-                .get('/harness-probe/featured')
+                .get('/harness-probe/authed')
                 .expect(200);
         });
     });
@@ -150,9 +124,6 @@ describe('createHttpTestApp', () => {
         it('runs no global guards', async () => {
             await request(app.getHttpServer())
                 .get('/harness-probe/authed')
-                .expect(200);
-            await request(app.getHttpServer())
-                .get('/harness-probe/featured')
                 .expect(200);
         });
     });

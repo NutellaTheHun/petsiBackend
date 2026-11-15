@@ -50,7 +50,6 @@ describe('AuthController', () => {
                 return {
                     access_token: 'mock_token',
                     roles: ['role'],
-                    features: [],
                 };
             });
     });

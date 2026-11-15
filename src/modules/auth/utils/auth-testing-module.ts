@@ -5,9 +5,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { TypeORMPostgresTestingModule } from '../../../infrastructure/database/typeorm/configs/TypeORMPostgresTesting';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RoleFeature } from '../../feature-flags/entities/role-feature.entity';
-import { TenantFeature } from '../../feature-flags/entities/tenant-feature.entity';
-import { FeatureFlagsModule } from '../../feature-flags/feature-flags.module';
 import { Location } from '../../locations/entities/location.entity';
 import { UserLocation } from '../../locations/entities/user-location.entity';
 import { LocationsModule } from '../../locations/locations.module';
@@ -34,8 +31,6 @@ export async function getAuthTestingModule(): Promise<TestingModule> {
                 UserLocation,
                 Location,
                 Tenant,
-                TenantFeature,
-                RoleFeature,
             ]),
             TypeOrmModule.forFeature([
                 User,
@@ -43,8 +38,6 @@ export async function getAuthTestingModule(): Promise<TestingModule> {
                 UserLocation,
                 Location,
                 Tenant,
-                TenantFeature,
-                RoleFeature,
             ]),
 
             JwtModule.registerAsync({
@@ -70,7 +63,6 @@ export async function getAuthTestingModule(): Promise<TestingModule> {
             RoleModule,
             LocationsModule,
             TenantsModule,
-            FeatureFlagsModule,
         ],
 
         controllers: [AuthController],

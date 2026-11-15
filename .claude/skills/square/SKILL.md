@@ -37,7 +37,7 @@ All settled (the grilling session of 2026-10-24 settled 5–17). Don't re-open t
 12. **Square owns imported orders' Square-derived fields; Petsi edits to them are blocked. "Detach" hands the order to Petsi.**
 13. **Cancellation is automatic; refunds are flagged, never auto-applied.**
 14. **One default order category per connection.** Never auto-created.
-15. **Access:** tenant admins own the connection and location links; admins/managers edit the catalog mapping; managers at the order's location resolve lines/issues. Everything is behind the `SQUARE_INTEGRATION` feature flag.
+15. **Access:** tenant admins own the connection and location links; admins/managers edit the catalog mapping; managers at the order's location resolve lines/issues. Roles alone gate access; there are no feature flags.
 16. **Resolving a mapping converts pending lines on active, non-frozen, non-detached orders**, in one transaction per order.
 17. **We expect Square to provide recipient, phone, address and due date.** No special-case handling for missing fields beyond the generic order-issue catch-all.
 
@@ -173,7 +173,7 @@ A line the system can't place needs a person to step in. That covers an unmapped
 
 `SquareConnection.defaultOrderCategoryId`. On connect, pre-select a tenant category named "Square" (case-insensitive) if one exists, otherwise leave it null. Never create a category from the integration; tenants create one through `OrderCategoryService` in settings. Ingest sets it on create only (category is Petsi-owned). Per-location overrides are deferred.
 
-## Access and feature flag
+## Access
 
 | Action | Who |
 |---|---|
@@ -183,7 +183,7 @@ A line the system can't place needs a person to step in. That covers an unmapped
 | Resolve/dismiss unresolved lines, retry/dismiss issues, Detach | `manager`+ at the order's location (`@LocationScope`) |
 | Attention counts, placeholders | Anyone who can read that location's orders |
 
-Add `SQUARE_INTEGRATION` to `FEATURE_REGISTRY` (`src/modules/feature-flags/utils/feature.registry.ts`) and require it on every Square route except the webhook and OAuth callback. The webhook handler checks the tenant's flag after resolving the tenant from `merchant_id`; if it's off, acknowledge and drop the event. Turning the flag off doesn't revoke the token. Use "Re-sync location" after turning it back on.
+Roles alone gate every Square route (there is no feature flag). The webhook and OAuth callback are `@Public()`: the webhook resolves the tenant from `merchant_id` after verifying the signature, and acknowledges and drops the event unless that tenant's connection is `connected`.
 
 ## SDK usage rules
 
@@ -209,7 +209,7 @@ Add `SQUARE_INTEGRATION` to `FEATURE_REGISTRY` (`src/modules/feature-flags/utils
 
 ## Webhooks
 
-- **One app-level subscription, one endpoint, one signature key.** The subscription in the Developer Console belongs to the Petsi application and delivers events for every seller that has authorized it. Use a single route, e.g. `POST /square/webhooks`, verified with `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL`. *After* verifying, resolve the tenant from the event's `merchant_id` through `SquareConnection`. If there's no connection, it isn't `connected`, or the tenant lacks `SQUARE_INTEGRATION`, acknowledge with 2xx and drop the event, except `oauth.authorization.revoked`. Subscribe to `order.created`, `order.updated`, `order.fulfillment.updated`, `catalog.version.updated` and `oauth.authorization.revoked`.
+- **One app-level subscription, one endpoint, one signature key.** The subscription in the Developer Console belongs to the Petsi application and delivers events for every seller that has authorized it. Use a single route, e.g. `POST /square/webhooks`, verified with `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL`. *After* verifying, resolve the tenant from the event's `merchant_id` through `SquareConnection`. If there's no connection or it isn't `connected`, acknowledge with 2xx and drop the event, except `oauth.authorization.revoked`. Subscribe to `order.created`, `order.updated`, `order.fulfillment.updated`, `catalog.version.updated` and `oauth.authorization.revoked`.
 - **Signature verification needs the raw body.** Create the app with `NestFactory.create(AppModule, { rawBody: true })` and read `req.rawBody`. Re-serializing the parsed JSON won't reproduce the bytes and verification fails.
 - **`WebhooksHelper.verifySignature(...)` returns `Promise<boolean>`.** Await it. Square's README shows it without `await`, which is wrong for v40+, and an un-awaited Promise is always truthy. Header: `x-square-hmacsha256-signature`. `notificationUrl` must exactly match the URL registered in the Square Developer Console, including scheme and path. Behind a proxy, use the configured public URL, not one rebuilt from the request.
 - On a bad signature, reject with 403 and don't process. The route is `@Public()` (from `src/common/decorators/PublicLogin`) because Square sends no JWT. The signature is the auth.
@@ -237,7 +237,7 @@ Add `SQUARE_INTEGRATION` to `FEATURE_REGISTRY` (`src/modules/feature-flags/utils
 - **Cancellation and refunds:** `CANCELED` → Petsi order `CANCELLED` and pending lines `dismissed`; all fulfillments `CANCELED` → same; new `returns[]` → a `refund_received` issue with lines unchanged.
 - **Order issues:** an order `OrderService` rejects → an issue, a 2xx, no order; the next update that fixes it → order created, issue `resolved`.
 - **Initial import:** enabling a location imports future-due `OPEN` pickup orders and skips past-due ones (using the location timezone); a re-sync is idempotent.
-- **Webhook tests:** build the app with `createHttpTestApp` (with `rawBody` enabled) and sign the request yourself. The signature is `base64(HMAC-SHA256(signatureKey, notificationUrl + rawBody))` with Node's `crypto`. Test: valid signature → processed; tampered body → 403; duplicate `event_id` → no second write; stale `version` → ignored; tenant without `SQUARE_INTEGRATION` → 2xx, nothing written.
+- **Webhook tests:** build the app with `createHttpTestApp` (with `rawBody` enabled) and sign the request yourself. The signature is `base64(HMAC-SHA256(signatureKey, notificationUrl + rawBody))` with Node's `crypto`. Test: valid signature → processed; tampered body → 403; duplicate `event_id` → no second write; stale `version` → ignored; connection not `connected` (e.g. `needs_reauth`) → 2xx, nothing written.
 - **OAuth tests:** callback with a valid `state` → connection stored, with tokens encrypted (assert the DB column ≠ plaintext), and location links created disabled; expired, tampered or replayed `state` → rejected; `error=access_denied` → no connection; a `merchantId` already owned by another tenant → rejected. Refresh cron: a token expiring soon is refreshed, and a failed refresh → `needs_reauth`. Fake the `oAuth` client and never hit Square.
 - **Real Sandbox calls** belong only in an opt-in e2e spec that's skipped unless a `SQUARE_SANDBOX_ACCESS_TOKEN` env var is set (a token from a completed Sandbox OAuth flow). Never in the default `npm run test`. To run the full OAuth flow by hand in Sandbox, first open the test seller's Sandbox Dashboard from the Developer Console in another tab. You can't log in on the Sandbox authorize page directly. Sandbox allows an `http://localhost` redirect URL.
 

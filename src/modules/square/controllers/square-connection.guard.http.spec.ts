@@ -117,12 +117,6 @@ describe('square connection controller (status + access)', () => {
     ] as const;
 
     describe.each(adminRoutes)('%s', (_route, send) => {
-        it('rejects a tenant without SQUARE_INTEGRATION with 403', async () => {
-            currentUser = { ...tenantAdmin(), features: ['ORDER_MANAGEMENT'] };
-            const res = await send();
-            expect(res.status).toBe(403);
-        });
-
         it('rejects a location admin who is not a tenant admin with 403', async () => {
             currentUser = {
                 tenantId: tenant.id,
@@ -140,7 +134,7 @@ describe('square connection controller (status + access)', () => {
         });
     });
 
-    it('lets the OAuth callback through without a user or the feature', async () => {
+    it('lets the OAuth callback through without a user', async () => {
         currentUser = undefined;
         const res = await request(app.getHttpServer()).get(
             '/square/oauth/callback',

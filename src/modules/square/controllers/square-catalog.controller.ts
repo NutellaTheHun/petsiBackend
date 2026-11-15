@@ -24,8 +24,6 @@ import {
     ApiTags,
 } from '@nestjs/swagger';
 import { Roles } from '../../../common/decorators/PublicRole';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import {
     MarkSquareLinksReviewedDto,
@@ -52,11 +50,9 @@ import { SquareCatalogService } from '../services/square-catalog.service';
 /** Catalog mapping is tenant-wide: an admin or manager at any location. */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not an admin or manager at any location',
+    description: 'Caller is not an admin or manager at any location',
 })
 @Controller('square/catalog')
 export class SquareCatalogController {

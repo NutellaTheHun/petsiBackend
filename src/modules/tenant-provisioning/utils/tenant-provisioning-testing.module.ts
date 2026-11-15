@@ -7,9 +7,6 @@ import { TypeORMPostgresTestingModule } from '../../../infrastructure/database/t
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { AuthModule } from '../../auth/auth.module';
 import { AuthService } from '../../auth/services/auth.service';
-import { RoleFeature } from '../../feature-flags/entities/role-feature.entity';
-import { TenantFeature } from '../../feature-flags/entities/tenant-feature.entity';
-import { FeatureFlagsModule } from '../../feature-flags/feature-flags.module';
 import { Location } from '../../locations/entities/location.entity';
 import { UserLocation } from '../../locations/entities/user-location.entity';
 import { LocationsModule } from '../../locations/locations.module';
@@ -35,8 +32,6 @@ export async function getTenantProvisioningTestingModule(): Promise<TestingModul
                 UserLocation,
                 Location,
                 Tenant,
-                TenantFeature,
-                RoleFeature,
             ]),
             TypeOrmModule.forFeature([
                 User,
@@ -44,8 +39,6 @@ export async function getTenantProvisioningTestingModule(): Promise<TestingModul
                 UserLocation,
                 Location,
                 Tenant,
-                TenantFeature,
-                RoleFeature,
             ]),
 
             JwtModule.registerAsync({
@@ -72,7 +65,6 @@ export async function getTenantProvisioningTestingModule(): Promise<TestingModul
             RoleModule,
             LocationsModule,
             TenantsModule,
-            FeatureFlagsModule,
         ],
 
         providers: [TenantProvisioningService, AuthService],

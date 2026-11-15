@@ -24,8 +24,6 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { PinoLogger } from 'nestjs-pino';
@@ -40,7 +38,6 @@ import { InventoryItemSizeService } from '../services/inventory-item-size.servic
 
 @ApiTags('Inventory Item Size')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-item-sizes')
 @ApiExtraModels(InventoryItemSize)
 export class InventoryItemSizeController extends ControllerBase<InventoryItemSizeEntity> {

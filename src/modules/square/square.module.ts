@@ -8,7 +8,6 @@ import { LocationsModule } from '../locations/locations.module';
 import { OrderCategory } from '../orders/entities/order-category.entity';
 import { Order } from '../orders/entities/order.entity';
 import { OrdersModule } from '../orders/orders.module';
-import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { SquareClientFactory } from './client/square-client.factory';
 import { SquareCatalogController } from './controllers/square-catalog.controller';
@@ -87,8 +86,6 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         LocationsModule,
         // OrderService: ingest writes orders through it as a system writer
         OrdersModule,
-        // TenantFeatureService: the webhook checks the tenant's flag
-        FeatureFlagsModule,
     ],
     controllers: [
         SquareConnectionController,

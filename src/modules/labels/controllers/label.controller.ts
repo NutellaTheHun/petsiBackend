@@ -29,8 +29,6 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -41,7 +39,6 @@ import { LabelService } from '../services/label.service';
 
 @ApiTags('Label')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.LABEL_PRINTING)
 @Controller('labels')
 @ApiExtraModels(Label)
 export class LabelController extends ControllerBase<LabelEntity> {

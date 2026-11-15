@@ -7,7 +7,6 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
@@ -173,13 +172,6 @@ describe('square unresolved line + attention controllers (location scope + wirin
             [
                 'a manager at another location',
                 () => at(otherLocation.id, 'manager'),
-            ],
-            [
-                'a tenant without SQUARE_INTEGRATION',
-                (): TestUser => ({
-                    ...at(location.id, 'manager'),
-                    features: [],
-                }),
             ],
         ])('rejects %s with 403', async (_label, user) => {
             const line = await seedLine(location.id);
@@ -356,14 +348,6 @@ describe('square unresolved line + attention controllers (location scope + wirin
                 ],
                 ...linkCounts,
             });
-        });
-
-        it('rejects a tenant without SQUARE_INTEGRATION with 403', async () => {
-            currentUser = {
-                ...at(location.id, 'staff'),
-                features: [FEATURE_REGISTRY.ORDER_MANAGEMENT],
-            };
-            expect((await attention()).status).toBe(403);
         });
 
         it('rejects an unauthenticated caller with 401', async () => {

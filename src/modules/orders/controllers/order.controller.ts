@@ -31,8 +31,6 @@ import { Cache } from 'cache-manager';
 import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { ControllerBase } from '../../../common/base/controller.base';
 import { LocationScope } from '../../../common/decorators/LocationScope';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -50,7 +48,6 @@ import { RevisionHistoryService } from '../../revision-history/revision-history.
 
 @ApiTags('Order')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.ORDER_MANAGEMENT)
 @Controller('orders')
 @ApiExtraModels(Order, RevisionHistoryListItemDto, RevisionHistoryDetailDto)
 export class OrderController extends ControllerBase<OrderEntity> {

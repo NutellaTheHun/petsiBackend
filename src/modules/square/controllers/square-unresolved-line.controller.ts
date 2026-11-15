@@ -19,8 +19,6 @@ import {
 } from '@nestjs/swagger';
 import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import {
     MapSquareAdHocLineDto,
@@ -32,12 +30,10 @@ import { SquareUnresolvedLineService } from '../services/square-unresolved-line.
 /** Unresolved Square lines are resolved by an admin or manager at the order's location. */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
 @LocationScope('params', 'locationId')
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not an admin or manager at the location',
+    description: 'Caller is not an admin or manager at the location',
 })
 @Controller('square/locations/:locationId/unresolved-lines')
 export class SquareUnresolvedLineController {

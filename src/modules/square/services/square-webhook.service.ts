@@ -3,8 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WebhooksHelper } from 'square';
 import { Repository } from 'typeorm';
-import { TenantFeatureService } from '../../feature-flags/services/tenant-feature.service';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import {
     SquareNotConnectedException,
     SquareNotFoundException,
@@ -47,7 +45,6 @@ export class SquareWebhookService {
         private readonly connectionService: SquareConnectionService,
         private readonly catalogSync: SquareCatalogSyncService,
         private readonly ingest: SquareOrderIngestService,
-        private readonly tenantFeatures: TenantFeatureService,
         private readonly config: ConfigService,
     ) {}
 
@@ -71,7 +68,7 @@ export class SquareWebhookService {
         if (!connection) {
             return 'dropped';
         }
-        // Revocation is honoured whatever the connection's state or flag
+        // Revocation is honoured whatever the connection's state
         if (event.kind === 'revoked') {
             if (connection.status !== 'disconnected') {
                 await this.connectionService.markDisconnected(
@@ -80,11 +77,7 @@ export class SquareWebhookService {
             }
             return 'processed';
         }
-        if (
-            event.kind === 'ignored' ||
-            connection.status !== 'connected' ||
-            !(await this.hasFeature(connection.tenantId))
-        ) {
+        if (event.kind === 'ignored' || connection.status !== 'connected') {
             return 'dropped';
         }
 
@@ -158,12 +151,6 @@ export class SquareWebhookService {
                 SQUARE_CONFIG_KEYS.WEBHOOK_NOTIFICATION_URL,
             ),
         });
-    }
-
-    private async hasFeature(tenantId: number): Promise<boolean> {
-        const features =
-            await this.tenantFeatures.findEnabledFeatures(tenantId);
-        return features.includes(FEATURE_REGISTRY.SQUARE_INTEGRATION);
     }
 
     /** Records the event id; `false` when it was already processed. */

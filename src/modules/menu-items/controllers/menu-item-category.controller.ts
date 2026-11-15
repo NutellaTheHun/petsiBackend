@@ -29,8 +29,6 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -44,10 +42,6 @@ import { MenuItemCategoryService } from '../services/menu-item-category.service'
 
 @ApiTags('Menu Item Category')
 @ApiBearerAuth('access-token')
-@RequiresFeature(
-    FEATURE_REGISTRY.ORDER_MANAGEMENT,
-    FEATURE_REGISTRY.RECIPE_MANAGEMENT,
-)
 @Controller('menu-item-categories')
 @ApiExtraModels(MenuItemCategory)
 export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryEntity> {

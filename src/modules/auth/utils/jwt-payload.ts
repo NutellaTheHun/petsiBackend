@@ -1,5 +1,4 @@
 import { Request } from 'express';
-import type { Feature } from '../../feature-flags/utils/feature.registry';
 import type { Tenant } from '../../tenants/entities/tenant.entity';
 
 export interface LocationClaim {
@@ -18,7 +17,6 @@ export interface JwtPayload {
     tenantId?: number;
     isTenantAdmin?: boolean;
     locations?: LocationClaim[];
-    features?: Feature[];
 }
 
 /**

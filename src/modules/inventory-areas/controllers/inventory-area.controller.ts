@@ -30,8 +30,6 @@ import {
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
 import { LocationScope } from '../../../common/decorators/LocationScope';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -45,7 +43,6 @@ import { InventoryAreaService } from '../services/inventory-area.service';
 
 @ApiTags('Inventory Area')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-areas')
 @ApiExtraModels(InventoryArea)
 export class InventoryAreaController extends ControllerBase<InventoryAreaEntity> {

@@ -205,11 +205,6 @@ describe('square location link controller (access + wiring)', () => {
     ] as const;
 
     describe.each(routes)('%s', (_route, send) => {
-        it('rejects a tenant without SQUARE_INTEGRATION with 403', async () => {
-            currentUser = { ...tenantAdmin(), features: ['ORDER_MANAGEMENT'] };
-            expect((await send()).status).toBe(403);
-        });
-
         it('rejects a location admin who is not a tenant admin with 403', async () => {
             currentUser = {
                 tenantId: tenant.id,

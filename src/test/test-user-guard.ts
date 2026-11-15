@@ -7,29 +7,21 @@ import {
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../common/decorators/PublicLogin';
 import { AppRequest } from '../modules/auth/utils/jwt-payload';
-import {
-    Feature,
-    FEATURE_REGISTRY,
-} from '../modules/feature-flags/utils/feature.registry';
 import { TestRequestContextService } from './mocks/test-request-context.service';
-
-const ALL_FEATURES = Object.keys(FEATURE_REGISTRY) as Feature[];
 
 /** The JWT payload fields the global guards and the scoped services read. */
 export interface TestUser {
     tenantId: number;
     isTenantAdmin: boolean;
     locations: { locationId: number; roles: string[] }[];
-    /** Omitted: every registered feature. Set it to test `FeatureGuard` denial. */
-    features?: Feature[];
 }
 
 /**
  * Stands in for `AuthGuard` in HTTP specs: `@Public()` routes pass untouched;
  * otherwise the spec's current user is attached as `req.user` (what
- * `RoleGuard`/`FeatureGuard` read) and mirrored into the request context (what
- * the services read), the way the real `AuthGuard` does. With no user the
- * request is rejected 401, like a request without a token.
+ * `RoleGuard` reads) and mirrored into the request context (what the services
+ * read), the way the real `AuthGuard` does. With no user the request is
+ * rejected 401, like a request without a token.
  */
 @Injectable()
 export class TestUserGuard implements CanActivate {
@@ -51,10 +43,7 @@ export class TestUserGuard implements CanActivate {
         if (!user) {
             throw new UnauthorizedException();
         }
-        context.switchToHttp().getRequest<AppRequest>().user = {
-            ...user,
-            features: user.features ?? ALL_FEATURES,
-        };
+        context.switchToHttp().getRequest<AppRequest>().user = { ...user };
         this.requestContext.setContext(user);
         return true;
     }

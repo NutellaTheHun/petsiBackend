@@ -18,10 +18,9 @@ export const SQUARE_WEBHOOK_PATH = 'square/webhooks';
 /**
  * The app-level Square webhook subscription's notification URL
  * (`SQUARE_WEBHOOK_NOTIFICATION_URL`). Square sends no JWT, so it's
- * `@Public()` with no feature check: the signature over `req.rawBody` is the
- * auth, and the tenant's flag is checked after the tenant is resolved from the
- * merchant id. A bad signature is a 403; everything else is a 200. Not part of
- * the frontend API, so excluded from Swagger.
+ * `@Public()`: the signature over `req.rawBody` is the auth, and the tenant
+ * is resolved from the merchant id. A bad signature is a 403; everything else
+ * is a 200. Not part of the frontend API, so excluded from Swagger.
  */
 @ApiExcludeController()
 @Public()

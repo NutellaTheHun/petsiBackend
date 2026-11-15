@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { UserLocation } from '../locations/entities/user-location.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { User } from '../users/entities/user.entities';
@@ -27,7 +26,6 @@ import { AuthService } from './services/auth.service';
         }),
         RequestContextModule,
         UserModule,
-        FeatureFlagsModule,
     ],
     controllers: [AuthController],
     providers: [AuthService, AuthGuard],
