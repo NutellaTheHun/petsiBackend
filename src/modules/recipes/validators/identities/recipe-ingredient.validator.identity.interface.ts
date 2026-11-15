@@ -7,4 +7,10 @@ export interface RecipeIngredientValidatorIdentity extends ValidatorIdentityBase
     readonly quantity?: number;
     readonly unit?: AppUnit;
     readonly parentRecipeId?: number;
+    /**
+     * The parent recipe's business, which the inventory item or sub-recipe
+     * must belong to. Set by `RecipeValidator` for nested ingredients;
+     * otherwise it is read from `parentRecipeId`.
+     */
+    readonly businessId?: number;
 }

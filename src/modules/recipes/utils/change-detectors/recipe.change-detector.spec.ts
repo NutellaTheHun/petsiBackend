@@ -18,15 +18,14 @@ describe('RecipeChangeDetector', () => {
         new RecipeIngredientChangeDetector(),
     );
 
-    const ingredient = (id: number): RecipeIngredient =>
-        ({
-            id,
-            parentRecipe: stubRecipe(),
-            ingredientInventoryItem: { id: 100 } as InventoryItem,
-            ingredientRecipe: null,
-            quantity: 1,
-            unit: 'oz',
-        }) as RecipeIngredient;
+    const ingredient = (id: number): RecipeIngredient => ({
+        id,
+        parentRecipe: stubRecipe(),
+        ingredientInventoryItem: { id: 100 } as InventoryItem,
+        ingredientRecipe: null,
+        quantity: 1,
+        unit: 'oz',
+    });
 
     const baseEntity = (): Recipe =>
         ({

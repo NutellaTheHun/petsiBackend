@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
@@ -16,7 +16,7 @@ import { RecipeChangeDetector } from '../utils/change-detectors/recipe.change-de
 import { RecipeValidator } from '../validators/recipe.valdiator';
 
 @Injectable()
-export class RecipeService extends TenantScopedServiceBase<RecipeEntity> {
+export class RecipeService extends ServiceBase<RecipeEntity> {
     constructor(
         @InjectRepository(Recipe)
         repo: Repository<Recipe>,
@@ -35,7 +35,7 @@ export class RecipeService extends TenantScopedServiceBase<RecipeEntity> {
     ): Promise<Recipe> {
         const result = manager.create(Recipe, {
             name: dto.name,
-            tenantId: this.getTenantId(),
+            businessId: dto.businessId,
 
             isIngredient: dto.isIngredient,
 

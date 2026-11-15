@@ -4,8 +4,6 @@ import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -19,7 +17,6 @@ import {
     OTHER_C,
 } from '../../inventory-items/utils/constants';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { RecipeCategoryBuilder } from '../builders/recipe-category.builder';
 import { RecipeIngredientBuilder } from '../builders/recipe-ingredient.builder';
 import { RecipeSubCategoryBuilder } from '../builders/recipe-sub-category.builder';
@@ -56,63 +53,19 @@ export class RecipeTestUtil {
         @InjectRepository(Recipe)
         private readonly recipeRepo: Repository<Recipe>,
         private readonly recipeBuilder: RecipeBuilder,
-
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
-
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
     ) {}
 
     /**
-     * Recipe categories and sub-categories belong to a business. Fixture
-     * helpers that aren't about business partitioning default to one shared
-     * fixture business (fixed name, reused across runs, never deleted).
-     * Specs that test partitioning seed their own business with
-     * `seedBusiness` and pass its id.
+     * Recipes and their categories and sub-categories belong to a business.
+     * Fixture helpers that aren't about business partitioning default to the
+     * inventory util's fixture business (fixed name, reused across runs,
+     * never deleted), so legacy-seeded recipes and the inventory items they
+     * use as ingredients are in the same business. Specs that test
+     * partitioning seed their own business with `seedBusiness` and pass its
+     * id.
      */
-    private static readonly DEFAULT_BUSINESS_NAME =
-        'Recipe Test Util Fixture Business';
-    private defaultBusinessId?: number;
     public async getDefaultBusinessId(): Promise<number> {
-        if (this.defaultBusinessId === undefined) {
-            this.defaultBusinessId = (
-                await ensureBusiness(
-                    this.businessRepo,
-                    RecipeTestUtil.DEFAULT_BUSINESS_NAME,
-                )
-            ).id;
-        }
-        return this.defaultBusinessId;
-    }
-
-    /**
-     * `Recipe` and `RecipeIngredient` still require a tenantId (NOT
-     * NULL). Most recipe-module fixtures don't care about tenant scoping
-     * themselves — they only need a valid tenantId to satisfy the column —
-     * so this lazily provisions (or reuses, by fixed subdomain, across the
-     * whole test run) one shared fixture Tenant rather than requiring every
-     * seed method's callers to plumb a tenantId through. Tests that actually
-     * exercise tenant scoping (the `*.service.spec.ts` "tenant scoping"
-     * blocks) seed and pass their own explicit tenantId.
-     */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'recipe-test-util-fixture-tenant';
-    private defaultTenantId?: number;
-    public async getDefaultTenantId(): Promise<number> {
-        if (this.defaultTenantId === undefined) {
-            const existing = await this.tenantRepo.findOne({
-                where: { subdomain: RecipeTestUtil.DEFAULT_TENANT_SUBDOMAIN },
-            });
-            const tenant =
-                existing ??
-                (await this.tenantRepo.save({
-                    name: 'Recipe Test Util Fixture Tenant',
-                    subdomain: RecipeTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                }));
-            this.defaultTenantId = tenant.id;
-        }
-        return this.defaultTenantId;
+        return this.inventoryItemTestUtil.getDefaultBusinessId();
     }
 
     /**
@@ -127,7 +80,6 @@ export class RecipeTestUtil {
         );
         await this.initRecipeTestingDatabase(testContext);
 
-        const tenantId = await this.getDefaultTenantId();
         const ingredients = [
             await this.ingredientBuilder
                 .reset()
@@ -214,9 +166,6 @@ export class RecipeTestUtil {
                 .unit('tsp')
                 .build(),
         ];
-        for (const ingredient of ingredients) {
-            ingredient.tenantId = tenantId;
-        }
         return ingredients;
     }
 
@@ -291,7 +240,7 @@ export class RecipeTestUtil {
             testContext,
         );
 
-        const tenantId = await this.getDefaultTenantId();
+        const businessId = await this.getDefaultBusinessId();
         const recipes = [
             await this.recipeBuilder
                 .reset()
@@ -364,7 +313,7 @@ export class RecipeTestUtil {
                 .build(),
         ];
         for (const recipe of recipes) {
-            recipe.tenantId = tenantId;
+            recipe.businessId = businessId;
         }
         return recipes;
     }
@@ -650,14 +599,23 @@ export class RecipeTestUtil {
     }
 
     /**
-     * Delegates to InventoryItemTestingUtil.seedItems(P) for the ingredient dependency chain.
+     * Delegates to InventoryItemTestingUtil.seedItems for the ingredient
+     * dependency chain. `businessId` defaults to this util's fixture business,
+     * so seeded items are valid ingredients of recipes seeded with the same
+     * default.
      */
-    public async seedInventoryItems(P: string = ''): Promise<{
+    public async seedInventoryItems(
+        P: string = '',
+        businessId?: number,
+    ): Promise<{
         categories: InventoryItemCategory[];
         vendors: InventoryItemVendor[];
         items: InventoryItem[];
     }> {
-        return this.inventoryItemTestUtil.seedItems(P);
+        return this.inventoryItemTestUtil.seedItems(
+            P,
+            businessId ?? (await this.getDefaultBusinessId()),
+        );
     }
 
     /**
@@ -667,19 +625,24 @@ export class RecipeTestUtil {
      * - C: category B / sub3, not an ingredient.
      * - D: uncategorized, not an ingredient.
      *
-     * `tenantId` defaults to a shared fixture tenant — pass one explicitly
-     * when the test actually exercises tenant scoping.
+     * Recipes and their categories are in `businessId`, which defaults to a
+     * shared fixture business — pass one explicitly when the test exercises
+     * business partitioning.
      */
     public async seedRecipes(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
         recipes: Recipe[];
     }> {
-        const { categories, subCategories } = await this.seedSubCategories(P);
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
+        const { categories, subCategories } = await this.seedSubCategories(
+            P,
+            effectiveBusinessId,
+        );
 
         const specs: {
             name: string;
@@ -757,7 +720,7 @@ export class RecipeTestUtil {
                 builder = builder.subCategoryById(spec.subCategory.id);
             }
             const entity = await builder.build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             recipes.push(await this.recipeRepo.save(entity));
         }
 
@@ -767,10 +730,11 @@ export class RecipeTestUtil {
     /**
      * ingredients order: [recipeA<-invItems[0], recipeA<-recipeB, recipeC<-invItems[3]].
      * recipeB (isIngredient=true) and recipeD have no ingredients of their own.
+     * Everything is seeded into `businessId` (default: the fixture business).
      */
     public async seedIngredients(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
@@ -780,16 +744,17 @@ export class RecipeTestUtil {
         invItems: InventoryItem[];
         ingredients: RecipeIngredient[];
     }> {
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const { categories, subCategories, recipes } = await this.seedRecipes(
             P,
-            tenantId,
+            effectiveBusinessId,
         );
         const {
             categories: invCategories,
             vendors: invVendors,
             items: invItems,
-        } = await this.seedInventoryItems(P);
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        } = await this.seedInventoryItems(P, effectiveBusinessId);
 
         const [recipeA, recipeB, recipeC] = recipes;
 
@@ -802,7 +767,6 @@ export class RecipeTestUtil {
             .quantity(0.5)
             .unit('oz')
             .build();
-        ingredient1.tenantId = effectiveTenantId;
         ingredients.push(await this.ingredientRepo.save(ingredient1));
 
         const ingredient2 = await this.ingredientBuilder
@@ -812,7 +776,6 @@ export class RecipeTestUtil {
             .quantity(1)
             .unit('oz')
             .build();
-        ingredient2.tenantId = effectiveTenantId;
         ingredients.push(await this.ingredientRepo.save(ingredient2));
 
         const ingredient3 = await this.ingredientBuilder
@@ -822,7 +785,6 @@ export class RecipeTestUtil {
             .quantity(2)
             .unit('lb')
             .build();
-        ingredient3.tenantId = effectiveTenantId;
         ingredients.push(await this.ingredientRepo.save(ingredient3));
 
         return {

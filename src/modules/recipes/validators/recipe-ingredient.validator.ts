@@ -16,6 +16,11 @@ import {
 import { Recipe } from '../entities/recipe.entity';
 import { RecipeIngredientValidatorIdentity } from './identities/recipe-ingredient.validator.identity.interface';
 
+/**
+ * An ingredient has no business of its own: its inventory item or sub-recipe
+ * must be in the parent recipe's business (`identity.businessId` from
+ * `RecipeValidator`, or read from `parentRecipeId`).
+ */
 @Injectable()
 export class RecipeIngredientValidator extends NestedValidatorBase<
     RecipeIngredientEntity,
@@ -41,26 +46,76 @@ export class RecipeIngredientValidator extends NestedValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.ingredientInventoryItem !== undefined) {
-            await this.helper.enforceExists(
-                identity.ingredientInventoryItem,
-                this.inventoryItemRepo,
-                'ingredientInventoryItem',
-                errorMap,
-            );
+        let businessId = identity.businessId;
+        if (identity.parentRecipeId !== undefined) {
+            const parent = await this.recipeRepo.findOne({
+                where: { id: identity.parentRecipeId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            });
+            if (!parent) {
+                errorMap.addError(
+                    'REFERENCE_NOT_FOUND',
+                    undefined,
+                    ['parentRecipe'],
+                    { value: identity.parentRecipeId },
+                );
+            }
+            businessId ??= parent?.businessId;
         }
 
-        if (identity.ingredientRecipe !== undefined) {
-            await this.helper.enforceExists(
-                identity.ingredientRecipe,
-                this.recipeRepo,
-                'ingredientRecipe',
+        // The inventory item or sub-recipe must be in the parent recipe's
+        // business. With no known business (parent missing), only existence
+        // is checked.
+        if (businessId != null) {
+            await this.helper.enforceSameBusiness(
+                businessId,
+                [
+                    {
+                        field: 'ingredientInventoryItem',
+                        repo: this.inventoryItemRepo,
+                        id: identity.ingredientInventoryItem,
+                    },
+                    {
+                        field: 'ingredientRecipe',
+                        repo: this.recipeRepo,
+                        id: identity.ingredientRecipe,
+                    },
+                ],
                 errorMap,
             );
+        } else {
+            if (identity.ingredientInventoryItem != null) {
+                await this.helper.enforceExists(
+                    identity.ingredientInventoryItem,
+                    this.inventoryItemRepo,
+                    'ingredientInventoryItem',
+                    errorMap,
+                );
+            }
+            if (identity.ingredientRecipe != null) {
+                await this.helper.enforceExists(
+                    identity.ingredientRecipe,
+                    this.recipeRepo,
+                    'ingredientRecipe',
+                    errorMap,
+                );
+            }
+        }
+
+        if (identity.ingredientRecipe != null) {
             const ingredientRecipe = await this.recipeRepo.findOne({
                 where: { id: identity.ingredientRecipe },
+                select: { id: true, businessId: true, isIngredient: true },
+                loadEagerRelations: false,
             });
-            if (ingredientRecipe && !ingredientRecipe.isIngredient) {
+            // A sub-recipe from another business is already reported above.
+            if (
+                ingredientRecipe &&
+                (businessId == null ||
+                    ingredientRecipe.businessId === businessId) &&
+                !ingredientRecipe.isIngredient
+            ) {
                 errorMap.addError(
                     'INVALID_REFERENCE',
                     undefined,
@@ -68,15 +123,6 @@ export class RecipeIngredientValidator extends NestedValidatorBase<
                     { value: identity.ingredientRecipe },
                 );
             }
-        }
-
-        if (identity.parentRecipeId !== undefined) {
-            await this.helper.enforceExists(
-                identity.parentRecipeId,
-                this.recipeRepo,
-                'parentRecipe',
-                errorMap,
-            );
         }
 
         if (identity.quantity !== undefined) {

@@ -4,6 +4,7 @@ import {
     IsArray,
     IsBoolean,
     IsIn,
+    IsInt,
     IsNotEmpty,
     IsNumber,
     IsOptional,
@@ -13,12 +14,22 @@ import {
 } from 'class-validator';
 import { AppUnit, UNITS } from '../../../../common/units';
 import { EntityId } from '../../../../common/types';
+import { Business } from '../../../businesses/entities/business.entity';
 import { MenuItem } from '../../../menu-items/entities/menu-item.entity';
 import { RecipeCategory } from '../../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../../entities/recipe-sub-category.entity';
 import { NestedCreateRecipeIngredientDto } from '../recipe-ingredient/nested-create-recipe-ingredient.dto';
 
 export class CreateRecipeDto {
+    @ApiProperty({
+        description:
+            'Id of the Business the recipe belongs to. Set once on create; it never changes business.',
+        example: 1,
+    })
+    @IsInt()
+    @IsPositive()
+    readonly businessId: EntityId<Business>;
+
     @ApiProperty({
         description: 'Name of the Recipe entity.',
         example: 'Blueberry Pie',

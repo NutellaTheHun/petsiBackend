@@ -17,6 +17,7 @@ import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/
 import { recipeIngredientExample } from '../../../common/swagger/examples/recipes/recipe-ingredient.example';
 import { recipeSubCategoryExample } from '../../../common/swagger/examples/recipes/recipe-sub-category.example';
 import { AppUnit } from '../../../common/units';
+import { Business } from '../../businesses/entities/business.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
 import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
@@ -30,9 +31,12 @@ export type RecipeEntity = EntityBase<Recipe, CreateRecipeDto, UpdateRecipeDto>;
  * The list of {@link RecipeIngredient} and details of yield, cost, and sales price.
  *
  * A Recipe can map to a {@link MenuItem}, or be used in another Recipe.
+ *
+ * Belongs to one business. Its category, sub-category, and each ingredient's
+ * inventory item or sub-recipe must be in the same business.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['businessId', 'name'])
 export class Recipe {
     @ApiProperty({
         example: 1,
@@ -42,15 +46,23 @@ export class Recipe {
     id: number;
 
     /**
-     * The Tenant this recipe belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
+     * The Business this recipe belongs to. Set on create and never changed.
+     * Its ingredients have no business column and take this one.
+     * Restrict: a business that still has recipes can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
-        description: 'The Tenant this entity belongs to',
+        description: 'The Business this entity belongs to',
     })
     @Column()
-    tenantId: number;
+    businessId: number;
 
     @ApiProperty({ example: 'Apple Mix', description: 'Name of the recipe' })
     @Column()

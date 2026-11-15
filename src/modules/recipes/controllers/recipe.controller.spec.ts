@@ -10,12 +10,11 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
@@ -38,10 +37,9 @@ describe('recipe controller', () => {
     let invCategoryRepo: Repository<InventoryItemCategory>;
     let invVendorRepo: Repository<InventoryItemVendor>;
     let invItemRepo: Repository<InventoryItem>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
     let recipes: Recipe[];
@@ -61,16 +59,9 @@ describe('recipe controller', () => {
         invCategoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         invVendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         invItemRepo = module.get(getRepositoryToken(InventoryItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
         ({
             categories,
@@ -80,7 +71,7 @@ describe('recipe controller', () => {
             invVendors,
             invItems,
             ingredients,
-        } = await testingUtil.seedIngredients(P, tenant.id));
+        } = await testingUtil.seedIngredients(P, business.id));
     });
 
     afterAll(async () => {
@@ -91,7 +82,7 @@ describe('recipe controller', () => {
         await invItemRepo.delete(invItems.map((i) => i.id));
         await invVendorRepo.delete(invVendors.map((v) => v.id));
         await invCategoryRepo.delete(invCategories.map((c) => c.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -104,6 +95,7 @@ describe('recipe controller', () => {
 
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(CreateRecipeDto, {
+            businessId: business.id,
             name: recipes[0].name,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -132,6 +124,7 @@ describe('recipe controller', () => {
     it('remove deletes a created recipe then findOne fails', async () => {
         const created = await controller.create(
             plainToInstance(CreateRecipeDto, {
+                businessId: business.id,
                 name: `${P}-controller-remove`,
                 batchResultQuantity: 1,
                 batchResultUnit: 'lb',

@@ -12,15 +12,14 @@ import { RecipeIngredientChangeDetector } from './recipe-ingredient.change-detec
 describe('RecipeIngredientChangeDetector', () => {
     const detector = new RecipeIngredientChangeDetector();
 
-    const baseEntity = (): RecipeIngredient =>
-        ({
-            id: 1,
-            parentRecipe: stubParentRecipe(),
-            ingredientInventoryItem: { id: 10 } as InventoryItem,
-            ingredientRecipe: null,
-            quantity: 2,
-            unit: 'oz',
-        }) as RecipeIngredient;
+    const baseEntity = (): RecipeIngredient => ({
+        id: 1,
+        parentRecipe: stubParentRecipe(),
+        ingredientInventoryItem: { id: 10 } as InventoryItem,
+        ingredientRecipe: null,
+        quantity: 2,
+        unit: 'oz',
+    });
 
     it('returns empty patch for UpdateDto when dto matches entity', () => {
         const entity = baseEntity();

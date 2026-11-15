@@ -1,8 +1,12 @@
 import { AppUnit } from '../../../../common/units';
-import { ValidatorIdentityBaseInterface } from '../../../../common/base/validator-identity.base.interface';
+import {
+    BusinessScopedIdentity,
+    ValidatorIdentityBaseInterface,
+} from '../../../../common/base/validator-identity.base.interface';
 import { RecipeIngredientValidatorIdentity } from './recipe-ingredient.validator.identity.interface';
 
-export interface RecipeValidatorIdentity extends ValidatorIdentityBaseInterface {
+export interface RecipeValidatorIdentity
+    extends ValidatorIdentityBaseInterface, BusinessScopedIdentity {
     readonly name?: string;
     readonly producedMenuItemId?: number;
     readonly batchResultQuantity?: number;

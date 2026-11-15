@@ -21,6 +21,9 @@ export type RecipeIngredientEntity = NestedEntityBase<
 
 /**
  * A ingredient within a {@link Recipe}, can either be an {@link InventoryItem} or another {@link Recipe}.
+ *
+ * Has no business column: an ingredient belongs to its parent recipe's
+ * business, and its inventory item or sub-recipe must be in that business.
  */
 @Entity()
 export class RecipeIngredient {
@@ -30,17 +33,6 @@ export class RecipeIngredient {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this ingredient belongs to. Denormalized scalar column (not
-     * a relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The {@link InventoryItem} that is being used as the ingredient.

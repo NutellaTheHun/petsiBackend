@@ -27,7 +27,6 @@ import { RecipeCategoryService } from '../recipes/services/recipe-category.servi
 import { RecipeIngredientService } from '../recipes/services/recipe-ingredient.service';
 import { RecipeSubCategoryService } from '../recipes/services/recipe-sub-category.service';
 import { RecipeService } from '../recipes/services/recipe.service';
-import { RecipeTestUtil } from '../recipes/utils/recipe-test.util';
 import { RequestContextService } from '../request-context/RequestContextService';
 import { RoleService } from '../roles/services/role.service';
 import { TemplateMenuItemService } from '../templates/services/template-menu-item.service';
@@ -73,7 +72,6 @@ describe('Seed Service', () => {
     let recipeCategoryService: RecipeCategoryService;
     let recipeIngredientService: RecipeIngredientService;
     let recipeSubCategoryService: RecipeSubCategoryService;
-    let recipeTestUtil: RecipeTestUtil;
 
     let roleService: RoleService;
 
@@ -159,7 +157,6 @@ describe('Seed Service', () => {
         recipeSubCategoryService = module.get<RecipeSubCategoryService>(
             RecipeSubCategoryService,
         );
-        recipeTestUtil = module.get<RecipeTestUtil>(RecipeTestUtil);
 
         // Role
         roleService = module.get<RoleService>(RoleService);
@@ -288,11 +285,7 @@ describe('Seed Service', () => {
         const orderMenuItems = await orderMenuItemService.findAll();
         expect(orderMenuItems.items.length).toBeGreaterThan(0);
 
-        // Recipes — all tenant-scoped; read as RecipeTestUtil's own fixture
-        // tenant.
-        requestContext.setContext({
-            tenantId: await recipeTestUtil.getDefaultTenantId(),
-        });
+        // Recipes — business-partitioned, so findAll spans businesses.
         const recipes = await recipeService.findAll();
         expect(recipes.items.length).toBeGreaterThan(0);
 
