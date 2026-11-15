@@ -37,6 +37,21 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
         return super.remove(id);
     }
 
+    /**
+     * The caller's tenant's user with exactly this name, or null. Unlike
+     * `findAll({ search })` this is an exact match, for callers that need one
+     * specific account (the owner bootstrap). The password is stripped.
+     */
+    async findByName(name: string): Promise<User | null> {
+        const user = await this.entityRepo.findOne({
+            where: { name, tenantId: this.getTenantId() },
+        });
+        if (user) {
+            (user as { password?: string }).password = undefined;
+        }
+        return user;
+    }
+
     protected async createEntity(
         dto: CreateUserDto,
         manager: EntityManager,
