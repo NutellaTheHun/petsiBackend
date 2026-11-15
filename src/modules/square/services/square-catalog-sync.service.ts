@@ -321,9 +321,11 @@ export class SquareCatalogSyncService {
         if (newNames.size === 0) {
             return;
         }
+        // Menu sizes belong to a business, not a tenant, and Square isn't on
+        // Business yet (brief 2), so names match across every business; a
+        // name that exists in more than one stays unmatched.
         const sizeIdsByName = idsByName(
             await this.sizeRepo.find({
-                where: { tenantId },
                 select: { id: true, name: true },
             }),
         );

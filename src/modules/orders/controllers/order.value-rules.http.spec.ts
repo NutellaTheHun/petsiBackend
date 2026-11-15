@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -60,6 +62,8 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         ...overrides,
     });
 
+    let business: Business;
+
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
         const testingUtil = module.get(OrderTestingUtil);
@@ -74,7 +78,14 @@ describe('order value rules vs DTO shape (HTTP)', () => {
             tenantId,
             name: `${P}-order-cat`,
         });
-        size = await sizeRepo.save({ tenantId, name: `${P}-size` });
+        business = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+        );
+        size = await sizeRepo.save({
+            businessId: business.id,
+            name: `${P}-size`,
+        });
         menuItem = await menuItemRepo.save({
             tenantId,
             name: `${P}-single`,
@@ -96,6 +107,7 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         await menuItemRepo.delete(menuItem.id);
         await sizeRepo.delete(size.id);
         await categoryRepo.delete(category.id);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 

@@ -110,10 +110,9 @@ export class SquareCatalogMappingService {
         const alias = await this.findOrThrow(this.aliasRepo, id);
         if (menuItemSizeId != null) {
             this.enforceFound(
-                await this.sizeRepo.existsBy({
-                    id: menuItemSizeId,
-                    tenantId: alias.tenantId,
-                }),
+                // Sizes belong to a business, not a tenant; until Square
+                // moves onto Business (brief 2) any existing size is accepted.
+                await this.sizeRepo.existsBy({ id: menuItemSizeId }),
                 alias.id,
                 menuItemSizeId,
                 'menuItemSizeId',

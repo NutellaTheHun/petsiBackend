@@ -57,8 +57,9 @@ export abstract class TenantScopedServiceBase<
 
     protected applyScope(
         query: SelectQueryBuilder<TEntity['__Entity']>,
-        _options?: { locationId?: number },
+        options?: { locationId?: number; businessId?: number },
     ): void {
+        super.applyScope(query, options);
         query.andWhere('entity.tenantId = :tenantId', {
             tenantId: this.getTenantId(),
         });

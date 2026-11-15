@@ -1,3 +1,5 @@
+import { Business } from '../../modules/businesses/entities/business.entity';
+import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -121,6 +123,7 @@ describe('database and server error mapping (HTTP)', () => {
     let categoryService: MenuItemCategoryService;
     let categoryValidator: MenuItemCategoryValidator;
     let tenant: Tenant;
+    let business: Business;
     let existingCategory: MenuItemCategory;
     const userId = 4242;
 
@@ -154,8 +157,12 @@ describe('database and server error mapping (HTTP)', () => {
             subdomain: `${P}-db-subdomain`,
         });
         requestContext.setContext({ tenantId: tenant.id, userId });
+        business = await seedBusiness(
+            categoryRepo.manager.getRepository(Business),
+            P,
+        );
         existingCategory = await categoryRepo.save({
-            tenantId: tenant.id,
+            businessId: business.id,
             name: `${P}-taken`,
         });
 
@@ -166,6 +173,7 @@ describe('database and server error mapping (HTTP)', () => {
     afterAll(async () => {
         await categoryRepo.delete(existingCategory.id);
         await tenantRepo.delete(tenant.id);
+        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -178,7 +186,7 @@ describe('database and server error mapping (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
-            .send({ name: `${P}-taken` })
+            .send({ name: `${P}-taken`, businessId: business.id })
             .expect(409);
 
         expect(res.body).toEqual(
@@ -227,7 +235,7 @@ describe('database and server error mapping (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
-            .send({ name: `${P}-fk` })
+            .send({ name: `${P}-fk`, businessId: business.id })
             .expect(409);
 
         expect(res.body).toEqual(
@@ -377,6 +385,7 @@ describe('business validation logging (HTTP)', () => {
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let tenant: Tenant;
+    let business: Business;
     let existingCategory: MenuItemCategory;
     let size: MenuItemSize;
     let singleItem: MenuItem;
@@ -396,12 +405,16 @@ describe('business validation logging (HTTP)', () => {
             subdomain: `${P}-bv-subdomain`,
         });
         requestContext.setContext({ tenantId: tenant.id, userId });
+        business = await seedBusiness(
+            categoryRepo.manager.getRepository(Business),
+            P,
+        );
         existingCategory = await categoryRepo.save({
-            tenantId: tenant.id,
+            businessId: business.id,
             name: `${P}-bv-taken`,
         });
         size = await sizeRepo.save({
-            tenantId: tenant.id,
+            businessId: business.id,
             name: `${P}-bv-size`,
         });
         singleItem = await module
@@ -424,6 +437,7 @@ describe('business validation logging (HTTP)', () => {
         await sizeRepo.delete(size.id);
         await categoryRepo.delete(existingCategory.id);
         await tenantRepo.delete(tenant.id);
+        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -526,7 +540,7 @@ describe('business validation logging (HTTP)', () => {
     it('does not log an error the user can fix (ALREADY_EXISTS)', async () => {
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
-            .send({ name: `${P}-bv-taken` })
+            .send({ name: `${P}-bv-taken`, businessId: business.id })
             .expect(400);
 
         expect(bodyOf(res).code).toBe('VALIDATION_ERROR');

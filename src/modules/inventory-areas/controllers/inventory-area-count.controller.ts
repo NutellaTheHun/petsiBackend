@@ -175,6 +175,13 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
         type: String,
         description: 'search by InventoryItem name',
     })
+    @ApiQuery({
+        name: 'businessId',
+        required: false,
+        type: Number,
+        description:
+            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
+    })
     async findAll(
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
@@ -186,6 +193,8 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
         @Query('dateBy') dateBy?: string,
         @Query('startDate') startDate?: string,
         @Query('endDate') endDate?: string,
+        @Query('businessId', new ParseIntPipe({ optional: true }))
+        businessId?: number,
     ): Promise<PaginatedResult<InventoryAreaCount>> {
         return super.findAll(
             rawRelations,
@@ -198,6 +207,7 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
             dateBy,
             startDate,
             endDate,
+            businessId,
         );
     }
 

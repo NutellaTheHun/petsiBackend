@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
@@ -117,6 +119,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
     let location: Location;
     let connection: SquareConnection;
     let large: MenuItemSize;
@@ -234,12 +237,16 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
         const locationUtil = module.get(LocationTestUtil);
         tenant = await locationUtil.seedTenant(P);
+        business = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+        );
         ({
             locations: [location],
         } = await locationUtil.seedLocations(P, tenant, 1));
         [large, each, boxSize] = await sizeRepo.save(
             ['Large', 'Each', 'Box'].map((name) => ({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} ${name}`,
             })),
         );
@@ -300,9 +307,10 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         await locationLinkRepo.delete({ tenantId: tenant.id });
         await connectionRepo.delete({ tenantId: tenant.id });
         await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
+        await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
         await tenantRepo.delete(tenant.id);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

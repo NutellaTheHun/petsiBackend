@@ -144,12 +144,28 @@ export class TenantController extends ControllerBase<TenantEntity> {
         enum: ['ASC', 'DESC'],
         description: 'Sort order: ASC or DESC',
     })
+    @ApiQuery({
+        name: 'businessId',
+        required: false,
+        type: Number,
+        description:
+            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
+    })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
+        @Query('businessId', new ParseIntPipe({ optional: true }))
+        businessId?: number,
     ): Promise<PaginatedResult<Tenant>> {
         return super.findAll(
             rawRelations,
@@ -162,6 +178,7 @@ export class TenantController extends ControllerBase<TenantEntity> {
             undefined,
             undefined,
             undefined,
+            businessId,
         );
     }
 

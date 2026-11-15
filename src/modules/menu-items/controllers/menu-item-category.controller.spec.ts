@@ -8,10 +8,8 @@ import {
     expectValidationErrorPayload,
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
@@ -22,13 +20,12 @@ const P = `t${Date.now()}`;
 
 describe('menu item category controller', () => {
     let testingUtil: MenuItemTestingUtil;
-    let testCtx: DatabaseTestContext;
     let controller: MenuItemCategoryController;
-    let categoryRepo: Repository<MenuItemCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let repo: Repository<MenuItemCategory>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
+    let otherBusiness: Business;
     let categories: MenuItemCategory[];
 
     beforeAll(async () => {
@@ -37,37 +34,23 @@ describe('menu item category controller', () => {
         controller = module.get<MenuItemCategoryController>(
             MenuItemCategoryController,
         );
-        categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        repo = module.get(getRepositoryToken(MenuItemCategory));
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
+        ({ categories } = await testingUtil.seedCategories(P, business.id));
     });
 
     afterAll(async () => {
-        await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete(tenant.id);
-    });
-
-    beforeEach(() => {
-        testCtx = new DatabaseTestContext();
-    });
-
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
+        await repo.delete(categories.map((row) => row.id));
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(CreateMenuItemCategoryDto, {
             name: categories[0].name,
+            businessId: business.id,
         });
         try {
             await controller.create(dto);
@@ -89,6 +72,7 @@ describe('menu item category controller', () => {
         const created = await controller.create(
             plainToInstance(CreateMenuItemCategoryDto, {
                 name: `${P}-to-remove`,
+                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

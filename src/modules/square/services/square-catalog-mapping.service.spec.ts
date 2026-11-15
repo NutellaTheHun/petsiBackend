@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -112,6 +114,7 @@ describe('Square catalog mapping', () => {
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
     let otherTenant: Tenant;
     let large: MenuItemSize;
     let small: MenuItemSize;
@@ -139,11 +142,15 @@ describe('Square catalog mapping', () => {
 
         const locationUtil = module.get(LocationTestUtil);
         tenant = await locationUtil.seedTenant(P);
+        business = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+        );
         otherTenant = await locationUtil.seedTenant(`${P}-other`);
         [large, small, boxSize] = await sizeRepo.save([
-            { tenantId: tenant.id, name: `${P} Large` },
-            { tenantId: tenant.id, name: `${P} Small` },
-            { tenantId: tenant.id, name: `${P} Box` },
+            { businessId: business.id, name: `${P} Large` },
+            { businessId: business.id, name: `${P} Small` },
+            { businessId: business.id, name: `${P} Box` },
         ]);
         [applePie, cherryPie, cookieBox] = await menuItemRepo.save([
             menuItemRepo.create({
@@ -178,8 +185,9 @@ describe('Square catalog mapping', () => {
     afterAll(async () => {
         await menuItemRepo.delete({ tenantId: tenant.id });
         await menuItemRepo.delete({ tenantId: otherTenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
+        await sizeRepo.delete({ businessId: business.id });
         await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

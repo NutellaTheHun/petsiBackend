@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TestingModule } from '@nestjs/testing';
@@ -70,6 +72,7 @@ describe('Square webhook endpoint (HTTP)', () => {
     let catalogRepos: Repository<{ tenantId: number }>[];
 
     let tenant: Tenant;
+    let business: Business;
     let reauthTenant: Tenant;
     let location: Location;
     let connection: SquareConnection;
@@ -218,13 +221,17 @@ describe('Square webhook endpoint (HTTP)', () => {
 
         const locationUtil = module.get(LocationTestUtil);
         tenant = await locationUtil.seedTenant(P);
+        business = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+        );
         reauthTenant = await locationUtil.seedTenant(`${P}-reauth`);
         ({
             locations: [location],
         } = await locationUtil.seedLocations(P, tenant, 1));
 
         large = await sizeRepo.save({
-            tenantId: tenant.id,
+            businessId: business.id,
             name: `${P} Large`,
         });
         applePie = await menuItemRepo.save(
@@ -281,9 +288,10 @@ describe('Square webhook endpoint (HTTP)', () => {
             await connectionRepo.delete({ tenantId: t.id });
         }
         await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
+        await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
         await tenantRepo.delete([tenant.id, reauthTenant.id]);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 

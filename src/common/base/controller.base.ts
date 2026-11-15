@@ -74,6 +74,8 @@ export class ControllerBase<TEntity extends EntityBase<any, any, any>> {
         @Query('dateBy') dateBy?: string,
         @Query('startDate') startDate?: string, // ISO format string
         @Query('endDate') endDate?: string, // ISO format string
+        @Query('businessId', new ParseIntPipe({ optional: true }))
+        businessId?: number,
     ): Promise<{ items: TEntity['__Entity'][]; nextCursor?: string }> {
         let relations: string[] = [];
         if (rawRelations) {
@@ -95,6 +97,8 @@ export class ControllerBase<TEntity extends EntityBase<any, any, any>> {
         // Build cache key — scoped by the caller's tenant (and, for
         // location-scoped entities, authorized locations) so a cached
         // response for one tenant/location can never be served to another.
+        // The business filter is part of the serialized options, so a list
+        // for one business is never served for another.
         const cacheScope = this.entityService.getCacheScope();
         const cacheKey = `${this.entityService.servicePrefix}-findAll-${cacheScope}-${JSON.stringify(
             {
@@ -108,6 +112,7 @@ export class ControllerBase<TEntity extends EntityBase<any, any, any>> {
                 dateBy,
                 startDate,
                 endDate,
+                businessId,
             },
         )}`;
 
@@ -133,6 +138,7 @@ export class ControllerBase<TEntity extends EntityBase<any, any, any>> {
             dateBy,
             startDate,
             endDate,
+            businessId,
         });
 
         // Add key for invalidation

@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
@@ -126,6 +128,7 @@ describe('Square catalog sync', () => {
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
     let connection: SquareConnection;
     let large: MenuItemSize;
     let small: MenuItemSize;
@@ -151,10 +154,14 @@ describe('Square catalog sync', () => {
         tenantRepo = module.get(getRepositoryToken(Tenant));
 
         tenant = await module.get(LocationTestUtil).seedTenant(P);
+        business = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+        );
         [large, small, boxSize] = await sizeRepo.save([
-            { tenantId: tenant.id, name: `${P} Large` },
-            { tenantId: tenant.id, name: `${P} Small` },
-            { tenantId: tenant.id, name: `${P} Box` },
+            { businessId: business.id, name: `${P} Large` },
+            { businessId: business.id, name: `${P} Small` },
+            { businessId: business.id, name: `${P} Box` },
         ]);
         applePie = await menuItemRepo.save(
             menuItemRepo.create({
@@ -201,9 +208,10 @@ describe('Square catalog sync', () => {
 
     afterAll(async () => {
         await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
+        await sizeRepo.delete({ businessId: business.id });
         await connectionRepo.delete(connection.id);
         await tenantRepo.delete(tenant.id);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

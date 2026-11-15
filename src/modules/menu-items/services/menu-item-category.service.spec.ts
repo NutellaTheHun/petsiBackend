@@ -4,9 +4,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
 import { UpdateMenuItemCategoryDto } from '../dto/menu-item-category/update-menu-item-category.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
@@ -39,13 +38,10 @@ describe('menu item category service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let categoryRepo: Repository<MenuItemCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
     let categories: MenuItemCategory[];
-    let otherTenantCategory: MenuItemCategory;
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule({
@@ -57,34 +53,15 @@ describe('menu item category service', () => {
         ) as TestableMenuItemCategoryService;
         dataSource = module.get(DataSource);
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
-        otherTenantCategory = await categoryRepo.save({
-            name: `${P}-other-tenant-category`,
-            tenantId: otherTenant.id,
-        } as MenuItemCategory);
+        business = await seedBusiness(businessRepo, P);
+        ({ categories } = await testingUtil.seedCategories(P, business.id));
     });
 
     afterAll(async () => {
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            otherTenantCategory.id,
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await categoryRepo.delete(categories.map((c) => c.id));
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -101,6 +78,7 @@ describe('menu item category service', () => {
         it('should create category', async () => {
             const dto = plainToInstance(CreateMenuItemCategoryDto, {
                 name: `${P}-create-test`,
+                businessId: business.id,
             });
             await dataSource.transaction(async (manager) => {
                 created = await service.createEntityForTest(dto, manager);
@@ -186,21 +164,16 @@ describe('menu item category service', () => {
         });
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await service.create(
-                plainToInstance(CreateMenuItemCategoryDto, {
-                    name: `${P}-tenant-stamped`,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
+    it('create through the service stores the business from the DTO', async () => {
+        const created = await service.create(
+            plainToInstance(CreateMenuItemCategoryDto, {
+                name: `${P}-category-via-service`,
+                businessId: business.id,
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
             await categoryRepo.delete(created.id);
         });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                service.findOne(otherTenantCategory.id),
-            ).rejects.toThrow(NotFoundException);
-        });
+        expect(created.businessId).toBe(business.id);
     });
 });

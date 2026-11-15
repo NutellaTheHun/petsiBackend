@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
 import { UpdateMenuItemSizeDto } from '../dto/menu-item-size/update-menu-item-size.dto';
@@ -14,7 +14,7 @@ import { MenuItemSizeChangeDetector } from '../utils/change-detectors/menu-item-
 import { MenuItemSizeValidator } from '../validators/menu-item-size.validator';
 
 @Injectable()
-export class MenuItemSizeService extends TenantScopedServiceBase<MenuItemSizeEntity> {
+export class MenuItemSizeService extends ServiceBase<MenuItemSizeEntity> {
     constructor(
         @InjectRepository(MenuItemSize)
         repo: Repository<MenuItemSize>,
@@ -31,7 +31,7 @@ export class MenuItemSizeService extends TenantScopedServiceBase<MenuItemSizeEnt
     ): Promise<MenuItemSize> {
         const result = manager.create(MenuItemSize, {
             name: dto.name,
-            tenantId: this.getTenantId(),
+            businessId: dto.businessId,
         });
         return await manager.save(result);
     }

@@ -324,6 +324,13 @@ export class OrderController extends ControllerBase<OrderEntity> {
     /**
      * Not used, but kept for reference, this endpoint returns the entity, which doesn't satisfy clients.
      */
+    @ApiQuery({
+        name: 'businessId',
+        required: false,
+        type: Number,
+        description:
+            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
+    })
     async findAll(
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
@@ -335,6 +342,8 @@ export class OrderController extends ControllerBase<OrderEntity> {
         @Query('dateBy') dateBy?: string,
         @Query('startDate') startDate?: string, // ISO format string
         @Query('endDate') endDate?: string, // ISO format string
+        @Query('businessId', new ParseIntPipe({ optional: true }))
+        businessId?: number,
     ): Promise<PaginatedResult<Order>> {
         return super.findAll(
             rawRelations,
@@ -347,6 +356,7 @@ export class OrderController extends ControllerBase<OrderEntity> {
             dateBy,
             startDate,
             endDate,
+            businessId,
         );
     }
 

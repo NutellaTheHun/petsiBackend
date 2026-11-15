@@ -77,7 +77,7 @@ export abstract class LocationScopedServiceBase<
 
     protected applyScope(
         query: SelectQueryBuilder<TEntity['__Entity']>,
-        options?: { locationId?: number },
+        options?: { locationId?: number; businessId?: number },
     ): void {
         super.applyScope(query, options);
 

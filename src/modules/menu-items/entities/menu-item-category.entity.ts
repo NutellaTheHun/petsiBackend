@@ -2,11 +2,14 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
+    JoinColumn,
+    ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { Business } from '../../businesses/entities/business.entity';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
 import { UpdateMenuItemCategoryDto } from '../dto/menu-item-category/update-menu-item-category.dto';
@@ -22,7 +25,7 @@ export type MenuItemCategoryEntity = EntityBase<
  * Product categories such as "Pie", "Pastry", "Merchandise", "Boxed Pastry"
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['businessId', 'name'])
 export class MenuItemCategory {
     @ApiProperty({
         example: 1,
@@ -32,15 +35,22 @@ export class MenuItemCategory {
     id: number;
 
     /**
-     * The Tenant this category belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
+     * The Business this category belongs to. Set on create and never changed.
+     * Restrict: a business that still has categories can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
-        description: 'The Tenant this entity belongs to',
+        description: 'The Business this entity belongs to',
     })
     @Column()
-    tenantId: number;
+    businessId: number;
 
     @ApiProperty({ example: 'Pastry', description: 'Name of the category' })
     @Column()

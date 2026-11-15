@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { HttpStatus, NotFoundException } from '@nestjs/common';
 import {
     EntityManager,
     FindOptionsWhere,
@@ -9,6 +9,7 @@ import {
 } from 'typeorm';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { PaginatedResult } from '../dto/paginated-result';
+import { AppHttpException } from '../exceptions/app-http-exception';
 import { DatabaseError } from '../exceptions/database-error';
 import { ValidationException } from '../validation/validation-exception';
 import {
@@ -143,6 +144,7 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         startDate?: string;
         endDate?: string;
         locationId?: number;
+        businessId?: number;
     }): Promise<PaginatedResult<TEntity['__Entity']>> {
         // Set options with default settings
         options = {
@@ -157,7 +159,8 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         // Unconditional (unlike applyFilters/applySearch/applyDate below, which only
         // run when the caller supplied the relevant option): tenant/location scoping
         // must never depend on the caller passing anything. See
-        // TenantScopedServiceBase/LocationScopedServiceBase.
+        // TenantScopedServiceBase/LocationScopedServiceBase. The optional business
+        // filter (options.businessId) is applied here too.
         this.applyScope(query, options);
 
         if (options.relations && options.relations.length > 0) {
@@ -376,22 +379,44 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
     }
 
     /**
-     * Default: no scoping. Overridden by `TenantScopedServiceBase`/
-     * `LocationScopedServiceBase` to filter every `findAll` query by the
-     * caller's tenant (and location). Unlike `applyFilters`/`applySearch`/
-     * `applyDate`, this always runs, regardless of what the caller passed in
+     * Always runs on `findAll`, regardless of what the caller passed in
      * `options` — a domain subclass overriding `applyFilters` for its own
-     * filters never affects this, since it's a distinct hook.
+     * filters never affects this, since it's a distinct hook. Overrides
+     * (`TenantScopedServiceBase`/`LocationScopedServiceBase`, which add the
+     * caller's tenant and location scoping) must call `super.applyScope`.
+     *
+     * The base applies the optional business filter: with
+     * `options.businessId`, only rows whose `businessId` column equals it.
+     * An entity without a `businessId` column rejects the filter with a 400
+     * `INVALID_REQUEST` rather than silently ignoring it. Omitted means every
+     * business, for every caller (it's a visibility filter, not a boundary).
      */
     protected applyScope(
-        _query: SelectQueryBuilder<TEntity['__Entity']>,
-        _options?: { locationId?: number },
+        query: SelectQueryBuilder<TEntity['__Entity']>,
+        options?: { locationId?: number; businessId?: number },
     ): void {
-        // Default: do nothing.
+        if (options?.businessId == null) {
+            return;
+        }
+        if (
+            !this.entityRepo.metadata.findColumnWithPropertyName('businessId')
+        ) {
+            throw new AppHttpException(
+                `${this.entityRepo.metadata.name} has no business to filter by`,
+                HttpStatus.BAD_REQUEST,
+                'INVALID_REQUEST',
+                { fields: ['businessId'] },
+            );
+        }
+        query.andWhere('entity.businessId = :businessId', {
+            businessId: options.businessId,
+        });
     }
 
     /**
-     * Default: no scoping. Overridden by `TenantScopedServiceBase`/
+     * Default: no scoping (a constant, so every caller shares one cache entry
+     * per set of `findAll` options; the business filter is one of those
+     * options and so already part of the key). Overridden by `TenantScopedServiceBase`/
      * `LocationScopedServiceBase` so that `ControllerBase`'s cache keys fold in
      * whatever part of the caller's identity affects query results (tenant,
      * and for location-scoped entities, the caller's authorized locations) —

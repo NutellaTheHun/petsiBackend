@@ -167,4 +167,4 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 
 ### Caching
 
-`ControllerBase` caches `findAll` and `findOne` results for 60 s using in-memory `CacheModule`. All `findAll` cache keys for a service prefix are tracked so they can be bulk-invalidated when create/update/remove runs. Cache lives in the container process; there is no shared external cache.
+`ControllerBase` caches `findAll` and `findOne` results for 60 s using in-memory `CacheModule`. All `findAll` cache keys for a service prefix are tracked so they can be bulk-invalidated when create/update/remove runs. The optional `businessId` filter is part of the `findAll` cache key. Cache lives in the container process; there is no shared external cache.

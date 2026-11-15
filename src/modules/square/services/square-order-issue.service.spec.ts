@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -78,6 +80,7 @@ describe('SquareOrderIssueService', () => {
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
     let location: Location;
     let otherLocation: Location;
     let connection: SquareConnection;
@@ -132,8 +135,12 @@ describe('SquareOrderIssueService', () => {
             tenant,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        business = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+        );
         const large = await sizeRepo.save({
-            tenantId: tenant.id,
+            businessId: business.id,
             name: `${P} Large`,
         });
         const pie = await menuItemRepo.save(
@@ -170,9 +177,10 @@ describe('SquareOrderIssueService', () => {
         await locationLinkRepo.delete({ tenantId: tenant.id });
         await connectionRepo.delete({ tenantId: tenant.id });
         await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
+        await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

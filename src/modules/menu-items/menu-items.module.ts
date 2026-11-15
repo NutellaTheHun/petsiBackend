@@ -1,6 +1,7 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Business } from '../businesses/entities/business.entity';
 import { DynamicPropertiesModule } from '../dynamic-properties/dynamic-properties.module';
 import { OrderCategory } from '../orders/entities/order-category.entity';
 import { OrderContainerItem } from '../orders/entities/order-container-item.entity';
@@ -41,6 +42,7 @@ import { MenuItemValidator } from './validators/menu-item.validator';
 @Module({
     imports: [
         TypeOrmModule.forFeature([
+            Business,
             MenuItemCategory,
             MenuItemSize,
             MenuItem,

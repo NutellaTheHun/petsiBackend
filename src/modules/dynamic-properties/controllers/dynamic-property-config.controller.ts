@@ -116,14 +116,42 @@ export class DynamicPropertyConfigController extends ControllerBase<DynamicPrope
     @ApiQuery({ name: 'offset', required: false, type: String })
     @ApiQuery({ name: 'sortBy', required: false, type: String })
     @ApiQuery({ name: 'sortOrder', required: false, enum: ['ASC', 'DESC'] })
+    @ApiQuery({
+        name: 'businessId',
+        required: false,
+        type: Number,
+        description:
+            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
+    })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
+        @Query('businessId', new ParseIntPipe({ optional: true }))
+        businessId?: number,
     ): Promise<PaginatedResult<DynamicPropertyConfig>> {
-        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
+        return super.findAll(
+            rawRelations,
+            limit,
+            cursor,
+            sortBy,
+            sortOrder,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            businessId,
+        );
     }
 
     @Get(':id')

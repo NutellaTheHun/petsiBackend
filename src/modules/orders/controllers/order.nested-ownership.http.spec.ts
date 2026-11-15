@@ -57,6 +57,7 @@ describe('order nested id ownership (HTTP)', () => {
     let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
     let otherBusiness: Business;
+    let homeBusiness: Business;
 
     let home: Fixture;
     let other: Fixture;
@@ -71,6 +72,7 @@ describe('order nested id ownership (HTTP)', () => {
     async function seedFixture(
         tenantId: number,
         locationId: number,
+        businessId: number,
         tag: string,
     ) {
         const category = await categoryRepo.save({
@@ -78,11 +80,11 @@ describe('order nested id ownership (HTTP)', () => {
             name: `${P}-${tag}-order-cat`,
         });
         const size = await sizeRepo.save({
-            tenantId,
+            businessId,
             name: `${P}-${tag}-size`,
         });
         const altSize = await sizeRepo.save({
-            tenantId,
+            businessId,
             name: `${P}-${tag}-alt-size`,
         });
         const menuItem = await menuItemRepo.save({
@@ -175,9 +177,15 @@ describe('order nested id ownership (HTTP)', () => {
         tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
 
+        homeBusiness = await seedBusiness(
+            locationRepo.manager.getRepository(Business),
+            P,
+            'home-business',
+        );
         home = await seedFixture(
             await testingUtil.getDefaultTenantId(),
             await testingUtil.getDefaultLocationId(),
+            homeBusiness.id,
             'home',
         );
         const otherTenant = await tenantRepo.save({
@@ -194,7 +202,12 @@ describe('order nested id ownership (HTTP)', () => {
             tenant: { id: otherTenant.id } as Tenant,
             name: `${P}-other-location`,
         });
-        other = await seedFixture(otherTenant.id, otherLocation.id, 'other');
+        other = await seedFixture(
+            otherTenant.id,
+            otherLocation.id,
+            otherBusiness.id,
+            'other',
+        );
 
         currentUser = userFor(home);
         ({ app, logger } = await createHttpTestApp(module, {
@@ -213,7 +226,7 @@ describe('order nested id ownership (HTTP)', () => {
         await tenantRepo.delete(other.tenantId);
         await locationRepo.manager
             .getRepository(Business)
-            .delete(otherBusiness.id);
+            .delete([otherBusiness.id, homeBusiness.id]);
         await app.close();
     });
 

@@ -1,3 +1,5 @@
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { ForbiddenException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -80,6 +82,7 @@ describe('ReportExecutionService', () => {
     let tenantRepo: Repository<Tenant>;
 
     let tenant: Tenant;
+    let business: Business;
     let menuItem: MenuItem;
     let menuItem2: MenuItem;
     let menuItemSize: MenuItemSize;
@@ -119,14 +122,22 @@ describe('ReportExecutionService', () => {
             locations: [],
         });
 
-        menuItemCategory = await menuItemCategoryRepo.save({
-            name: `${P}-pie`,
-            tenantId: tenant.id,
-        } as MenuItemCategory);
-        menuItemSize = await menuItemSizeRepo.save({
-            name: `${P}-regular`,
-            tenantId: tenant.id,
-        } as MenuItemSize);
+        business = await seedBusiness(
+            menuItemSizeRepo.manager.getRepository(Business),
+            P,
+        );
+        menuItemCategory = await menuItemCategoryRepo.save(
+            menuItemCategoryRepo.create({
+                name: `${P}-pie`,
+                businessId: business.id,
+            }),
+        );
+        menuItemSize = await menuItemSizeRepo.save(
+            menuItemSizeRepo.create({
+                name: `${P}-regular`,
+                businessId: business.id,
+            }),
+        );
         menuItem = await menuItemRepo.save({
             name: `${P}-apple-pie`,
             tenantId: tenant.id,
@@ -205,6 +216,9 @@ describe('ReportExecutionService', () => {
         await menuItemSizeRepo.delete(menuItemSize.id);
         await menuItemCategoryRepo.delete(menuItemCategory.id);
         await tenantRepo.delete(tenant.id);
+        await menuItemSizeRepo.manager
+            .getRepository(Business)
+            .delete(business.id);
     });
 
     beforeEach(() => {

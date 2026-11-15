@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { MenuItemCategoryBuilder } from '../builders/menu-item-category.builder';
 import { MenuItemContainerItemBuilder } from '../builders/menu-item-container-item.builder';
@@ -44,11 +46,34 @@ export class MenuItemTestingUtil {
 
         @InjectRepository(Tenant)
         private readonly tenantRepo: Repository<Tenant>,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
     ) {}
 
     /**
-     * MenuItemCategory/MenuItemSize/MenuItem/MenuItemContainerItem now require a
-     * tenantId (NOT NULL). Most consumers of this util (seed.service.ts,
+     * Sizes and categories belong to a business. Fixture helpers that aren't
+     * about business partitioning default to one shared fixture business
+     * (fixed name, reused across runs, never deleted). Specs that test
+     * partitioning seed their own business with `seedBusiness` and pass its id.
+     */
+    private static readonly DEFAULT_BUSINESS_NAME =
+        'Menu Item Testing Util Fixture Business';
+    private defaultBusinessId?: number;
+    public async getDefaultBusinessId(): Promise<number> {
+        if (this.defaultBusinessId === undefined) {
+            this.defaultBusinessId = (
+                await ensureBusiness(
+                    this.businessRepo,
+                    MenuItemTestingUtil.DEFAULT_BUSINESS_NAME,
+                )
+            ).id;
+        }
+        return this.defaultBusinessId;
+    }
+
+    /**
+     * MenuItem/MenuItemContainerItem still require a tenantId (NOT NULL). Most consumers of this util (seed.service.ts,
      * order/label/template testing utils) don't care about tenant scoping
      * themselves — they only need a valid tenantId to satisfy the column — so
      * this lazily provisions (or reuses, by fixed subdomain, across the whole
@@ -81,9 +106,10 @@ export class MenuItemTestingUtil {
     // Menu Item Size
     public async getTestMenuItemSizeEntities(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<MenuItemSize[]> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const sizeNames = getTestSizeNames();
         const results: MenuItemSize[] = [];
 
@@ -94,7 +120,7 @@ export class MenuItemTestingUtil {
             }
 
             const entity = await this.sizeBuilder.reset().name(name).build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             results.push(entity);
         }
         return results;
@@ -102,7 +128,7 @@ export class MenuItemTestingUtil {
 
     public async initMenuItemSizeTestDatabase(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<void> {
         if (this.menuItemSizeInit) {
             return;
@@ -114,7 +140,7 @@ export class MenuItemTestingUtil {
         );
         const sizes = await this.getTestMenuItemSizeEntities(
             testContext,
-            tenantId,
+            businessId,
         );
         for (const size of sizes) {
             if (await this.sizeRepo.findOne({ where: { name: size.name } })) {
@@ -132,9 +158,10 @@ export class MenuItemTestingUtil {
     // Menu Item Category
     public async getTestMenuItemCategoryEntities(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<MenuItemCategory[]> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const categoryNames = getTestCategoryNames();
         const results: MenuItemCategory[] = [];
 
@@ -148,7 +175,7 @@ export class MenuItemTestingUtil {
                 .reset()
                 .name(name)
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             results.push(entity);
         }
         return results;
@@ -156,7 +183,7 @@ export class MenuItemTestingUtil {
 
     public async initMenuItemCategoryTestDatabase(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<void> {
         if (this.menuItemCategoryInit) {
             return;
@@ -168,7 +195,7 @@ export class MenuItemTestingUtil {
         );
         const categories = await this.getTestMenuItemCategoryEntities(
             testContext,
-            tenantId,
+            businessId,
         );
         for (const category of categories) {
             if (
@@ -198,11 +225,8 @@ export class MenuItemTestingUtil {
         tenantId?: number,
     ): Promise<MenuItem[]> {
         const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        await this.initMenuItemSizeTestDatabase(testContext, effectiveTenantId);
-        await this.initMenuItemCategoryTestDatabase(
-            testContext,
-            effectiveTenantId,
-        );
+        await this.initMenuItemSizeTestDatabase(testContext);
+        await this.initMenuItemCategoryTestDatabase(testContext);
 
         const categoryIds = (await this.categoryRepo.find()).map(
             (cat) => cat.id,
@@ -451,9 +475,10 @@ export class MenuItemTestingUtil {
 
     public async seedCategories(
         P = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{ categories: MenuItemCategory[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestCategoryNames();
         const categories: MenuItemCategory[] = [];
         for (const name of names) {
@@ -462,7 +487,7 @@ export class MenuItemTestingUtil {
                 .reset()
                 .name(entityName)
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             categories.push(await this.categoryRepo.save(entity));
         }
         return { categories };
@@ -470,9 +495,10 @@ export class MenuItemTestingUtil {
 
     public async seedSizes(
         P = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{ sizes: MenuItemSize[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestSizeNames();
         const sizes: MenuItemSize[] = [];
         for (const name of names) {
@@ -481,7 +507,7 @@ export class MenuItemTestingUtil {
                 .reset()
                 .name(entityName)
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             sizes.push(await this.sizeRepo.save(entity));
         }
         return { sizes };
@@ -498,6 +524,7 @@ export class MenuItemTestingUtil {
     public async seedItems(
         P = '',
         tenantId?: number,
+        businessId?: number,
     ): Promise<{
         categories: MenuItemCategory[];
         sizes: MenuItemSize[];
@@ -506,8 +533,8 @@ export class MenuItemTestingUtil {
         varContainerItems: MenuItem[];
     }> {
         const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        const { categories } = await this.seedCategories(P, effectiveTenantId);
-        const { sizes } = await this.seedSizes(P, effectiveTenantId);
+        const { categories } = await this.seedCategories(P, businessId);
+        const { sizes } = await this.seedSizes(P, businessId);
 
         const singleNames = getTestItemNames();
         const singleItems: MenuItem[] = [];
