@@ -46,7 +46,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
 
     const at = (locationId: number, ...roles: string[]): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId, roles }],
     });
 
@@ -153,10 +153,10 @@ describe('square unresolved line + attention controllers (location scope + wirin
         it.each([
             ['an admin at the location', () => at(location.id, 'admin')],
             [
-                'a tenant admin',
+                'an owner',
                 (): TestUser => ({
                     tenantId: tenant.id,
-                    isTenantAdmin: true,
+                    isOwner: true,
                     locations: [],
                 }),
             ],
@@ -311,11 +311,11 @@ describe('square unresolved line + attention controllers (location scope + wirin
             unreviewedLinks: { variations: 1, modifiers: 1 },
         };
 
-        it('counts every location for a tenant admin', async () => {
+        it('counts every location for an owner', async () => {
             await seedAttention();
             currentUser = {
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             };
 

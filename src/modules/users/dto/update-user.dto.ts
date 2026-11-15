@@ -24,10 +24,10 @@ export class UpdateUserDto {
 
     @ApiPropertyOptional({
         description:
-            'Grants access to every location under the tenant without a per-location UserLocation assignment.',
+            'Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment.',
         example: false,
     })
     @IsBoolean()
     @IsOptional()
-    readonly isTenantAdmin?: boolean;
+    readonly isOwner?: boolean;
 }

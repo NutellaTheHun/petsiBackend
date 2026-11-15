@@ -370,7 +370,7 @@ export class SquareOrderIngestService {
             {
                 tenantId,
                 // A system writer may write at any of the tenant's locations.
-                isTenantAdmin: true,
+                isOwner: true,
                 userId: actorUserId,
                 locations: undefined,
                 roles: undefined,

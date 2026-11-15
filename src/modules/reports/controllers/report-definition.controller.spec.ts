@@ -108,7 +108,7 @@ describe('ReportDefinitionController (role enforcement)', () => {
             {
                 sub: 1,
                 tenantId: 1,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: 1, roles }],
             },
             { secret: TEST_JWT_SECRET },

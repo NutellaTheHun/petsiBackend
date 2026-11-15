@@ -33,7 +33,7 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
             tenantId: this.getTenantId(),
             name: dto.name,
             email: dto.email,
-            isTenantAdmin: dto.isTenantAdmin ?? false,
+            isOwner: dto.isOwner ?? false,
             password,
         });
         await manager.save(result);
@@ -43,7 +43,7 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
             tenantId: result.tenantId,
             name: result.name,
             email: result.email,
-            isTenantAdmin: result.isTenantAdmin,
+            isOwner: result.isOwner,
             createdAt: result.createdAt,
             updatedAt: result.updatedAt,
         } as User;
@@ -62,8 +62,8 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
             entity.password = await hashPassword(dto.password);
         }
 
-        if (dto.isTenantAdmin !== undefined) {
-            entity.isTenantAdmin = dto.isTenantAdmin;
+        if (dto.isOwner !== undefined) {
+            entity.isOwner = dto.isOwner;
         }
 
         if (dto.name !== undefined) {

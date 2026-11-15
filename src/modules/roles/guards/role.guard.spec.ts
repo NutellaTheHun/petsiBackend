@@ -53,7 +53,7 @@ describe('RoleGuard', () => {
     it('tenant-wide check passes when the required role is held at any location', () => {
         mockMetadata(['manager']);
         const context = buildContext({
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [
                 { locationId: 1, roles: ['staff'] },
                 { locationId: 2, roles: ['manager'] },
@@ -65,16 +65,16 @@ describe('RoleGuard', () => {
     it('tenant-wide check fails when the required role is held at no location', () => {
         mockMetadata(['admin']);
         const context = buildContext({
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: 1, roles: ['staff'] }],
         });
         expect(guard.canActivate(context)).toBe(false);
     });
 
-    it('isTenantAdmin passes regardless of location, even for a location-scoped route', () => {
+    it('isOwner passes regardless of location, even for a location-scoped route', () => {
         mockMetadata(['admin'], { source: 'params', key: 'locationId' });
         const context = buildContext(
-            { isTenantAdmin: true, locations: [] },
+            { isOwner: true, locations: [] },
             { params: { locationId: '99' } },
         );
         expect(guard.canActivate(context)).toBe(true);
@@ -84,7 +84,7 @@ describe('RoleGuard', () => {
         mockMetadata(['manager'], { source: 'params', key: 'locationId' });
         const context = buildContext(
             {
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [
                     { locationId: 1, roles: ['staff'] },
                     { locationId: 2, roles: ['manager'] },
@@ -99,7 +99,7 @@ describe('RoleGuard', () => {
         mockMetadata(['manager'], { source: 'params', key: 'locationId' });
         const context = buildContext(
             {
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: 1, roles: ['manager'] }],
             },
             { params: { locationId: '2' } },
@@ -111,7 +111,7 @@ describe('RoleGuard', () => {
         mockMetadata(['manager'], { source: 'body', key: 'locationId' });
         const context = buildContext(
             {
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: 5, roles: ['manager'] }],
             },
             { body: { locationId: 5 } },
@@ -123,7 +123,7 @@ describe('RoleGuard', () => {
         mockMetadata(['manager'], { source: 'params', key: 'locationId' });
         const context = buildContext(
             {
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: 5, roles: ['manager'] }],
             },
             { params: {} },
@@ -136,7 +136,7 @@ describe('RoleGuard', () => {
             mockMetadata(undefined, { source: 'body', key: 'locationId' });
             const context = buildContext(
                 {
-                    isTenantAdmin: false,
+                    isOwner: false,
                     locations: [{ locationId: 5, roles: ['staff'] }],
                 },
                 { body: { locationId: 5 } },
@@ -148,7 +148,7 @@ describe('RoleGuard', () => {
             mockMetadata(undefined, { source: 'body', key: 'locationId' });
             const context = buildContext(
                 {
-                    isTenantAdmin: false,
+                    isOwner: false,
                     locations: [{ locationId: 5, roles: ['manager'] }],
                 },
                 { body: { locationId: 6 } },
@@ -160,7 +160,7 @@ describe('RoleGuard', () => {
             mockMetadata(undefined, { source: 'body', key: 'locationId' });
             const context = buildContext(
                 {
-                    isTenantAdmin: false,
+                    isOwner: false,
                     locations: [{ locationId: 5, roles: ['manager'] }],
                 },
                 { body: {} },
@@ -168,10 +168,10 @@ describe('RoleGuard', () => {
             expect(guard.canActivate(context)).toBe(false);
         });
 
-        it('passes a tenant admin with no location assignments', () => {
+        it('passes an owner with no location assignments', () => {
             mockMetadata(undefined, { source: 'body', key: 'locationId' });
             const context = buildContext(
-                { isTenantAdmin: true, locations: [] },
+                { isOwner: true, locations: [] },
                 { body: { locationId: 6 } },
             );
             expect(guard.canActivate(context)).toBe(true);

@@ -42,7 +42,7 @@ import { TenantService } from '../services/tenant.service';
 /**
  * TODO(host-role): this controller must be guarded by a new host-level role,
  * not `ROLE_ADMIN`. Tenants are the host's customers — managing them is a
- * host/operator concern, and no user inside a tenant (tenant admins included)
+ * host/operator concern, and no user inside a tenant (owners included)
  * should reach these routes. Today `@Roles(ROLE_ADMIN)` over plain
  * `ServiceBase` lets any tenant's admin list, update or delete every tenant.
  * Host-side provisioning currently goes through `TenantProvisioningService`

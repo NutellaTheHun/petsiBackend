@@ -50,7 +50,7 @@ import { SettingsService } from '../services/settings.service';
  * 'locationId')` means writing a location override (locationId present)
  * requires MANAGER/ADMIN at that specific location, while writing a
  * tenant-wide default (locationId omitted) can only pass for a caller whose
- * JWT carries `isTenantAdmin: true` (RoleGuard's tenant-admin bypass is the
+ * JWT carries `isOwner: true` (RoleGuard's owner bypass is the
  * only way past a `@LocationScope` check with no resolvable target
  * location). `update`/`remove` don't need `@LocationScope` at all — they
  * act on an existing row by id, and `SettingsService` (via

@@ -86,7 +86,7 @@ export class SquareOrderIssue {
     /**
      * The Petsi location the order belongs to, for location-scoped access:
      * the location link's, or the existing order's. Null when neither exists
-     * (a `location_unmapped` order never imported), so only tenant admins
+     * (a `location_unmapped` order never imported), so only owners
      * can reach it.
      */
     @Column({ type: 'int', nullable: true })

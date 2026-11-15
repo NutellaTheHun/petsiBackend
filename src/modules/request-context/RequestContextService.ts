@@ -16,7 +16,7 @@ export interface RequestContextValues {
     userId?: number;
     roles?: string[];
     tenantId?: number;
-    isTenantAdmin?: boolean;
+    isOwner?: boolean;
     locations?: { locationId: number; roles: string[] }[];
     /**
      * Set by system writers acting on Square's behalf (the webhook path), so

@@ -183,7 +183,7 @@ describe('SquareOrderIssueService', () => {
         // manager at `location` (RoleGuard has already authorized the route)
         requestContext.setContext({
             tenantId: undefined,
-            isTenantAdmin: undefined,
+            isOwner: undefined,
             userId: undefined,
             locations: undefined,
         });
@@ -202,7 +202,7 @@ describe('SquareOrderIssueService', () => {
     const asManager = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             userId: ACTOR_USER_ID,
             locations: [{ locationId: location.id, roles: ['manager'] }],
         });

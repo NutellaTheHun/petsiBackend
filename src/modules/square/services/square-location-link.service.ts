@@ -15,7 +15,7 @@ import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareLocationImportService } from './square-location-import.service';
 
 /**
- * The tenant admin's actions on location links: list, map/unmap, create a
+ * The owner's actions on location links: list, map/unmap, create a
  * Petsi location from a Square one, enable/disable. Every method scopes to the
  * caller's tenant; a link in another tenant is a 404. Rows are created only by
  * `SquareLocationSyncService`.

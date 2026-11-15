@@ -101,7 +101,7 @@ describe('createHttpTestApp', () => {
         });
 
         it('passes a non-public route with a user (200)', async () => {
-            currentUser = { tenantId: 1, isTenantAdmin: false, locations: [] };
+            currentUser = { tenantId: 1, isOwner: false, locations: [] };
             await request(app.getHttpServer())
                 .get('/harness-probe/authed')
                 .expect(200);

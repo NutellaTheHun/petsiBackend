@@ -16,7 +16,7 @@ import { TenantValidator } from './validators/tenant.validator';
         CacheModule.register(),
         RequestContextModule,
     ],
-    // TODO(host-role): TenantController is reachable by tenant admins; it must
+    // TODO(host-role): TenantController is reachable by owners; it must
     // be guarded by a new host-level role. See the note on TenantController.
     controllers: [TenantController],
     providers: [

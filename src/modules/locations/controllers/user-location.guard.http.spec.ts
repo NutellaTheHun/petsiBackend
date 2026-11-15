@@ -51,7 +51,7 @@ describe('user location controller (location scope enforcement)', () => {
     it('rejects an admin at one location assigning users at another with 403', async () => {
         currentUser = {
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['admin'] }],
         };
         expect((await post({ locationId: locationB.id })).status).toBe(403);
@@ -60,7 +60,7 @@ describe('user location controller (location scope enforcement)', () => {
     it('rejects a caller assigned to the location without the admin role there with 403', async () => {
         currentUser = {
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [
                 { locationId: locationA.id, roles: ['admin'] },
                 { locationId: locationB.id, roles: ['manager'] },
@@ -72,7 +72,7 @@ describe('user location controller (location scope enforcement)', () => {
     it('lets an admin at the target location through to validation', async () => {
         currentUser = {
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['admin'] }],
         };
         expect((await post({ locationId: locationA.id })).status).toBe(400);

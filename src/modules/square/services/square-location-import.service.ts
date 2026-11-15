@@ -60,7 +60,7 @@ export function importQueries(now: Date): Square.SearchOrdersQuery[] {
  * open and recently completed pickup and delivery orders (`importQueries`),
  * keep those due today or later in
  * the link's timezone, and ingest each one as the triggering user. Run when a
- * tenant admin enables a link and by the manual "Re-sync location" action;
+ * owner enables a link and by the manual "Re-sync location" action;
  * never from a sync, the OAuth callback or a cron. Idempotent through
  * ingest's dedupe and version checks.
  */
@@ -87,7 +87,7 @@ export class SquareLocationImportService {
     }
 
     /**
-     * @param actorUserId the tenant admin who triggered it; recorded as the
+     * @param actorUserId the owner who triggered it; recorded as the
      * revision actor on every order written.
      * @param now injectable for specs; the import window is relative to it.
      */

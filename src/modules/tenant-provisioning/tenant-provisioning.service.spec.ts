@@ -60,7 +60,7 @@ describe('TenantProvisioningService', () => {
     describe('provisionTenant', () => {
         let result: ProvisionTenantResult;
 
-        it('provisions a tenant, its first location, its role set and a tenant-admin user in one call', async () => {
+        it('provisions a tenant, its first location, its role set and an owner user in one call', async () => {
             result = await service.provisionTenant({
                 tenantName: `${P}-tenant-a`,
                 subdomain: `${P}-subdomain-a`,
@@ -76,17 +76,17 @@ describe('TenantProvisioningService', () => {
                 [ROLE_ADMIN, ROLE_MANAGER, ROLE_STAFF].sort(),
             );
             expect(result.adminUser.id).toBeDefined();
-            expect(result.adminUser.isTenantAdmin).toBe(true);
+            expect(result.adminUser.isOwner).toBe(true);
         });
 
-        it('does not create a UserLocation row for the tenant-admin (isTenantAdmin alone grants every location)', async () => {
+        it('does not create a UserLocation row for the owner (isOwner alone grants every location)', async () => {
             const assignments = await userLocationRepo.find({
                 where: { user: { id: result.adminUser.id } },
             });
             expect(assignments).toEqual([]);
         });
 
-        it('lets the provisioned tenant-admin log in on the new tenant immediately', async () => {
+        it('lets the provisioned owner log in on the new tenant immediately', async () => {
             const loginResult = await authService.signIn(
                 `${P}-owner`,
                 'ownerPass123',
@@ -99,7 +99,7 @@ describe('TenantProvisioningService', () => {
                 loginResult.access_token,
             );
             expect(payload.tenantId).toBe(result.tenant.id);
-            expect(payload.isTenantAdmin).toBe(true);
+            expect(payload.isOwner).toBe(true);
             expect(payload.locations).toEqual([]);
         });
 

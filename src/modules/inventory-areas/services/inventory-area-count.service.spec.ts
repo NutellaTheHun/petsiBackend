@@ -75,7 +75,7 @@ describe('Inventory area count service', () => {
     const setAdminContext = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 
@@ -613,7 +613,7 @@ describe('Inventory area count service', () => {
         it("createEntity rejects a caller not authorized for the target area's (derived) location", async () => {
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [],
             });
             await expect(createSeededCount(areas[0].id)).rejects.toThrow(
@@ -641,10 +641,10 @@ describe('Inventory area count service', () => {
             await areaRepo.delete(otherArea.id);
         });
 
-        it('isTenantAdmin bypasses per-location authorization when deriving the location from the target area', async () => {
+        it('isOwner bypasses per-location authorization when deriving the location from the target area', async () => {
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
             const count = await createSeededCount(areas[0].id);

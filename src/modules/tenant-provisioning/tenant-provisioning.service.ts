@@ -30,16 +30,16 @@ export interface ProvisionTenantResult {
 /**
  * Provisions a brand-new tenant end-to-end: the `Tenant` row, its first
  * `Location`, its own `admin`/`manager`/`staff` `Role` rows, and a first
- * tenant-admin `User`. Writes go straight through the repositories rather
+ * owner `User`. Writes go straight through the repositories rather
  * than the domain `ServiceBase`s, the same way `SeedService`
  * (`src/modules/seed/seed.service.ts`) seeds roles/users — `RoleService`/
  * `UserService` extend `TenantScopedServiceBase`, which stamps `tenantId`
  * from `RequestContextService`, and there is no request/CLS context to read
  * that from when this runs out-of-band via `NestFactory.createApplicationContext`.
  *
- * The provisioned admin user is `isTenantAdmin: true` and deliberately gets
+ * The provisioned admin user is `isOwner: true` and deliberately gets
  * no `UserLocation` row: per `LocationScopedServiceBase.isLocationAuthorized`,
- * `isTenantAdmin` alone grants access to every location under the tenant.
+ * `isOwner` alone grants access to every location under the tenant.
  */
 @Injectable()
 export class TenantProvisioningService {
@@ -94,7 +94,7 @@ export class TenantProvisioningService {
             name: input.adminName,
             password: await hashPassword(input.adminPassword),
             email: input.adminEmail ?? null,
-            isTenantAdmin: true,
+            isOwner: true,
         });
 
         return { tenant, location, roles, adminUser };

@@ -27,7 +27,7 @@ import { SquareLocationImportResultDto } from '../dto/square-location-import-res
 import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { UpdateSquareLocationLinkEnabledDto } from '../dto/update-square-location-link-enabled.dto';
 import { UpdateSquareLocationLinkLocationDto } from '../dto/update-square-location-link-location.dto';
-import { TenantAdminGuard } from '../guards/tenant-admin.guard';
+import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { SquareLocationLinkService } from '../services/square-location-link.service';
 
 /**
@@ -38,9 +38,9 @@ export const SQUARE_RESYNC_THROTTLE = { limit: 3, ttl: 60_000 };
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@UseGuards(TenantAdminGuard)
+@UseGuards(OwnerGuard)
 @ApiForbiddenResponse({
-    description: 'Caller is not a tenant admin',
+    description: 'Caller is not an owner',
 })
 @Controller('square/location-links')
 export class SquareLocationLinkController {
@@ -50,7 +50,7 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Lists the tenant's Square locations and their mapping (tenant admins)",
+            "Lists the tenant's Square locations and their mapping (owners)",
     })
     @ApiOkResponse({ type: [SquareLocationLinkDto] })
     async findAll(): Promise<SquareLocationLinkDto[]> {
@@ -61,7 +61,7 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Maps a Square location to a Petsi location, or unmaps and disables it with null (tenant admins)',
+            'Maps a Square location to a Petsi location, or unmaps and disables it with null (owners)',
     })
     @ApiOkResponse({ type: SquareLocationLinkDto })
     @ApiBadRequestResponse({
@@ -79,7 +79,7 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({
         summary:
-            'Creates a Petsi location named after the Square location and maps the link to it (tenant admins)',
+            'Creates a Petsi location named after the Square location and maps the link to it (owners)',
     })
     @ApiCreatedResponse({ type: SquareLocationLinkDto })
     @ApiNotFoundResponse({ description: 'No such location link' })
@@ -93,7 +93,7 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Enables or disables importing a Square location's orders; enabling runs the initial import (tenant admins)",
+            "Enables or disables importing a Square location's orders; enabling runs the initial import (owners)",
     })
     @ApiOkResponse({ type: SquareLocationLinkDto })
     @ApiBadRequestResponse({
@@ -116,7 +116,7 @@ export class SquareLocationLinkController {
     @Throttle({ default: SQUARE_RESYNC_THROTTLE })
     @ApiOperation({
         summary:
-            "Re-imports an enabled Square location's upcoming orders, e.g. after an outage; safe to repeat (tenant admins, rate-limited)",
+            "Re-imports an enabled Square location's upcoming orders, e.g. after an outage; safe to repeat (owners, rate-limited)",
     })
     @ApiOkResponse({ type: SquareLocationImportResultDto })
     @ApiBadRequestResponse({

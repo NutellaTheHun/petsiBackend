@@ -15,7 +15,7 @@ export interface JwtPayload {
     sub?: number;
     username?: string;
     tenantId?: number;
-    isTenantAdmin?: boolean;
+    isOwner?: boolean;
     locations?: LocationClaim[];
 }
 

@@ -16,7 +16,7 @@ export class RoleGuard implements CanActivate {
      * locations. `@LocationScope` (with or without `@Roles`): the caller must
      * be assigned to the target location, and hold one of the roles there if
      * any are required. A target locationId that can't be resolved from the
-     * request is denied. Tenant admins pass both checks.
+     * request is denied. Owners pass both checks.
      */
     canActivate(context: ExecutionContext): boolean {
         const requiredRoles =
@@ -37,7 +37,7 @@ export class RoleGuard implements CanActivate {
         if (!user) {
             return false;
         }
-        if (user.isTenantAdmin === true) {
+        if (user.isOwner === true) {
             return true;
         }
 

@@ -204,13 +204,13 @@ describe('Seed Service', () => {
         // inventory areas — InventoryAreaService/InventoryAreaCountService/
         // InventoryAreaItemService are all tenant/location-scoped
         // (TenantScopedServiceBase/LocationScopedServiceBase) — read as the
-        // fixture tenant-admin so findAll sees every location's seeded rows
+        // fixture owner so findAll sees every location's seeded rows
         // under that tenant.
         const fixtureLocation =
             await inventoryAreaTestUtil.getDefaultLocation();
         requestContext.setContext({
             tenantId: fixtureLocation.tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 
@@ -277,12 +277,12 @@ describe('Seed Service', () => {
         // Orders — Order/OrderMenuItem/OrderContainerItem are tenant/location-
         // scoped (LocationScopedServiceBase), OrderCategory is tenant-scoped
         // (TenantScopedServiceBase); all read as the OrderTestingUtil fixture
-        // tenant-admin so findAll sees every seeded row.
+        // owner so findAll sees every seeded row.
         const orderFixtureTenantId =
             await orderTestingUtil.getDefaultTenantId();
         requestContext.setContext({
             tenantId: orderFixtureTenantId,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
         const orders = await orderService.findAll();
@@ -326,13 +326,13 @@ describe('Seed Service', () => {
         expect(templateItems.items.length).toBeGreaterThan(0);
 
         // RoleService/UserService are tenant-scoped (TenantScopedServiceBase) —
-        // read as the SeedService fixture tenant-admin so findAll sees the
+        // read as the SeedService fixture owner so findAll sees the
         // seeded admin/manager/staff roles and accounts.
         const { tenant: seedFixtureTenant } =
             await seedService.getSeedFixtureLocation();
         requestContext.setContext({
             tenantId: seedFixtureTenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 

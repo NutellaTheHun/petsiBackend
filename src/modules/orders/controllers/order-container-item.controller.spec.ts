@@ -64,7 +64,7 @@ describe('order container item controller', () => {
         const fixtureTenantId = await testingUtil.getDefaultTenantId();
         requestContext.setContext({
             tenantId: fixtureTenantId,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 

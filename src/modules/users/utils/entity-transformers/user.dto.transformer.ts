@@ -10,7 +10,7 @@ export function userToUpdateDto(
         name: user.name,
         password: user.password,
         email: user.email ?? null,
-        isTenantAdmin: user.isTenantAdmin,
+        isOwner: user.isOwner,
         ...merge,
     });
 }

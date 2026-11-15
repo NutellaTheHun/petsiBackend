@@ -131,7 +131,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     /** A manager resolving lines (the services read the tenant and user from the context). */
     const asManager = <T>(fn: () => Promise<T>) =>
         requestContext.runWithContext(
-            { tenantId: tenant.id, isTenantAdmin: true, userId: MANAGER_ID },
+            { tenantId: tenant.id, isOwner: true, userId: MANAGER_ID },
             fn,
         );
 
@@ -196,7 +196,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
     const setFrozen = (orderId: number, isFrozen: boolean) =>
         requestContext.runWithContext(
-            { tenantId: tenant.id, isTenantAdmin: true },
+            { tenantId: tenant.id, isOwner: true },
             () =>
                 orderService.update(
                     orderId,
@@ -311,7 +311,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         // Ingest runs without a request context (webhooks, import)
         requestContext.setContext({
             tenantId: undefined,
-            isTenantAdmin: undefined,
+            isOwner: undefined,
             userId: undefined,
             locations: undefined,
         });

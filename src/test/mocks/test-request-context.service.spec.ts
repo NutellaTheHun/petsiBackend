@@ -13,13 +13,13 @@ describe('TestRequestContextService', () => {
         expect(service.get<string[]>('roles')).toEqual(['admin']);
     });
 
-    it('sets and reads back tenantId, isTenantAdmin, and locations via setContext', () => {
+    it('sets and reads back tenantId, isOwner, and locations via setContext', () => {
         const locations = [{ locationId: 2, roles: ['manager'] }];
 
-        service.setContext({ tenantId: 5, isTenantAdmin: true, locations });
+        service.setContext({ tenantId: 5, isOwner: true, locations });
 
         expect(service.get<number>('tenantId')).toEqual(5);
-        expect(service.get<boolean>('isTenantAdmin')).toEqual(true);
+        expect(service.get<boolean>('isOwner')).toEqual(true);
         expect(service.get<typeof locations>('locations')).toEqual(locations);
     });
 

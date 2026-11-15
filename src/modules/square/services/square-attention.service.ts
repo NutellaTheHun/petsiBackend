@@ -14,7 +14,7 @@ import { SquareVariationLink } from '../entities/square-variation-link.entity';
 /**
  * The attention queue as data (there are no notifications): per-location
  * pending lines and open issues, limited to the locations whose orders the
- * caller can read (all of them for a tenant admin), plus tenant-wide counts
+ * caller can read (all of them for an owner), plus tenant-wide counts
  * of unmapped and unreviewed links. Deleted and archived links are hidden
  * from the mapping view, so they aren't counted.
  */
@@ -136,9 +136,9 @@ export class SquareAttentionService {
         );
     }
 
-    /** Null for a tenant admin (every location), else the assigned ones. */
+    /** Null for an owner (every location), else the assigned ones. */
     private readableLocationIds(): number[] | null {
-        if (this.requestContextService.get<boolean>('isTenantAdmin') === true) {
+        if (this.requestContextService.get<boolean>('isOwner') === true) {
             return null;
         }
         return (

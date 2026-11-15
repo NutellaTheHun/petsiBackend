@@ -51,7 +51,7 @@ export class AuthService {
             sub: user.id,
             username: user.name,
             tenantId: user.tenantId,
-            isTenantAdmin: user.isTenantAdmin,
+            isOwner: user.isOwner,
             locations,
         };
 

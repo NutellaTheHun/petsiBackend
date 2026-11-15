@@ -21,15 +21,15 @@ import {
 import { SquareAuthorizeUrlDto } from '../dto/square-authorize-url.dto';
 import { SquareConnectionStatusDto } from '../dto/square-connection-status.dto';
 import { UpdateSquareDefaultCategoryDto } from '../dto/update-square-default-category.dto';
-import { TenantAdminGuard } from '../guards/tenant-admin.guard';
+import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { SquareConnectionService } from '../services/square-connection.service';
 import { SquareOAuthService } from '../services/square-oauth.service';
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@UseGuards(TenantAdminGuard)
+@UseGuards(OwnerGuard)
 @ApiForbiddenResponse({
-    description: 'Caller is not a tenant admin',
+    description: 'Caller is not an owner',
 })
 @Controller('square/connection')
 export class SquareConnectionController {
@@ -41,8 +41,7 @@ export class SquareConnectionController {
     @Get()
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
-        summary:
-            "Returns the tenant's Square connection status (tenant admins)",
+        summary: "Returns the tenant's Square connection status (owners)",
     })
     @ApiOkResponse({ type: SquareConnectionStatusDto })
     async getStatus(): Promise<SquareConnectionStatusDto> {
@@ -53,7 +52,7 @@ export class SquareConnectionController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Starts connecting Square: returns the Square authorize URL to navigate to (tenant admins)',
+            'Starts connecting Square: returns the Square authorize URL to navigate to (owners)',
     })
     @ApiOkResponse({ type: SquareAuthorizeUrlDto })
     async authorize(): Promise<SquareAuthorizeUrlDto> {
@@ -64,7 +63,7 @@ export class SquareConnectionController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Disconnects Square: revokes access and keeps all mappings for a later reconnect (tenant admins)',
+            'Disconnects Square: revokes access and keeps all mappings for a later reconnect (owners)',
     })
     @ApiOkResponse({ type: SquareConnectionStatusDto })
     @ApiConflictResponse({ description: 'SQUARE_NOT_CONNECTED' })
@@ -76,7 +75,7 @@ export class SquareConnectionController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Sets or clears the order category stamped on imported orders (tenant admins)',
+            'Sets or clears the order category stamped on imported orders (owners)',
     })
     @ApiOkResponse({ type: SquareConnectionStatusDto })
     @ApiBadRequestResponse({

@@ -74,7 +74,7 @@ describe('order revision history (controller)', () => {
         fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
             tenantId: fixtureTenantId,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 
@@ -290,7 +290,7 @@ describe('order revision history (controller)', () => {
         try {
             requestContext.setContext({
                 tenantId: otherTenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
             await expect(
@@ -306,7 +306,7 @@ describe('order revision history (controller)', () => {
             await tenantRepo.delete(otherTenant.id);
             requestContext.setContext({
                 tenantId: fixtureTenantId,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
         }
@@ -336,11 +336,11 @@ describe('order revision history (controller)', () => {
         createdOrderIds.push(created.id);
 
         try {
-            // Same tenant, but not a tenant admin and no UserLocation
+            // Same tenant, but not an owner and no UserLocation
             // assignment for the fixture location.
             requestContext.setContext({
                 tenantId: fixtureTenantId,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [],
             });
             await expect(
@@ -355,7 +355,7 @@ describe('order revision history (controller)', () => {
         } finally {
             requestContext.setContext({
                 tenantId: fixtureTenantId,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
         }

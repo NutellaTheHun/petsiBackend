@@ -55,7 +55,7 @@ describe('UserLocationController', () => {
 
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: location.id, roles: ['staff'] }],
         });
     });

@@ -43,10 +43,10 @@ export class User {
     @ApiProperty({
         example: false,
         description:
-            'Grants access to every current and future location under the tenant without a per-location UserLocation assignment',
+            'Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment',
     })
     @Column({ default: false })
-    isTenantAdmin: boolean;
+    isOwner: boolean;
 
     @ApiProperty({
         example: '2025-06-05T23:00:17.814Z',

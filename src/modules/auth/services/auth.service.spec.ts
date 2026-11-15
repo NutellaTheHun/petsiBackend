@@ -84,7 +84,7 @@ describe('AuthService', () => {
             result.access_token,
         );
         expect(payload.tenantId).toBe(tenant.id);
-        expect(payload.isTenantAdmin).toBe(false);
+        expect(payload.isOwner).toBe(false);
         expect(payload.locations).toEqual([]);
         expect(payload.roles).toBeUndefined();
         expect(payload.features).toBeUndefined();

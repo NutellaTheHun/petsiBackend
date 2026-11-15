@@ -62,7 +62,7 @@ describe('order nested id ownership (HTTP)', () => {
 
     const userFor = (f: Fixture): TestUser => ({
         tenantId: f.tenantId,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId: f.locationId, roles: ['staff'] }],
     });
 

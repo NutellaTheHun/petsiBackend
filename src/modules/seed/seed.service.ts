@@ -331,7 +331,7 @@ export class SeedService {
                 name: 'admin',
                 password: pwrd,
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
             });
         }
         await this.ensureUserLocation(tenant.id, location.id, adminUser, [

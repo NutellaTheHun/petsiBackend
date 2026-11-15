@@ -41,15 +41,15 @@ export class UserChangeDetector extends ChangeDetectorBase<
         }
 
         if (
-            dto.isTenantAdmin !== undefined &&
-            !this.unchanged(entity.isTenantAdmin, dto.isTenantAdmin)
+            dto.isOwner !== undefined &&
+            !this.unchanged(entity.isOwner, dto.isOwner)
         ) {
-            patch.isTenantAdmin = dto.isTenantAdmin;
+            patch.isOwner = dto.isOwner;
             changes.push({
                 op: 'scalar',
-                path: 'isTenantAdmin',
-                previousValue: entity.isTenantAdmin,
-                nextValue: dto.isTenantAdmin,
+                path: 'isOwner',
+                previousValue: entity.isOwner,
+                nextValue: dto.isOwner,
             });
         }
 

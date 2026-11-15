@@ -31,7 +31,7 @@ describe('square catalog controller (access + wiring)', () => {
 
     const withRoles = (...roles: string[]): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId: location.id, roles }],
     });
 
@@ -172,10 +172,10 @@ describe('square catalog controller (access + wiring)', () => {
         ['an admin at a location', () => withRoles('admin')],
         ['a manager at a location', () => withRoles('manager')],
         [
-            'a tenant admin',
+            'an owner',
             (): TestUser => ({
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             }),
         ],

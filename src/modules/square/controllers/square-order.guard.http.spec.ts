@@ -34,7 +34,7 @@ describe('square order controller (location scope + wiring)', () => {
 
     const at = (locationId: number, ...roles: string[]): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId, roles }],
     });
 
@@ -112,10 +112,10 @@ describe('square order controller (location scope + wiring)', () => {
         ['a manager at the location', () => at(location.id, 'manager')],
         ['an admin at the location', () => at(location.id, 'admin')],
         [
-            'a tenant admin',
+            'an owner',
             (): TestUser => ({
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             }),
         ],

@@ -12,7 +12,7 @@ describe('UserChangeDetector', () => {
             name: 'Alice',
             email: 'a@example.com',
             password: 'hashed',
-            isTenantAdmin: false,
+            isOwner: false,
         }) as User;
 
     const dtoNoPassword = (user: User) =>
@@ -47,15 +47,15 @@ describe('UserChangeDetector', () => {
         expect(result.patch).toEqual({ email: 'new@example.com' });
     });
 
-    it('detects isTenantAdmin change', () => {
+    it('detects isOwner change', () => {
         const entity = baseEntity();
         const dto = userToUpdateDto(entity, {
-            isTenantAdmin: true,
+            isOwner: true,
             password: undefined,
         });
         const result = detector.detect(entity, dto);
         expect(result.hasChanges).toBe(true);
-        expect(result.patch).toEqual({ isTenantAdmin: true });
+        expect(result.patch).toEqual({ isOwner: true });
     });
 
     it('treats defined password in dto as a change', () => {

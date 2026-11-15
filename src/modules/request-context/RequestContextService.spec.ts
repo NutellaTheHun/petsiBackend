@@ -10,17 +10,17 @@ describe('RequestContextService (via TenantsModule testing wiring)', () => {
         contextService = module.get(RequestContextService);
     });
 
-    it('sets and reads back tenantId, isTenantAdmin, and locations', () => {
+    it('sets and reads back tenantId, isOwner, and locations', () => {
         const locations = [{ locationId: 1, roles: ['manager'] }];
 
         contextService.run(() => {}, {
             tenantId: 5,
-            isTenantAdmin: true,
+            isOwner: true,
             locations,
         });
 
         expect(contextService.get<number>('tenantId')).toEqual(5);
-        expect(contextService.get<boolean>('isTenantAdmin')).toEqual(true);
+        expect(contextService.get<boolean>('isOwner')).toEqual(true);
         expect(contextService.get<typeof locations>('locations')).toEqual(
             locations,
         );

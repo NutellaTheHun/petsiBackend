@@ -32,9 +32,9 @@ describe('square location link controller (access + wiring)', () => {
     let location: Location;
     let currentUser: TestUser | undefined;
 
-    const tenantAdmin = (): TestUser => ({
+    const owner = (): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: true,
+        isOwner: true,
         locations: [],
     });
 
@@ -65,7 +65,7 @@ describe('square location link controller (access + wiring)', () => {
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = tenantAdmin();
+        currentUser = owner();
         fake.reset();
         // Enabling and re-syncing search Square; no orders come back
         fake.tenantApi.orders.search = () => Promise.resolve({});
@@ -205,10 +205,10 @@ describe('square location link controller (access + wiring)', () => {
     ] as const;
 
     describe.each(routes)('%s', (_route, send) => {
-        it('rejects a location admin who is not a tenant admin with 403', async () => {
+        it('rejects a location admin who is not an owner with 403', async () => {
             currentUser = {
                 tenantId: tenant.id,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: location.id, roles: ['admin'] }],
             };
             expect((await send()).status).toBe(403);

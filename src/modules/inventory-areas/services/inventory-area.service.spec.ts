@@ -57,7 +57,7 @@ describe('Inventory area service', () => {
     const setNormalContext = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['staff'] }],
         });
 
@@ -287,10 +287,10 @@ describe('Inventory area service', () => {
             );
         });
 
-        it('isTenantAdmin bypasses location authorization within the same tenant', async () => {
+        it('isOwner bypasses location authorization within the same tenant', async () => {
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
 

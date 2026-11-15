@@ -115,7 +115,7 @@ describe('ReportExecutionService', () => {
         // needed here, locationId has no FK constraint.
         testContextService.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 

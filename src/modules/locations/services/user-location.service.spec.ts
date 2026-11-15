@@ -64,7 +64,7 @@ describe('user location service', () => {
     const setNormalContext = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['staff'] }],
         });
 
@@ -229,7 +229,7 @@ describe('user location service', () => {
         it('reflects distinct role sets per location for the same user', async () => {
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
 
@@ -296,10 +296,10 @@ describe('user location service', () => {
             ).rejects.toThrow(NotFoundException);
         });
 
-        it('isTenantAdmin bypasses location authorization within the same tenant', async () => {
+        it('isOwner bypasses location authorization within the same tenant', async () => {
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
 

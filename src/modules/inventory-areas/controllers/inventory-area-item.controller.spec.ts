@@ -61,7 +61,7 @@ describe('inventory area item controller', () => {
         const defaultLocation = await testingUtil.getDefaultLocation();
         requestContext.setContext({
             tenantId: defaultLocation.tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 

@@ -51,7 +51,7 @@ describe('order DTO shape failures (HTTP)', () => {
         locationId = await testingUtil.getDefaultLocationId();
         const currentUser: TestUser = {
             tenantId,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId, roles: ['staff'] }],
         };
 

@@ -75,7 +75,7 @@ describe('RecurringOrderScheduleService', () => {
         it('findOne throws NotFoundException for a schedule belonging to a different tenant', async () => {
             requestContext.setContext({
                 tenantId: fixtureTenantId + 999_999,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
 
@@ -84,10 +84,10 @@ describe('RecurringOrderScheduleService', () => {
             );
         });
 
-        it("findOne rejects a non-admin caller not assigned to the schedule's location, isTenantAdmin bypasses that check", async () => {
+        it("findOne rejects a non-admin caller not assigned to the schedule's location, isOwner bypasses that check", async () => {
             requestContext.setContext({
                 tenantId: fixtureTenantId,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [],
             });
             await expect(service.findOne(schedule.id)).rejects.toThrow(
@@ -96,7 +96,7 @@ describe('RecurringOrderScheduleService', () => {
 
             requestContext.setContext({
                 tenantId: fixtureTenantId,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             });
             const result = await service.findOne(schedule.id);

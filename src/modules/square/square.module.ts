@@ -31,7 +31,7 @@ import { SquareSizeAlias } from './entities/square-size-alias.entity';
 import { SquareUnresolvedLine } from './entities/square-unresolved-line.entity';
 import { SquareVariationLink } from './entities/square-variation-link.entity';
 import { SquareWebhookReceipt } from './entities/square-webhook-receipt.entity';
-import { TenantAdminGuard } from './guards/tenant-admin.guard';
+import { OwnerGuard } from '../../common/guards/owner.guard';
 import { SquareCatalogDerivationService } from './services/square-catalog-derivation.service';
 import { SquareCatalogSyncService } from './services/square-catalog-sync.service';
 import { SquareCatalogMappingService } from './services/square-catalog-mapping.service';
@@ -123,7 +123,7 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareUnresolvedLineService,
         SquareAttentionService,
         SquareOrderDetachService,
-        TenantAdminGuard,
+        OwnerGuard,
         SquareTestUtil,
     ],
     exports: [

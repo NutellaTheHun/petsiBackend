@@ -125,10 +125,10 @@ describe('SquareOrderIngestService', () => {
     let cherryPie: MenuItem;
     let scone: MenuItem;
 
-    /** Staff and controller calls run as a tenant admin. */
+    /** Staff and controller calls run as an owner. */
     const asStaff = <T>(fn: () => Promise<T>) =>
         requestContext.runWithContext(
-            { tenantId: tenant.id, isTenantAdmin: true },
+            { tenantId: tenant.id, isOwner: true },
             fn,
         );
 
@@ -275,7 +275,7 @@ describe('SquareOrderIngestService', () => {
         // Ingest runs without a request context (webhooks, import)
         requestContext.setContext({
             tenantId: undefined,
-            isTenantAdmin: undefined,
+            isOwner: undefined,
             userId: undefined,
             locations: undefined,
         });

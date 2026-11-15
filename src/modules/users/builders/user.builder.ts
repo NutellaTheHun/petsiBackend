@@ -19,8 +19,8 @@ export class UserBuilder extends BuilderBase<User> {
         if (dto.password !== undefined) {
             this.password(dto.password);
         }
-        if (dto.isTenantAdmin !== undefined) {
-            this.isTenantAdmin(dto.isTenantAdmin);
+        if (dto.isOwner !== undefined) {
+            this.isOwner(dto.isOwner);
         }
         if (dto.name !== undefined) {
             this.name(dto.name);
@@ -34,8 +34,8 @@ export class UserBuilder extends BuilderBase<User> {
         if (dto.password !== undefined) {
             this.password(dto.password);
         }
-        if (dto.isTenantAdmin !== undefined) {
-            this.isTenantAdmin(dto.isTenantAdmin);
+        if (dto.isOwner !== undefined) {
+            this.isOwner(dto.isOwner);
         }
         if (dto.name !== undefined) {
             this.name(dto.name);
@@ -60,8 +60,8 @@ export class UserBuilder extends BuilderBase<User> {
         return this.setPropByFn(hashPassword, 'password', password);
     }
 
-    public isTenantAdmin(isTenantAdmin: boolean): this {
-        return this.setPropByVal('isTenantAdmin', isTenantAdmin);
+    public isOwner(isOwner: boolean): this {
+        return this.setPropByVal('isOwner', isOwner);
     }
 
     public tenantId(tenantId: number): this {

@@ -73,7 +73,7 @@ describe('order controller', () => {
         fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
             tenantId: fixtureTenantId,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 

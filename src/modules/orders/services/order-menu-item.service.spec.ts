@@ -69,7 +69,7 @@ describe('order menu item service', () => {
     const setAdminContext = () =>
         requestContext.setContext({
             tenantId: fixtureTenantId,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 
@@ -394,10 +394,10 @@ describe('order menu item service', () => {
             await orderMenuItemRepo.delete(otherItem.id);
         });
 
-        it("findOne rejects a non-admin caller not assigned to the item's location, isTenantAdmin bypasses that check", async () => {
+        it("findOne rejects a non-admin caller not assigned to the item's location, isOwner bypasses that check", async () => {
             requestContext.setContext({
                 tenantId: fixtureTenantId,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [],
             });
             await expect(

@@ -31,10 +31,8 @@ import { TenantScopedServiceBase } from './tenant-scoped-service.base';
 export abstract class LocationScopedServiceBase<
     TEntity extends EntityBase<any, any, any>,
 > extends TenantScopedServiceBase<TEntity> {
-    protected isTenantAdmin(): boolean {
-        return (
-            this.requestContextService.get<boolean>('isTenantAdmin') === true
-        );
+    protected isOwner(): boolean {
+        return this.requestContextService.get<boolean>('isOwner') === true;
     }
 
     protected getAuthorizedLocationIds(): number[] {
@@ -46,12 +44,12 @@ export abstract class LocationScopedServiceBase<
     }
 
     /**
-     * A tenant-wide admin is authorized for every location under the tenant
+     * The owner is authorized for every location
      * without a per-location `UserLocation` assignment row.
      */
     protected isLocationAuthorized(locationId: number): boolean {
         return (
-            this.isTenantAdmin() ||
+            this.isOwner() ||
             this.getAuthorizedLocationIds().includes(locationId)
         );
     }
@@ -91,7 +89,7 @@ export abstract class LocationScopedServiceBase<
             return;
         }
 
-        if (!this.isTenantAdmin()) {
+        if (!this.isOwner()) {
             const locationIds = this.getAuthorizedLocationIds();
             if (locationIds.length === 0) {
                 query.andWhere('1 = 0');
@@ -112,8 +110,8 @@ export abstract class LocationScopedServiceBase<
      */
     public getCacheScope(): string {
         const tenantScope = super.getCacheScope();
-        if (this.isTenantAdmin()) {
-            return `${tenantScope}|admin`;
+        if (this.isOwner()) {
+            return `${tenantScope}|owner`;
         }
         const locationIds = [...this.getAuthorizedLocationIds()].sort(
             (a, b) => a - b,

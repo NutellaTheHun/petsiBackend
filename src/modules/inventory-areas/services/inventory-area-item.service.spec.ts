@@ -76,7 +76,7 @@ describe('Inventory area item service', () => {
     const setAdminContext = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 
@@ -406,7 +406,7 @@ describe('Inventory area item service', () => {
         it('findAll excludes items belonging to a location the caller is not assigned to (non-admin)', async () => {
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: location.id, roles: ['staff'] }],
             });
 

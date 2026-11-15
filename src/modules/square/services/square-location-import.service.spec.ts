@@ -218,10 +218,10 @@ describe('SquareLocationImportService', () => {
                 cursor: page + 1 < pages.length ? String(page + 1) : undefined,
             });
         };
-        // The tenant admin who enables or re-syncs
+        // The owner who enables or re-syncs
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             userId: ACTOR_USER_ID,
             locations: undefined,
         });

@@ -5,7 +5,7 @@ last_reviewed: 2026-08-02
 
 ## Overview
 
-Two entities: `Location` (a physical site belonging to a `Tenant`) and `UserLocation` (assigns a `User` to a `Location` with a set of `Role`s held specifically at that location — a user's roles at one location are independent of their roles at another). A tenant-wide admin (`User.isTenantAdmin`) has access to every location without needing a `UserLocation` row.
+Two entities: `Location` (a physical site belonging to a `Tenant`) and `UserLocation` (assigns a `User` to a `Location` with a set of `Role`s held specifically at that location — a user's roles at one location are independent of their roles at another). The owner (`User.isOwner`) has access to every location without needing a `UserLocation` row.
 
 `Location` is tenant-wide catalog data: `LocationService` extends `TenantScopedServiceBase`, so `findAll` only returns the caller's tenant and `findOne`/`remove` 404 on another tenant's id. `Location` keeps its `tenant` relation but also exposes the FK as a scalar `tenantId` column (`@JoinColumn({ name: 'tenantId' })`), which the base class reads. `tenantId` is not on the create/update DTOs — `createEntity` stamps it from `this.getTenantId()` and a location can never move tenants. `LocationValidator` currently has no rules.
 

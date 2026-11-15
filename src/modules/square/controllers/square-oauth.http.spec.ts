@@ -88,7 +88,7 @@ describe('square OAuth connect flow (HTTP)', () => {
         fake.reset();
         currentUser = {
             tenantId: tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         };
         testCtx.addCleanupFunction(async () => {

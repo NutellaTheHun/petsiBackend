@@ -110,9 +110,9 @@ export class SettingsService extends LocationScopedServiceBase<SettingEntity> {
     /**
      * Full effective settings list (tenant defaults, with any location
      * override applied on top) for one HTTP call — powers the frontend
-     * "current settings" fetch and the tenant-admin audit view. Unlike the
+     * "current settings" fetch and the owner audit view. Unlike the
      * typed accessors, this resolves against the *caller's* authorization:
-     * a non-tenant-admin caller may only request their own assigned
+     * a non-owner caller may only request their own assigned
      * locations.
      */
     async getEffectiveSettings(

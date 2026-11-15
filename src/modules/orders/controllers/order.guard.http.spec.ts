@@ -23,7 +23,7 @@ describe('order controller (location scope enforcement)', () => {
         locationId = await testingUtil.getDefaultLocationId();
         currentUser = {
             tenantId,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId, roles: ['staff'] }],
         };
 

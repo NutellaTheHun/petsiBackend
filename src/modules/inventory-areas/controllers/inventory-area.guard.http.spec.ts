@@ -28,7 +28,7 @@ describe('inventory area controller (location scope enforcement)', () => {
 
     const staffAtLocationA = (): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId: locationA.id, roles: ['staff'] }],
     });
 
@@ -94,10 +94,10 @@ describe('inventory area controller (location scope enforcement)', () => {
             ).toBe(0);
         });
 
-        it('lets a tenant admin create at any location in the tenant', async () => {
+        it('lets an owner create at any location in the tenant', async () => {
             currentUser = {
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             };
             const res = await postArea({
@@ -136,7 +136,7 @@ describe('inventory area controller (location scope enforcement)', () => {
         it('rejects moving the area to another location with IMMUTABLE_FIELD', async () => {
             currentUser = {
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             };
             const res = await request(app.getHttpServer())

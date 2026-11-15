@@ -27,13 +27,13 @@ describe('settings controller (role guard enforcement)', () => {
 
     const managerAtLocationA = (): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId: locationA.id, roles: ['manager'] }],
     });
 
-    const tenantAdmin = (): TestUser => ({
+    const owner = (): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: true,
+        isOwner: true,
         locations: [],
     });
 
@@ -90,8 +90,8 @@ describe('settings controller (role guard enforcement)', () => {
             ).toBe(0);
         });
 
-        it('lets a tenant admin write a tenant default', async () => {
-            currentUser = tenantAdmin();
+        it('lets an owner write a tenant default', async () => {
+            currentUser = owner();
             const res = await postSetting({
                 name: 'orderNumberPrefix',
                 value: 'ORD-',

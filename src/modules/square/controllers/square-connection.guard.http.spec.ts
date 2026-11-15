@@ -26,9 +26,9 @@ describe('square connection controller (status + access)', () => {
     let location: Location;
     let currentUser: TestUser | undefined;
 
-    const tenantAdmin = (): TestUser => ({
+    const owner = (): TestUser => ({
         tenantId: tenant.id,
-        isTenantAdmin: true,
+        isOwner: true,
         locations: [],
     });
 
@@ -55,7 +55,7 @@ describe('square connection controller (status + access)', () => {
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = tenantAdmin();
+        currentUser = owner();
     });
 
     afterEach(async () => {
@@ -93,7 +93,7 @@ describe('square connection controller (status + access)', () => {
         expect(res.text).not.toMatch(/token/i);
     });
 
-    // Every tenant-admin route: start, disconnect, default category, status
+    // Every owner route: start, disconnect, default category, status
     const adminRoutes = [
         ['GET /square/connection', () => getStatus()],
         [
@@ -117,10 +117,10 @@ describe('square connection controller (status + access)', () => {
     ] as const;
 
     describe.each(adminRoutes)('%s', (_route, send) => {
-        it('rejects a location admin who is not a tenant admin with 403', async () => {
+        it('rejects a location admin who is not an owner with 403', async () => {
             currentUser = {
                 tenantId: tenant.id,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: location.id, roles: ['admin'] }],
             };
             const res = await send();

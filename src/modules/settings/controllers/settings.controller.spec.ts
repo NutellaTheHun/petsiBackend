@@ -38,7 +38,7 @@ describe('settings controller', () => {
 
     const managerAtLocationAContext = () => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId: locationA.id, roles: ['manager'] }],
     });
 

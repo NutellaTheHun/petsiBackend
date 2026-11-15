@@ -24,7 +24,7 @@ export type UserLocationEntity = EntityBase<
 /**
  * Assigns a {@link User} to a {@link Location} with the set of {@link Role}s
  * they hold specifically at that location — a user's roles at one location
- * are independent of their roles at another. A tenant-wide admin (`User.isTenantAdmin`)
+ * are independent of their roles at another. The owner (`User.isOwner`)
  * has access to every location without needing an assignment row here.
  */
 @Entity()

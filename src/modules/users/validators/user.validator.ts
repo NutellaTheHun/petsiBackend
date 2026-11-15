@@ -66,7 +66,7 @@ export class UserValidator extends ValidatorBase<
             email: dto.email,
             password: dto.password,
             name: dto.name,
-            isTenantAdmin: dto.isTenantAdmin,
+            isOwner: dto.isOwner,
         } as UserValidatorIdentity;
     }
 }

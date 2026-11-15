@@ -49,14 +49,14 @@ describe('SettingsService', () => {
     const setNormalContext = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: false,
+            isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['manager'] }],
         });
 
-    const setTenantAdminContext = () =>
+    const setOwnerContext = () =>
         requestContext.setContext({
             tenantId: tenant.id,
-            isTenantAdmin: true,
+            isOwner: true,
             locations: [],
         });
 
@@ -128,7 +128,7 @@ describe('SettingsService', () => {
         });
 
         it('should remove the tenant default', async () => {
-            setTenantAdminContext();
+            setOwnerContext();
             await service.remove(defaultSetting.id);
             await expect(service.findOne(defaultSetting.id)).rejects.toThrow(
                 NotFoundException,
@@ -141,7 +141,7 @@ describe('SettingsService', () => {
         let spy: jest.SpyInstance;
 
         beforeAll(async () => {
-            setTenantAdminContext();
+            setOwnerContext();
             setting = await service.create(
                 plainToInstance(CreateSettingDto, {
                     name: 'defaultTimezone',
@@ -155,7 +155,7 @@ describe('SettingsService', () => {
         });
 
         beforeEach(() => {
-            setTenantAdminContext();
+            setOwnerContext();
             spy = jest.spyOn(SettingsService.prototype as any, 'updateEntity');
         });
 
@@ -187,7 +187,7 @@ describe('SettingsService', () => {
 
     describe('registry validation propagates as ValidationException', () => {
         it('create rejects an unregistered setting key', async () => {
-            setTenantAdminContext();
+            setOwnerContext();
             await expect(
                 service.create(
                     plainToInstance(CreateSettingDto, {
@@ -199,7 +199,7 @@ describe('SettingsService', () => {
         });
 
         it('create rejects a value of the wrong type for a registered key', async () => {
-            setTenantAdminContext();
+            setOwnerContext();
             await expect(
                 service.create(
                     plainToInstance(CreateSettingDto, {
@@ -226,7 +226,7 @@ describe('SettingsService', () => {
         });
     });
 
-    describe('tenant-default rows are only visible via raw findOne to tenant admins', () => {
+    describe('tenant-default rows are only visible via raw findOne to owners', () => {
         let row: Setting;
 
         beforeAll(async () => {
@@ -248,8 +248,8 @@ describe('SettingsService', () => {
             );
         });
 
-        it('findOne succeeds for a tenant admin caller', async () => {
-            setTenantAdminContext();
+        it('findOne succeeds for an owner caller', async () => {
+            setOwnerContext();
             const result = await service.findOne(row.id);
             expect(result.id).toBe(row.id);
         });
@@ -364,8 +364,8 @@ describe('SettingsService', () => {
             ).rejects.toThrow(ForbiddenException);
         });
 
-        it('a tenant admin can read tenant defaults with no locationId, or any location', async () => {
-            setTenantAdminContext();
+        it('an owner can read tenant defaults with no locationId, or any location', async () => {
+            setOwnerContext();
             const tenantWide = await service.getEffectiveSettings();
             expect(
                 tenantWide.find((r) => r.name === 'defaultTimezone')?.value,

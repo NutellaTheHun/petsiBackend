@@ -40,7 +40,7 @@ describe('inventory area controller', () => {
 
     const staffAtLocationContext = () => ({
         tenantId: tenant.id,
-        isTenantAdmin: false,
+        isOwner: false,
         locations: [{ locationId: location.id, roles: ['staff'] }],
     });
 
@@ -130,7 +130,7 @@ describe('inventory area controller', () => {
 
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: otherLocation.id, roles: ['staff'] }],
             });
             await expect(controller.findOne(areas[0].id)).rejects.toThrow(
@@ -150,7 +150,7 @@ describe('inventory area controller', () => {
 
             requestContext.setContext({
                 tenantId: tenant.id,
-                isTenantAdmin: false,
+                isOwner: false,
                 locations: [{ locationId: otherLocation.id, roles: ['staff'] }],
             });
             const otherResult = await controller.findAll(undefined, 100);
@@ -167,7 +167,7 @@ describe('inventory area controller', () => {
         it('create at one location invalidates the findAll cache for other location views in the same tenant', async () => {
             const adminContext = {
                 tenantId: tenant.id,
-                isTenantAdmin: true,
+                isOwner: true,
                 locations: [],
             };
             requestContext.setContext(adminContext);
