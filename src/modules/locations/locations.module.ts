@@ -1,6 +1,7 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Business } from '../businesses/entities/business.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { Role } from '../roles/entities/role.entity';
 import { RoleModule } from '../roles/role.module';
@@ -24,7 +25,14 @@ import { UserLocationValidator } from './validators/user-location.validator';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([Location, Tenant, UserLocation, User, Role]),
+        TypeOrmModule.forFeature([
+            Location,
+            Business,
+            Tenant,
+            UserLocation,
+            User,
+            Role,
+        ]),
         TenantsModule,
         UserModule,
         RoleModule,

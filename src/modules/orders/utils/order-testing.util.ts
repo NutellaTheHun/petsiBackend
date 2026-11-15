@@ -9,6 +9,8 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
@@ -101,6 +103,12 @@ export class OrderTestingUtil {
                 existing ??
                 (await this.locationRepo.save({
                     tenant: { id: tenantId } as Tenant,
+                    businessId: (
+                        await ensureBusiness(
+                            this.locationRepo.manager.getRepository(Business),
+                            'order-testing-util-fixture-business',
+                        )
+                    ).id,
                     name: 'fixture-location',
                 }));
             this.defaultLocationId = location.id;

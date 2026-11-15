@@ -336,6 +336,20 @@ describe('Seed Service', () => {
             locations: [],
         });
 
+        // Businesses: Petsi Pies and Cake Shop, each with a location
+        const seeded = await seedService.getSeedFixtureLocation();
+        expect(seeded.businesses.map((b) => b.name)).toEqual([
+            SeedService.SEED_BUSINESSES.petsiPies.business,
+            SeedService.SEED_BUSINESSES.cakeShop.business,
+        ]);
+        seeded.businesses.forEach((business, i) => {
+            expect(seeded.locations[i].businessId).toBe(business.id);
+        });
+
+        // Owner, via the owner bootstrap
+        const owner = await userService.findByName('admin');
+        expect(owner?.isOwner).toBe(true);
+
         // Roles
         const roles = await roleService.findAll();
         expect(roles.items.length).toBeGreaterThan(0);

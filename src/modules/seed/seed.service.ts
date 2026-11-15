@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../test/DatabaseTestContext';
+import { Business } from '../businesses/entities/business.entity';
+import { ensureBusiness } from '../businesses/utils/business-test.util';
 import { InventoryAreaTestUtil } from '../inventory-areas/utils/inventory-area-test.util';
 import { InventoryItemTestingUtil } from '../inventory-items/utils/inventory-item-testing.util';
 import { LabelTestingUtil } from '../labels/utils/label-testing.util';
@@ -15,6 +17,19 @@ import { Role } from '../roles/entities/role.entity';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { TemplateTestingUtil } from '../templates/utils/template-testing.util';
 import { User } from '../users/entities/user.entities';
+import { UserService } from '../users/services/user.service';
+import { bootstrapOwner } from '../users/utils/bootstrap-owner';
+import { RequestContextService } from '../request-context/RequestContextService';
+
+export interface SeedFixture {
+    tenant: Tenant;
+    /** The Petsi Pies location; manager/staff roles are granted here. */
+    location: Location;
+    /** Petsi Pies, then Cake Shop. */
+    businesses: Business[];
+    /** One per business, same order as `businesses`. */
+    locations: Location[];
+}
 
 @Injectable()
 export class SeedService {
@@ -27,6 +42,8 @@ export class SeedService {
         private readonly roleRepo: Repository<Role>,
         @InjectRepository(Tenant)
         private readonly tenantRepo: Repository<Tenant>,
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         @InjectRepository(Location)
         private readonly locationRepo: Repository<Location>,
         @InjectRepository(UserLocation)
@@ -39,24 +56,24 @@ export class SeedService {
         private readonly orderTestUtil: OrderTestingUtil,
         private readonly recipeTestUtil: RecipeTestUtil,
         private readonly templateTestUtil: TemplateTestingUtil,
+        private readonly userService: UserService,
+        private readonly requestContext: RequestContextService,
     ) {}
 
     /**
-     * `Role`/`User` now require a tenantId (NOT NULL), and role assignment
-     * moved from a direct `User.roles` relation onto `UserLocation`. Seed data
-     * doesn't care about tenant/location scoping itself — it only needs a
-     * valid tenant+location to satisfy those columns and to attach the
-     * seeded admin/manager/staff accounts' roles — so this lazily provisions
-     * (or reuses, by fixed subdomain, across the whole seed run) one shared
-     * fixture Tenant+Location.
+     * The two businesses the owner runs and one location in each, all under
+     * one fixture tenant (until tenancy goes). Idempotent: rows are found by
+     * fixed name, so re-running the seed reuses them. `location` is the
+     * Petsi Pies one, where the manager and staff accounts get their roles.
      */
     private static readonly SEED_TENANT_SUBDOMAIN =
         'seed-service-fixture-tenant';
-    private seedFixtureLocation?: { tenant: Tenant; location: Location };
-    public async getSeedFixtureLocation(): Promise<{
-        tenant: Tenant;
-        location: Location;
-    }> {
+    public static readonly SEED_BUSINESSES = {
+        petsiPies: { business: 'Petsi Pies', location: 'Petsi Pies Downtown' },
+        cakeShop: { business: 'Cake Shop', location: 'Cake Shop Main' },
+    } as const;
+    private seedFixtureLocation?: SeedFixture;
+    public async getSeedFixtureLocation(): Promise<SeedFixture> {
         if (!this.seedFixtureLocation) {
             let tenant = await this.tenantRepo.findOne({
                 where: { subdomain: SeedService.SEED_TENANT_SUBDOMAIN },
@@ -68,20 +85,43 @@ export class SeedService {
                 });
             }
 
-            let location = await this.locationRepo.findOne({
-                where: { tenant: { id: tenant.id }, name: 'fixture-location' },
-                relations: ['tenant'],
-            });
-            if (!location) {
-                location = await this.locationRepo.save({
-                    tenant,
-                    name: 'fixture-location',
-                });
-                location.tenant = tenant;
-            }
-            this.seedFixtureLocation = { tenant, location };
+            const { petsiPies, cakeShop } = SeedService.SEED_BUSINESSES;
+            const petsi = await this.ensureBusinessLocation(
+                tenant,
+                petsiPies.business,
+                petsiPies.location,
+            );
+            const cake = await this.ensureBusinessLocation(
+                tenant,
+                cakeShop.business,
+                cakeShop.location,
+            );
+            this.seedFixtureLocation = {
+                tenant,
+                location: petsi.location,
+                businesses: [petsi.business, cake.business],
+                locations: [petsi.location, cake.location],
+            };
         }
         return this.seedFixtureLocation;
+    }
+
+    private async ensureBusinessLocation(
+        tenant: Tenant,
+        businessName: string,
+        locationName: string,
+    ): Promise<{ business: Business; location: Location }> {
+        const business = await ensureBusiness(this.businessRepo, businessName);
+        const location =
+            (await this.locationRepo.findOne({
+                where: { businessId: business.id, name: locationName },
+            })) ??
+            (await this.locationRepo.save({
+                tenantId: tenant.id,
+                businessId: business.id,
+                name: locationName,
+            }));
+        return { business, location };
     }
 
     private async ensureUserLocation(
@@ -316,29 +356,15 @@ export class SeedService {
         await this.seedRoleTestDb(ctx);
         const { tenant, location } = await this.getSeedFixtureLocation();
 
-        // Seed Admin account
-        let adminUser = await this.userRepo.findOne({
-            where: { name: 'admin', tenantId: tenant.id },
+        // Owner account: through the owner bootstrap (creates or promotes,
+        // safe to re-run). The owner reaches every location of both
+        // businesses without any UserLocation row.
+        await bootstrapOwner(this.userService, this.requestContext, {
+            username: 'admin',
+            password:
+                this.configService.get<string>('seed_admin_pwrd') || 'error',
+            tenantId: tenant.id,
         });
-        if (!adminUser) {
-            const pwrd =
-                this.configService.get<string>('seed_admin_pwrd') || 'error';
-            if (!pwrd) {
-                throw new Error();
-            }
-
-            adminUser = await this.userRepo.save({
-                name: 'admin',
-                password: pwrd,
-                tenantId: tenant.id,
-                isOwner: true,
-            });
-        }
-        await this.ensureUserLocation(tenant.id, location.id, adminUser, [
-            'admin',
-            'manager',
-            'staff',
-        ]);
 
         //Seed Manager account
         let managerUser = await this.userRepo.findOne({

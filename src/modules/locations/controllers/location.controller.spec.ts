@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Business } from '../../businesses/entities/business.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { Location } from '../entities/location.entity';
@@ -23,6 +24,7 @@ describe('LocationController', () => {
     let tenantRepo: Repository<Tenant>;
 
     let tenant: Tenant;
+    let business: Business;
     let locations: Location[];
 
     beforeAll(async () => {
@@ -32,7 +34,7 @@ describe('LocationController', () => {
         locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        ({ tenant, locations } = await testingUtil.seedLocations(P));
+        ({ tenant, business, locations } = await testingUtil.seedLocations(P));
         module
             .get<TestRequestContextService>(RequestContextService)
             .setContext({ tenantId: tenant.id });
@@ -41,6 +43,7 @@ describe('LocationController', () => {
     afterAll(async () => {
         await locationRepo.delete(locations.map((l) => l.id));
         await tenantRepo.delete(tenant.id);
+        await locationRepo.manager.getRepository(Business).delete(business.id);
     });
 
     beforeEach(() => {
@@ -55,6 +58,7 @@ describe('LocationController', () => {
         const created = await controller.create(
             plainToInstance(CreateLocationDto, {
                 name: `${P}-controller-location-remove`,
+                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

@@ -1,7 +1,25 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+    IsEmail,
+    IsInt,
+    IsNotEmpty,
+    IsOptional,
+    IsPositive,
+    IsString,
+} from 'class-validator';
+import { EntityId } from '../../../common/types';
+import { Business } from '../../businesses/entities/business.entity';
 
 export class CreateLocationDto {
+    @ApiProperty({
+        description:
+            'Id of the Business the location belongs to. Set once on create; a location never changes business.',
+        example: 1,
+    })
+    @IsInt()
+    @IsPositive()
+    readonly businessId: EntityId<Business>;
+
     @ApiProperty({
         description: 'Name of the Location entity.',
         example: 'Downtown',

@@ -10,6 +10,8 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { InventoryAreaCountBuilder } from '../builders/inventory-area-count.builder';
@@ -84,8 +86,13 @@ export class InventoryAreaTestUtil {
                 relations: ['tenant'],
             });
             if (!location) {
+                const business = await ensureBusiness(
+                    this.locationRepo.manager.getRepository(Business),
+                    'inventory-area-test-util-fixture-business',
+                );
                 location = await this.locationRepo.save({
                     tenant,
+                    businessId: business.id,
                     name: 'fixture-location',
                 });
                 location.tenant = tenant;

@@ -26,6 +26,7 @@ import { Throttle } from '@nestjs/throttler';
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
 import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { UpdateSquareLocationLinkEnabledDto } from '../dto/update-square-location-link-enabled.dto';
+import { CreateSquareLocationLinkLocationDto } from '../dto/create-square-location-link-location.dto';
 import { UpdateSquareLocationLinkLocationDto } from '../dto/update-square-location-link-location.dto';
 import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { SquareLocationLinkService } from '../services/square-location-link.service';
@@ -82,11 +83,18 @@ export class SquareLocationLinkController {
             'Creates a Petsi location named after the Square location and maps the link to it (owners)',
     })
     @ApiCreatedResponse({ type: SquareLocationLinkDto })
+    @ApiBadRequestResponse({
+        description: 'VALIDATION_ERROR: the business does not exist',
+    })
     @ApiNotFoundResponse({ description: 'No such location link' })
     async createLocation(
         @Param('id', ParseIntPipe) id: number,
+        @Body() dto: CreateSquareLocationLinkLocationDto,
     ): Promise<SquareLocationLinkDto> {
-        return this.linkService.createLocationForCurrentTenant(id);
+        return this.linkService.createLocationForCurrentTenant(
+            id,
+            dto.businessId,
+        );
     }
 
     @Patch(':id/enabled')

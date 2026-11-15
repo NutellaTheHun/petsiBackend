@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { hashPassword } from '../auth/utils/hash';
+import { Business } from '../businesses/entities/business.entity';
 import { Location } from '../locations/entities/location.entity';
 import { ROLE_ADMIN, ROLE_MANAGER, ROLE_STAFF } from '../roles/utils/constants';
 import { Role } from '../roles/entities/role.entity';
@@ -46,6 +47,8 @@ export class TenantProvisioningService {
     constructor(
         @InjectRepository(Tenant)
         private readonly tenantRepo: Repository<Tenant>,
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         @InjectRepository(Location)
         private readonly locationRepo: Repository<Location>,
         @InjectRepository(Role)
@@ -71,7 +74,15 @@ export class TenantProvisioningService {
             subdomain: input.subdomain,
         });
 
+        // Interim until tenancy goes (stage 7): every location needs a
+        // business, so the tenant's first location gets one named after it.
+        const business =
+            (await this.businessRepo.findOne({
+                where: { name: input.tenantName },
+            })) ?? (await this.businessRepo.save({ name: input.tenantName }));
+
         const location = await this.locationRepo.save({
+            businessId: business.id,
             tenant,
             name: input.locationName,
             address: input.locationAddress ?? null,

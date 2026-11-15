@@ -1,8 +1,9 @@
 import { JwtService } from '@nestjs/jwt';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Like, Repository } from 'typeorm';
 import { AuthService } from '../auth/services/auth.service';
+import { Business } from '../businesses/entities/business.entity';
 import { Location } from '../locations/entities/location.entity';
 import { UserLocation } from '../locations/entities/user-location.entity';
 import { Role } from '../roles/entities/role.entity';
@@ -55,6 +56,10 @@ describe('TenantProvisioningService', () => {
             await locationRepo.delete({ tenant: { id: tenantId } });
             await tenantRepo.delete(tenantId);
         }
+        // Each provisioned location got a business named after its tenant
+        await locationRepo.manager
+            .getRepository(Business)
+            .delete({ name: Like(`${P}-tenant-%`) });
     });
 
     describe('provisionTenant', () => {

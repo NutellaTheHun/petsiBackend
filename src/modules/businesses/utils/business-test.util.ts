@@ -14,3 +14,18 @@ export async function seedBusiness(
 ): Promise<Business> {
     return repo.save(repo.create({ name: `${P}-${suffix}` }));
 }
+
+/**
+ * Idempotent: returns the business named `name`, creating it if missing. For
+ * the seed and the shared fixture locations that test utils reuse across
+ * runs by fixed name; atomic specs use {@link seedBusiness} instead.
+ */
+export async function ensureBusiness(
+    repo: Repository<Business>,
+    name: string,
+): Promise<Business> {
+    return (
+        (await repo.findOne({ where: { name } })) ??
+        (await repo.save(repo.create({ name })))
+    );
+}

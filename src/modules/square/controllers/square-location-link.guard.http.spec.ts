@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
@@ -24,11 +25,13 @@ describe('square location link controller (access + wiring)', () => {
     let app: INestApplication;
     let linkRepo: Repository<SquareLocationLink>;
     let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
     let connectionRepo: Repository<SquareConnection>;
     let fake: FakeSquareClientFactory;
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
     let location: Location;
     let currentUser: TestUser | undefined;
 
@@ -42,11 +45,13 @@ describe('square location link controller (access + wiring)', () => {
         const module: TestingModule = await getSquareTestingModule();
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = module.get(getRepositoryToken(Business));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         fake = module.get(SquareClientFactory);
 
         ({
             tenant,
+            business,
             locations: [location],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
         await module.get(SquareTestUtil).seedConnection(P, tenant.id);
@@ -60,6 +65,7 @@ describe('square location link controller (access + wiring)', () => {
         await linkRepo.delete({ tenantId: tenant.id });
         await connectionRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
         await app.close();
     });
 
@@ -143,9 +149,9 @@ describe('square location link controller (access + wiring)', () => {
         // Prime LocationController's findAll cache
         expect((await server().get('/locations')).status).toBe(200);
 
-        const res = await server().post(
-            `/square/location-links/${link.id}/create-location`,
-        );
+        const res = await server()
+            .post(`/square/location-links/${link.id}/create-location`)
+            .send({ businessId: business.id });
         expect(res.status).toBe(201);
         const { locationId } = res.body as SquareLocationLinkDto;
         expect(locationId).toEqual(expect.any(Number));

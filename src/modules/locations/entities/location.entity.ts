@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { tenantExample } from '../../../common/swagger/examples/tenants/tenant.example';
+import { Business } from '../../businesses/entities/business.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
@@ -21,8 +22,10 @@ export type LocationEntity = EntityBase<
 >;
 
 /**
- * A physical site belonging to a {@link Tenant}. Operational data (orders,
- * inventory counts, etc.) is scoped to a specific Location.
+ * A physical site belonging to exactly one {@link Business}, permanently.
+ * Operational data (orders, inventory counts, etc.) is scoped to a specific
+ * Location and takes its business from it. Still carries its {@link Tenant}
+ * until tenancy is removed.
  */
 @Entity()
 export class Location {
@@ -54,6 +57,24 @@ export class Location {
     })
     @Column()
     tenantId: number;
+
+    /**
+     * The Business this Location belongs to. Set on create and never changed.
+     * Restrict: a business that still has locations can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
+     */
+    @ApiProperty({
+        example: 1,
+        description: 'The Business this location belongs to',
+    })
+    @Column()
+    businessId: number;
 
     @ApiProperty({ example: 'Downtown', description: 'Name of the location' })
     @Column()

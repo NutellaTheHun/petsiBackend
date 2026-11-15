@@ -28,6 +28,7 @@ export class LocationService extends TenantScopedServiceBase<LocationEntity> {
     ): Promise<Location> {
         const result = manager.create(Location, {
             tenantId: this.getTenantId(),
+            businessId: dto.businessId,
             name: dto.name,
             address: dto.address ?? null,
             phoneNumber: dto.phoneNumber ?? null,

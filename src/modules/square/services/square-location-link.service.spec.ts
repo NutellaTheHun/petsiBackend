@@ -6,6 +6,8 @@ import { Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -29,6 +31,8 @@ describe('Square location links', () => {
     let locationRepo: Repository<Location>;
     let connectionRepo: Repository<SquareConnection>;
     let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
+    let business: Business;
     let syncService: SquareLocationSyncService;
     let linkService: SquareLocationLinkService;
     let importService: SquareLocationImportService;
@@ -49,6 +53,8 @@ describe('Square location links', () => {
         locationRepo = module.get(getRepositoryToken(Location));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = module.get(getRepositoryToken(Business));
+        business = await seedBusiness(businessRepo, P);
         syncService = module.get(SquareLocationSyncService);
         linkService = module.get(SquareLocationLinkService);
         importService = module.get(SquareLocationImportService);
@@ -59,15 +65,21 @@ describe('Square location links', () => {
         otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
         downtown = await locationRepo.save({
             tenantId: tenant.id,
+            businessId: business.id,
             name: `${P} Downtown`,
         });
         await locationRepo.save([
-            { tenantId: tenant.id, name: `${P} Twin` },
-            { tenantId: tenant.id, name: `${P}  twin ` },
+            { tenantId: tenant.id, businessId: business.id, name: `${P} Twin` },
+            {
+                tenantId: tenant.id,
+                businessId: business.id,
+                name: `${P}  twin `,
+            },
         ]);
         // Same name as `downtown`, but another tenant's: never a candidate
         foreignLocation = await locationRepo.save({
             tenantId: otherTenant.id,
+            businessId: business.id,
             name: `${P} Downtown`,
         });
         connection = await module
@@ -80,6 +92,7 @@ describe('Square location links', () => {
         await connectionRepo.delete(connection.id);
         // Locations cascade with their tenant
         await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await businessRepo.delete(business.id);
         await module.close();
     });
 
@@ -338,6 +351,7 @@ describe('Square location links', () => {
         it('creates a Petsi location named after the Square location and maps the link', async () => {
             const result = await linkService.createLocationForCurrentTenant(
                 linkB.id,
+                business.id,
             );
             expect(result.locationId).not.toBeNull();
             const created = await locationRepo.findOneByOrFail({
@@ -345,6 +359,7 @@ describe('Square location links', () => {
             });
             expect(created).toMatchObject({
                 tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Truck`,
             });
             expect((await findLink('b')).locationId).toBe(created.id);
@@ -353,6 +368,7 @@ describe('Square location links', () => {
         it('unmaps a link when its Petsi location is deleted', async () => {
             const result = await linkService.createLocationForCurrentTenant(
                 linkB.id,
+                business.id,
             );
             await locationRepo.delete(result.locationId!);
             expect((await findLink('b')).locationId).toBeNull();

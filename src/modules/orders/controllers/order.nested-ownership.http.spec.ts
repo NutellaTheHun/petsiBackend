@@ -14,6 +14,8 @@ import {
     RecordingLogger,
 } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -55,6 +57,7 @@ describe('order nested id ownership (HTTP)', () => {
     let menuItemRepo: Repository<MenuItem>;
     let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
+    let otherBusiness: Business;
 
     let home: Fixture;
     let other: Fixture;
@@ -182,7 +185,13 @@ describe('order nested id ownership (HTTP)', () => {
             name: `${P}-other-tenant`,
             subdomain: `${P}-other-subdomain`,
         });
+        otherBusiness = await seedBusiness(
+            locationRepo.manager.getRepository(Business),
+            P,
+            'other-business',
+        );
         const otherLocation = await locationRepo.save({
+            businessId: otherBusiness.id,
             tenant: { id: otherTenant.id } as Tenant,
             name: `${P}-other-location`,
         });
@@ -203,6 +212,9 @@ describe('order nested id ownership (HTTP)', () => {
         }
         await locationRepo.delete(other.locationId);
         await tenantRepo.delete(other.tenantId);
+        await locationRepo.manager
+            .getRepository(Business)
+            .delete(otherBusiness.id);
         await app.close();
     });
 

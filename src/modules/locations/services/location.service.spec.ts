@@ -6,6 +6,7 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Business } from '../../businesses/entities/business.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
@@ -41,8 +42,11 @@ describe('Location Service', () => {
     let dataSource: DataSource;
     let locationRepo: Repository<Location>;
     let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
 
     let tenant: Tenant;
+    let business: Business;
+    let otherBusiness: Business;
     let locations: Location[];
     let otherTenant: Tenant;
     let otherTenantLocations: Location[];
@@ -56,10 +60,15 @@ describe('Location Service', () => {
         dataSource = module.get(DataSource);
         locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        ({ tenant, locations } = await locationTestUtil.seedLocations(P));
-        ({ tenant: otherTenant, locations: otherTenantLocations } =
-            await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
+        ({ tenant, business, locations } =
+            await locationTestUtil.seedLocations(P));
+        ({
+            tenant: otherTenant,
+            business: otherBusiness,
+            locations: otherTenantLocations,
+        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
         module
             .get<TestRequestContextService>(RequestContextService)
             .setContext({ tenantId: tenant.id });
@@ -70,6 +79,7 @@ describe('Location Service', () => {
             [...locations, ...otherTenantLocations].map((l) => l.id),
         );
         await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -86,6 +96,7 @@ describe('Location Service', () => {
         it('should create location', async () => {
             const dto = plainToInstance(CreateLocationDto, {
                 name: `${P}-location-create`,
+                businessId: business.id,
             });
             await dataSource.transaction(async (manager) => {
                 location = await locationService.createEntityForTest(
@@ -95,6 +106,7 @@ describe('Location Service', () => {
             });
             expect(location.id).toBeDefined();
             expect(location.name).toEqual(dto.name);
+            expect(location.businessId).toEqual(business.id);
         });
 
         it('should update location', async () => {
@@ -121,6 +133,15 @@ describe('Location Service', () => {
                 NotFoundException,
             );
         });
+    });
+
+    it('refuses at the database to delete a business that has locations', async () => {
+        await expect(businessRepo.delete(business.id)).rejects.toThrow(
+            /foreign key/i,
+        );
+        expect(
+            await businessRepo.findOneBy({ id: business.id }),
+        ).not.toBeNull();
     });
 
     it('should find seeded location in findAll results', async () => {
@@ -156,6 +177,7 @@ describe('Location Service', () => {
         it("createEntity stamps the caller's tenant", async () => {
             const dto = plainToInstance(CreateLocationDto, {
                 name: `${P}-location-stamped`,
+                businessId: business.id,
             });
             let created!: Location;
             await dataSource.transaction(async (manager) => {

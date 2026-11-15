@@ -4,6 +4,8 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { UserLocation } from '../../locations/entities/user-location.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -28,6 +30,7 @@ describe('AuthService', () => {
 
     let tenant: Tenant;
     let otherTenant: Tenant;
+    let business: Business;
 
     beforeAll(async () => {
         const module: TestingModule = await getAuthTestingModule();
@@ -50,6 +53,10 @@ describe('AuthService', () => {
             name: `${P}-other-tenant`,
             subdomain: `${P}-other-subdomain`,
         });
+        business = await seedBusiness(
+            locationRepo.manager.getRepository(Business),
+            P,
+        );
         requestContext.setContext({ tenantId: tenant.id });
     });
 
@@ -58,6 +65,7 @@ describe('AuthService', () => {
         await userQueryBuilder.delete().execute();
         await tenantRepo.delete(tenant.id);
         await tenantRepo.delete(otherTenant.id);
+        await locationRepo.manager.getRepository(Business).delete(business.id);
     });
 
     it('should be defined', () => {
@@ -111,6 +119,7 @@ describe('AuthService', () => {
     it('signs the per-location role claim and no features claim', async () => {
         const location = await locationRepo.save({
             name: `${P}-location`,
+            businessId: business.id,
             tenant,
         } as Location);
         const role = await roleRepo.save({
