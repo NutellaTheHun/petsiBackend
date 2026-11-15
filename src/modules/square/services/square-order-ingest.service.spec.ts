@@ -197,8 +197,8 @@ describe('SquareOrderIngestService', () => {
             locations: [location],
         } = await locationUtil.seedLocations(P, tenant, 1));
         [squareCategory, otherCategory] = await categoryRepo.save([
-            { tenantId: tenant.id, name: `${P} Square` },
-            { tenantId: tenant.id, name: `${P} Catering` },
+            { businessId: business.id, name: `${P} Square` },
+            { businessId: business.id, name: `${P} Catering` },
         ]);
         large = await sizeRepo.save({
             businessId: business.id,
@@ -271,7 +271,7 @@ describe('SquareOrderIngestService', () => {
         await connectionRepo.delete({ tenantId: tenant.id });
         await menuItemRepo.delete({ tenantId: tenant.id });
         await sizeRepo.delete({ businessId: business.id });
-        await categoryRepo.delete({ tenantId: tenant.id });
+        await categoryRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
         await tenantRepo.delete(tenant.id);
         await sizeRepo.manager.getRepository(Business).delete(business.id);

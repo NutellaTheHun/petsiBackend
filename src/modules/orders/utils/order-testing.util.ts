@@ -58,13 +58,11 @@ export class OrderTestingUtil {
     }
 
     /**
-     * OrderCategory now requires a tenantId (NOT NULL). Most order-module
-     * fixtures don't care about tenant scoping themselves — they only need a
-     * valid tenantId to satisfy the column — so this lazily provisions (or
-     * reuses, by fixed subdomain, across the whole test run) one shared
-     * fixture Tenant rather than requiring every seed method's callers to
-     * plumb a tenantId through. Tests that actually exercise tenant scoping
-     * (order-category.*.spec.ts) seed and pass their own explicit tenantId.
+     * Order/OrderMenuItem/OrderContainerItem/RecurringOrderSchedule still
+     * require a tenantId (NOT NULL). Most order-module fixtures don't care
+     * about tenant scoping themselves — they only need a valid tenantId to
+     * satisfy the column — so this lazily provisions (or reuses, by fixed
+     * subdomain, across the whole test run) one shared fixture Tenant.
      */
     private static readonly DEFAULT_TENANT_SUBDOMAIN =
         'order-testing-util-fixture-tenant';
@@ -86,6 +84,25 @@ export class OrderTestingUtil {
     }
 
     /**
+     * OrderCategory requires a businessId (NOT NULL). Fixtures that don't
+     * care which business their categories are in use this shared fixture
+     * Business (reused by fixed name across runs); tests of per-business
+     * rules seed their own business and pass its id.
+     */
+    private defaultBusinessId?: number;
+    public async getDefaultBusinessId(): Promise<number> {
+        if (this.defaultBusinessId === undefined) {
+            this.defaultBusinessId = (
+                await ensureBusiness(
+                    this.locationRepo.manager.getRepository(Business),
+                    'order-testing-util-fixture-business',
+                )
+            ).id;
+        }
+        return this.defaultBusinessId;
+    }
+
+    /**
      * Order/OrderMenuItem/OrderContainerItem/RecurringOrderSchedule now
      * require a locationId (NOT NULL) too. Same lazy shared-fixture
      * rationale as `getDefaultTenantId` — one fixture Location under the
@@ -103,12 +120,7 @@ export class OrderTestingUtil {
                 existing ??
                 (await this.locationRepo.save({
                     tenant: { id: tenantId } as Tenant,
-                    businessId: (
-                        await ensureBusiness(
-                            this.locationRepo.manager.getRepository(Business),
-                            'order-testing-util-fixture-business',
-                        )
-                    ).id,
+                    businessId: await this.getDefaultBusinessId(),
                     name: 'fixture-location',
                 }));
             this.defaultLocationId = location.id;
@@ -122,12 +134,12 @@ export class OrderTestingUtil {
     ): Promise<OrderCategory[]> {
         const names = getTestOrderCategoryNames();
         const results: OrderCategory[] = [];
-        const tenantId = await this.getDefaultTenantId();
+        const businessId = await this.getDefaultBusinessId();
 
         for (const name of names) {
             results.push({
                 name: name,
-                tenantId,
+                businessId,
             } as OrderCategory);
         }
 
@@ -446,15 +458,16 @@ export class OrderTestingUtil {
     // These do NOT register cleanup — callers are responsible for deleting by ID.
 
     /**
-     * 4 categories: type a-d. `tenantId` defaults to a shared fixture tenant
-     * (see `getDefaultTenantId`) — pass one explicitly when the test actually
-     * exercises tenant scoping.
+     * 4 categories: type a-d. `businessId` defaults to a shared fixture
+     * business (see `getDefaultBusinessId`) — pass one when the test
+     * exercises per-business rules.
      */
     public async seedCategories(
         P = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{ categories: OrderCategory[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestOrderCategoryNames();
         const categories: OrderCategory[] = [];
         for (const name of names) {
@@ -462,7 +475,7 @@ export class OrderTestingUtil {
             categories.push(
                 await this.categoryRepo.save({
                     name: entityName,
-                    tenantId: effectiveTenantId,
+                    businessId: effectiveBusinessId,
                 } as OrderCategory),
             );
         }
@@ -515,7 +528,7 @@ export class OrderTestingUtil {
         const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
         const effectiveLocationId =
             locationId ?? (await this.getDefaultLocationId());
-        const { categories } = await this.seedCategories(P, effectiveTenantId);
+        const { categories } = await this.seedCategories(P);
 
         const recipients = [
             'recipient-a',

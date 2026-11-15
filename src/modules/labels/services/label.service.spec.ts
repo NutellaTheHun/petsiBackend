@@ -263,7 +263,7 @@ describe('Label Service', () => {
                 name: `${P}-tenant-scope-type`,
                 length: 100,
                 width: 100,
-                tenantId: tenant.id,
+                businessId: await testingUtil.getDefaultBusinessId(),
             } as LabelType);
 
             const created = await labelService.create(

@@ -120,7 +120,10 @@ export class SquareConnectionService {
         );
     }
 
-    /** `null` clears it. The category must belong to the caller's tenant. */
+    /**
+     * `null` clears it. Until Square moves onto Business (brief 2), any
+     * existing order category is accepted.
+     */
     async setDefaultOrderCategoryForCurrentTenant(
         orderCategoryId: number | null,
     ): Promise<SquareConnectionStatusDto> {
@@ -131,7 +134,7 @@ export class SquareConnectionService {
         }
         if (orderCategoryId != null) {
             const category = await this.categoryRepo.findOne({
-                where: { id: orderCategoryId, tenantId },
+                where: { id: orderCategoryId },
             });
             if (!category) {
                 const errorMap = new ValidationErrorMap(connection.id);

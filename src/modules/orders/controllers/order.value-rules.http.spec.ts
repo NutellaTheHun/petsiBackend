@@ -74,14 +74,14 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
 
-        category = await categoryRepo.save({
-            tenantId,
-            name: `${P}-order-cat`,
-        });
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
+        category = await categoryRepo.save({
+            businessId: business.id,
+            name: `${P}-order-cat`,
+        });
         size = await sizeRepo.save({
             businessId: business.id,
             name: `${P}-size`,

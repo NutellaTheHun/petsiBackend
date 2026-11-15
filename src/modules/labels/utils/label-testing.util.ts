@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -32,13 +34,13 @@ export class LabelTestingUtil {
     ) {}
 
     /**
-     * LabelType/Label now require a tenantId (NOT NULL). Most label-module
+     * Label still requires a tenantId (NOT NULL). Most label-module
      * fixtures don't care about tenant scoping themselves — they only need a
      * valid tenantId to satisfy the column — so this lazily provisions (or
      * reuses, by fixed subdomain, across the whole test run) one shared
      * fixture Tenant rather than requiring every seed method's callers to
      * plumb a tenantId through. Tests that actually exercise tenant scoping
-     * (label*.service.spec.ts) seed and pass their own explicit tenantId.
+     * (label.service.spec.ts) seed and pass their own explicit tenantId.
      */
     private static readonly DEFAULT_TENANT_SUBDOMAIN =
         'label-testing-util-fixture-tenant';
@@ -59,6 +61,25 @@ export class LabelTestingUtil {
         return this.defaultTenantId;
     }
 
+    /**
+     * LabelType requires a businessId (NOT NULL). Fixtures that don't care
+     * which business their label types are in use this shared fixture
+     * Business (reused by fixed name across runs); tests of per-business
+     * rules seed their own business and pass its id.
+     */
+    private defaultBusinessId?: number;
+    public async getDefaultBusinessId(): Promise<number> {
+        if (this.defaultBusinessId === undefined) {
+            this.defaultBusinessId = (
+                await ensureBusiness(
+                    this.typeRepo.manager.getRepository(Business),
+                    'Label Testing Util Fixture Business',
+                )
+            ).id;
+        }
+        return this.defaultBusinessId;
+    }
+
     // Label Types
     public async getTestLabelTypeEntities(
         _testContext: DatabaseTestContext,
@@ -72,7 +93,7 @@ export class LabelTestingUtil {
         ];
         let dimensionIdx = 0;
         const results: LabelType[] = [];
-        const tenantId = await this.getDefaultTenantId();
+        const businessId = await this.getDefaultBusinessId();
 
         for (const name of names) {
             const dimension = dimensions[dimensionIdx % dimensions.length];
@@ -81,7 +102,7 @@ export class LabelTestingUtil {
                 name: name,
                 length: dimension.l,
                 width: dimension.w,
-                tenantId,
+                businessId,
             } as LabelType);
 
             dimensionIdx++;
@@ -194,11 +215,17 @@ export class LabelTestingUtil {
     // ─── Atomic-prefix seed methods ──────────────────────────────────────────────
     // These do NOT register cleanup — callers are responsible for deleting by ID.
 
+    /**
+     * 4 label types. `businessId` defaults to a shared fixture business (see
+     * `getDefaultBusinessId`) — pass one when the test exercises
+     * per-business rules.
+     */
     public async seedLabelTypes(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{ labelTypes: LabelType[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestLabelTypeNames();
         const dimensions = [
             { l: 200, w: 400 },
@@ -215,7 +242,7 @@ export class LabelTestingUtil {
                 name,
                 length: dimension.l,
                 width: dimension.w,
-                tenantId: effectiveTenantId,
+                businessId: effectiveBusinessId,
             });
             labelTypes.push(await this.typeRepo.save(entity));
         }
@@ -225,10 +252,13 @@ export class LabelTestingUtil {
     /**
      * Seeds label types and menu items (via MenuItemTestingUtil.seedItems), then
      * pairs each of the 7 test image urls with a round-robin menuItem/labelType.
+     * Labels get `tenantId` (default: the fixture tenant); label types go in
+     * `businessId` (default: the fixture business).
      */
     public async seedLabels(
         P: string = '',
         tenantId?: number,
+        businessId?: number,
     ): Promise<{
         labelTypes: LabelType[];
         categories: MenuItemCategory[];
@@ -239,7 +269,7 @@ export class LabelTestingUtil {
         labels: Label[];
     }> {
         const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        const { labelTypes } = await this.seedLabelTypes(P, effectiveTenantId);
+        const { labelTypes } = await this.seedLabelTypes(P, businessId);
         const {
             categories,
             sizes,

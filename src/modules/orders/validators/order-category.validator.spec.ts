@@ -8,9 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateOrderCategoryDto } from '../dto/order-category/create-order-category.dto';
 import { UpdateOrderCategoryDto } from '../dto/order-category/update-order-category.dto';
 import { OrderCategory } from '../entities/order-category.entity';
@@ -23,14 +22,13 @@ const P = `t${Date.now()}`;
 describe('order category validator', () => {
     let testingUtil: OrderTestingUtil;
     let testCtx: DatabaseTestContext;
-    let requestContext: TestRequestContextService;
 
     let validator: OrderCategoryValidator;
     let categoryRepo: Repository<OrderCategory>;
-    let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
+    let otherBusiness: Business;
     let categories: OrderCategory[];
 
     beforeAll(async () => {
@@ -38,27 +36,17 @@ describe('order category validator', () => {
         testingUtil = module.get<OrderTestingUtil>(OrderTestingUtil);
         validator = module.get<OrderCategoryValidator>(OrderCategoryValidator);
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
 
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
+        ({ categories } = await testingUtil.seedCategories(P, business.id));
     });
 
     afterAll(async () => {
         await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -71,24 +59,20 @@ describe('order category validator', () => {
 
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
-        const dto: CreateOrderCategoryDto = plainToInstance(
-            CreateOrderCategoryDto,
-            {
-                name: `${P}-new-category`,
-            },
-        );
+        const dto = plainToInstance(CreateOrderCategoryDto, {
+            businessId: business.id,
+            name: `${P}-new-category`,
+        });
 
         const errors = await validator.validateDto(dto, 'root');
         expect(errors).toBeNull();
     });
 
-    it('fail validate create: name already exists', async () => {
-        const dto: CreateOrderCategoryDto = plainToInstance(
-            CreateOrderCategoryDto,
-            {
-                name: categories[0].name,
-            },
-        );
+    it('fail validate create: name already exists in the same business', async () => {
+        const dto = plainToInstance(CreateOrderCategoryDto, {
+            businessId: business.id,
+            name: categories[0].name,
+        });
 
         const errors = await validator.validateDto(dto, 'root');
         expectValidationErrorSize(errors, 1);
@@ -99,52 +83,82 @@ describe('order category validator', () => {
         );
     });
 
-    it('allows create with a name already used by a different tenant', async () => {
-        requestContext.setContext({ tenantId: otherTenant.id });
-        try {
-            const dto: CreateOrderCategoryDto = plainToInstance(
-                CreateOrderCategoryDto,
-                {
-                    name: categories[0].name,
-                },
-            );
-            const errors = await validator.validateDto(dto, 'root');
-            expect(errors).toBeNull();
-        } finally {
-            requestContext.setContext({ tenantId: tenant.id });
-        }
+    it('successfully validate create: same name in another business', async () => {
+        const dto = plainToInstance(CreateOrderCategoryDto, {
+            businessId: otherBusiness.id,
+            name: categories[0].name,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expect(errors).toBeNull();
+    });
+
+    it('fail validate create: businessId missing', async () => {
+        const dto = plainToInstance(CreateOrderCategoryDto, {
+            name: `${P}-no-business`,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('MISSING_PROPERTY', undefined, [
+                'businessId',
+            ]),
+        );
+    });
+
+    it('fail validate create: business does not exist', async () => {
+        const dto = plainToInstance(CreateOrderCategoryDto, {
+            businessId: 9_999_999,
+            name: `${P}-unknown-business`,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'businessId',
+            ]),
+        );
     });
 
     // Update Validation Tests
     it('successfully validate update: no validation errors', async () => {
-        const dto: UpdateOrderCategoryDto = plainToInstance(
-            UpdateOrderCategoryDto,
-            {
-                name: `${P}-updated-category`,
-            },
-        );
+        const dto = plainToInstance(UpdateOrderCategoryDto, {
+            name: `${P}-updated-category`,
+        });
 
         const errors = await validator.validateDto(dto, categories[0].id);
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const categoryToUpdate = categories[0];
-        const existingCategory = categories[1];
+        const dto = plainToInstance(UpdateOrderCategoryDto, {
+            name: categories[1].name,
+        });
 
-        const dto: UpdateOrderCategoryDto = plainToInstance(
-            UpdateOrderCategoryDto,
-            {
-                name: existingCategory.name,
-            },
-        );
-
-        const errors = await validator.validateDto(dto, categoryToUpdate.id);
+        const errors = await validator.validateDto(dto, categories[0].id);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
             [],
             createValidationErrorPayload('ALREADY_EXISTS', undefined, ['name']),
+        );
+    });
+
+    it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
+        const dto = plainToInstance(UpdateOrderCategoryDto, {
+            businessId: otherBusiness.id,
+        });
+        const errors = await validator.validateDto(dto, categories[2].id);
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                'businessId',
+            ]),
         );
     });
 });

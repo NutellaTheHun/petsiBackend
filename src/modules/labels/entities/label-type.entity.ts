@@ -1,6 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    ManyToOne,
+    PrimaryGeneratedColumn,
+    Unique,
+} from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { Business } from '../../businesses/entities/business.entity';
 import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
 import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
 
@@ -14,7 +22,7 @@ export type LabelTypeEntity = EntityBase<
  * - Example: a 4"x2" label for wholesale, or a 2"x1" cutie label, or a 4"x6" pot pie sticker.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['businessId', 'name'])
 export class LabelType {
     @ApiProperty({
         description: 'The unique identifier of the entity',
@@ -24,15 +32,22 @@ export class LabelType {
     id: number;
 
     /**
-     * The Tenant this label type belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
+     * The Business this label type belongs to. Set on create and never changed.
+     * Restrict: a business that still has label types can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
-        description: 'The Tenant this entity belongs to',
+        description: 'The Business this entity belongs to',
     })
     @Column()
-    tenantId: number;
+    businessId: number;
 
     @ApiProperty({ description: 'Name of the label type', example: '4x2' })
     @Column()

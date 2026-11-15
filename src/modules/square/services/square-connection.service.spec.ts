@@ -4,6 +4,8 @@ import { SquareError } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -29,6 +31,7 @@ describe('SquareConnection', () => {
     let squareTestUtil: SquareTestUtil;
     let tenant: Tenant;
     let otherTenant: Tenant;
+    let business: Business;
     let testCtx: DatabaseTestContext;
     let connectionService: SquareConnectionService;
     let fake: FakeSquareClientFactory;
@@ -46,10 +49,15 @@ describe('SquareConnection', () => {
         const locationTestUtil = module.get(LocationTestUtil);
         tenant = await locationTestUtil.seedTenant(P);
         otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
+        business = await seedBusiness(
+            categoryRepo.manager.getRepository(Business),
+            P,
+        );
     });
 
     afterAll(async () => {
         await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 
@@ -79,7 +87,7 @@ describe('SquareConnection', () => {
 
     it('sets the default order category to null when the category is deleted', async () => {
         const category = await categoryRepo.save({
-            tenantId: tenant.id,
+            businessId: business.id,
             name: `${P}-Square`,
         });
         testCtx.addCleanupFunction(async () => {

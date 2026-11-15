@@ -8,6 +8,8 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
@@ -46,6 +48,7 @@ describe('square OAuth connect flow (HTTP)', () => {
 
     let tenant: Tenant;
     let otherTenant: Tenant;
+    let business: Business;
     let currentUser: TestUser | undefined;
 
     const merchantId = `${P}-merchant`;
@@ -71,6 +74,10 @@ describe('square OAuth connect flow (HTTP)', () => {
         const locationTestUtil = module.get(LocationTestUtil);
         tenant = await locationTestUtil.seedTenant(P);
         otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
+        business = await seedBusiness(
+            categoryRepo.manager.getRepository(Business),
+            P,
+        );
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -80,6 +87,7 @@ describe('square OAuth connect flow (HTTP)', () => {
     afterAll(async () => {
         await stateRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -437,9 +445,9 @@ describe('square OAuth connect flow (HTTP)', () => {
     });
 
     describe('default order category', () => {
-        it('pre-selects the tenant\'s "Square" category, matched case-insensitively', async () => {
+        it('pre-selects the "Square" category, matched case-insensitively', async () => {
             const category = await categoryRepo.save({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: 'square',
             });
             testCtx.addCleanupFunction(async () => {
@@ -457,18 +465,17 @@ describe('square OAuth connect flow (HTTP)', () => {
         it('leaves it empty when no "Square" category exists, and creates none', async () => {
             stubSquare();
             const state = await startState();
+            const before = await categoryRepo.count();
 
             expectOutcome(await callback({ code: 'c', state }), 'connected');
             expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
-            expect(
-                await categoryRepo.count({ where: { tenantId: tenant.id } }),
-            ).toBe(0);
+            expect(await categoryRepo.count()).toBe(before);
         });
 
         it('lets an admin set and clear it', async () => {
             await squareTestUtil.seedConnection(P, tenant.id);
             const category = await categoryRepo.save({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P}-online`,
             });
             testCtx.addCleanupFunction(async () => {
@@ -490,19 +497,12 @@ describe('square OAuth connect flow (HTTP)', () => {
             expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
         });
 
-        it("rejects another tenant's category", async () => {
+        it('rejects a category that does not exist', async () => {
             await squareTestUtil.seedConnection(P, tenant.id);
-            const foreign = await categoryRepo.save({
-                tenantId: otherTenant.id,
-                name: `${P}-foreign`,
-            });
-            testCtx.addCleanupFunction(async () => {
-                await categoryRepo.delete(foreign.id);
-            });
 
             const res = await request(app.getHttpServer())
                 .patch('/square/connection/default-category')
-                .send({ orderCategoryId: foreign.id });
+                .send({ orderCategoryId: 9_999_999 });
             expect(res.status).toBe(400);
             expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
             expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
@@ -556,7 +556,7 @@ describe('square OAuth connect flow (HTTP)', () => {
 
         it('keeps a chosen default category across a reconnect', async () => {
             const category = await categoryRepo.save({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P}-kept`,
             });
             testCtx.addCleanupFunction(async () => {

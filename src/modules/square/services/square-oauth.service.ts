@@ -146,7 +146,7 @@ export class SquareOAuthService {
         connection.status = 'connected';
         if (connection.defaultOrderCategoryId == null) {
             connection.defaultOrderCategoryId =
-                await this.findDefaultCategoryId(tenantId);
+                await this.findDefaultCategoryId();
         }
 
         const { merchant } = await this.connectionService.callTenant(
@@ -169,14 +169,15 @@ export class SquareOAuthService {
         return url.toString();
     }
 
-    /** The tenant's "Square" category, if exactly one matches. Never creates one. */
-    private async findDefaultCategoryId(
-        tenantId: number,
-    ): Promise<number | null> {
+    /**
+     * The "Square" order category, if exactly one matches. Never creates one.
+     * Until Square moves onto Business (brief 2) this matches across every
+     * business, so one "Square" category per business is ambiguous (null).
+     */
+    private async findDefaultCategoryId(): Promise<number | null> {
         const matches = await this.categoryRepo
             .createQueryBuilder('category')
-            .where('category.tenantId = :tenantId', { tenantId })
-            .andWhere('LOWER(category.name) = LOWER(:name)', {
+            .where('LOWER(category.name) = LOWER(:name)', {
                 name: SQUARE_DEFAULT_CATEGORY_NAME,
             })
             .getMany();

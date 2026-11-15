@@ -76,7 +76,7 @@ describe('order nested id ownership (HTTP)', () => {
         tag: string,
     ) {
         const category = await categoryRepo.save({
-            tenantId,
+            businessId,
             name: `${P}-${tag}-order-cat`,
         });
         const size = await sizeRepo.save({

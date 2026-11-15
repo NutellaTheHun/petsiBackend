@@ -130,7 +130,7 @@ describe('label controller', () => {
             name: `${P}-to-remove-type`,
             length: 100,
             width: 100,
-            tenantId: tenant.id,
+            businessId: await testingUtil.getDefaultBusinessId(),
         } as LabelType);
 
         const created = await controller.create(

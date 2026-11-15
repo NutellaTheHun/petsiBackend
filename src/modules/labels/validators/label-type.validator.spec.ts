@@ -8,9 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
 import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
@@ -23,13 +22,13 @@ const P = `t${Date.now()}`;
 describe('label type validator', () => {
     let testingUtil: LabelTestingUtil;
     let testCtx: DatabaseTestContext;
-    let requestContext: TestRequestContextService;
 
     let validator: LabelTypeValidator;
     let typeRepo: Repository<LabelType>;
-    let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
+    let otherBusiness: Business;
     let labelTypes: LabelType[];
 
     beforeAll(async () => {
@@ -37,23 +36,16 @@ describe('label type validator', () => {
         testingUtil = module.get<LabelTestingUtil>(LabelTestingUtil);
         validator = module.get<LabelTypeValidator>(LabelTypeValidator);
         typeRepo = module.get(getRepositoryToken(LabelType));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ labelTypes } = await testingUtil.seedLabelTypes(P, tenant.id));
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
+        ({ labelTypes } = await testingUtil.seedLabelTypes(P, business.id));
     });
 
     afterAll(async () => {
         await typeRepo.delete(labelTypes.map((t) => t.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -67,6 +59,7 @@ describe('label type validator', () => {
     // Create Validation Tests
     it('successfully validate create with no validation errors', async () => {
         const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+            businessId: business.id,
             name: `${P}-new-type`,
             length: 400,
             width: 200,
@@ -78,6 +71,7 @@ describe('label type validator', () => {
 
     it('fail validate create: name already exists', async () => {
         const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+            businessId: business.id,
             name: labelTypes[0].name,
             length: 400,
             width: 200,
@@ -92,8 +86,37 @@ describe('label type validator', () => {
         );
     });
 
+    it('successfully validate create: same name in another business', async () => {
+        const dto = plainToInstance(CreateLabelTypeDto, {
+            businessId: otherBusiness.id,
+            name: labelTypes[0].name,
+            length: 400,
+            width: 200,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expect(errors).toBeNull();
+    });
+
+    it('fail validate create: businessId missing', async () => {
+        const dto = plainToInstance(CreateLabelTypeDto, {
+            name: `${P}-no-business`,
+            length: 400,
+            width: 200,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('MISSING_PROPERTY', undefined, [
+                'businessId',
+            ]),
+        );
+    });
+
     it('fail validate create: length with value 0', async () => {
         const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+            businessId: business.id,
             name: `${P}-new-type`,
             length: 0,
             width: 200,
@@ -110,6 +133,7 @@ describe('label type validator', () => {
 
     it('fail validate create: width with value 0', async () => {
         const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+            businessId: business.id,
             name: `${P}-new-type`,
             length: 400,
             width: 0,
@@ -190,6 +214,21 @@ describe('label type validator', () => {
             errors,
             [],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, ['width']),
+        );
+    });
+
+    it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
+        const dto = plainToInstance(UpdateLabelTypeDto, {
+            businessId: otherBusiness.id,
+        });
+        const errors = await validator.validateDto(dto, labelTypes[2].id);
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                'businessId',
+            ]),
         );
     });
 });
