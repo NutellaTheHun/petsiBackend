@@ -4,9 +4,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
 import { UpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/update-recipe-sub-category.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
@@ -42,14 +41,11 @@ describe('recipe sub category service', () => {
 
     let subCategoryRepo: Repository<RecipeSubCategory>;
     let categoryRepo: Repository<RecipeCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
+    let business: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
-    let otherTenant: Tenant;
-    let otherTenantCategory: RecipeCategory;
-    let otherTenantSubCategory: RecipeSubCategory;
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule({
@@ -61,43 +57,20 @@ describe('recipe sub category service', () => {
         ) as TestableRecipeSubCategoryService;
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = module.get(getRepositoryToken(Business));
         dataSource = module.get(DataSource);
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
 
-        const tenantId = await testingUtil.getDefaultTenantId();
-        requestContext.setContext({ tenantId });
-
-        ({ categories, subCategories } =
-            await testingUtil.seedSubCategories(P));
-
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        otherTenantCategory = await categoryRepo.save({
-            name: `${P}-other-tenant-category`,
-            tenantId: otherTenant.id,
-        } as RecipeCategory);
-        otherTenantSubCategory = await subCategoryRepo.save({
-            name: `${P}-other-tenant-sub-category`,
-            tenantId: otherTenant.id,
-            parentCategory: otherTenantCategory,
-        } as RecipeSubCategory);
+        business = await seedBusiness(businessRepo, P);
+        ({ categories, subCategories } = await testingUtil.seedSubCategories(
+            P,
+            business.id,
+        ));
     });
 
     afterAll(async () => {
-        await subCategoryRepo.delete([
-            ...subCategories.map((s) => s.id),
-            otherTenantSubCategory.id,
-        ]);
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            otherTenantCategory.id,
-        ]);
-        await tenantRepo.delete(otherTenant.id);
+        await subCategoryRepo.delete(subCategories.map((s) => s.id));
+        await categoryRepo.delete(categories.map((c) => c.id));
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -115,6 +88,7 @@ describe('recipe sub category service', () => {
             const dto = plainToInstance(CreateRecipeSubCategoryDto, {
                 name: `${P}-lifecycle-sub`,
                 parentCategoryId: categories[0].id,
+                businessId: business.id,
             });
 
             await dataSource.transaction(async (manager) => {
@@ -125,6 +99,7 @@ describe('recipe sub category service', () => {
             });
             expect(subCategory.id).toBeDefined();
             expect(subCategory.name).toEqual(dto.name);
+            expect(subCategory.businessId).toBe(business.id);
         });
 
         it('should update recipe sub category', async () => {
@@ -235,31 +210,17 @@ describe('recipe sub category service', () => {
         });
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const dto = plainToInstance(CreateRecipeSubCategoryDto, {
-                name: `${P}-tenant-stamped-sub`,
+    it('create through the service stores the business from the DTO', async () => {
+        const created = await subCategoryService.create(
+            plainToInstance(CreateRecipeSubCategoryDto, {
+                name: `${P}-sub-via-service`,
                 parentCategoryId: categories[0].id,
-            });
-
-            let created!: RecipeSubCategory;
-            await dataSource.transaction(async (manager) => {
-                created = await subCategoryService.createEntityForTest(
-                    dto,
-                    manager,
-                );
-            });
-
-            expect(created.tenantId).toBe(
-                await testingUtil.getDefaultTenantId(),
-            );
+                businessId: business.id,
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
             await subCategoryRepo.delete(created.id);
         });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                subCategoryService.findOne(otherTenantSubCategory.id),
-            ).rejects.toThrow(NotFoundException);
-        });
+        expect(created.businessId).toBe(business.id);
     });
 });

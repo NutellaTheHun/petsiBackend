@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
 import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
@@ -15,7 +15,7 @@ import { RecipeCategoryChangeDetector } from '../utils/change-detectors/recipe-c
 import { RecipeCategoryValidator } from '../validators/recipe-category.validator';
 
 @Injectable()
-export class RecipeCategoryService extends TenantScopedServiceBase<RecipeCategoryEntity> {
+export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
     constructor(
         @InjectRepository(RecipeCategory)
         repo: Repository<RecipeCategory>,
@@ -34,7 +34,7 @@ export class RecipeCategoryService extends TenantScopedServiceBase<RecipeCategor
     ): Promise<RecipeCategory> {
         const result = manager.create(RecipeCategory, {
             name: dto.name,
-            tenantId: this.getTenantId(),
+            businessId: dto.businessId,
         });
 
         const savedEntity = await manager.save(result);
@@ -47,6 +47,7 @@ export class RecipeCategoryService extends TenantScopedServiceBase<RecipeCategor
                     [],
                     {
                         parentCategoryId: savedEntity.id,
+                        businessId: savedEntity.businessId,
                     },
                 );
 
@@ -73,6 +74,7 @@ export class RecipeCategoryService extends TenantScopedServiceBase<RecipeCategor
                     entity.subCategories ?? [],
                     {
                         parentCategoryId: entity.id,
+                        businessId: entity.businessId,
                     },
                 );
         }

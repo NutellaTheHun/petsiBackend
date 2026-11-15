@@ -2,11 +2,13 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
+    JoinColumn,
     ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
 } from 'typeorm';
 import { NestedEntityBase } from '../../../common/base/entity.base';
+import { Business } from '../../businesses/entities/business.entity';
 import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/recipe-category.example';
 import { recipeExample } from '../../../common/swagger/examples/recipes/recipe.example';
 import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
@@ -39,16 +41,23 @@ export class RecipeSubCategory {
     id: number;
 
     /**
-     * The Tenant this sub-category belongs to. Denormalized scalar column
-     * (not a relation) so ServiceBase-level tenant filtering never needs a
-     * join.
+     * The Business this sub-category belongs to, which must be its parent
+     * category's business. Set on create and never changed. Restrict: a
+     * business that still has recipe sub-categories can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
-        description: 'The Tenant this entity belongs to',
+        description: 'The Business this entity belongs to',
     })
     @Column()
-    tenantId: number;
+    businessId: number;
 
     @ApiProperty({
         example: 'Savory Pie',

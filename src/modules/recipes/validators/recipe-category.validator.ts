@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
 import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
@@ -15,6 +16,12 @@ import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { RecipeCategoryValidatorIdentity } from './identities/recipe-category.validator.identity.interface';
 import { RecipeSubCategoryValidatorIdentity } from './identities/recipe-sub-category.validator.identity.interface';
 import { RecipeSubCategoryValidator } from './recipe-sub-category.validator';
+
+/**
+ * A recipe category belongs to one business, permanently
+ * (`helper.enforceBusinessScope`), and its name is unique within that
+ * business. Nested sub-categories take the category's business.
+ */
 @Injectable()
 export class RecipeCategoryValidator extends ValidatorBase<
     RecipeCategoryEntity,
@@ -28,6 +35,9 @@ export class RecipeCategoryValidator extends ValidatorBase<
 
         @InjectRepository(RecipeSubCategory)
         private readonly subCategoryRepo: Repository<RecipeSubCategory>,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'RecipeCategory', requestContextService);
@@ -39,17 +49,21 @@ export class RecipeCategoryValidator extends ValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
+        await this.helper.enforceBusinessScope(
+            identity,
+            this.businessRepo,
+            errorMap,
+        );
+
+        const businessId = identity.existingBusinessId ?? identity.businessId;
+        if (identity.name && businessId != null) {
             await this.helper.enforceUnique(
                 identity.name,
                 this.repo,
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
+                { businessId },
             );
         }
 
@@ -115,6 +129,7 @@ export class RecipeCategoryValidator extends ValidatorBase<
             }
         }
         return {
+            ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
             subCategories: subCategories,
         };

@@ -10,9 +10,8 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -28,10 +27,9 @@ describe('recipe category controller', () => {
     let controller: RecipeCategoryController;
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
 
@@ -43,27 +41,20 @@ describe('recipe category controller', () => {
         );
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
         ({ categories, subCategories } = await testingUtil.seedSubCategories(
             P,
-            tenant.id,
+            business.id,
         ));
     });
 
     afterAll(async () => {
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -77,6 +68,7 @@ describe('recipe category controller', () => {
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(CreateRecipeCategoryDto, {
             name: categories[0].name,
+            businessId: business.id,
         });
         try {
             await controller.create(dto);
@@ -99,6 +91,7 @@ describe('recipe category controller', () => {
         const created = await controller.create(
             plainToInstance(CreateRecipeCategoryDto, {
                 name: `${P}-to-remove`,
+                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

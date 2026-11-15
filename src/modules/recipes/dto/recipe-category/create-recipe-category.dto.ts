@@ -2,14 +2,27 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
+    IsInt,
     IsNotEmpty,
     IsOptional,
+    IsPositive,
     IsString,
     ValidateNested,
 } from 'class-validator';
+import { EntityId } from '../../../../common/types';
+import { Business } from '../../../businesses/entities/business.entity';
 import { NestedCreateRecipeSubCategoryDto } from '../recipe-sub-category/nested-create-recipe-sub-category.dto';
 
 export class CreateRecipeCategoryDto {
+    @ApiProperty({
+        description:
+            'Id of the Business the category belongs to. Set once on create; it never changes business. Nested sub-categories take the same business.',
+        example: 1,
+    })
+    @IsInt()
+    @IsPositive()
+    readonly businessId: EntityId<Business>;
+
     @ApiProperty({
         description: 'Name of the RecipeCategory entity.',
         example: 'Pies',

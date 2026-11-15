@@ -8,6 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
 import { UpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/update-recipe-sub-category.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
@@ -25,7 +27,11 @@ describe('recipe sub category validator', () => {
     let validator: RecipeSubCategoryValidator;
     let subCategoryRepo: Repository<RecipeSubCategory>;
     let categoryRepo: Repository<RecipeCategory>;
+    let businessRepo: Repository<Business>;
 
+    let business: Business;
+    let otherBusiness: Business;
+    let otherCategories: RecipeCategory[];
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
 
@@ -37,14 +43,27 @@ describe('recipe sub category validator', () => {
         );
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        ({ categories, subCategories } =
-            await testingUtil.seedSubCategories(P));
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
+        ({ categories, subCategories } = await testingUtil.seedSubCategories(
+            P,
+            business.id,
+        ));
+        ({ categories: otherCategories } = await testingUtil.seedCategories(
+            P,
+            otherBusiness.id,
+        ));
     });
 
     afterAll(async () => {
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
-        await categoryRepo.delete(categories.map((c) => c.id));
+        await categoryRepo.delete([
+            ...categories.map((c) => c.id),
+            ...otherCategories.map((c) => c.id),
+        ]);
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -60,6 +79,7 @@ describe('recipe sub category validator', () => {
         const dto: CreateRecipeSubCategoryDto = plainToInstance(
             CreateRecipeSubCategoryDto,
             {
+                businessId: business.id,
                 name: `${P}-new-sub-category`,
                 parentCategoryId: categories[0].id,
             },
@@ -78,6 +98,7 @@ describe('recipe sub category validator', () => {
         const dto: CreateRecipeSubCategoryDto = plainToInstance(
             CreateRecipeSubCategoryDto,
             {
+                businessId: business.id,
                 name: parentCategory.subCategories[0].name,
                 parentCategoryId: parentCategory.id,
             },
@@ -92,12 +113,73 @@ describe('recipe sub category validator', () => {
         );
     });
 
+    it('successfully validate create: same name in another business', async () => {
+        const dto = plainToInstance(CreateRecipeSubCategoryDto, {
+            name: subCategories[0].name,
+            parentCategoryId: otherCategories[0].id,
+            businessId: otherBusiness.id,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expect(errors).toBeNull();
+    });
+
+    it('fail validate create: businessId missing', async () => {
+        const dto = plainToInstance(CreateRecipeSubCategoryDto, {
+            name: `${P}-no-business`,
+            parentCategoryId: categories[0].id,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('MISSING_PROPERTY', undefined, [
+                'businessId',
+            ]),
+        );
+    });
+
+    it('fail validate create: parent category belongs to another business', async () => {
+        const dto = plainToInstance(CreateRecipeSubCategoryDto, {
+            name: `${P}-cross-business-sub`,
+            parentCategoryId: otherCategories[0].id,
+            businessId: business.id,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'parentCategory',
+            ]),
+        );
+    });
+
+    it('fail validate create: parent category does not exist', async () => {
+        const dto = plainToInstance(CreateRecipeSubCategoryDto, {
+            name: `${P}-orphan-sub`,
+            parentCategoryId: 9_999_999,
+            businessId: business.id,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'parentCategory',
+            ]),
+        );
+    });
+
     it('fail validate create: name cannot be the same as the parent category name', async () => {
         const parentCategory = categories[0];
 
         const dto: CreateRecipeSubCategoryDto = plainToInstance(
             CreateRecipeSubCategoryDto,
             {
+                businessId: business.id,
                 name: parentCategory.name,
                 parentCategoryId: parentCategory.id,
             },
@@ -167,6 +249,21 @@ describe('recipe sub category validator', () => {
             [],
             createValidationErrorPayload('CONFLICTING_VALUES', undefined, [
                 'name',
+            ]),
+        );
+    });
+
+    it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
+        const dto = plainToInstance(UpdateRecipeSubCategoryDto, {
+            businessId: otherBusiness.id,
+        });
+        const errors = await validator.validateDto(dto, subCategories[3].id);
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                'businessId',
             ]),
         );
     });

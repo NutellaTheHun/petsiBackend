@@ -1,6 +1,7 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Business } from '../businesses/entities/business.entity';
 import { InventoryItem } from '../inventory-items/entities/inventory-item.entity';
 import { InventoryItemsModule } from '../inventory-items/inventory-items.module';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
@@ -38,6 +39,7 @@ import { RecipeValidator } from './validators/recipe.valdiator';
 @Module({
     imports: [
         TypeOrmModule.forFeature([
+            Business,
             Recipe,
             RecipeCategory,
             RecipeSubCategory,

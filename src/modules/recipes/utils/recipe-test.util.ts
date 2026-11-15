@@ -4,6 +4,8 @@ import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -57,11 +59,35 @@ export class RecipeTestUtil {
 
         @InjectRepository(Tenant)
         private readonly tenantRepo: Repository<Tenant>,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
     ) {}
 
     /**
-     * All 4 recipe-module entities (`Recipe`, `RecipeCategory`,
-     * `RecipeSubCategory`, `RecipeIngredient`) now require a tenantId (NOT
+     * Recipe categories and sub-categories belong to a business. Fixture
+     * helpers that aren't about business partitioning default to one shared
+     * fixture business (fixed name, reused across runs, never deleted).
+     * Specs that test partitioning seed their own business with
+     * `seedBusiness` and pass its id.
+     */
+    private static readonly DEFAULT_BUSINESS_NAME =
+        'Recipe Test Util Fixture Business';
+    private defaultBusinessId?: number;
+    public async getDefaultBusinessId(): Promise<number> {
+        if (this.defaultBusinessId === undefined) {
+            this.defaultBusinessId = (
+                await ensureBusiness(
+                    this.businessRepo,
+                    RecipeTestUtil.DEFAULT_BUSINESS_NAME,
+                )
+            ).id;
+        }
+        return this.defaultBusinessId;
+    }
+
+    /**
+     * `Recipe` and `RecipeIngredient` still require a tenantId (NOT
      * NULL). Most recipe-module fixtures don't care about tenant scoping
      * themselves — they only need a valid tenantId to satisfy the column —
      * so this lazily provisions (or reuses, by fixed subdomain, across the
@@ -201,14 +227,14 @@ export class RecipeTestUtil {
     public async getTestRecipeCategoryEntities(
         _testContext: DatabaseTestContext,
     ): Promise<RecipeCategory[]> {
-        const tenantId = await this.getDefaultTenantId();
+        const businessId = await this.getDefaultBusinessId();
         const categories = [
             await this.categorybuilder.reset().name(CONSTANT.REC_CAT_A).build(),
             await this.categorybuilder.reset().name(CONSTANT.REC_CAT_B).build(),
             await this.categorybuilder.reset().name(CONSTANT.REC_CAT_C).build(),
         ];
         for (const category of categories) {
-            category.tenantId = tenantId;
+            category.businessId = businessId;
         }
         return categories;
     }
@@ -222,7 +248,7 @@ export class RecipeTestUtil {
     ): Promise<RecipeSubCategory[]> {
         await this.initRecipeCategoryTestingDatabase(testContext);
 
-        const tenantId = await this.getDefaultTenantId();
+        const businessId = await this.getDefaultBusinessId();
         const subCategories = [
             await this.subCategoryBuilder
                 .reset()
@@ -247,7 +273,7 @@ export class RecipeTestUtil {
                 .build(),
         ];
         for (const subCategory of subCategories) {
-            subCategory.tenantId = tenantId;
+            subCategory.businessId = businessId;
         }
         return subCategories;
     }
@@ -554,15 +580,16 @@ export class RecipeTestUtil {
     // These do not register cleanup — callers are responsible for deleting by ID.
 
     /**
-     * 3 categories: A, B, C. `tenantId` defaults to a shared fixture tenant
-     * (see `getDefaultTenantId`) — pass one explicitly when the test actually
-     * exercises tenant scoping.
+     * 3 categories: A, B, C. `businessId` defaults to a shared fixture
+     * business (see `getDefaultBusinessId`) — pass one explicitly when the
+     * test exercises business partitioning.
      */
     public async seedCategories(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{ categories: RecipeCategory[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const names = [
             CONSTANT.REC_CAT_A,
             CONSTANT.REC_CAT_B,
@@ -575,7 +602,7 @@ export class RecipeTestUtil {
                 .reset()
                 .name(entityName)
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             categories.push(await this.categoryRepo.save(entity));
         }
         return { categories };
@@ -583,18 +610,18 @@ export class RecipeTestUtil {
 
     /**
      * categories order: [A, B, C]. subCategories order: [sub1, sub2] under A, [sub3, sub4] under B.
-     * `tenantId` defaults to a shared fixture tenant — pass one explicitly
-     * when the test actually exercises tenant scoping.
+     * Each sub-category takes its parent's business; `businessId` defaults to
+     * a shared fixture business — pass one explicitly when the test exercises
+     * business partitioning.
      */
     public async seedSubCategories(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
     }> {
-        const { categories } = await this.seedCategories(P, tenantId);
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const { categories } = await this.seedCategories(P, businessId);
         const names = [
             CONSTANT.REC_SUBCAT_1,
             CONSTANT.REC_SUBCAT_2,
@@ -616,7 +643,7 @@ export class RecipeTestUtil {
                 .name(entityName)
                 .parentCategoryById(parents[i].id)
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = parents[i].businessId;
             subCategories.push(await this.subCategoryRepo.save(entity));
         }
         return { categories, subCategories };
@@ -651,10 +678,7 @@ export class RecipeTestUtil {
         subCategories: RecipeSubCategory[];
         recipes: Recipe[];
     }> {
-        const { categories, subCategories } = await this.seedSubCategories(
-            P,
-            tenantId,
-        );
+        const { categories, subCategories } = await this.seedSubCategories(P);
         const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
 
         const specs: {

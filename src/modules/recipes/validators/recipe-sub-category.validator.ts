@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NestedValidatorBase } from '../../../common/base/nested-validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
 import { NestedCreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-create-recipe-sub-category.dto';
@@ -15,6 +16,12 @@ import {
 } from '../entities/recipe-sub-category.entity';
 import { RecipeSubCategoryValidatorIdentity } from './identities/recipe-sub-category.validator.identity.interface';
 
+/**
+ * A standalone sub-category belongs to one business, permanently
+ * (`helper.enforceBusinessScope`), and on create its parent category must be
+ * in that business. A nested sub-category takes its parent's business, so it
+ * gets neither check. Names are unique within the parent category.
+ */
 @Injectable()
 export class RecipeSubCategoryValidator extends NestedValidatorBase<
     RecipeSubCategoryEntity,
@@ -26,6 +33,9 @@ export class RecipeSubCategoryValidator extends NestedValidatorBase<
 
         @InjectRepository(RecipeCategory)
         private readonly recipeCategoryRepo: Repository<RecipeCategory>,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'RecipeSubCategory', requestContextService);
@@ -37,23 +47,36 @@ export class RecipeSubCategoryValidator extends NestedValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            /*await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
+        const scope = identity.businessScope;
+        if (scope) {
+            await this.helper.enforceBusinessScope(
+                scope,
+                this.businessRepo,
                 errorMap,
-                id,
-            );*/
+            );
         }
 
         if (identity.parentCategoryId !== undefined) {
-            await this.helper.enforceExists(
-                identity.parentCategoryId,
-                this.recipeCategoryRepo,
-                'parentCategory',
-                errorMap,
-            );
+            if (scope?.isCreate && scope.businessId != null) {
+                await this.helper.enforceSameBusiness(
+                    scope.businessId,
+                    [
+                        {
+                            field: 'parentCategory',
+                            repo: this.recipeCategoryRepo,
+                            id: identity.parentCategoryId,
+                        },
+                    ],
+                    errorMap,
+                );
+            } else {
+                await this.helper.enforceExists(
+                    identity.parentCategoryId,
+                    this.recipeCategoryRepo,
+                    'parentCategory',
+                    errorMap,
+                );
+            }
         }
 
         if (identity.name && identity.parentCategoryId) {
@@ -61,8 +84,9 @@ export class RecipeSubCategoryValidator extends NestedValidatorBase<
                 where: { id: identity.parentCategoryId },
                 relations: ['subCategories'],
             });
+            // A missing parent is already reported above.
             if (!parentCategory) {
-                throw new Error('Parent category not found');
+                return errorMap;
             }
             if (identity.name === parentCategory.name) {
                 errorMap.addError('CONFLICTING_VALUES', undefined, ['name']);
@@ -103,7 +127,13 @@ export class RecipeSubCategoryValidator extends NestedValidatorBase<
             }
             parentCategoryId = currentSubCategory.parentCategory.id;
         }
+        const isStandalone =
+            dto instanceof CreateRecipeSubCategoryDto ||
+            dto instanceof UpdateRecipeSubCategoryDto;
         return {
+            businessScope: isStandalone
+                ? await this.resolveBusinessScope(dto, id)
+                : undefined,
             id:
                 dto instanceof NestedUpdateRecipeSubCategoryDto
                     ? dto.id
