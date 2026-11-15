@@ -10,6 +10,7 @@ import {
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { User } from '../entities/user.entities';
@@ -26,8 +27,10 @@ describe('user validator', () => {
 
     let validator: UserValidator;
     let userRepo: Repository<User>;
+    let tenantRepo: Repository<Tenant>;
 
-    let tenantId: number;
+    // Own tenant, so the "last owner" count isn't affected by other specs' users.
+    let tenant: Tenant;
     let users: User[];
 
     beforeAll(async () => {
@@ -35,16 +38,25 @@ describe('user validator', () => {
         testingUtil = module.get<UserTestUtil>(UserTestUtil);
         validator = module.get<UserValidator>(UserValidator);
         userRepo = module.get(getRepositoryToken(User));
+        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        ({ tenantId, users } = await testingUtil.seedUsers(P));
-        requestContext.setContext({ tenantId });
+        tenant = await tenantRepo.save({
+            name: `${P}-tenant`,
+            subdomain: `${P}-user-validator`,
+        });
+        ({ users } = await testingUtil.seedUsers(P, tenant.id));
     });
 
     afterAll(async () => {
         await userRepo.delete(users.map((u) => u.id));
+        await tenantRepo.delete(tenant.id);
+    });
+
+    beforeEach(() => {
+        requestContext.setContext({ tenantId: tenant.id, isOwner: false });
     });
 
     beforeEach(() => {
@@ -114,5 +126,158 @@ describe('user validator', () => {
             [],
             createValidationErrorPayload('ALREADY_EXISTS', undefined, ['name']),
         );
+    });
+
+    describe('owner flag', () => {
+        const createDto = (isOwner: boolean) =>
+            plainToInstance(CreateUserDto, {
+                name: `${P}-owner-flag-new`,
+                password: 'password123',
+                email: null,
+                isOwner,
+            });
+        const updateDto = (user: User, isOwner: boolean) =>
+            plainToInstance(UpdateUserDto, { name: user.name, isOwner });
+
+        const expectImmutableOwnerFlag = (
+            errors: Awaited<ReturnType<UserValidator['validateDto']>>,
+        ) => {
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                    'isOwner',
+                ]),
+            );
+        };
+
+        afterEach(async () => {
+            await userRepo.update(
+                users.map((u) => u.id),
+                { isOwner: false },
+            );
+        });
+
+        it('rejects a non-owner setting the flag on create', async () => {
+            expectImmutableOwnerFlag(
+                await validator.validateDto(createDto(true), 'root'),
+            );
+        });
+
+        it('rejects a non-owner setting the flag on update', async () => {
+            expectImmutableOwnerFlag(
+                await validator.validateDto(
+                    updateDto(users[0], true),
+                    users[0].id,
+                ),
+            );
+        });
+
+        it('rejects a non-owner clearing the flag on update', async () => {
+            await userRepo.update([users[0].id, users[1].id], {
+                isOwner: true,
+            });
+            expectImmutableOwnerFlag(
+                await validator.validateDto(
+                    updateDto(users[0], false),
+                    users[0].id,
+                ),
+            );
+        });
+
+        it('accepts a non-owner echoing the current value', async () => {
+            expect(
+                await validator.validateDto(createDto(false), 'root'),
+            ).toBeNull();
+            expect(
+                await validator.validateDto(
+                    updateDto(users[0], false),
+                    users[0].id,
+                ),
+            ).toBeNull();
+
+            await userRepo.update(users[1].id, { isOwner: true });
+            expect(
+                await validator.validateDto(
+                    updateDto(users[1], true),
+                    users[1].id,
+                ),
+            ).toBeNull();
+        });
+
+        it('accepts an owner setting the flag on create and update', async () => {
+            requestContext.setContext({ isOwner: true });
+            expect(
+                await validator.validateDto(createDto(true), 'root'),
+            ).toBeNull();
+            expect(
+                await validator.validateDto(
+                    updateDto(users[0], true),
+                    users[0].id,
+                ),
+            ).toBeNull();
+        });
+
+        it('rejects clearing the flag on the last owner', async () => {
+            await userRepo.update(users[0].id, { isOwner: true });
+            requestContext.setContext({ isOwner: true });
+
+            const errors = await validator.validateDto(
+                updateDto(users[0], false),
+                users[0].id,
+            );
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('CONFLICTING_VALUES', undefined, [
+                    'isOwner',
+                ]),
+            );
+        });
+
+        it('accepts clearing the flag when another owner exists', async () => {
+            await userRepo.update([users[0].id, users[1].id], {
+                isOwner: true,
+            });
+            requestContext.setContext({ isOwner: true });
+
+            expect(
+                await validator.validateDto(
+                    updateDto(users[0], false),
+                    users[0].id,
+                ),
+            ).toBeNull();
+        });
+
+        describe('validateRemove', () => {
+            it('rejects removing the last owner', async () => {
+                await userRepo.update(users[0].id, { isOwner: true });
+
+                const errors = await validator.validateRemove(users[0].id);
+                expect(errors?.buildResponse()).toEqual({
+                    id: users[0].id,
+                    errorPayload: [
+                        createValidationErrorPayload(
+                            'CONFLICTING_VALUES',
+                            undefined,
+                            ['isOwner'],
+                        ),
+                    ],
+                });
+            });
+
+            it('accepts removing an owner when another owner exists', async () => {
+                await userRepo.update([users[0].id, users[1].id], {
+                    isOwner: true,
+                });
+                expect(await validator.validateRemove(users[0].id)).toBeNull();
+            });
+
+            it('accepts removing a non-owner', async () => {
+                expect(await validator.validateRemove(users[0].id)).toBeNull();
+            });
+        });
     });
 });

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ValidationException } from '../../../common/validation/validation-exception';
 import { hashPassword } from '../../auth/utils/hash';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateUserDto } from '../dto/create-user.dto';
@@ -17,10 +18,23 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
         @InjectRepository(User)
         userRepo: Repository<User>,
         requestContextService: RequestContextService,
-        validator: UserValidator,
+        private readonly userValidator: UserValidator,
         private readonly userChangeDetector: UserChangeDetector,
     ) {
-        super(userRepo, 'UserService', requestContextService, validator);
+        super(userRepo, 'UserService', requestContextService, userValidator);
+    }
+
+    /**
+     * Refuses to delete the last owner. Checked here rather than in
+     * `beforeRemove` because `ServiceBase.remove` wraps anything thrown inside
+     * its transaction as a database error.
+     */
+    async remove(id: number): Promise<boolean> {
+        const errors = await this.userValidator.validateRemove(id);
+        if (errors) {
+            throw new ValidationException(errors);
+        }
+        return super.remove(id);
     }
 
     protected async createEntity(

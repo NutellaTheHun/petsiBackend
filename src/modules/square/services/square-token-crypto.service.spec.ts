@@ -12,6 +12,19 @@ function serviceWithKey(key: string | undefined): SquareTokenCryptoService {
 describe('SquareTokenCryptoService', () => {
     const key = randomBytes(32).toString('base64');
 
+    // ConfigService reads process.env before its own config, so a key set in
+    // the shell would override the one each test passes in.
+    const envKey = SQUARE_CONFIG_KEYS.TOKEN_ENCRYPTION_KEY;
+    const savedEnvKey = process.env[envKey];
+    beforeAll(() => {
+        delete process.env[envKey];
+    });
+    afterAll(() => {
+        if (savedEnvKey !== undefined) {
+            process.env[envKey] = savedEnvKey;
+        }
+    });
+
     it('round-trips a token and never stores the plaintext', () => {
         const service = serviceWithKey(key);
         const stored = service.encrypt('EAAA-secret-token');

@@ -51,3 +51,5 @@ Each concrete base class in the hierarchy:
 - **System writers that call a `LocationScopedServiceBase` service outside a request** use `RequestContextService.runWithContext(values, fn)`. Validators read `tenantId` from the context, so stamping it on the entity isn't enough. Set any outer key you need hidden (e.g. `locations`) to `undefined`.
 
 ## Gotchas
+
+- 2026-11-15 — Assumed an exception thrown from `beforeRemove` would reach the filter as-is; `ServiceBase.remove` wraps everything thrown inside its transaction with `DatabaseError.fromTypeOrmError`, so a `ValidationException` becomes a database error (500) — put pre-delete business checks in an overridden `remove` before calling `super.remove`.

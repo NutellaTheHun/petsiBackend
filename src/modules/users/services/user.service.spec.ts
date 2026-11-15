@@ -3,6 +3,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -83,7 +84,7 @@ describe('User Service', () => {
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        requestContext.setContext({ tenantId: tenant.id });
+        requestContext.setContext({ tenantId: tenant.id, isOwner: false });
     });
 
     afterEach(async () => {
@@ -226,6 +227,40 @@ describe('User Service', () => {
             expect(
                 result.items.find((u) => u.id === otherTenantUser.id),
             ).toBeUndefined();
+        });
+    });
+
+    describe('remove (last owner)', () => {
+        afterEach(async () => {
+            await userRepo.update(
+                users.map((u) => u.id),
+                { isOwner: false },
+            );
+        });
+
+        it('refuses to remove the last owner and keeps the row', async () => {
+            await userRepo.update(users[4].id, { isOwner: true });
+
+            await expect(usersService.remove(users[4].id)).rejects.toThrow(
+                ValidationException,
+            );
+            await expect(
+                userRepo.findOneByOrFail({ id: users[4].id }),
+            ).resolves.toBeDefined();
+        });
+
+        it('removes an owner when another owner exists', async () => {
+            const extra = await usersService.create(
+                plainToInstance(CreateUserDto, {
+                    name: `${P}-removable-owner`,
+                    password: 'secret123',
+                    email: null,
+                }),
+            );
+            await userRepo.update([users[4].id, extra.id], { isOwner: true });
+
+            await expect(usersService.remove(extra.id)).resolves.toBe(true);
+            expect(await userRepo.findOneBy({ id: extra.id })).toBeNull();
         });
     });
 });
