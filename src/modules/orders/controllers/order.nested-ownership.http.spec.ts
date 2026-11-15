@@ -42,8 +42,7 @@ type Fixture = {
 /**
  * A nested `id` in an upsert must name an existing child of the parent being
  * updated. A missing row is `REFERENCE_NOT_FOUND`; a row under another parent
- * is `INVALID_REFERENCE` (or `REFERENCE_NOT_FOUND` when it's in another tenant,
- * so another tenant's data is never confirmed). Neither may reparent the row.
+ * is `INVALID_REFERENCE`, wherever that parent is. Neither may reparent the row.
  */
 describe('order nested id ownership (HTTP)', () => {
     let app: INestApplication;
@@ -295,7 +294,7 @@ describe('order nested id ownership (HTTP)', () => {
         expect(await itemsOf(orderA.id)).toHaveLength(1);
     });
 
-    it("rejects another tenant's item id without confirming it exists, and leaves it unchanged", async () => {
+    it("rejects another tenant's item id as an item of another order, and leaves it unchanged", async () => {
         const orderA = await postOrder(home, `${P}-a-tenant`);
         const orderB = await postOrder(other, `${P}-b-tenant`);
         const [itemB] = await itemsOf(orderB.id);
@@ -307,11 +306,11 @@ describe('order nested id ownership (HTTP)', () => {
         expect(res.status).toBe(400);
         const errors = validationErrors(res);
         expectValidationErrorSize(errors, 1);
-        // Same response as a row that doesn't exist at all.
+        // Nested ownership no longer checks tenant: it's a row under another parent.
         expectValidationErrorPayload(
             errors,
             [{ prop: 'orderedItems', id: itemB.id }],
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+            createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'id',
             ]),
         );

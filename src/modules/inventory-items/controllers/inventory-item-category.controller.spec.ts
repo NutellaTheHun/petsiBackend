@@ -9,9 +9,8 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
@@ -25,10 +24,9 @@ describe('Inventory Item Category Controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: InventoryItemCategoryController;
     let categoryRepo: Repository<InventoryItemCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let categories: InventoryItemCategory[];
 
     beforeAll(async () => {
@@ -40,23 +38,16 @@ describe('Inventory Item Category Controller', () => {
             InventoryItemCategoryController,
         );
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
+        ({ categories } = await testingUtil.seedCategories(P, business.id));
     });
 
     afterAll(async () => {
         await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -70,6 +61,7 @@ describe('Inventory Item Category Controller', () => {
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(CreateInventoryItemCategoryDto, {
             name: categories[0].name,
+            businessId: business.id,
         });
         try {
             await controller.create(dto);
@@ -91,6 +83,7 @@ describe('Inventory Item Category Controller', () => {
         const created = await controller.create(
             plainToInstance(CreateInventoryItemCategoryDto, {
                 name: `${P}-to-remove`,
+                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

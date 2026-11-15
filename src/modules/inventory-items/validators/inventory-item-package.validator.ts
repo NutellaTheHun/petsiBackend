@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
 import { UpdateInventoryItemPackageDto } from '../dto/inventory-item-package/update-inventory-item-package.dto';
@@ -12,6 +13,10 @@ import {
 } from '../entities/inventory-item-package.entity';
 import { InventoryItemPackageValidatorIdentity } from './identities/inventory-item-package.validator.identity.interface';
 
+/**
+ * A package belongs to one business, permanently (`helper.enforceBusinessScope`),
+ * and its name is unique within that business.
+ */
 @Injectable()
 export class InventoryItemPackageValidator extends ValidatorBase<
     InventoryItemPackageEntity,
@@ -20,6 +25,8 @@ export class InventoryItemPackageValidator extends ValidatorBase<
     constructor(
         @InjectRepository(InventoryItemPackage)
         private readonly repo: Repository<InventoryItemPackage>,
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'InventoryItemPackage', requestContextService);
@@ -31,17 +38,21 @@ export class InventoryItemPackageValidator extends ValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
+        await this.helper.enforceBusinessScope(
+            identity,
+            this.businessRepo,
+            errorMap,
+        );
+
+        const businessId = identity.existingBusinessId ?? identity.businessId;
+        if (identity.name && businessId != null) {
             await this.helper.enforceUnique(
                 identity.name,
                 this.repo,
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
+                { businessId },
             );
         }
 
@@ -50,9 +61,10 @@ export class InventoryItemPackageValidator extends ValidatorBase<
 
     public async resolveIdentity(
         dto: CreateInventoryItemPackageDto | UpdateInventoryItemPackageDto,
-        _id: number | string,
+        id: number | string,
     ): Promise<InventoryItemPackageValidatorIdentity> {
         return {
+            ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
         };
     }

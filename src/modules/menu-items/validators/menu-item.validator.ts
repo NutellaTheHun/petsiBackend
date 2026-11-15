@@ -108,7 +108,6 @@ export class MenuItemValidator extends ValidatorBase<
                 id,
                 this.containerItemRepo,
                 'parentMenuItem',
-                this.requestContextService.get<number>('tenantId'),
                 'containerMenuItems',
                 errorMap,
             );

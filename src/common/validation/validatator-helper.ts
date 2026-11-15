@@ -1,7 +1,24 @@
 import { FindOptionsWhere, In, ObjectLiteral, Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../base/validator-identity.base.interface';
+import {
+    BusinessScopedIdentity,
+    ValidatorIdentityBaseInterface,
+} from '../base/validator-identity.base.interface';
 import { ArrayKeys, NumericKeys } from '../types';
 import { ValidationErrorMap } from './validation-error';
+
+/** A row with a business column, as `enforceSameBusiness` loads it. */
+type BusinessOwnedRow = ObjectLiteral & { id: number; businessId: number };
+
+/**
+ * One business-scoped reference for `enforceSameBusiness`: the field the error
+ * goes on, the referenced entity's repository, and the referenced id (null or
+ * undefined skips it).
+ */
+export interface SameBusinessReference<TEntity extends ObjectLiteral> {
+    readonly field: keyof TEntity;
+    readonly repo: Repository<BusinessOwnedRow>;
+    readonly id: number | null | undefined;
+}
 
 export class ValidatorHelper<
     TEntity extends ObjectLiteral,
@@ -53,6 +70,107 @@ export class ValidatorHelper<
                 [String(field)],
                 { value: id },
             );
+        }
+    }
+
+    /**
+     * The `businessId` of a business-partitioned root entity. On create it is required
+     * ('MISSING_PROPERTY') and must exist ('REFERENCE_NOT_FOUND', id as log-only context).
+     * On update it may not change ('IMMUTABLE_FIELD'). Update DTOs don't declare it, so over
+     * HTTP the pipe rejects it first; this covers service-level callers.
+     * @param identity business fields resolved by `ValidatorBase.resolveBusinessScope`
+     * @param businessRepo repository of Business
+     * @param rootErrMap error map to add error to
+     */
+    public async enforceBusinessScope(
+        identity: BusinessScopedIdentity,
+        businessRepo: Repository<ObjectLiteral>,
+        rootErrMap: ValidationErrorMap,
+    ): Promise<void> {
+        if (!identity.isCreate) {
+            if (
+                identity.businessId != null &&
+                identity.businessId !== identity.existingBusinessId
+            ) {
+                rootErrMap.addError('IMMUTABLE_FIELD', undefined, [
+                    'businessId',
+                ]);
+            }
+            return;
+        }
+        if (identity.businessId == null) {
+            rootErrMap.addError('MISSING_PROPERTY', undefined, ['businessId']);
+            return;
+        }
+        const exists = await businessRepo.findOne({
+            where: { id: identity.businessId },
+        });
+        if (!exists) {
+            rootErrMap.addError(
+                'REFERENCE_NOT_FOUND',
+                undefined,
+                ['businessId'],
+                { value: identity.businessId },
+            );
+        }
+    }
+
+    /**
+     * Every referenced row must belong to `businessId`. Loads each repository's referenced
+     * rows in one query and adds a field-level 'REFERENCE_NOT_FOUND' (the id as log-only
+     * context) for each row that is missing or in another business. Another business's row
+     * is reported as not found, the same as a missing one. A validator declares all of its
+     * business-scoped references in one call.
+     *
+     * Skipped entirely when `businessId` is null (an unknown business is reported by
+     * `enforceBusinessScope`); references with a null id are skipped.
+     * @param businessId the business the referencing row belongs to
+     * @param refs the references to check
+     * @param rootErrMap error map to add errors to
+     */
+    public async enforceSameBusiness(
+        businessId: number | null | undefined,
+        refs: SameBusinessReference<TEntity>[],
+        rootErrMap: ValidationErrorMap,
+    ): Promise<void> {
+        if (businessId == null) return;
+        const live = refs.filter(
+            (ref): ref is SameBusinessReference<TEntity> & { id: number } =>
+                ref.id != null,
+        );
+
+        const idsByRepo = new Map<Repository<BusinessOwnedRow>, Set<number>>();
+        for (const ref of live) {
+            const ids = idsByRepo.get(ref.repo) ?? new Set<number>();
+            ids.add(ref.id);
+            idsByRepo.set(ref.repo, ids);
+        }
+
+        const businessByRepo = new Map<
+            Repository<BusinessOwnedRow>,
+            Map<number, number>
+        >();
+        for (const [repo, ids] of idsByRepo) {
+            const rows = await repo.find({
+                where: { id: In([...ids]) },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            });
+            businessByRepo.set(
+                repo,
+                new Map(rows.map((row) => [row.id, row.businessId])),
+            );
+        }
+
+        for (const ref of live) {
+            if (businessByRepo.get(ref.repo)?.get(ref.id) !== businessId) {
+                rootErrMap.addError(
+                    'REFERENCE_NOT_FOUND',
+                    undefined,
+                    [String(ref.field)],
+                    { value: ref.id },
+                );
+            }
         }
     }
 
@@ -259,8 +377,7 @@ export class ValidatorHelper<
      * Every nested item upserted by `id` must be an existing child of the parent being validated.
      * Errors go on the item's own child map under `field` (keyed by the nested id), on its `id` field,
      * with the nested id as log-only context:
-     * - 'REFERENCE_NOT_FOUND' when no row has that id, or the row is in another tenant
-     *   (another tenant's data is never confirmed to exist).
+     * - 'REFERENCE_NOT_FOUND' when no row has that id.
      * - 'INVALID_REFERENCE' when the row exists but belongs to a different parent. On create
      *   (`parentId` isn't a number) there is no parent yet, so any nested id is invalid.
      *
@@ -269,18 +386,16 @@ export class ValidatorHelper<
      * @param parentId id of the entity being validated; a string ('root' or a createId) on create
      * @param childRepo repository of the nested entity
      * @param parentRelation relation on the nested entity that points at its parent
-     * @param tenantId caller's tenant; when undefined the tenant check is skipped
      * @param field property of the parent entity holding the nested collection
      * @param rootErrMap error map to add errors to
      */
     public async enforceNestedOwnership<
-        Child extends ObjectLiteral & { id: number; tenantId: number },
+        Child extends ObjectLiteral & { id: number },
     >(
         items: ValidatorIdentityBaseInterface[] | null | undefined,
         parentId: number | string | undefined,
         childRepo: Repository<Child>,
         parentRelation: keyof Child & string,
-        tenantId: number | undefined,
         field: keyof TEntity,
         rootErrMap: ValidationErrorMap,
     ): Promise<void> {
@@ -300,7 +415,7 @@ export class ValidatorHelper<
         for (const id of ids) {
             const row = byId.get(id);
             let code: 'REFERENCE_NOT_FOUND' | 'INVALID_REFERENCE' | undefined;
-            if (!row || (tenantId != null && row.tenantId !== tenantId)) {
+            if (!row) {
                 code = 'REFERENCE_NOT_FOUND';
             } else if (
                 typeof parentId !== 'number' ||

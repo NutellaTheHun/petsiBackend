@@ -4,9 +4,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
 import { UpdateInventoryItemCategoryDto } from '../dto/inventory-item-category/update-inventory-item-category.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
@@ -38,14 +37,11 @@ describe('Inventory Item Category Service', () => {
     let service: TestableInventoryItemCategoryService;
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
-    let categoryRepo: Repository<InventoryItemCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let repo: Repository<InventoryItemCategory>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
     let categories: InventoryItemCategory[];
-    let otherTenantCategory: InventoryItemCategory;
 
     beforeAll(async () => {
         const module: TestingModule = await getInventoryItemTestingModule({
@@ -55,39 +51,20 @@ describe('Inventory Item Category Service', () => {
         testingUtil = module.get<InventoryItemTestingUtil>(
             InventoryItemTestingUtil,
         );
-        service = module.get<InventoryItemCategoryService>(
+        service = module.get<TestableInventoryItemCategoryService>(
             InventoryItemCategoryService,
-        ) as TestableInventoryItemCategoryService;
-        dataSource = module.get(DataSource);
-        categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
         );
+        dataSource = module.get(DataSource);
+        repo = module.get(getRepositoryToken(InventoryItemCategory));
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
-        otherTenantCategory = await categoryRepo.save({
-            name: `${P}-other-tenant-category`,
-            tenantId: otherTenant.id,
-        } as InventoryItemCategory);
+        business = await seedBusiness(businessRepo, P);
+        ({ categories } = await testingUtil.seedCategories(P, business.id));
     });
 
     afterAll(async () => {
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            otherTenantCategory.id,
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await repo.delete(categories.map((row) => row.id));
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -103,26 +80,29 @@ describe('Inventory Item Category Service', () => {
 
         it('should create category', async () => {
             const dto = plainToInstance(CreateInventoryItemCategoryDto, {
-                name: `${P}-create-test`,
+                name: `${P}-category-create`,
+                businessId: business.id,
             });
             await dataSource.transaction(async (manager) => {
                 created = await service.createEntityForTest(dto, manager);
             });
             expect(created.id).toBeDefined();
             expect(created.name).toBe(dto.name);
+            expect(created.businessId).toBe(business.id);
         });
 
         it('should update category', async () => {
             const dto = plainToInstance(UpdateInventoryItemCategoryDto, {
-                name: `${P}-updated`,
+                name: `${P}-category-updated`,
             });
             await dataSource.transaction(async (manager) => {
                 await service.updateEntityForTest(dto, created, manager);
             });
-            const reloaded = await categoryRepo.findOneOrFail({
+            const reloaded = await repo.findOneOrFail({
                 where: { id: created.id },
             });
-            expect(reloaded.name).toBe(`${P}-updated`);
+            expect(reloaded.name).toBe(`${P}-category-updated`);
+            expect(reloaded.businessId).toBe(business.id);
         });
 
         it('should remove category', async () => {
@@ -133,9 +113,22 @@ describe('Inventory Item Category Service', () => {
         });
     });
 
+    it('create through the service stores the business from the DTO', async () => {
+        const created = await service.create(
+            plainToInstance(CreateInventoryItemCategoryDto, {
+                name: `${P}-category-via-service`,
+                businessId: business.id,
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await repo.delete(created.id);
+        });
+        expect(created.businessId).toBe(business.id);
+    });
+
     it('should find seeded category in findAll results', async () => {
         const result = await service.findAll();
-        const found = result.items.find((c) => c.id === categories[0].id);
+        const found = result.items.find((row) => row.id === categories[0].id);
         expect(found).toBeDefined();
     });
 
@@ -168,41 +161,23 @@ describe('Inventory Item Category Service', () => {
         });
 
         it('skips updateEntity when name unchanged', async () => {
-            const cat = categories[0];
-            const dto = inventoryItemCategoryToUpdateDto(cat);
-            await service.update(cat.id, dto);
+            const row = categories[0];
+            const dto = inventoryItemCategoryToUpdateDto(row);
+            await service.update(row.id, dto);
             expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {
-            const cat = categories[1];
-            const dto = inventoryItemCategoryToUpdateDto(cat, {
-                name: `${P}-cat-renamed`,
+            const row = categories[1];
+            const dto = inventoryItemCategoryToUpdateDto(row, {
+                name: `${P}-category-renamed`,
             });
-            await service.update(cat.id, dto);
+            await service.update(row.id, dto);
             expect(spy).toHaveBeenCalled();
-            const row = await categoryRepo.findOneOrFail({
-                where: { id: cat.id },
+            const reloaded = await repo.findOneOrFail({
+                where: { id: row.id },
             });
-            expect(row.name).toBe(`${P}-cat-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await service.create(
-                plainToInstance(CreateInventoryItemCategoryDto, {
-                    name: `${P}-tenant-stamped`,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            await categoryRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                service.findOne(otherTenantCategory.id),
-            ).rejects.toThrow(NotFoundException);
+            expect(reloaded.name).toBe(`${P}-category-renamed`);
         });
     });
 });

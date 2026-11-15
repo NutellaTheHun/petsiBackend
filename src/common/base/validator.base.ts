@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, Repository } from 'typeorm';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { ValidatorHelper } from '../validation/validatator-helper';
 import {
@@ -6,7 +6,10 @@ import {
     ValidationErrorResponse,
 } from '../validation/validation-error';
 import { EntityBase } from './entity.base';
-import { ValidatorIdentityBaseInterface } from './validator-identity.base.interface';
+import {
+    BusinessScopedIdentity,
+    ValidatorIdentityBaseInterface,
+} from './validator-identity.base.interface';
 
 export abstract class ValidatorBase<
     T extends EntityBase<any, any, any>,
@@ -68,6 +71,33 @@ export abstract class ValidatorBase<
         dto: T['__CDto'] | T['__UDto'],
         id: number | string,
     ): Promise<I>;
+
+    /**
+     * Business fields for a business-partitioned root entity, for
+     * `helper.enforceBusinessScope`: the `businessId` the DTO sent (only
+     * create DTOs declare it), and on update the stored one.
+     */
+    protected async resolveBusinessScope(
+        dto: object,
+        id: number | string,
+    ): Promise<BusinessScopedIdentity> {
+        const businessId =
+            'businessId' in dto && typeof dto.businessId === 'number'
+                ? dto.businessId
+                : undefined;
+        if (typeof id !== 'number') {
+            return { businessId, isCreate: true };
+        }
+        const stored = (await this.entityRepo.findOne({
+            where: { id } as unknown as FindOptionsWhere<T['__Entity']>,
+            loadEagerRelations: false,
+        })) as { businessId?: number } | null;
+        return {
+            businessId,
+            existingBusinessId: stored?.businessId,
+            isCreate: false,
+        };
+    }
 
     protected getValidateResponse(
         result: ValidationErrorMap,

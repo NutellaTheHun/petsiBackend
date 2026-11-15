@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryItemVendorDto } from '../dto/inventory-item-vendor/create-inventory-item-vendor.dto';
 import { UpdateInventoryItemVendorDto } from '../dto/inventory-item-vendor/update-inventory-item-vendor.dto';
@@ -14,7 +14,7 @@ import { InventoryItemVendorChangeDetector } from '../utils/change-detectors/inv
 import { InventoryItemVendorValidator } from '../validators/inventory-item-vendor.validator';
 
 @Injectable()
-export class InventoryItemVendorService extends TenantScopedServiceBase<InventoryItemVendorEntity> {
+export class InventoryItemVendorService extends ServiceBase<InventoryItemVendorEntity> {
     constructor(
         @InjectRepository(InventoryItemVendor)
         repo: Repository<InventoryItemVendor>,
@@ -36,7 +36,7 @@ export class InventoryItemVendorService extends TenantScopedServiceBase<Inventor
     ): Promise<InventoryItemVendor> {
         const result = manager.create(InventoryItemVendor, {
             name: dto.name,
-            tenantId: this.getTenantId(),
+            businessId: dto.businessId,
         });
         return await manager.save(result);
     }

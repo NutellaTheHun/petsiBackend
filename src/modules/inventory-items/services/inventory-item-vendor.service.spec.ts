@@ -4,9 +4,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateInventoryItemVendorDto } from '../dto/inventory-item-vendor/create-inventory-item-vendor.dto';
 import { UpdateInventoryItemVendorDto } from '../dto/inventory-item-vendor/update-inventory-item-vendor.dto';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
@@ -35,17 +34,14 @@ const P = `t${Date.now()}`;
 
 describe('Inventory Item Vendor Service', () => {
     let testingUtil: InventoryItemTestingUtil;
-    let vendorService: TestableInventoryItemVendorService;
+    let service: TestableInventoryItemVendorService;
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
-    let vendorRepo: Repository<InventoryItemVendor>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let repo: Repository<InventoryItemVendor>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
     let vendors: InventoryItemVendor[];
-    let otherTenantVendor: InventoryItemVendor;
 
     beforeAll(async () => {
         const module: TestingModule = await getInventoryItemTestingModule({
@@ -54,39 +50,20 @@ describe('Inventory Item Vendor Service', () => {
         testingUtil = module.get<InventoryItemTestingUtil>(
             InventoryItemTestingUtil,
         );
-        vendorService = module.get<TestableInventoryItemVendorService>(
+        service = module.get<TestableInventoryItemVendorService>(
             InventoryItemVendorService,
         );
         dataSource = module.get(DataSource);
-        vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        repo = module.get(getRepositoryToken(InventoryItemVendor));
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ vendors } = await testingUtil.seedVendors(P, tenant.id));
-        otherTenantVendor = await vendorRepo.save({
-            name: `${P}-other-tenant-vendor`,
-            tenantId: otherTenant.id,
-        } as InventoryItemVendor);
+        business = await seedBusiness(businessRepo, P);
+        ({ vendors } = await testingUtil.seedVendors(P, business.id));
     });
 
     afterAll(async () => {
-        await vendorRepo.delete([
-            ...vendors.map((v) => v.id),
-            otherTenantVendor.id,
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await repo.delete(vendors.map((row) => row.id));
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -103,12 +80,14 @@ describe('Inventory Item Vendor Service', () => {
         it('should create vendor', async () => {
             const dto = plainToInstance(CreateInventoryItemVendorDto, {
                 name: `${P}-vendor-create`,
+                businessId: business.id,
             });
             await dataSource.transaction(async (manager) => {
-                created = await vendorService.createEntityForTest(dto, manager);
+                created = await service.createEntityForTest(dto, manager);
             });
             expect(created.id).toBeDefined();
             expect(created.name).toBe(dto.name);
+            expect(created.businessId).toBe(business.id);
         });
 
         it('should update vendor', async () => {
@@ -116,38 +95,50 @@ describe('Inventory Item Vendor Service', () => {
                 name: `${P}-vendor-updated`,
             });
             await dataSource.transaction(async (manager) => {
-                await vendorService.updateEntityForTest(dto, created, manager);
+                await service.updateEntityForTest(dto, created, manager);
             });
-            const reloaded = await vendorRepo.findOneOrFail({
+            const reloaded = await repo.findOneOrFail({
                 where: { id: created.id },
             });
             expect(reloaded.name).toBe(`${P}-vendor-updated`);
+            expect(reloaded.businessId).toBe(business.id);
         });
 
         it('should remove vendor', async () => {
-            await vendorService.remove(created.id);
-            await expect(vendorService.findOne(created.id)).rejects.toThrow(
+            await service.remove(created.id);
+            await expect(service.findOne(created.id)).rejects.toThrow(
                 NotFoundException,
             );
         });
     });
 
+    it('create through the service stores the business from the DTO', async () => {
+        const created = await service.create(
+            plainToInstance(CreateInventoryItemVendorDto, {
+                name: `${P}-vendor-via-service`,
+                businessId: business.id,
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await repo.delete(created.id);
+        });
+        expect(created.businessId).toBe(business.id);
+    });
+
     it('should find seeded vendor in findAll results', async () => {
-        const result = await vendorService.findAll();
-        const found = result.items.find((v) => v.id === vendors[0].id);
+        const result = await service.findAll();
+        const found = result.items.find((row) => row.id === vendors[0].id);
         expect(found).toBeDefined();
     });
 
     it('should find one vendor with relations', async () => {
-        const result = await vendorService.findOne(vendors[0].id, [
-            'inventoryItems',
-        ]);
+        const result = await service.findOne(vendors[0].id, ['inventoryItems']);
         expect(result.id).toBe(vendors[0].id);
         expect(Array.isArray(result.inventoryItems)).toBe(true);
     });
 
     it('findOne throws NotFoundException for nonexistent id', async () => {
-        await expect(vendorService.findOne(9_999_999)).rejects.toThrow(
+        await expect(service.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
     });
@@ -167,39 +158,23 @@ describe('Inventory Item Vendor Service', () => {
         });
 
         it('skips updateEntity when name unchanged', async () => {
-            const v = vendors[0];
-            const dto = inventoryItemVendorToUpdateDto(v);
-            await vendorService.update(v.id, dto);
+            const row = vendors[0];
+            const dto = inventoryItemVendorToUpdateDto(row);
+            await service.update(row.id, dto);
             expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {
-            const v = vendors[1];
-            const dto = inventoryItemVendorToUpdateDto(v, {
+            const row = vendors[1];
+            const dto = inventoryItemVendorToUpdateDto(row, {
                 name: `${P}-vendor-renamed`,
             });
-            await vendorService.update(v.id, dto);
+            await service.update(row.id, dto);
             expect(spy).toHaveBeenCalled();
-            const row = await vendorRepo.findOneOrFail({ where: { id: v.id } });
-            expect(row.name).toBe(`${P}-vendor-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await vendorService.create(
-                plainToInstance(CreateInventoryItemVendorDto, {
-                    name: `${P}-tenant-stamped`,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            await vendorRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                vendorService.findOne(otherTenantVendor.id),
-            ).rejects.toThrow(NotFoundException);
+            const reloaded = await repo.findOneOrFail({
+                where: { id: row.id },
+            });
+            expect(reloaded.name).toBe(`${P}-vendor-renamed`);
         });
     });
 });

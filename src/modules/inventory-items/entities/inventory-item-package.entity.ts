@@ -1,6 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    ManyToOne,
+    PrimaryGeneratedColumn,
+    Unique,
+} from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { Business } from '../../businesses/entities/business.entity';
 import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
 import { UpdateInventoryItemPackageDto } from '../dto/inventory-item-package/update-inventory-item-package.dto';
 
@@ -15,7 +23,7 @@ export type InventoryItemPackageEntity = EntityBase<
  * - example: "box", "bag", "ea", "can"
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['businessId', 'name'])
 export class InventoryItemPackage {
     @ApiProperty({
         example: 1,
@@ -25,15 +33,22 @@ export class InventoryItemPackage {
     id: number;
 
     /**
-     * The Tenant this package belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
+     * The Business this package belongs to. Set on create and never changed.
+     * Restrict: a business that still has packages can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
-        description: 'The Tenant this entity belongs to',
+        description: 'The Business this entity belongs to',
     })
     @Column()
-    tenantId: number;
+    businessId: number;
 
     @ApiProperty({
         example: 'Box',

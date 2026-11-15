@@ -65,7 +65,6 @@ export class InventoryAreaCountValidator extends ValidatorBase<
                 id,
                 this.areaItemRepo,
                 'parentInventoryCount',
-                this.requestContextService.get<number>('tenantId'),
                 'countedInventoryItems',
                 errorMap,
             );

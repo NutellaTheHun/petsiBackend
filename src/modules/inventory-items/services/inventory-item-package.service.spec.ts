@@ -4,9 +4,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
 import { UpdateInventoryItemPackageDto } from '../dto/inventory-item-package/update-inventory-item-package.dto';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
@@ -35,17 +34,14 @@ const P = `t${Date.now()}`;
 
 describe('Inventory Item Package Service', () => {
     let testingUtil: InventoryItemTestingUtil;
-    let packageService: TestableInventoryItemPackageService;
+    let service: TestableInventoryItemPackageService;
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
-    let packageRepo: Repository<InventoryItemPackage>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let repo: Repository<InventoryItemPackage>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
     let packages: InventoryItemPackage[];
-    let otherTenantPackage: InventoryItemPackage;
 
     beforeAll(async () => {
         const module: TestingModule = await getInventoryItemTestingModule({
@@ -55,39 +51,20 @@ describe('Inventory Item Package Service', () => {
         testingUtil = module.get<InventoryItemTestingUtil>(
             InventoryItemTestingUtil,
         );
-        packageService = module.get<TestableInventoryItemPackageService>(
+        service = module.get<TestableInventoryItemPackageService>(
             InventoryItemPackageService,
         );
         dataSource = module.get(DataSource);
-        packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        repo = module.get(getRepositoryToken(InventoryItemPackage));
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ packages } = await testingUtil.seedPackages(P, tenant.id));
-        otherTenantPackage = await packageRepo.save({
-            name: `${P}-other-tenant-package`,
-            tenantId: otherTenant.id,
-        } as InventoryItemPackage);
+        business = await seedBusiness(businessRepo, P);
+        ({ packages } = await testingUtil.seedPackages(P, business.id));
     });
 
     afterAll(async () => {
-        await packageRepo.delete([
-            ...packages.map((p) => p.id),
-            otherTenantPackage.id,
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await repo.delete(packages.map((row) => row.id));
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -103,47 +80,60 @@ describe('Inventory Item Package Service', () => {
 
         it('should create package', async () => {
             const dto = plainToInstance(CreateInventoryItemPackageDto, {
-                name: `${P}-pkg-create`,
+                name: `${P}-package-create`,
+                businessId: business.id,
             });
             await dataSource.transaction(async (manager) => {
-                created = await packageService.createEntityForTest(
-                    dto,
-                    manager,
-                );
+                created = await service.createEntityForTest(dto, manager);
             });
             expect(created.id).toBeDefined();
             expect(created.name).toBe(dto.name);
+            expect(created.businessId).toBe(business.id);
         });
 
         it('should update package', async () => {
             const dto = plainToInstance(UpdateInventoryItemPackageDto, {
-                name: `${P}-pkg-updated`,
+                name: `${P}-package-updated`,
             });
             await dataSource.transaction(async (manager) => {
-                await packageService.updateEntityForTest(dto, created, manager);
+                await service.updateEntityForTest(dto, created, manager);
             });
-            const reloaded = await packageRepo.findOneOrFail({
+            const reloaded = await repo.findOneOrFail({
                 where: { id: created.id },
             });
-            expect(reloaded.name).toBe(`${P}-pkg-updated`);
+            expect(reloaded.name).toBe(`${P}-package-updated`);
+            expect(reloaded.businessId).toBe(business.id);
         });
 
         it('should remove package', async () => {
-            await packageService.remove(created.id);
-            await expect(packageService.findOne(created.id)).rejects.toThrow(
+            await service.remove(created.id);
+            await expect(service.findOne(created.id)).rejects.toThrow(
                 NotFoundException,
             );
         });
     });
 
+    it('create through the service stores the business from the DTO', async () => {
+        const created = await service.create(
+            plainToInstance(CreateInventoryItemPackageDto, {
+                name: `${P}-package-via-service`,
+                businessId: business.id,
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await repo.delete(created.id);
+        });
+        expect(created.businessId).toBe(business.id);
+    });
+
     it('should find seeded package in findAll results', async () => {
-        const result = await packageService.findAll();
-        const found = result.items.find((p) => p.id === packages[0].id);
+        const result = await service.findAll();
+        const found = result.items.find((row) => row.id === packages[0].id);
         expect(found).toBeDefined();
     });
 
     it('findOne throws NotFoundException for nonexistent id', async () => {
-        await expect(packageService.findOne(9_999_999)).rejects.toThrow(
+        await expect(service.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
     });
@@ -163,41 +153,23 @@ describe('Inventory Item Package Service', () => {
         });
 
         it('skips updateEntity when name unchanged', async () => {
-            const pkg = packages[0];
-            const dto = inventoryItemPackageToUpdateDto(pkg);
-            await packageService.update(pkg.id, dto);
+            const row = packages[0];
+            const dto = inventoryItemPackageToUpdateDto(row);
+            await service.update(row.id, dto);
             expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {
-            const pkg = packages[1];
-            const dto = inventoryItemPackageToUpdateDto(pkg, {
-                name: `${P}-pkg-renamed`,
+            const row = packages[1];
+            const dto = inventoryItemPackageToUpdateDto(row, {
+                name: `${P}-package-renamed`,
             });
-            await packageService.update(pkg.id, dto);
+            await service.update(row.id, dto);
             expect(spy).toHaveBeenCalled();
-            const row = await packageRepo.findOneOrFail({
-                where: { id: pkg.id },
+            const reloaded = await repo.findOneOrFail({
+                where: { id: row.id },
             });
-            expect(row.name).toBe(`${P}-pkg-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await packageService.create(
-                plainToInstance(CreateInventoryItemPackageDto, {
-                    name: `${P}-tenant-stamped`,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            await packageRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                packageService.findOne(otherTenantPackage.id),
-            ).rejects.toThrow(NotFoundException);
+            expect(reloaded.name).toBe(`${P}-package-renamed`);
         });
     });
 });

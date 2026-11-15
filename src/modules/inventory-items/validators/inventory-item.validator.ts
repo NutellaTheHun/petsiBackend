@@ -86,7 +86,6 @@ export class InventoryItemValidator extends ValidatorBase<
                 id,
                 this.sizeRepo,
                 'inventoryItem',
-                this.requestContextService.get<number>('tenantId'),
                 'sizes',
                 errorMap,
             );

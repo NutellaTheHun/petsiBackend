@@ -55,7 +55,6 @@ export class TemplateValidator extends ValidatorBase<
                 id,
                 this.templateItemRepo,
                 'parentTemplate',
-                this.requestContextService.get<number>('tenantId'),
                 'templateMenuItems',
                 errorMap,
             );

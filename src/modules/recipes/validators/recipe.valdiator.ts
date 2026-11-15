@@ -166,7 +166,6 @@ export class RecipeValidator extends ValidatorBase<
                 id,
                 this.ingredientRepo,
                 'parentRecipe',
-                this.requestContextService.get<number>('tenantId'),
                 'ingredients',
                 errorMap,
             );

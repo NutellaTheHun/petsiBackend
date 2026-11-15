@@ -59,7 +59,6 @@ export class RecipeCategoryValidator extends ValidatorBase<
                 id,
                 this.subCategoryRepo,
                 'parentCategory',
-                this.requestContextService.get<number>('tenantId'),
                 'subCategories',
                 errorMap,
             );

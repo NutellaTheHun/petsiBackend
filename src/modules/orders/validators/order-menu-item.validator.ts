@@ -165,7 +165,6 @@ export class OrderMenuItemValidator extends NestedValidatorBase<
                 id,
                 this.orderContainerItemRepo,
                 'parentOrderMenuItem',
-                this.requestContextService.get<number>('tenantId'),
                 'containerOrderMenuItems',
                 errorMap,
             );

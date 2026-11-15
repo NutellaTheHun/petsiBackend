@@ -111,7 +111,6 @@ export class OrderValidator extends ValidatorBase<
                 id,
                 this.orderItemRepo,
                 'parentOrder',
-                this.requestContextService.get<number>('tenantId'),
                 'orderedItems',
                 errorMap,
             );
@@ -170,7 +169,6 @@ export class OrderValidator extends ValidatorBase<
                 id,
                 this.scheduleRepo,
                 'order',
-                this.requestContextService.get<number>('tenantId'),
                 'recurrenceSchedule',
                 errorMap,
             );
