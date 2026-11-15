@@ -3,7 +3,6 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Business } from '../businesses/entities/business.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { TenantsModule } from '../tenants/tenants.module';
 import { InventoryItemCategoryBuilder } from './builders/inventory-item-category.builder';
 import { InventoryItemPackageBuilder } from './builders/inventory-item-package.builder';
 import { InventoryItemSizeBuilder } from './builders/inventory-item-size.builder';
@@ -50,7 +49,6 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
 
         CacheModule.register(),
         RequestContextModule,
-        TenantsModule,
     ],
 
     controllers: [

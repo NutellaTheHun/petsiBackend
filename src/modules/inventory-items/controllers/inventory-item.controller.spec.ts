@@ -10,9 +10,8 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
@@ -36,10 +35,9 @@ describe('Inventory Item Controller', () => {
     let categoryRepo: Repository<InventoryItemCategory>;
     let packageRepo: Repository<InventoryItemPackage>;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
     let packages: InventoryItemPackage[];
@@ -60,19 +58,12 @@ describe('Inventory Item Controller', () => {
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
         ({ categories, vendors, packages, items, sizes } =
-            await testingUtil.seedSizes(P, tenant.id));
+            await testingUtil.seedSizes(P, business.id));
     });
 
     afterAll(async () => {
@@ -81,7 +72,7 @@ describe('Inventory Item Controller', () => {
         await packageRepo.delete(packages.map((p) => p.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -94,6 +85,7 @@ describe('Inventory Item Controller', () => {
 
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(CreateInventoryItemDto, {
+            businessId: business.id,
             name: items[0].name,
             categoryId: categories[3].id,
             vendorId: vendors[0].id,
@@ -119,6 +111,7 @@ describe('Inventory Item Controller', () => {
     it('remove deletes created item then findOne fails', async () => {
         const created = await controller.create(
             plainToInstance(CreateInventoryItemDto, {
+                businessId: business.id,
                 name: `${P}-to-remove`,
                 categoryId: categories[3].id,
                 vendorId: vendors[0].id,

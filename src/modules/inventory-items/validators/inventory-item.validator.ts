@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
@@ -17,6 +18,13 @@ import { InventoryItemSizeValidatorIdentity } from './identities/inventory-item-
 import { InventoryItemValidatorIdentity } from './identities/inventory-item.validator.identity.interface';
 import { InventoryItemSizeValidator } from './inventory-item-size.validator';
 
+/**
+ * An inventory item belongs to one business, permanently
+ * (`helper.enforceBusinessScope`), and its name is unique within that
+ * business. Its category and vendor must be in the same business
+ * (`helper.enforceSameBusiness`), and so must each size's package (checked by
+ * `InventoryItemSizeValidator`, which gets the item's business).
+ */
 @Injectable()
 export class InventoryItemValidator extends ValidatorBase<
     InventoryItemEntity,
@@ -37,6 +45,9 @@ export class InventoryItemValidator extends ValidatorBase<
 
         @InjectRepository(InventoryItemSize)
         private readonly sizeRepo: Repository<InventoryItemSize>,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'InventoryItem', requestContextService);
@@ -48,37 +59,40 @@ export class InventoryItemValidator extends ValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
+        await this.helper.enforceBusinessScope(
+            identity,
+            this.businessRepo,
+            errorMap,
+        );
+
+        const businessId = identity.existingBusinessId ?? identity.businessId;
+        if (identity.name && businessId != null) {
             await this.helper.enforceUnique(
                 identity.name,
                 this.repo,
                 'name',
                 errorMap,
                 id,
+                { businessId },
+            );
+        }
+
+        await this.helper.enforceSameBusiness(
+            businessId,
+            [
                 {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
+                    field: 'category',
+                    repo: this.categoryRepo,
+                    id: identity.categoryId,
                 },
-            );
-        }
-
-        if (identity.categoryId !== undefined && identity.categoryId !== null) {
-            await this.helper.enforceExists(
-                identity.categoryId,
-                this.categoryRepo,
-                'category',
-                errorMap,
-            );
-        }
-
-        if (identity.vendorId !== undefined && identity.vendorId !== null) {
-            await this.helper.enforceExists(
-                identity.vendorId,
-                this.vendorRepo,
-                'vendor',
-                errorMap,
-            );
-        }
+                {
+                    field: 'vendor',
+                    repo: this.vendorRepo,
+                    id: identity.vendorId,
+                },
+            ],
+            errorMap,
+        );
 
         if (identity.sizes && identity.sizes?.length) {
             await this.helper.enforceNestedOwnership(
@@ -93,7 +107,7 @@ export class InventoryItemValidator extends ValidatorBase<
             for (const size of identity.sizes) {
                 await this.itemSizeValidator.validateNestedIdentity(
                     'sizes',
-                    size,
+                    { ...size, businessId },
                     errorMap,
                 );
             }
@@ -104,7 +118,7 @@ export class InventoryItemValidator extends ValidatorBase<
 
     public async resolveIdentity(
         dto: CreateInventoryItemDto | UpdateInventoryItemDto,
-        _id: number | string,
+        id: number | string,
     ): Promise<InventoryItemValidatorIdentity> {
         const sizeIdentities: InventoryItemSizeValidatorIdentity[] = [];
         if (dto.sizes && dto.sizes.length) {
@@ -117,10 +131,11 @@ export class InventoryItemValidator extends ValidatorBase<
         }
 
         return {
+            ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
-            categoryId: dto.categoryId,
-            vendorId: dto.vendorId,
+            categoryId: dto.categoryId ?? undefined,
+            vendorId: dto.vendorId ?? undefined,
             sizes: sizeIdentities,
-        } as InventoryItemValidatorIdentity;
+        };
     }
 }

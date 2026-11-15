@@ -41,22 +41,48 @@ export class InventoryItemSizeValidator extends NestedValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
+        let businessId = identity.businessId;
         if (identity.inventoryItemId !== undefined) {
-            await this.helper.enforceExists(
-                identity.inventoryItemId,
-                this.inventoryItemRepo,
-                'inventoryItem',
-                errorMap,
-            );
+            const item = await this.inventoryItemRepo.findOne({
+                where: { id: identity.inventoryItemId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            });
+            if (!item) {
+                errorMap.addError(
+                    'REFERENCE_NOT_FOUND',
+                    undefined,
+                    ['inventoryItem'],
+                    { value: identity.inventoryItemId },
+                );
+            }
+            businessId ??= item?.businessId;
         }
 
         if (identity.packageId !== undefined) {
-            await this.helper.enforceExists(
-                identity.packageId,
-                this.packageRepo,
-                'package',
-                errorMap,
-            );
+            // The package must be in the item's business. With no known
+            // business (item missing, or its business is reported by the
+            // parent), only existence is checked.
+            if (businessId != null) {
+                await this.helper.enforceSameBusiness(
+                    businessId,
+                    [
+                        {
+                            field: 'package',
+                            repo: this.packageRepo,
+                            id: identity.packageId,
+                        },
+                    ],
+                    errorMap,
+                );
+            } else {
+                await this.helper.enforceExists(
+                    identity.packageId,
+                    this.packageRepo,
+                    'package',
+                    errorMap,
+                );
+            }
         }
 
         if (identity.cost !== undefined && identity.cost !== null) {

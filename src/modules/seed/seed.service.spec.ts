@@ -10,7 +10,6 @@ import { InventoryItemPackageService } from '../inventory-items/services/invento
 import { InventoryItemSizeService } from '../inventory-items/services/inventory-item-size.service';
 import { InventoryItemVendorService } from '../inventory-items/services/inventory-item-vendor.service';
 import { InventoryItemService } from '../inventory-items/services/inventory-item.service';
-import { InventoryItemTestingUtil } from '../inventory-items/utils/inventory-item-testing.util';
 import { LabelTypeService } from '../labels/services/label-type.service';
 import { LabelService } from '../labels/services/label.service';
 import { LabelTestingUtil } from '../labels/utils/label-testing.util';
@@ -54,7 +53,6 @@ describe('Seed Service', () => {
     let inventoryItemPackageService: InventoryItemPackageService;
     let inventoryItemVendorService: InventoryItemVendorService;
     let inventoryItemSizeService: InventoryItemSizeService;
-    let inventoryItemTestUtil: InventoryItemTestingUtil;
 
     let labelService: LabelService;
     let labelTypeService: LabelTypeService;
@@ -121,9 +119,6 @@ describe('Seed Service', () => {
         );
         inventoryItemSizeService = module.get<InventoryItemSizeService>(
             InventoryItemSizeService,
-        );
-        inventoryItemTestUtil = module.get<InventoryItemTestingUtil>(
-            InventoryItemTestingUtil,
         );
 
         // Label
@@ -223,12 +218,8 @@ describe('Seed Service', () => {
         const invAreas = await inventoryAreaService.findAll();
         expect(invAreas.items.length).toBeGreaterThan(0);
 
-        // inventory items — the *-items services are tenant-scoped
-        // (TenantScopedServiceBase); read as InventoryItemTestingUtil's own
-        // fixture tenant so findAll sees the seeded rows.
-        requestContext.setContext({
-            tenantId: await inventoryItemTestUtil.getDefaultTenantId(),
-        });
+        // inventory items — business-partitioned, so findAll spans businesses
+        // with no request context.
         const invItems = await inventoryItemService.findAll();
         expect(invItems.items.length).toBeGreaterThan(0);
 

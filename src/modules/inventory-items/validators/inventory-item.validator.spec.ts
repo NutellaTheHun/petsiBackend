@@ -8,6 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
 import { NestedUpdateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-update-inventory-item-size.dto';
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
@@ -33,12 +35,18 @@ describe('inventory item validator', () => {
     let vendorRepo: Repository<InventoryItemVendor>;
     let packageRepo: Repository<InventoryItemPackage>;
     let sizeRepo: Repository<InventoryItemSize>;
+    let businessRepo: Repository<Business>;
 
+    let business: Business;
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
     let packages: InventoryItemPackage[];
     let items: InventoryItem[];
     let sizes: InventoryItemSize[];
+
+    /** A second business, for per-business uniqueness and same-business edges. */
+    let otherBusiness: Business;
+    let other: Awaited<ReturnType<InventoryItemTestingUtil['seedSizes']>>;
 
     const loadItem = (id: number) =>
         itemRepo.findOneOrFail({
@@ -57,17 +65,28 @@ describe('inventory item validator', () => {
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
+        businessRepo = module.get(getRepositoryToken(Business));
 
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
         ({ categories, vendors, packages, items, sizes } =
-            await testingUtil.seedSizes(P));
+            await testingUtil.seedSizes(P, business.id));
+        other = await testingUtil.seedSizes(`${P}-other`, otherBusiness.id);
     });
 
     afterAll(async () => {
-        await sizeRepo.delete(sizes.map((s) => s.id));
-        await itemRepo.delete(items.map((i) => i.id));
-        await packageRepo.delete(packages.map((p) => p.id));
-        await categoryRepo.delete(categories.map((c) => c.id));
-        await vendorRepo.delete(vendors.map((v) => v.id));
+        await sizeRepo.delete([...sizes, ...other.sizes].map((s) => s.id));
+        await itemRepo.delete([...items, ...other.items].map((i) => i.id));
+        await packageRepo.delete(
+            [...packages, ...other.packages].map((p) => p.id),
+        );
+        await categoryRepo.delete(
+            [...categories, ...other.categories].map((c) => c.id),
+        );
+        await vendorRepo.delete(
+            [...vendors, ...other.vendors].map((v) => v.id),
+        );
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -82,6 +101,7 @@ describe('inventory item validator', () => {
         const dto: CreateInventoryItemDto = plainToInstance(
             CreateInventoryItemDto,
             {
+                businessId: business.id,
                 name: `${P}-new-item`,
                 categoryId: categories[3].id,
                 vendorId: vendors[0].id,
@@ -111,6 +131,7 @@ describe('inventory item validator', () => {
         const dto: CreateInventoryItemDto = plainToInstance(
             CreateInventoryItemDto,
             {
+                businessId: business.id,
                 name: items[0].name,
                 categoryId: categories[3].id,
                 vendorId: vendors[0].id,
@@ -130,6 +151,7 @@ describe('inventory item validator', () => {
         const dto: CreateInventoryItemDto = plainToInstance(
             CreateInventoryItemDto,
             {
+                businessId: business.id,
                 name: `${P}-new-item-2`,
                 categoryId: categories[3].id,
                 vendorId: vendors[0].id,
@@ -158,6 +180,7 @@ describe('inventory item validator', () => {
         const dto: CreateInventoryItemDto = plainToInstance(
             CreateInventoryItemDto,
             {
+                businessId: business.id,
                 name: `${P}-new-item-3`,
                 categoryId: categories[3].id,
                 vendorId: vendors[0].id,
@@ -362,5 +385,151 @@ describe('inventory item validator', () => {
             [{ prop: 'sizes', id: 'c1' }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, ['cost']),
         );
+    });
+
+    describe('business partitioning', () => {
+        const createDto = (overrides: Record<string, unknown>) =>
+            plainToInstance(CreateInventoryItemDto, {
+                businessId: business.id,
+                name: `${P}-partition-item`,
+                categoryId: categories[3].id,
+                vendorId: vendors[0].id,
+                sizes: [],
+                ...overrides,
+            });
+
+        it('successfully validate create: same name in another business', async () => {
+            const dto = createDto({
+                businessId: otherBusiness.id,
+                name: items[0].name,
+                categoryId: other.categories[3].id,
+                vendorId: other.vendors[0].id,
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expect(errors).toBeNull();
+        });
+
+        it('fail validate create: businessId missing', async () => {
+            const dto = createDto({
+                businessId: undefined,
+                categoryId: undefined,
+                vendorId: undefined,
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('MISSING_PROPERTY', undefined, [
+                    'businessId',
+                ]),
+            );
+        });
+
+        it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
+            const dto = plainToInstance(UpdateInventoryItemDto, {
+                businessId: otherBusiness.id,
+            });
+            const errors = await validator.validateDto(dto, items[0].id);
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                    'businessId',
+                ]),
+            );
+        });
+
+        it('fail validate create: category from another business', async () => {
+            const dto = createDto({ categoryId: other.categories[3].id });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'category',
+                ]),
+            );
+        });
+
+        it('fail validate create: vendor from another business', async () => {
+            const dto = createDto({ vendorId: other.vendors[0].id });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'vendor',
+                ]),
+            );
+        });
+
+        it("fail validate create: size's package from another business", async () => {
+            const dto = createDto({
+                sizes: [
+                    plainToInstance(NestedCreateInventoryItemSizeDto, {
+                        createId: 'c1',
+                        packageId: other.packages[0].id,
+                        unit: 'lb',
+                        measureAmount: 5,
+                    }),
+                ],
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'sizes', id: 'c1' }],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'package',
+                ]),
+            );
+        });
+
+        it("fail validate update: size's package changed to another business's", async () => {
+            const itemToUpdate = await loadItem(items[2].id);
+            const size = itemToUpdate.sizes[0];
+            const dto = plainToInstance(UpdateInventoryItemDto, {
+                sizes: [
+                    plainToInstance(NestedUpdateInventoryItemSizeDto, {
+                        id: size.id,
+                        packageId: other.packages[1].id,
+                    }),
+                ],
+            });
+            const errors = await validator.validateDto(dto, itemToUpdate.id);
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'sizes', id: size.id }],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'package',
+                ]),
+            );
+        });
+
+        it("fail validate update: a size of another business's item", async () => {
+            const foreignItem = await loadItem(other.items[0].id);
+            const foreignSize = foreignItem.sizes[0];
+            const dto = plainToInstance(UpdateInventoryItemDto, {
+                sizes: [
+                    plainToInstance(NestedUpdateInventoryItemSizeDto, {
+                        id: foreignSize.id,
+                        cost: 1,
+                    }),
+                ],
+            });
+            const errors = await validator.validateDto(dto, items[0].id);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'sizes', id: foreignSize.id }],
+                createValidationErrorPayload('INVALID_REFERENCE', undefined, [
+                    'id',
+                ]),
+            );
+        });
     });
 });

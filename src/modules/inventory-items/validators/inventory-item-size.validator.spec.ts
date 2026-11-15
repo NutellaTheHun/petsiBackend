@@ -8,6 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateInventoryItemSizeDto } from '../dto/inventory-item-size/create-inventory-item-size.dto';
 import { UpdateInventoryItemSizeDto } from '../dto/inventory-item-size/update-inventory-item-size.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
@@ -31,6 +33,7 @@ describe('inventory item size validator', () => {
     let packageRepo: Repository<InventoryItemPackage>;
     let categoryRepo: Repository<InventoryItemCategory>;
     let vendorRepo: Repository<InventoryItemVendor>;
+    let businessRepo: Repository<Business>;
 
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
@@ -51,6 +54,7 @@ describe('inventory item size validator', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
+        businessRepo = module.get(getRepositoryToken(Business));
 
         ({ categories, vendors, packages, items, sizes } =
             await testingUtil.seedSizes(P));
@@ -275,6 +279,38 @@ describe('inventory item size validator', () => {
                 'unit',
                 'package',
                 'measureAmount',
+            ]),
+        );
+    });
+
+    it("fail validate create: package from another business than the item's", async () => {
+        const otherBusiness = await seedBusiness(
+            businessRepo,
+            P,
+            'other-business',
+        );
+        const { packages: otherPackages } = await testingUtil.seedPackages(
+            `${P}-other`,
+            otherBusiness.id,
+        );
+        testCtx.addCleanupFunction(async () => {
+            await packageRepo.delete(otherPackages.map((p) => p.id));
+            await businessRepo.delete(otherBusiness.id);
+        });
+
+        const dto = plainToInstance(CreateInventoryItemSizeDto, {
+            inventoryItemId: items[0].id,
+            packageId: otherPackages[0].id,
+            unit: 'lb',
+            measureAmount: 600,
+        });
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'package',
             ]),
         );
     });
