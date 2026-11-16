@@ -2,12 +2,15 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
+    JoinColumn,
+    ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { templateMenuItemExample } from '../../../common/swagger/examples/templates/template-menu-item.example';
+import { Business } from '../../businesses/entities/business.entity';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
 import { UpdateTemplateDto } from '../dto/template/update-template.dto';
 import { TemplateMenuItem } from './template-menu-item.entity';
@@ -22,9 +25,11 @@ export type TemplateEntity = EntityBase<
  * A list of {@link TemplateMenuItem} to build forms used for baking lists.
  *
  * Per buisness logic, templates display either pie or pastry products.
+ *
+ * Belongs to one business. Each row's menu item must be in the same business.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['businessId', 'name'])
 export class Template {
     @ApiProperty({
         example: 1,
@@ -34,15 +39,23 @@ export class Template {
     id: number;
 
     /**
-     * The Tenant this template belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
+     * The Business this template belongs to. Set on create and never changed.
+     * Its template items have no business column and take this one.
+     * Restrict: a business that still has templates can't be deleted.
+     */
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
-        description: 'The Tenant this entity belongs to',
+        description: 'The Business this entity belongs to',
     })
     @Column()
-    tenantId: number;
+    businessId: number;
 
     /**
      * Example: "Summer Pies", "Spring Pastries"

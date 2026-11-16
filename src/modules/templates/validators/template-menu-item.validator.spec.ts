@@ -8,6 +8,9 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
+import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -40,6 +43,13 @@ describe('template menu item validator', () => {
     let varContainerItems: MenuItem[];
     let templateMenuItems: TemplateMenuItem[];
 
+    let businessRepo: Repository<Business>;
+    let business: Business;
+    /** A second business, for per-business uniqueness and same-business edges. */
+    let otherBusiness: Business;
+    let other: Awaited<ReturnType<MenuItemTestingUtil['seedItems']>>;
+    let otherTemplate: Template;
+
     beforeAll(async () => {
         const module: TestingModule = await getTemplateTestingModule();
         testingUtil = module.get<TemplateTestingUtil>(TemplateTestingUtil);
@@ -52,6 +62,10 @@ describe('template menu item validator', () => {
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         itemRepo = module.get(getRepositoryToken(MenuItem));
+        businessRepo = module.get(getRepositoryToken(Business));
+
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
 
         ({
             templates,
@@ -61,20 +75,37 @@ describe('template menu item validator', () => {
             fixedContainerItems,
             varContainerItems,
             templateMenuItems,
-        } = await testingUtil.seedTemplateMenuItems(P));
+        } = await testingUtil.seedTemplateMenuItems(P, business.id));
+
+        other = await module
+            .get<MenuItemTestingUtil>(MenuItemTestingUtil)
+            .seedItems(`${P}-other`, otherBusiness.id);
+        otherTemplate = await templateRepo.save({
+            name: `${P}-other-template`,
+            businessId: otherBusiness.id,
+        } as Template);
     });
 
     afterAll(async () => {
         await templateItemRepo.delete(templateMenuItems.map((t) => t.id));
-        await templateRepo.delete(templates.map((t) => t.id));
+        await templateRepo.delete([
+            ...templates.map((t) => t.id),
+            otherTemplate.id,
+        ]);
         const allItems = [
             ...singleItems,
             ...fixedContainerItems,
             ...varContainerItems,
+            ...other.singleItems,
+            ...other.fixedContainerItems,
+            ...other.varContainerItems,
         ];
         await itemRepo.delete(allItems.map((i) => i.id));
-        await sizeRepo.delete(sizes.map((s) => s.id));
-        await categoryRepo.delete(categories.map((c) => c.id));
+        await sizeRepo.delete([...sizes, ...other.sizes].map((s) => s.id));
+        await categoryRepo.delete(
+            [...categories, ...other.categories].map((c) => c.id),
+        );
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -163,5 +194,54 @@ describe('template menu item validator', () => {
                 'tablePosIndex',
             ]),
         );
+    });
+
+    describe('business partitioning', () => {
+        it('fail validate create: menu item from another business than the parent template', async () => {
+            const dto = plainToInstance(CreateTemplateMenuItemDto, {
+                displayName: `${P}-foreign-row`,
+                tablePosIndex: 1,
+                menuItemId: other.singleItems[0].id,
+                parentTemplateId: templates[0].id,
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'menuItem',
+                ]),
+            );
+        });
+
+        it('fail validate update: menu item from another business than the stored parent template', async () => {
+            const dto = plainToInstance(UpdateTemplateMenuItemDto, {
+                menuItemId: other.singleItems[0].id,
+            });
+            const errors = await validator.validateDto(
+                dto,
+                templateMenuItems[0].id,
+            );
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'menuItem',
+                ]),
+            );
+        });
+
+        it('successfully validate create: menu item in the other template business', async () => {
+            const dto = plainToInstance(CreateTemplateMenuItemDto, {
+                displayName: `${P}-other-row`,
+                tablePosIndex: 1,
+                menuItemId: other.singleItems[0].id,
+                parentTemplateId: otherTemplate.id,
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expect(errors).toBeNull();
+        });
     });
 });

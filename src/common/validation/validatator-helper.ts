@@ -437,6 +437,10 @@ export class ValidatorHelper<
      * @param field Name of property being checked for uniqueness
      * @param val value being checked against prop for uniqueness
      * @param rootErrMap error map to add error to
+     * @param id the row being validated, so it doesn't collide with itself
+     * @param scope extra where conditions the uniqueness is scoped to, e.g.
+     *   `{ businessId }`, or a relation path for a child row with no business
+     *   column of its own (`{ parentTemplate: { businessId } }`)
      */
     public async enforceUnique<
         Entity extends ObjectLiteral,
@@ -447,7 +451,7 @@ export class ValidatorHelper<
         field: Prop,
         rootErrMap: ValidationErrorMap,
         id?: number | string,
-        scope?: Partial<Entity>,
+        scope?: Partial<Entity> | FindOptionsWhere<Entity>,
     ): Promise<void> {
         if (val == null) return;
 

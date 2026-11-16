@@ -16,6 +16,12 @@ import {
 import { Template } from '../entities/template.entity';
 import { TemplateMenuItemValidatorIdentity } from './identities/template-menu-item.validator.identities.interface';
 
+/**
+ * A template item has no business of its own: its menu item must be in the
+ * parent template's business, and its `displayName` is unique within that
+ * business. The business is `identity.businessId` from `TemplateValidator`,
+ * or read from `parentTemplateId` / the stored item.
+ */
 @Injectable()
 export class TemplateMenuItemValidator extends NestedValidatorBase<
     TemplateMenuItemEntity,
@@ -66,21 +72,36 @@ export class TemplateMenuItemValidator extends NestedValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.displayName) {
+        const businessId =
+            identity.businessId ??
+            (await this.resolveParentBusinessId(identity, id));
+
+        if (identity.displayName && businessId != null) {
             await this.helper.enforceUnique(
                 identity.displayName,
                 this.repo,
                 'displayName',
                 errorMap,
                 typeof id === 'number' ? id : undefined,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
+                { parentTemplate: { businessId } },
             );
         }
 
-        if (identity.menuItemId !== undefined) {
+        // The menu item must be in the parent template's business. With no
+        // known business (parent missing), only existence is checked.
+        if (businessId != null) {
+            await this.helper.enforceSameBusiness(
+                businessId,
+                [
+                    {
+                        field: 'menuItem',
+                        repo: this.menuItemRepo,
+                        id: identity.menuItemId,
+                    },
+                ],
+                errorMap,
+            );
+        } else if (identity.menuItemId != null) {
             await this.helper.enforceExists(
                 identity.menuItemId,
                 this.menuItemRepo,
@@ -107,5 +128,33 @@ export class TemplateMenuItemValidator extends NestedValidatorBase<
         }
 
         return errorMap;
+    }
+
+    /**
+     * The business of the item's parent template, when no parent validator
+     * supplied one: from `parentTemplateId` on a standalone create, or from
+     * the stored item on a standalone update.
+     */
+    private async resolveParentBusinessId(
+        identity: TemplateMenuItemValidatorIdentity,
+        id: number | string,
+    ): Promise<number | undefined> {
+        if (identity.parentTemplateId !== undefined) {
+            const parent = await this.templateRepo.findOne({
+                where: { id: identity.parentTemplateId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            });
+            return parent?.businessId;
+        }
+        if (typeof id === 'number') {
+            const item = await this.repo.findOne({
+                where: { id },
+                relations: { parentTemplate: true },
+                loadEagerRelations: false,
+            });
+            return item?.parentTemplate?.businessId;
+        }
+        return undefined;
     }
 }

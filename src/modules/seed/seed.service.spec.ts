@@ -30,7 +30,6 @@ import { RequestContextService } from '../request-context/RequestContextService'
 import { RoleService } from '../roles/services/role.service';
 import { TemplateMenuItemService } from '../templates/services/template-menu-item.service';
 import { TemplateService } from '../templates/services/template.service';
-import { TemplateTestingUtil } from '../templates/utils/template-testing.util';
 import { UserService } from '../users/services/user.service';
 import { getSeedTestingModule } from './seed-testing.module';
 import { SeedService } from './seed.service';
@@ -75,7 +74,6 @@ describe('Seed Service', () => {
 
     let templateService: TemplateService;
     let templateMenuItemService: TemplateMenuItemService;
-    let templateTestUtil: TemplateTestingUtil;
 
     let userService: UserService;
 
@@ -163,7 +161,6 @@ describe('Seed Service', () => {
         templateMenuItemService = module.get<TemplateMenuItemService>(
             TemplateMenuItemService,
         );
-        templateTestUtil = module.get<TemplateTestingUtil>(TemplateTestingUtil);
 
         // user
         userService = module.get<UserService>(UserService);
@@ -291,11 +288,7 @@ describe('Seed Service', () => {
         const recipeSubCategories = await recipeSubCategoryService.findAll();
         expect(recipeSubCategories.items.length).toBeGreaterThan(0);
 
-        // Templates — all tenant-scoped; read as TemplateTestingUtil's own
-        // fixture tenant.
-        requestContext.setContext({
-            tenantId: await templateTestUtil.getDefaultTenantId(),
-        });
+        // Templates — business-partitioned; findAll spans every business.
         const templates = await templateService.findAll();
         expect(templates.items.length).toBeGreaterThan(0);
 

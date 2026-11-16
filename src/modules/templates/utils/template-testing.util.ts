@@ -6,7 +6,6 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template } from '../entities/template.entity';
 import { getTestTemplateNames } from './constants';
@@ -25,45 +24,33 @@ export class TemplateTestingUtil {
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
 
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
-
         private readonly menuItemTestUtil: MenuItemTestingUtil,
     ) {}
 
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'template-testing-util-fixture-tenant';
-    private defaultTenantId?: number;
-    public async getDefaultTenantId(): Promise<number> {
-        if (this.defaultTenantId === undefined) {
-            const existing = await this.tenantRepo.findOne({
-                where: {
-                    subdomain: TemplateTestingUtil.DEFAULT_TENANT_SUBDOMAIN,
-                },
-            });
-            const tenant =
-                existing ??
-                (await this.tenantRepo.save({
-                    name: 'Template Testing Util Fixture Tenant',
-                    subdomain: TemplateTestingUtil.DEFAULT_TENANT_SUBDOMAIN,
-                }));
-            this.defaultTenantId = tenant.id;
-        }
-        return this.defaultTenantId;
+    /**
+     * Templates belong to a business (template items take their parent's).
+     * Fixture helpers default to MenuItemTestingUtil's fixture business, so
+     * the fixture templates and the fixture menu items they reference share a
+     * business. Specs that test partitioning seed their own business with
+     * `seedBusiness` and pass its id.
+     */
+    public async getDefaultBusinessId(): Promise<number> {
+        return this.menuItemTestUtil.getDefaultBusinessId();
     }
 
     public async getTemplateEntities(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<Template[]> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const templateNames = getTestTemplateNames();
         const results: Template[] = [];
 
         for (const name of templateNames) {
             results.push({
                 name: name,
-                tenantId: effectiveTenantId,
+                businessId: effectiveBusinessId,
             } as Template);
         }
         return results;
@@ -71,7 +58,7 @@ export class TemplateTestingUtil {
 
     public async initTemplateTestDatabase(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<void> {
         if (this.initTemplates) {
             return;
@@ -81,7 +68,10 @@ export class TemplateTestingUtil {
         testContext.addCleanupFunction(() =>
             this.cleanupTemplateTestDatabase(),
         );
-        const templates = await this.getTemplateEntities(testContext, tenantId);
+        const templates = await this.getTemplateEntities(
+            testContext,
+            businessId,
+        );
         for (const template of templates) {
             const exists = await this.templateRepo.findOne({
                 where: { name: template.name },
@@ -98,11 +88,12 @@ export class TemplateTestingUtil {
 
     public async getTemplateMenuItemEntities(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<TemplateMenuItem[]> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         await this.menuItemTestUtil.initMenuItemTestDatabase(testContext);
-        await this.initTemplateTestDatabase(testContext, effectiveTenantId);
+        await this.initTemplateTestDatabase(testContext, effectiveBusinessId);
 
         const items = await this.menuItemRepo.find();
         if (!items) {
@@ -124,7 +115,6 @@ export class TemplateTestingUtil {
                     menuItem: items[itemIdx % items.length],
                     tablePosIndex: itemIdx,
                     parentTemplate: template,
-                    tenantId: effectiveTenantId,
                 } as TemplateMenuItem);
                 itemIdx++;
             }
@@ -134,7 +124,7 @@ export class TemplateTestingUtil {
 
     public async initTemplateMenuItemTestDatabase(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<void> {
         if (this.initItems) {
             return;
@@ -146,7 +136,7 @@ export class TemplateTestingUtil {
         );
         const templateItems = await this.getTemplateMenuItemEntities(
             testContext,
-            tenantId,
+            businessId,
         );
         for (const templateItem of templateItems) {
             const exists = await this.templateItemRepo.findOne({
@@ -170,9 +160,10 @@ export class TemplateTestingUtil {
 
     public async seedTemplates(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{ templates: Template[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestTemplateNames();
         const templates: Template[] = [];
         for (const name of names) {
@@ -180,7 +171,7 @@ export class TemplateTestingUtil {
             templates.push(
                 await this.templateRepo.save({
                     name: entityName,
-                    tenantId: effectiveTenantId,
+                    businessId: effectiveBusinessId,
                 } as Template),
             );
         }
@@ -188,14 +179,15 @@ export class TemplateTestingUtil {
     }
 
     /**
-     * Delegates to MenuItemTestingUtil.seedItems(P) for the menu item dependency chain.
+     * Delegates to MenuItemTestingUtil.seedItems(P, businessId) for the menu item
+     * dependency chain, so the templates and their menu items share a business.
      *
      * 3 template menu item rows per seeded template, round-robin over the combined
      * single/fixed-container/variable-container menu items.
      */
     public async seedTemplateMenuItems(
         P: string = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{
         templates: Template[];
         categories: MenuItemCategory[];
@@ -205,15 +197,16 @@ export class TemplateTestingUtil {
         varContainerItems: MenuItem[];
         templateMenuItems: TemplateMenuItem[];
     }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        const { templates } = await this.seedTemplates(P, effectiveTenantId);
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
+        const { templates } = await this.seedTemplates(P, effectiveBusinessId);
         const {
             categories,
             sizes,
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await this.menuItemTestUtil.seedItems(P);
+        } = await this.menuItemTestUtil.seedItems(P, effectiveBusinessId);
 
         const allItems = [
             ...singleItems,
@@ -230,7 +223,6 @@ export class TemplateTestingUtil {
                     menuItem: item,
                     tablePosIndex: idx + 1,
                     parentTemplate: template,
-                    tenantId: effectiveTenantId,
                 } as TemplateMenuItem;
                 templateMenuItems.push(
                     await this.templateItemRepo.save(entity),

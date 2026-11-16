@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
 import { UpdateTemplateDto } from '../dto/template/update-template.dto';
@@ -13,7 +13,7 @@ import { TemplateMenuItemComposer } from '../utils/composers/template-menu-item.
 import { TemplateValidator } from '../validators/template.validator';
 
 @Injectable()
-export class TemplateService extends TenantScopedServiceBase<TemplateEntity> {
+export class TemplateService extends ServiceBase<TemplateEntity> {
     constructor(
         @InjectRepository(Template)
         repo: Repository<Template>,
@@ -32,7 +32,7 @@ export class TemplateService extends TenantScopedServiceBase<TemplateEntity> {
     ): Promise<Template> {
         const entity = manager.create(Template, {
             name: dto.name,
-            tenantId: this.getTenantId(),
+            businessId: dto.businessId,
         });
 
         const savedEntity = await manager.save(entity);

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
@@ -13,6 +14,13 @@ import { TemplateMenuItemValidatorIdentity } from './identities/template-menu-it
 import { TemplateValidatorIdentity } from './identities/template.validator.identities.interface';
 import { TemplateMenuItemValidator } from './template-menu-item.validator';
 
+/**
+ * A template belongs to one business, permanently
+ * (`helper.enforceBusinessScope`), and its name is unique within that
+ * business. Each nested item's menu item must be in the same business
+ * (checked by `TemplateMenuItemValidator`, which gets the template's
+ * business).
+ */
 @Injectable()
 export class TemplateValidator extends ValidatorBase<
     TemplateEntity,
@@ -24,6 +32,8 @@ export class TemplateValidator extends ValidatorBase<
         private readonly templateItemValidator: TemplateMenuItemValidator,
         @InjectRepository(TemplateMenuItem)
         private readonly templateItemRepo: Repository<TemplateMenuItem>,
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'Template', requestContextService);
@@ -35,17 +45,21 @@ export class TemplateValidator extends ValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
+        await this.helper.enforceBusinessScope(
+            identity,
+            this.businessRepo,
+            errorMap,
+        );
+
+        const businessId = identity.existingBusinessId ?? identity.businessId;
+        if (identity.name && businessId != null) {
             await this.helper.enforceUnique(
                 identity.name,
                 this.repo,
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
+                { businessId },
             );
         }
 
@@ -84,7 +98,7 @@ export class TemplateValidator extends ValidatorBase<
             for (const tmi of identity.templateMenuItems) {
                 await this.templateItemValidator.validateNestedIdentity(
                     'templateMenuItems',
-                    tmi,
+                    { ...tmi, businessId },
                     errorMap,
                 );
             }
@@ -95,7 +109,7 @@ export class TemplateValidator extends ValidatorBase<
 
     public async resolveIdentity(
         dto: CreateTemplateDto | UpdateTemplateDto,
-        _id: number | string,
+        id: number | string,
     ): Promise<TemplateValidatorIdentity> {
         const templateMenuItems: TemplateMenuItemValidatorIdentity[] = [];
         if (dto.templateMenuItems && dto.templateMenuItems.length) {
@@ -114,6 +128,7 @@ export class TemplateValidator extends ValidatorBase<
         }
 
         return {
+            ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
             templateMenuItems: templateMenuItems,
         };

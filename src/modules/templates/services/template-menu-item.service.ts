@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateTemplateMenuItemDto } from '../dto/template-menu-item/create-template-menu-item.dto';
 import { UpdateTemplateMenuItemDto } from '../dto/template-menu-item/update-template-menu-item.dto';
@@ -15,7 +15,7 @@ import { TemplateMenuItemChangeDetector } from '../utils/change-detectors/templa
 import { TemplateMenuItemValidator } from '../validators/template-menu-item.validator';
 
 @Injectable()
-export class TemplateMenuItemService extends TenantScopedServiceBase<TemplateMenuItemEntity> {
+export class TemplateMenuItemService extends ServiceBase<TemplateMenuItemEntity> {
     constructor(
         @InjectRepository(TemplateMenuItem)
         repo: Repository<TemplateMenuItem>,

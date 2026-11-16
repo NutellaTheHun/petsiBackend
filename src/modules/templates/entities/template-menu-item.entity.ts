@@ -26,6 +26,9 @@ export type TemplateMenuItemEntity = NestedEntityBase<
 
 /**
  * A row item on a {@link Template} representing a {@link MenuItem}
+ *
+ * Has no business column: a template item belongs to its parent template's
+ * business, and its menu item must be in that business.
  */
 @Entity()
 export class TemplateMenuItem {
@@ -35,17 +38,6 @@ export class TemplateMenuItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this template item belongs to. Denormalized scalar column
-     * (not a relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The name value to be displayed on the row, representing the referenced {@link MenuItem}

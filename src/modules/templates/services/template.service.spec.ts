@@ -4,12 +4,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
 import { UpdateTemplateDto } from '../dto/template/update-template.dto';
@@ -49,11 +48,9 @@ describe('Template Service', () => {
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let itemRepo: Repository<MenuItem>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
     let templates: Template[];
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
@@ -61,7 +58,6 @@ describe('Template Service', () => {
     let fixedContainerItems: MenuItem[];
     let varContainerItems: MenuItem[];
     let templateMenuItems: TemplateMenuItem[];
-    let otherTenantTemplate: Template;
 
     beforeAll(async () => {
         const module: TestingModule = await getTemplateTestingModule({
@@ -76,20 +72,9 @@ describe('Template Service', () => {
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         itemRepo = module.get(getRepositoryToken(MenuItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
         ({
             templates,
@@ -99,20 +84,12 @@ describe('Template Service', () => {
             fixedContainerItems,
             varContainerItems,
             templateMenuItems,
-        } = await testingUtil.seedTemplateMenuItems(P, tenant.id));
-
-        otherTenantTemplate = await templateRepo.save({
-            name: `${P}-other-tenant-template`,
-            tenantId: otherTenant.id,
-        } as Template);
+        } = await testingUtil.seedTemplateMenuItems(P, business.id));
     });
 
     afterAll(async () => {
         await templateItemRepo.delete(templateMenuItems.map((t) => t.id));
-        await templateRepo.delete([
-            ...templates.map((t) => t.id),
-            otherTenantTemplate.id,
-        ]);
+        await templateRepo.delete(templates.map((t) => t.id));
         const allItems = [
             ...singleItems,
             ...fixedContainerItems,
@@ -121,7 +98,7 @@ describe('Template Service', () => {
         await itemRepo.delete(allItems.map((i) => i.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -137,6 +114,7 @@ describe('Template Service', () => {
 
         it('should create template', async () => {
             const dto = plainToInstance(CreateTemplateDto, {
+                businessId: business.id,
                 name: `${P}-lifecycle-template`,
             });
             await dataSource.transaction(async (manager) => {
@@ -176,6 +154,7 @@ describe('Template Service', () => {
 
     it('should create template with nested menu items', async () => {
         const dto = plainToInstance(CreateTemplateDto, {
+            businessId: business.id,
             name: `${P}-with-items`,
             templateMenuItems: [
                 plainToInstance(NestedCreateTemplateMenuItemDto, {
@@ -291,21 +270,19 @@ describe('Template Service', () => {
         });
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
+    describe('business', () => {
+        it('create stores the business from the dto', async () => {
             const created = await templateService.create(
                 plainToInstance(CreateTemplateDto, {
-                    name: `${P}-tenant-stamped`,
+                    businessId: business.id,
+                    name: `${P}-business-stamped`,
+                    templateMenuItems: [],
                 }),
             );
-            expect(created.tenantId).toBe(tenant.id);
-            await templateRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                templateService.findOne(otherTenantTemplate.id),
-            ).rejects.toThrow(NotFoundException);
+            testCtx.addCleanupFunction(async () => {
+                await templateRepo.delete(created.id);
+            });
+            expect(created.businessId).toBe(business.id);
         });
     });
 });
