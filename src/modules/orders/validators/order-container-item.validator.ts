@@ -6,6 +6,7 @@ import { ValidationErrorMap } from '../../../common/validation/validation-error'
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
+import { Location } from '../../locations/entities/location.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
 import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
@@ -18,6 +19,12 @@ import {
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { OrderContainerItemValidatorIdentity } from './identities/order-container-item.validator.identity.interface';
 
+/**
+ * A container item has no business of its own: its contained item and size
+ * must be in the business of the order's location (`identity.businessId`
+ * from `OrderMenuItemValidator`, or read from `parentOrderMenuItemId` / the
+ * stored item).
+ */
 @Injectable()
 export class OrderContainerItemValidator extends NestedValidatorBase<
     OrderContainerItemEntity,
@@ -35,6 +42,9 @@ export class OrderContainerItemValidator extends NestedValidatorBase<
 
         @InjectRepository(OrderMenuItem)
         private readonly orderMenuItemRepo: Repository<OrderMenuItem>,
+
+        @InjectRepository(Location)
+        private readonly locationRepo: Repository<Location>,
         requestContextService: RequestContextService,
     ) {
         super(
@@ -107,24 +117,47 @@ export class OrderContainerItemValidator extends NestedValidatorBase<
             );
         }
 
-        // validate contained item size exists
-        if (identity.containedItemSizeId !== undefined) {
-            await this.helper.enforceExists(
-                identity.containedItemSizeId,
-                this.menuItemSizeRepo,
-                'containedItemSize',
-                errorMap,
-            );
-        }
+        const businessId =
+            identity.businessId ??
+            (await this.resolveParentBusinessId(identity, id));
 
-        // validate contained item exists
-        if (identity.containedMenuItemId !== undefined) {
-            await this.helper.enforceExists(
-                identity.containedMenuItemId,
-                this.menuItemRepo,
-                'containedMenuItem',
+        // The contained item and size must be in the business of the order's
+        // location. With no known business (parent line missing), only
+        // existence is checked.
+        if (businessId != null) {
+            await this.helper.enforceSameBusiness(
+                businessId,
+                [
+                    {
+                        field: 'containedMenuItem',
+                        repo: this.menuItemRepo,
+                        id: identity.containedMenuItemId,
+                    },
+                    {
+                        field: 'containedItemSize',
+                        repo: this.menuItemSizeRepo,
+                        id: identity.containedItemSizeId,
+                    },
+                ],
                 errorMap,
             );
+        } else {
+            if (identity.containedItemSizeId !== undefined) {
+                await this.helper.enforceExists(
+                    identity.containedItemSizeId,
+                    this.menuItemSizeRepo,
+                    'containedItemSize',
+                    errorMap,
+                );
+            }
+            if (identity.containedMenuItemId !== undefined) {
+                await this.helper.enforceExists(
+                    identity.containedMenuItemId,
+                    this.menuItemRepo,
+                    'containedMenuItem',
+                    errorMap,
+                );
+            }
         }
 
         // validate contained item is single
@@ -135,5 +168,42 @@ export class OrderContainerItemValidator extends NestedValidatorBase<
         }
 
         return errorMap;
+    }
+
+    /**
+     * The business of the order's location, when no parent validator
+     * supplied one: from `parentOrderMenuItemId` on a standalone create, or
+     * from the stored item on a standalone update.
+     */
+    private async resolveParentBusinessId(
+        identity: OrderContainerItemValidatorIdentity,
+        id: number | string,
+    ): Promise<number | undefined> {
+        let locationId: number | undefined;
+        if (identity.parentOrderMenuItemId !== undefined) {
+            locationId = (
+                await this.orderMenuItemRepo.findOne({
+                    where: { id: identity.parentOrderMenuItemId },
+                    select: { id: true, locationId: true },
+                    loadEagerRelations: false,
+                })
+            )?.locationId;
+        } else if (typeof id === 'number') {
+            locationId = (
+                await this.orderContainerItemRepo.findOne({
+                    where: { id },
+                    select: { id: true, locationId: true },
+                    loadEagerRelations: false,
+                })
+            )?.locationId;
+        }
+        if (locationId == null) return undefined;
+        return (
+            await this.locationRepo.findOne({
+                where: { id: locationId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            })
+        )?.businessId;
     }
 }

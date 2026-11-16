@@ -5,6 +5,8 @@ export interface OrderContainerItemValidatorIdentity extends ValidatorIdentityBa
     readonly containedItemSizeId?: number;
     readonly quantity?: number;
     readonly parentOrderMenuItemId?: number;
+    /** Business of the order's location, set by `OrderMenuItemValidator` when nested. */
+    readonly businessId?: number;
 
     readonly containedMenuItemType?: string;
 }

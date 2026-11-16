@@ -9,8 +9,6 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { Business } from '../../businesses/entities/business.entity';
-import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
@@ -84,22 +82,15 @@ export class OrderTestingUtil {
     }
 
     /**
-     * OrderCategory requires a businessId (NOT NULL). Fixtures that don't
-     * care which business their categories are in use this shared fixture
-     * Business (reused by fixed name across runs); tests of per-business
-     * rules seed their own business and pass its id.
+     * OrderCategory requires a businessId (NOT NULL), and an order's category
+     * and menu items must be in its location's business. Fixtures that don't
+     * care which business they're in share the menu item fixture business
+     * (`MenuItemTestingUtil.getDefaultBusinessId`), so the default location,
+     * categories and seeded menu items line up. Tests of per-business rules
+     * seed their own business and pass its id.
      */
-    private defaultBusinessId?: number;
     public async getDefaultBusinessId(): Promise<number> {
-        if (this.defaultBusinessId === undefined) {
-            this.defaultBusinessId = (
-                await ensureBusiness(
-                    this.locationRepo.manager.getRepository(Business),
-                    'order-testing-util-fixture-business',
-                )
-            ).id;
-        }
-        return this.defaultBusinessId;
+        return this.menuItemTestUtil.getDefaultBusinessId();
     }
 
     /**
@@ -111,15 +102,20 @@ export class OrderTestingUtil {
     public async getDefaultLocationId(): Promise<number> {
         if (this.defaultLocationId === undefined) {
             const tenantId = await this.getDefaultTenantId();
+            const businessId = await this.getDefaultBusinessId();
             const existing = await this.locationRepo.findOne({
-                where: { tenant: { id: tenantId }, name: 'fixture-location' },
+                where: {
+                    tenant: { id: tenantId },
+                    businessId,
+                    name: 'fixture-location',
+                },
                 relations: ['tenant'],
             });
             const location =
                 existing ??
                 (await this.locationRepo.save({
                     tenant: { id: tenantId } as Tenant,
-                    businessId: await this.getDefaultBusinessId(),
+                    businessId,
                     name: 'fixture-location',
                 }));
             this.defaultLocationId = location.id;

@@ -7,6 +7,8 @@ export interface OrderMenuItemValidatorIdentity extends ValidatorIdentityBaseInt
     readonly quantity?: number;
     readonly containerOrderMenuItems?: OrderContainerItemValidatorIdentity[];
     readonly parentOrderId?: number;
+    /** Business of the order's location, set by `OrderValidator` when nested. */
+    readonly businessId?: number;
 
     readonly variableMaxAmount?: number;
     readonly menuItemType?: string;

@@ -196,7 +196,7 @@ describe('SquareOrderIngestService', () => {
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
+        } = await locationUtil.seedLocations(P, tenant, 1, business));
         [squareCategory, otherCategory] = await categoryRepo.save([
             { businessId: business.id, name: `${P} Square` },
             { businessId: business.id, name: `${P} Catering` },

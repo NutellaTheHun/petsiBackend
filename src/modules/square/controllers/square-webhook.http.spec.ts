@@ -229,7 +229,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         reauthTenant = await locationUtil.seedTenant(`${P}-reauth`);
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
+        } = await locationUtil.seedLocations(P, tenant, 1, business));
 
         large = await sizeRepo.save({
             businessId: business.id,

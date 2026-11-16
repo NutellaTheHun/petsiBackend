@@ -58,7 +58,6 @@ describe('order nested id ownership (HTTP)', () => {
     /** Location still needs a tenant until tenancy is removed; orders don't. */
     let otherTenant: Tenant;
     let otherBusiness: Business;
-    let homeBusiness: Business;
 
     let home: Fixture;
     let other: Fixture;
@@ -176,14 +175,11 @@ describe('order nested id ownership (HTTP)', () => {
         tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
 
-        homeBusiness = await seedBusiness(
-            locationRepo.manager.getRepository(Business),
-            P,
-            'home-business',
-        );
+        // An order's category and items must be in its location's business,
+        // so the home fixture uses the default location's business.
         home = await seedFixture(
             await testingUtil.getDefaultLocationId(),
-            homeBusiness.id,
+            await testingUtil.getDefaultBusinessId(),
             'home',
         );
         otherTenant = await tenantRepo.save({
@@ -219,7 +215,7 @@ describe('order nested id ownership (HTTP)', () => {
         await tenantRepo.delete(otherTenant.id);
         await locationRepo.manager
             .getRepository(Business)
-            .delete([otherBusiness.id, homeBusiness.id]);
+            .delete(otherBusiness.id);
         await app.close();
     });
 

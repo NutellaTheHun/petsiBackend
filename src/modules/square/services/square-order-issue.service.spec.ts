@@ -132,14 +132,18 @@ describe('SquareOrderIssueService', () => {
         locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        ({
-            tenant,
-            locations: [location, otherLocation],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        // The catalog and the locations share one business: an order's items
+        // must be in its location's business.
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
+        ({
+            tenant,
+            locations: [location, otherLocation],
+        } = await module
+            .get(LocationTestUtil)
+            .seedLocations(P, undefined, 2, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,

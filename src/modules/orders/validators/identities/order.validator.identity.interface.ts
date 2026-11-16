@@ -7,6 +7,8 @@ export interface OrderValidatorIdentity extends ValidatorIdentityBaseInterface {
     readonly locationId?: number;
     /** Stored locationId on update; undefined on create. */
     readonly existingLocationId?: number;
+    /** Business of the order's location (stored location on update). */
+    readonly businessId?: number;
     readonly recipient: string;
     readonly fulfillmentDate: Date;
     readonly fulfillmentType: string;

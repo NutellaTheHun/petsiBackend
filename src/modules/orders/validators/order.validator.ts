@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Location } from '../../locations/entities/location.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
@@ -47,6 +48,9 @@ export class OrderValidator extends ValidatorBase<
         requestContextService: RequestContextService,
 
         private readonly squareStatus: OrderSquareStatusService,
+
+        @InjectRepository(Location)
+        private readonly locationRepo: Repository<Location>,
     ) {
         super(repo, 'Order', requestContextService);
     }
@@ -69,8 +73,23 @@ export class OrderValidator extends ValidatorBase<
             errorMap,
         );
 
-        // null clears the category (or creates without one): nothing to look up
-        if (identity.categoryId != null) {
+        // The category must be in the business of the order's location.
+        // null clears the category (or creates without one): nothing to look
+        // up. With no known business (location missing), only existence is
+        // checked.
+        if (identity.businessId != null) {
+            await this.helper.enforceSameBusiness(
+                identity.businessId,
+                [
+                    {
+                        field: 'category',
+                        repo: this.orderCategoryRepo,
+                        id: identity.categoryId,
+                    },
+                ],
+                errorMap,
+            );
+        } else if (identity.categoryId != null) {
             await this.helper.enforceExists(
                 identity.categoryId,
                 this.orderCategoryRepo,
@@ -130,7 +149,7 @@ export class OrderValidator extends ValidatorBase<
             for (const item of identity.orderedItems) {
                 await this.orderItemValidator.validateNestedIdentity(
                     'orderedItems',
-                    item,
+                    { ...item, businessId: identity.businessId },
                     errorMap,
                 );
             }
@@ -254,6 +273,23 @@ export class OrderValidator extends ValidatorBase<
             : undefined;
     }
 
+    /**
+     * The business of the order's location: the stored location on update
+     * (location is immutable), the DTO's on create. Undefined when there is
+     * no location or it doesn't exist.
+     */
+    private async resolveLocationBusinessId(
+        locationId: number | undefined,
+    ): Promise<number | undefined> {
+        if (locationId == null) return undefined;
+        const location = await this.locationRepo.findOne({
+            where: { id: locationId },
+            select: { id: true, businessId: true },
+            loadEagerRelations: false,
+        });
+        return location?.businessId;
+    }
+
     public async resolveIdentity(
         dto: CreateOrderDto | UpdateOrderDto,
         id: number | string,
@@ -286,6 +322,16 @@ export class OrderValidator extends ValidatorBase<
                 );
         }
 
+        const existingLocationId =
+            typeof id === 'number'
+                ? (
+                      await this.repo.findOne({
+                          where: { id },
+                          select: { id: true, locationId: true },
+                      })
+                  )?.locationId
+                : undefined;
+
         return {
             recipient: dto.recipient,
             fulfillmentDate: dto.fulfillmentDate,
@@ -300,15 +346,10 @@ export class OrderValidator extends ValidatorBase<
             weeklyFulfillment: dto.weeklyFulfillment,
             categoryId: dto.categoryId,
             locationId: dto.locationId,
-            existingLocationId:
-                typeof id === 'number'
-                    ? (
-                          await this.repo.findOne({
-                              where: { id },
-                              select: { id: true, locationId: true },
-                          })
-                      )?.locationId
-                    : undefined,
+            existingLocationId,
+            businessId: await this.resolveLocationBusinessId(
+                existingLocationId ?? dto.locationId,
+            ),
             orderedItems: orderedItems,
             templateOrderId:
                 'templateOrderId' in dto

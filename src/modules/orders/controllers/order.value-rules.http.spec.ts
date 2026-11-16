@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -62,7 +60,9 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         ...overrides,
     });
 
-    let business: Business;
+    // The catalog rows sit in the default location's business: an order's
+    // items must be in its location's business.
+    let businessId: number;
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
@@ -73,20 +73,17 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
 
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
+        businessId = await testingUtil.getDefaultBusinessId();
         category = await categoryRepo.save({
-            businessId: business.id,
+            businessId,
             name: `${P}-order-cat`,
         });
         size = await sizeRepo.save({
-            businessId: business.id,
+            businessId,
             name: `${P}-size`,
         });
         menuItem = await menuItemRepo.save({
-            businessId: business.id,
+            businessId,
             name: `${P}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size],
@@ -105,7 +102,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         await menuItemRepo.delete(menuItem.id);
         await sizeRepo.delete(size.id);
         await categoryRepo.delete(category.id);
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
