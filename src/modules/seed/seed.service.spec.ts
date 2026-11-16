@@ -12,7 +12,6 @@ import { InventoryItemVendorService } from '../inventory-items/services/inventor
 import { InventoryItemService } from '../inventory-items/services/inventory-item.service';
 import { LabelTypeService } from '../labels/services/label-type.service';
 import { LabelService } from '../labels/services/label.service';
-import { LabelTestingUtil } from '../labels/utils/label-testing.util';
 import { MenuItemCategoryService } from '../menu-items/services/menu-item-category.service';
 import { MenuItemContainerItemService } from '../menu-items/services/menu-item-container-item.service';
 import { MenuItemSizeService } from '../menu-items/services/menu-item-size.service';
@@ -53,7 +52,6 @@ describe('Seed Service', () => {
 
     let labelService: LabelService;
     let labelTypeService: LabelTypeService;
-    let labelTestUtil: LabelTestingUtil;
 
     let menuItemService: MenuItemService;
     let menuItemCategoryService: MenuItemCategoryService;
@@ -118,7 +116,6 @@ describe('Seed Service', () => {
         // Label
         labelService = module.get<LabelService>(LabelService);
         labelTypeService = module.get<LabelTypeService>(LabelTypeService);
-        labelTestUtil = module.get<LabelTestingUtil>(LabelTestingUtil);
 
         // Menu Item
         menuItemService = module.get<MenuItemService>(MenuItemService);
@@ -226,11 +223,8 @@ describe('Seed Service', () => {
         const invSizes = await inventoryItemSizeService.findAll();
         expect(invSizes.items.length).toBeGreaterThan(0);
 
-        // labels — Label/LabelType are tenant-scoped; read as LabelTestingUtil's
-        // own fixture tenant.
-        requestContext.setContext({
-            tenantId: await labelTestUtil.getDefaultTenantId(),
-        });
+        // labels — business-partitioned (labels via their menu item); findAll
+        // spans every business.
         const labels = await labelService.findAll();
         expect(labels.items.length).toBeGreaterThan(0);
 

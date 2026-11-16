@@ -10,12 +10,11 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLabelDto } from '../dto/label/create-label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label } from '../entities/label.entity';
@@ -34,10 +33,9 @@ describe('label controller', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let labelTypes: LabelType[];
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
@@ -55,16 +53,8 @@ describe('label controller', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        businessRepo = module.get(getRepositoryToken(Business));
+        business = await seedBusiness(businessRepo, P);
 
         ({
             labelTypes,
@@ -74,7 +64,7 @@ describe('label controller', () => {
             fixedContainerItems,
             varContainerItems,
             labels,
-        } = await testingUtil.seedLabels(P, tenant.id));
+        } = await testingUtil.seedLabels(P, business.id));
     });
 
     afterAll(async () => {
@@ -87,7 +77,7 @@ describe('label controller', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -130,7 +120,7 @@ describe('label controller', () => {
             name: `${P}-to-remove-type`,
             length: 100,
             width: 100,
-            businessId: await testingUtil.getDefaultBusinessId(),
+            businessId: business.id,
         } as LabelType);
 
         const created = await controller.create(

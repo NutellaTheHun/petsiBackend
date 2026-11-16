@@ -8,9 +8,12 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
+import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { CreateLabelDto } from '../dto/label/create-label.dto';
 import { UpdateLabelDto } from '../dto/label/update-label.dto';
 import { LabelType } from '../entities/label-type.entity';
@@ -31,6 +34,13 @@ describe('label validator', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
+    let businessRepo: Repository<Business>;
+
+    let business: Business;
+    /** A second business, for the same-business edges. */
+    let otherBusiness: Business;
+    let other: Awaited<ReturnType<MenuItemTestingUtil['seedItems']>>;
+    let otherLabelType: LabelType;
 
     let labelTypes: LabelType[];
     let categories: MenuItemCategory[];
@@ -50,6 +60,10 @@ describe('label validator', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
+        businessRepo = module.get(getRepositoryToken(Business));
+
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
 
         ({
             labelTypes,
@@ -59,19 +73,42 @@ describe('label validator', () => {
             fixedContainerItems,
             varContainerItems,
             labels,
-        } = await testingUtil.seedLabels(P));
+        } = await testingUtil.seedLabels(P, business.id));
+
+        other = await module
+            .get<MenuItemTestingUtil>(MenuItemTestingUtil)
+            .seedItems(`${P}-other`, otherBusiness.id);
+        otherLabelType = await labelTypeRepo.save({
+            name: `${P}-other-type`,
+            length: 100,
+            width: 100,
+            businessId: otherBusiness.id,
+        } as LabelType);
     });
 
     afterAll(async () => {
         await labelRepo.delete(labels.map((l) => l.id));
-        await labelTypeRepo.delete(labelTypes.map((t) => t.id));
+        await labelTypeRepo.delete([
+            ...labelTypes.map((t) => t.id),
+            otherLabelType.id,
+        ]);
         await itemRepo.delete([
             ...fixedContainerItems.map((i) => i.id),
             ...varContainerItems.map((i) => i.id),
             ...singleItems.map((i) => i.id),
+            ...other.fixedContainerItems.map((i) => i.id),
+            ...other.varContainerItems.map((i) => i.id),
+            ...other.singleItems.map((i) => i.id),
         ]);
-        await categoryRepo.delete(categories.map((c) => c.id));
-        await sizeRepo.delete(sizes.map((s) => s.id));
+        await categoryRepo.delete([
+            ...categories.map((c) => c.id),
+            ...other.categories.map((c) => c.id),
+        ]);
+        await sizeRepo.delete([
+            ...sizes.map((s) => s.id),
+            ...other.sizes.map((s) => s.id),
+        ]);
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -167,5 +204,86 @@ describe('label validator', () => {
                 'labelType',
             ]),
         );
+    });
+
+    describe('same-business edges', () => {
+        it('fail validate create: labelType from another business', async () => {
+            const dto = plainToInstance(CreateLabelDto, {
+                imageUrl: `${P}-cross-type.png`,
+                menuItemId: singleItems[0].id,
+                labelTypeId: otherLabelType.id,
+            });
+
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'labelType',
+                ]),
+            );
+        });
+
+        it('fail validate create: menuItem from another business than the labelType', async () => {
+            const dto = plainToInstance(CreateLabelDto, {
+                imageUrl: `${P}-cross-item.png`,
+                menuItemId: other.singleItems[0].id,
+                labelTypeId: labelTypes[0].id,
+            });
+
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'labelType',
+                ]),
+            );
+        });
+
+        it('fail validate update: labelType alone moved to another business', async () => {
+            const dto = plainToInstance(UpdateLabelDto, {
+                labelTypeId: otherLabelType.id,
+            });
+
+            const errors = await validator.validateDto(dto, labels[0].id);
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'labelType',
+                ]),
+            );
+        });
+
+        it('fail validate update: menuItem alone moved to another business', async () => {
+            const dto = plainToInstance(UpdateLabelDto, {
+                menuItemId: other.singleItems[0].id,
+            });
+
+            const errors = await validator.validateDto(dto, labels[0].id);
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'menuItem',
+                ]),
+            );
+        });
+
+        it('validate update: menuItem alone moved within the business', async () => {
+            // labels[0] pairs singleItems[0] with labelTypes[0]; singleItems[1]
+            // is not paired with labelTypes[0] by seedLabels.
+            const dto = plainToInstance(UpdateLabelDto, {
+                menuItemId: singleItems[1].id,
+            });
+
+            const errors = await validator.validateDto(dto, labels[0].id);
+            expect(errors).toBeNull();
+        });
     });
 });

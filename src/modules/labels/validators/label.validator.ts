@@ -30,28 +30,86 @@ export class LabelValidator extends ValidatorBase<
         super(repo, 'Label', requestContextService);
     }
 
+    /**
+     * A label has no business of its own; it takes its menu item's business,
+     * and its label type must be in that business. On create (or any DTO
+     * that sends a label type) the label type is checked against the menu
+     * item's business — the DTO's menu item, or the stored one. A DTO that
+     * changes only the menu item checks it against the stored label type's
+     * business instead.
+     */
     protected async validateIdentity(
         identity: LabelValidatorIdentity,
         id: number | string,
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.labelTypeId !== undefined) {
-            await this.helper.enforceExists(
-                identity.labelTypeId,
-                this.labelTypeRepo,
-                'labelType',
-                errorMap,
-            );
-        }
+        const stored =
+            typeof id === 'number'
+                ? await this.repo.findOne({
+                      where: { id },
+                      relations: { menuItem: true, labelType: true },
+                      loadEagerRelations: false,
+                  })
+                : null;
 
-        if (identity.menuItemId !== undefined) {
-            await this.helper.enforceExists(
-                identity.menuItemId,
-                this.menuItemRepo,
-                'menuItem',
-                errorMap,
+        if (identity.labelTypeId !== undefined) {
+            if (identity.menuItemId !== undefined) {
+                await this.helper.enforceExists(
+                    identity.menuItemId,
+                    this.menuItemRepo,
+                    'menuItem',
+                    errorMap,
+                );
+            }
+            const menuItemBusinessId = await this.findMenuItemBusinessId(
+                identity.menuItemId ?? stored?.menuItem?.id,
             );
+            if (menuItemBusinessId != null) {
+                await this.helper.enforceSameBusiness(
+                    menuItemBusinessId,
+                    [
+                        {
+                            field: 'labelType',
+                            repo: this.labelTypeRepo,
+                            id: identity.labelTypeId,
+                        },
+                    ],
+                    errorMap,
+                );
+            } else {
+                await this.helper.enforceExists(
+                    identity.labelTypeId,
+                    this.labelTypeRepo,
+                    'labelType',
+                    errorMap,
+                );
+            }
+        } else if (identity.menuItemId !== undefined) {
+            // Only the menu item changes: it must be in the stored label
+            // type's business. With no stored label type (deleted, so the
+            // column was set null), only existence is checked.
+            const labelTypeBusinessId = stored?.labelType?.businessId;
+            if (labelTypeBusinessId != null) {
+                await this.helper.enforceSameBusiness(
+                    labelTypeBusinessId,
+                    [
+                        {
+                            field: 'menuItem',
+                            repo: this.menuItemRepo,
+                            id: identity.menuItemId,
+                        },
+                    ],
+                    errorMap,
+                );
+            } else {
+                await this.helper.enforceExists(
+                    identity.menuItemId,
+                    this.menuItemRepo,
+                    'menuItem',
+                    errorMap,
+                );
+            }
         }
 
         if (identity.menuItemId && identity.labelTypeId) {
@@ -68,6 +126,20 @@ export class LabelValidator extends ValidatorBase<
 
         return errorMap;
     }
+
+    /** The business of a menu item, or undefined when the id is absent or unknown. */
+    private async findMenuItemBusinessId(
+        menuItemId: number | undefined,
+    ): Promise<number | undefined> {
+        if (menuItemId == null) return undefined;
+        const item = await this.menuItemRepo.findOne({
+            where: { id: menuItemId },
+            select: { id: true, businessId: true },
+            loadEagerRelations: false,
+        });
+        return item?.businessId;
+    }
+
     public async resolveIdentity(
         dto: CreateLabelDto | UpdateLabelDto,
         _id: number | string,

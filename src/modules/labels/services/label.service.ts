@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateLabelDto } from '../dto/label/create-label.dto';
@@ -13,7 +13,7 @@ import { LabelChangeDetector } from '../utils/change-detectors/label.change-dete
 import { LabelValidator } from '../validators/label.validator';
 
 @Injectable()
-export class LabelService extends TenantScopedServiceBase<LabelEntity> {
+export class LabelService extends ServiceBase<LabelEntity> {
     constructor(
         @InjectRepository(Label)
         repo: Repository<Label>,
@@ -32,7 +32,6 @@ export class LabelService extends TenantScopedServiceBase<LabelEntity> {
             menuItem: { id: dto.menuItemId },
             imageUrl: dto.imageUrl,
             labelType: { id: dto.labelTypeId },
-            tenantId: this.getTenantId(),
         });
         return await manager.save(result);
     }
