@@ -4,10 +4,13 @@ import {
     CreateDateColumn,
     Entity,
     Index,
+    JoinColumn,
+    ManyToOne,
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { Business } from '../../businesses/entities/business.entity';
 import { CreateSettingDto } from '../dto/create-setting.dto';
 import { UpdateSettingDto } from '../dto/update-setting.dto';
 
@@ -25,22 +28,23 @@ export enum SettingValueType {
 }
 
 /**
- * A single named configuration value for a Tenant, optionally overridden at
- * one of its Locations. `locationId: null` is the tenant-wide default row;
- * a non-null `locationId` is a location-specific override of that same
- * `name`. Because Postgres treats every NULL as distinct, a plain composite
- * unique constraint on (tenantId, locationId, name) would let duplicate
- * tenant-default rows through — two partial unique indexes are used instead,
- * one scoped to the NULL-location case and one to the non-NULL case.
+ * A single named configuration value: either the global default
+ * (`businessId: null`) or an override of that same `name` for one Business.
+ * Effective values resolve location → business → business override, falling
+ * back to the global default (`SettingsService`). Because Postgres treats
+ * every NULL as distinct, a plain unique constraint on (businessId, name)
+ * would let duplicate global defaults through, so two partial unique indexes
+ * are used instead: `name` where `businessId` is null, and
+ * `(businessId, name)` where it isn't.
  */
 @Entity()
-@Index('UQ_setting_tenant_default_name', ['tenantId', 'name'], {
+@Index('UQ_setting_global_name', ['name'], {
     unique: true,
-    where: '"locationId" IS NULL',
+    where: '"businessId" IS NULL',
 })
-@Index('UQ_setting_tenant_location_name', ['tenantId', 'locationId', 'name'], {
+@Index('UQ_setting_business_name', ['businessId', 'name'], {
     unique: true,
-    where: '"locationId" IS NOT NULL',
+    where: '"businessId" IS NOT NULL',
 })
 export class Setting {
     @ApiProperty({
@@ -51,28 +55,26 @@ export class Setting {
     id: number;
 
     /**
-     * The Tenant this setting belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
+     * The Business this row overrides for; null for the global default. Set
+     * on create and never changed. Restrict: a business that still has
+     * overrides can't be deleted.
      */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
+    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: true })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business | null;
 
     /**
-     * The Location this setting overrides for. `null` means this row is the
-     * tenant-wide default for `name`.
+     * Scalar FK for `business`.
      */
     @ApiProperty({
         example: 1,
         description:
-            'The Location this setting overrides, or null for the tenant-wide default',
+            'The Business this setting overrides, or null for the global default',
         nullable: true,
+        type: Number,
     })
     @Column({ type: 'int', nullable: true })
-    locationId: number | null;
+    businessId: number | null;
 
     /**
      * The setting key, validated at write time against the backend

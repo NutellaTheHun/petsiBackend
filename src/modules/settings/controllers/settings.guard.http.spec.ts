@@ -6,65 +6,90 @@ import { Repository } from 'typeorm';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
-import { Setting } from '../entities/setting.entity';
+import { EffectiveSettingDto } from '../dto/effective-setting.dto';
+import { Setting, SettingValueType } from '../entities/setting.entity';
+import { SettingTestUtil } from '../utils/setting-test.util';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 
 const P = `t${Date.now()}`;
 
-describe('settings controller (role guard enforcement)', () => {
+describe('settings controller (owner guard and location scope)', () => {
     let app: INestApplication;
     let settingRepo: Repository<Setting>;
     let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
+    let testingUtil: SettingTestUtil;
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
     let locationA: Location;
     let locationB: Location;
     let currentUser: TestUser;
 
-    const managerAtLocationA = (): TestUser => ({
-        tenantId: tenant.id,
+    /** The top per-location role, which still isn't the owner. */
+    const adminAtLocationA = (): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: locationA.id, roles: ['manager'] }],
+        locations: [{ locationId: locationA.id, roles: ['admin'] }],
     });
 
-    const owner = (): TestUser => ({
-        tenantId: tenant.id,
-        isOwner: true,
-        locations: [],
-    });
+    const owner = (): TestUser => ({ isOwner: true, locations: [] });
 
     beforeAll(async () => {
         const module: TestingModule = await getSettingsTestingModule();
         settingRepo = module.get(getRepositoryToken(Setting));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = module.get(getRepositoryToken(Business));
+        testingUtil = module.get(SettingTestUtil);
 
+        business = await seedBusiness(businessRepo, P);
         ({
             tenant,
             locations: [locationA, locationB],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        } = await module
+            .get(LocationTestUtil)
+            .seedLocations(P, undefined, 2, business));
 
+        // app.init() runs SettingsService.onApplicationBootstrap, which
+        // inserts any missing global defaults.
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
         }));
     });
 
     afterAll(async () => {
+        await settingRepo.delete({ businessId: business.id });
         await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
         await app.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = managerAtLocationA();
+        currentUser = adminAtLocationA();
     });
 
     afterEach(async () => {
         await testCtx.executeCleanupFunctions();
     });
+
+    const seedOverride = async () => {
+        const row = await testingUtil.seedSetting(
+            business.id,
+            'orderNumberPrefix',
+            SettingValueType.String,
+            'A-',
+        );
+        testCtx.addCleanupFunction(async () => {
+            await settingRepo.delete(row.id);
+        });
+        return row;
+    };
 
     async function postSetting(body: Record<string, unknown>) {
         const res = await request(app.getHttpServer())
@@ -79,43 +104,113 @@ describe('settings controller (role guard enforcement)', () => {
     }
 
     describe('POST /settings', () => {
-        it('rejects a non-admin manager writing a tenant default (no locationId) with 403', async () => {
+        it('rejects a per-location admin with 403', async () => {
             const res = await postSetting({
+                businessId: business.id,
                 name: 'orderNumberPrefix',
-                value: 'ORD-',
+                value: 'A-',
             });
             expect(res.status).toBe(403);
             expect(
-                await settingRepo.count({ where: { tenantId: tenant.id } }),
+                await settingRepo.count({
+                    where: { businessId: business.id },
+                }),
             ).toBe(0);
         });
 
-        it('lets an owner write a tenant default', async () => {
+        it('lets the owner write a business override', async () => {
             currentUser = owner();
             const res = await postSetting({
+                businessId: business.id,
                 name: 'orderNumberPrefix',
-                value: 'ORD-',
-            });
-            expect(res.status).toBe(201);
-            expect((res.body as Setting).locationId).toBeNull();
-        });
-
-        it('lets a manager write an override at their own location', async () => {
-            const res = await postSetting({
-                name: 'orderNumberPrefix',
-                locationId: locationA.id,
                 value: 'A-',
             });
             expect(res.status).toBe(201);
-            expect((res.body as Setting).locationId).toBe(locationA.id);
+            expect((res.body as Setting).businessId).toBe(business.id);
+        });
+    });
+
+    describe('PUT /settings/:id', () => {
+        it('rejects a per-location admin with 403', async () => {
+            const row = await seedOverride();
+            const res = await request(app.getHttpServer())
+                .put(`/settings/${row.id}`)
+                .send({ value: 'B-' });
+            expect(res.status).toBe(403);
+            const reloaded = await settingRepo.findOneByOrFail({ id: row.id });
+            expect(reloaded.value).toBe('A-');
         });
 
-        it('rejects a manager writing an override at a location they are not assigned to with 403', async () => {
-            const res = await postSetting({
-                name: 'orderNumberPrefix',
-                locationId: locationB.id,
-                value: 'B-',
-            });
+        it('lets the owner update a value', async () => {
+            currentUser = owner();
+            const row = await seedOverride();
+            const res = await request(app.getHttpServer())
+                .put(`/settings/${row.id}`)
+                .send({ value: 'B-' });
+            expect(res.status).toBe(200);
+            const reloaded = await settingRepo.findOneByOrFail({ id: row.id });
+            expect(reloaded.value).toBe('B-');
+        });
+
+        it('rejects changing businessId with 400', async () => {
+            currentUser = owner();
+            const row = await seedOverride();
+            const res = await request(app.getHttpServer())
+                .put(`/settings/${row.id}`)
+                .send({ value: 'B-', businessId: business.id + 1 });
+            expect(res.status).toBe(400);
+        });
+    });
+
+    describe('DELETE /settings/:id', () => {
+        it('rejects a per-location admin with 403', async () => {
+            const row = await seedOverride();
+            const res = await request(app.getHttpServer()).delete(
+                `/settings/${row.id}`,
+            );
+            expect(res.status).toBe(403);
+            expect(await settingRepo.findOneBy({ id: row.id })).not.toBeNull();
+        });
+
+        it('lets the owner remove a business override', async () => {
+            currentUser = owner();
+            const row = await seedOverride();
+            const res = await request(app.getHttpServer()).delete(
+                `/settings/${row.id}`,
+            );
+            expect(res.status).toBe(204);
+            expect(await settingRepo.findOneBy({ id: row.id })).toBeNull();
+        });
+
+        it('rejects removing a global default with 400', async () => {
+            currentUser = owner();
+            const row = await testingUtil.getGlobalDefault('taxRate');
+            const res = await request(app.getHttpServer()).delete(
+                `/settings/${row.id}`,
+            );
+            expect(res.status).toBe(400);
+            expect(await settingRepo.findOneBy({ id: row.id })).not.toBeNull();
+        });
+    });
+
+    describe('GET /settings/effective', () => {
+        it("returns the caller's location with its business override applied", async () => {
+            await seedOverride();
+            const res = await request(app.getHttpServer())
+                .get('/settings/effective')
+                .query({ locationId: locationA.id });
+            expect(res.status).toBe(200);
+            const prefix = (res.body as EffectiveSettingDto[]).find(
+                (r) => r.name === 'orderNumberPrefix',
+            );
+            expect(prefix?.value).toBe('A-');
+            expect(prefix?.isOverridden).toBe(true);
+        });
+
+        it('rejects a location outside the caller scope with 403', async () => {
+            const res = await request(app.getHttpServer())
+                .get('/settings/effective')
+                .query({ locationId: locationB.id });
             expect(res.status).toBe(403);
         });
     });

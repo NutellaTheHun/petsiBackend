@@ -2,7 +2,9 @@ import { ValidatorIdentityBaseInterface } from '../../../../common/base/validato
 import { SettingValue } from '../../utils/setting-value.util';
 
 export interface SettingValidatorIdentity extends ValidatorIdentityBaseInterface {
+    readonly isCreate: boolean;
     readonly name?: string;
-    readonly locationId?: number | null;
+    /** null for a global default; on update, the stored row's business. */
+    readonly businessId?: number | null;
     readonly value?: SettingValue;
 }

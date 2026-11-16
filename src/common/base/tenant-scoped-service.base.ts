@@ -72,10 +72,9 @@ export abstract class TenantScopedServiceBase<
 }
 
 /**
- * Interim: `LocationScopedServiceBase` plus tenant scoping, for the two
- * location-scoped services whose entities still carry `tenantId`
- * (`SettingsService` until settings move to business overrides,
- * `UserLocationService` until users and roles become global). Deleted with
+ * Interim: `LocationScopedServiceBase` plus tenant scoping, for the one
+ * location-scoped service whose entity still carries `tenantId`
+ * (`UserLocationService`, until users and roles become global). Deleted with
  * the rest of this file when tenancy is removed. Operational entities
  * (orders, inventory areas and counts) extend `LocationScopedServiceBase`
  * directly.

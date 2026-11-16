@@ -3,8 +3,8 @@ import { IsDefined } from 'class-validator';
 import { SettingValue } from '../utils/setting-value.util';
 
 /**
- * `name` and `locationId` are the identity of a Setting row and are
- * immutable after creation — to change which key/location a value applies
+ * `name` and `businessId` are the identity of a Setting row and are
+ * immutable after creation — to change which key or business a value applies
  * to, create a new row and delete the old one. Only `value` can be updated.
  */
 export class UpdateSettingDto {

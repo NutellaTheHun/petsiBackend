@@ -2,10 +2,17 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { AppHttpException } from '../../../common/exceptions/app-http-exception';
+import {
+    createValidationErrorPayload,
+    expectValidationErrorPayload,
+} from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -13,6 +20,8 @@ import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateSettingDto } from '../dto/create-setting.dto';
 import { UpdateSettingDto } from '../dto/update-setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
+import { SETTING_KEY_REGISTRY } from '../utils/setting-key.registry';
+import { deserializeSettingValue } from '../utils/setting-value.util';
 import { SettingTestUtil } from '../utils/setting-test.util';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 import { SettingsService } from './settings.service';
@@ -32,107 +41,264 @@ class TestableSettingsService extends SettingsService {
 
 const P = `t${Date.now()}`;
 
+/**
+ * Global defaults are one per name across the whole database and are kept
+ * by `ensureGlobalDefaults`, so this file reads them rather than seeding
+ * them, and only seeds business overrides (for its own businesses).
+ */
 describe('SettingsService', () => {
     let testingUtil: SettingTestUtil;
-    let locationTestUtil: LocationTestUtil;
     let service: TestableSettingsService;
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let settingRepo: Repository<Setting>;
     let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
     let requestContext: TestRequestContextService;
 
     let tenant: Tenant;
+    let businessA: Business;
+    let businessB: Business;
     let locationA: Location;
     let locationB: Location;
 
-    const setNormalContext = () =>
+    const setManagerAtAContext = () =>
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['manager'] }],
         });
 
     const setOwnerContext = () =>
-        requestContext.setContext({
-            tenantId: tenant.id,
-            isOwner: true,
-            locations: [],
+        requestContext.setContext({ isOwner: true, locations: [] });
+
+    const globalValue = async (name: string) => {
+        const row = await testingUtil.getGlobalDefault(name);
+        return deserializeSettingValue(row.valueType, row.value);
+    };
+
+    const createOverride = async (
+        businessId: number,
+        name: string,
+        value: string | number,
+    ) => {
+        const row = await service.create(
+            plainToInstance(CreateSettingDto, { businessId, name, value }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await settingRepo.delete(row.id);
         });
+        return row;
+    };
 
     beforeAll(async () => {
         const module: TestingModule = await getSettingsTestingModule({
             settingsServiceClass: TestableSettingsService,
         });
         testingUtil = module.get<SettingTestUtil>(SettingTestUtil);
-        locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
         service = module.get<TestableSettingsService>(SettingsService);
         dataSource = module.get(DataSource);
         settingRepo = module.get(getRepositoryToken(Setting));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = module.get(getRepositoryToken(Business));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
+        const locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
 
+        await service.ensureGlobalDefaults();
+
+        businessA = await seedBusiness(businessRepo, P, 'business-a');
+        businessB = await seedBusiness(businessRepo, P, 'business-b');
         ({
             tenant,
-            locations: [locationA, locationB],
-        } = await locationTestUtil.seedLocations(P, undefined, 2));
-
-        setNormalContext();
+            locations: [locationA],
+        } = await locationTestUtil.seedLocations(P, undefined, 1, businessA));
+        ({
+            locations: [locationB],
+        } = await locationTestUtil.seedLocations(
+            `${P}-b`,
+            tenant,
+            1,
+            businessB,
+        ));
     });
 
     afterAll(async () => {
+        await settingRepo.delete({ businessId: businessA.id });
+        await settingRepo.delete({ businessId: businessB.id });
         await tenantRepo.delete(tenant.id);
+        await businessRepo.delete([businessA.id, businessB.id]);
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        setNormalContext();
+        setOwnerContext();
     });
 
     afterEach(async () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('tenant default lifecycle', () => {
-        let defaultSetting: Setting;
+    it('findOne throws NotFoundException for a non-existent id', async () => {
+        await expect(service.findOne(9_999_999)).rejects.toThrow(
+            NotFoundException,
+        );
+    });
 
-        it('createEntity stamps tenantId, valueType, and the serialized value', async () => {
+    describe('global defaults', () => {
+        it('every registered setting has exactly one global default', async () => {
+            const rows = await settingRepo.find({
+                where: { businessId: IsNull() },
+            });
+            for (const name of Object.keys(SETTING_KEY_REGISTRY)) {
+                expect(rows.filter((r) => r.name === name)).toHaveLength(1);
+            }
+        });
+
+        it('ensureGlobalDefaults is idempotent and keeps existing values', async () => {
+            const before = await testingUtil.getGlobalDefault('taxRate');
+            await service.ensureGlobalDefaults();
+            const after = await testingUtil.getGlobalDefault('taxRate');
+            expect(after.id).toBe(before.id);
+            expect(after.value).toBe(before.value);
+        });
+
+        it('rejects a second global default for the same name', async () => {
+            try {
+                await service.create(
+                    plainToInstance(CreateSettingDto, {
+                        name: 'taxRate',
+                        value: 0.09,
+                    }),
+                );
+                throw new Error('expected ValidationException');
+            } catch (e) {
+                expect(e).toBeInstanceOf(ValidationException);
+                expectValidationErrorPayload(
+                    (e as ValidationException).errors,
+                    [],
+                    createValidationErrorPayload('ALREADY_EXISTS', undefined, [
+                        'name',
+                    ]),
+                );
+            }
+        });
+
+        it('the database also rejects a second global default for the same name', async () => {
+            await expect(
+                testingUtil.seedSetting(
+                    null,
+                    'taxRate',
+                    SettingValueType.Number,
+                    0.09,
+                ),
+            ).rejects.toThrow();
+        });
+
+        it('a global default cannot be removed', async () => {
+            const row = await testingUtil.getGlobalDefault('orderNumberPrefix');
+            await expect(service.remove(row.id)).rejects.toThrow(
+                AppHttpException,
+            );
+            expect(
+                await settingRepo.findOne({ where: { id: row.id } }),
+            ).not.toBeNull();
+        });
+    });
+
+    describe('business override lifecycle', () => {
+        let override: Setting;
+
+        it('createEntity stamps businessId, valueType, and the serialized value', async () => {
             const dto = plainToInstance(CreateSettingDto, {
+                businessId: businessA.id,
                 name: 'taxRate',
                 value: 0.08,
             });
             await dataSource.transaction(async (manager) => {
-                defaultSetting = await service.createEntityForTest(
-                    dto,
-                    manager,
-                );
+                override = await service.createEntityForTest(dto, manager);
             });
-            expect(defaultSetting.id).toBeDefined();
-            expect(defaultSetting.tenantId).toBe(tenant.id);
-            expect(defaultSetting.locationId).toBeNull();
-            expect(defaultSetting.valueType).toBe(SettingValueType.Number);
-            expect(defaultSetting.value).toBe('0.08');
+            expect(override.id).toBeDefined();
+            expect(override.businessId).toBe(businessA.id);
+            expect(override.valueType).toBe(SettingValueType.Number);
+            expect(override.value).toBe('0.08');
         });
 
         it("updateEntity re-serializes the incoming value against the entity's valueType", async () => {
             const dto = plainToInstance(UpdateSettingDto, { value: 0.0925 });
             await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, defaultSetting, manager);
+                await service.updateEntityForTest(dto, override, manager);
             });
             const reloaded = await settingRepo.findOneOrFail({
-                where: { id: defaultSetting.id },
+                where: { id: override.id },
             });
             expect(reloaded.value).toBe('0.0925');
         });
 
-        it('should remove the tenant default', async () => {
-            setOwnerContext();
-            await service.remove(defaultSetting.id);
-            await expect(service.findOne(defaultSetting.id)).rejects.toThrow(
+        it('should remove the business override', async () => {
+            await service.remove(override.id);
+            await expect(service.findOne(override.id)).rejects.toThrow(
                 NotFoundException,
             );
+        });
+    });
+
+    describe('business override uniqueness', () => {
+        it('rejects a second override for the same business and name', async () => {
+            await createOverride(businessA.id, 'orderNumberPrefix', 'A-');
+            try {
+                await service.create(
+                    plainToInstance(CreateSettingDto, {
+                        businessId: businessA.id,
+                        name: 'orderNumberPrefix',
+                        value: 'A2-',
+                    }),
+                );
+                throw new Error('expected ValidationException');
+            } catch (e) {
+                expect(e).toBeInstanceOf(ValidationException);
+                expectValidationErrorPayload(
+                    (e as ValidationException).errors,
+                    [],
+                    createValidationErrorPayload('ALREADY_EXISTS', undefined, [
+                        'name',
+                    ]),
+                );
+            }
+        });
+
+        it('the database also rejects a second override for the same business and name', async () => {
+            await createOverride(businessA.id, 'orderNumberPrefix', 'A-');
+            await expect(
+                testingUtil.seedSetting(
+                    businessA.id,
+                    'orderNumberPrefix',
+                    SettingValueType.String,
+                    'A2-',
+                ),
+            ).rejects.toThrow();
+        });
+
+        it('accepts an override of the same name for another business', async () => {
+            await createOverride(businessA.id, 'orderNumberPrefix', 'A-');
+            const other = await createOverride(
+                businessB.id,
+                'orderNumberPrefix',
+                'B-',
+            );
+            expect(other.businessId).toBe(businessB.id);
+        });
+
+        it('rejects an override for a business that does not exist', async () => {
+            await expect(
+                service.create(
+                    plainToInstance(CreateSettingDto, {
+                        businessId: 9_999_999,
+                        name: 'orderNumberPrefix',
+                        value: 'X-',
+                    }),
+                ),
+            ).rejects.toThrow(ValidationException);
         });
     });
 
@@ -142,11 +308,11 @@ describe('SettingsService', () => {
 
         beforeAll(async () => {
             setOwnerContext();
-            setting = await service.create(
-                plainToInstance(CreateSettingDto, {
-                    name: 'defaultTimezone',
-                    value: 'UTC',
-                }),
+            setting = await testingUtil.seedSetting(
+                businessB.id,
+                'defaultTimezone',
+                SettingValueType.String,
+                'UTC',
             );
         });
 
@@ -155,7 +321,6 @@ describe('SettingsService', () => {
         });
 
         beforeEach(() => {
-            setOwnerContext();
             spy = jest.spyOn(SettingsService.prototype as any, 'updateEntity');
         });
 
@@ -187,10 +352,10 @@ describe('SettingsService', () => {
 
     describe('registry validation propagates as ValidationException', () => {
         it('create rejects an unregistered setting key', async () => {
-            setOwnerContext();
             await expect(
                 service.create(
                     plainToInstance(CreateSettingDto, {
+                        businessId: businessA.id,
                         name: `${P}-bogus`,
                         value: 'x',
                     }),
@@ -199,10 +364,10 @@ describe('SettingsService', () => {
         });
 
         it('create rejects a value of the wrong type for a registered key', async () => {
-            setOwnerContext();
             await expect(
                 service.create(
                     plainToInstance(CreateSettingDto, {
+                        businessId: businessA.id,
                         name: 'taxRate',
                         value: 'not-a-number',
                     }),
@@ -211,87 +376,41 @@ describe('SettingsService', () => {
         });
     });
 
-    describe('tenant/location authorization', () => {
-        it('a manager can create a location override at their own location', async () => {
-            const created = await service.create(
-                plainToInstance(CreateSettingDto, {
-                    name: 'orderNumberPrefix',
-                    locationId: locationA.id,
-                    value: 'A-',
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            expect(created.locationId).toBe(locationA.id);
-            await settingRepo.delete(created.id);
-        });
-    });
-
-    describe('tenant-default rows are only visible via raw findOne to owners', () => {
-        let row: Setting;
-
-        beforeAll(async () => {
-            row = await testingUtil.seedSetting(
-                tenant.id,
-                'orderNumberPrefix',
-                SettingValueType.String,
-                'X-',
-            );
-        });
-
-        afterAll(async () => {
-            await settingRepo.delete(row.id);
-        });
-
-        it('findOne throws NotFoundException for a non-admin caller', async () => {
-            await expect(service.findOne(row.id)).rejects.toThrow(
-                NotFoundException,
-            );
-        });
-
-        it('findOne succeeds for an owner caller', async () => {
-            setOwnerContext();
-            const result = await service.findOne(row.id);
-            expect(result.id).toBe(row.id);
-        });
-    });
-
     describe('typed accessor resolution', () => {
-        let tenantDefault: Setting;
-        let locationOverride: Setting;
+        let override: Setting;
 
         beforeAll(async () => {
-            tenantDefault = await testingUtil.seedSetting(
-                tenant.id,
+            override = await testingUtil.seedSetting(
+                businessA.id,
                 'taxRate',
                 SettingValueType.Number,
-                0.05,
-            );
-            locationOverride = await testingUtil.seedSetting(
-                tenant.id,
-                'taxRate',
-                SettingValueType.Number,
-                0.09,
-                locationA.id,
+                0.0123,
             );
         });
 
         afterAll(async () => {
-            await settingRepo.delete([tenantDefault.id, locationOverride.id]);
+            await settingRepo.delete(override.id);
         });
 
-        it('falls back to the tenant default when no location override exists', async () => {
+        it('resolves the global default for a location whose business has no override', async () => {
             const value = await service.getNumber('taxRate', locationB.id);
-            expect(value).toBe(0.05);
+            expect(value).toBe(await globalValue('taxRate'));
         });
 
-        it('prefers the location override over the tenant default', async () => {
+        it('prefers the business override for a location of that business', async () => {
             const value = await service.getNumber('taxRate', locationA.id);
-            expect(value).toBe(0.09);
+            expect(value).toBe(0.0123);
         });
 
-        it('resolves the tenant default when no locationId is supplied', async () => {
+        it('resolves the global default when no locationId is supplied', async () => {
             const value = await service.getNumber('taxRate');
-            expect(value).toBe(0.05);
+            expect(value).toBe(await globalValue('taxRate'));
+        });
+
+        it('throws NotFoundException for a location that does not exist', async () => {
+            await expect(
+                service.getNumber('taxRate', 9_999_999),
+            ).rejects.toThrow(NotFoundException);
         });
 
         it('throws for an unregistered key', async () => {
@@ -301,60 +420,46 @@ describe('SettingsService', () => {
         it('throws when called with an accessor that does not match the registered type', async () => {
             await expect(service.getBoolean('taxRate')).rejects.toThrow();
         });
-
-        it('throws NotFoundException when no row exists at any level', async () => {
-            await expect(
-                service.getString('orderNumberPrefix'),
-            ).rejects.toThrow(NotFoundException);
-        });
     });
 
     describe('getEffectiveSettings', () => {
-        let tzDefault: Setting;
-        let prefixDefault: Setting;
         let tzOverrideAtA: Setting;
 
         beforeAll(async () => {
-            tzDefault = await testingUtil.seedSetting(
-                tenant.id,
-                'defaultTimezone',
-                SettingValueType.String,
-                'UTC',
-            );
-            prefixDefault = await testingUtil.seedSetting(
-                tenant.id,
-                'orderNumberPrefix',
-                SettingValueType.String,
-                'ORD-',
-            );
             tzOverrideAtA = await testingUtil.seedSetting(
-                tenant.id,
+                businessA.id,
                 'defaultTimezone',
                 SettingValueType.String,
-                'America/New_York',
-                locationA.id,
+                `${P}/Zone`,
             );
         });
 
         afterAll(async () => {
-            await settingRepo.delete([
-                tzDefault.id,
-                prefixDefault.id,
-                tzOverrideAtA.id,
-            ]);
+            await settingRepo.delete(tzOverrideAtA.id);
         });
 
-        it('includes a tenant default with no override applied when the caller has none at their location', async () => {
+        beforeEach(() => {
+            setManagerAtAContext();
+        });
+
+        it('returns every registered setting, keyed by location', async () => {
+            const result = await service.getEffectiveSettings(locationA.id);
+            expect(result.map((r) => r.name).sort()).toEqual(
+                Object.keys(SETTING_KEY_REGISTRY).sort(),
+            );
+        });
+
+        it('falls back to the global default where the business has no override', async () => {
             const result = await service.getEffectiveSettings(locationA.id);
             const prefix = result.find((r) => r.name === 'orderNumberPrefix');
-            expect(prefix?.value).toBe('ORD-');
+            expect(prefix?.value).toBe(await globalValue('orderNumberPrefix'));
             expect(prefix?.isOverridden).toBe(false);
         });
 
-        it('applies the location override on top of the tenant default', async () => {
+        it("applies the location's business override on top of the global default", async () => {
             const result = await service.getEffectiveSettings(locationA.id);
             const tz = result.find((r) => r.name === 'defaultTimezone');
-            expect(tz?.value).toBe('America/New_York');
+            expect(tz?.value).toBe(`${P}/Zone`);
             expect(tz?.isOverridden).toBe(true);
         });
 
@@ -364,16 +469,16 @@ describe('SettingsService', () => {
             ).rejects.toThrow(ForbiddenException);
         });
 
-        it('an owner can read tenant defaults with no locationId, or any location', async () => {
+        it('an owner reads the global defaults with no locationId, and any location', async () => {
             setOwnerContext();
-            const tenantWide = await service.getEffectiveSettings();
-            expect(
-                tenantWide.find((r) => r.name === 'defaultTimezone')?.value,
-            ).toBe('UTC');
+            const global = await service.getEffectiveSettings();
+            const tz = global.find((r) => r.name === 'defaultTimezone');
+            expect(tz?.value).toBe(await globalValue('defaultTimezone'));
+            expect(tz?.isOverridden).toBe(false);
 
             const atB = await service.getEffectiveSettings(locationB.id);
             const tzAtB = atB.find((r) => r.name === 'defaultTimezone');
-            expect(tzAtB?.value).toBe('UTC');
+            expect(tzAtB?.value).toBe(await globalValue('defaultTimezone'));
             expect(tzAtB?.isOverridden).toBe(false);
         });
     });

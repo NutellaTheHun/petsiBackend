@@ -3,7 +3,7 @@ import { SettingValueType } from '../entities/setting.entity';
 import { SettingValue } from '../utils/setting-value.util';
 
 /**
- * One entry in the merged tenant-default + location-override view returned
+ * One entry in the merged global-default + business-override view returned
  * by `SettingsService.getEffectiveSettings` — the single-call shape a
  * frontend or audit view consumes instead of resolving fallback per key.
  */
@@ -19,7 +19,7 @@ export class EffectiveSettingDto {
 
     @ApiProperty({
         description:
-            'True if this value comes from a location-specific override rather than the tenant default.',
+            'True if this value comes from the business override rather than the global default.',
         example: false,
     })
     readonly isOverridden: boolean;

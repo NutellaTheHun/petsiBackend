@@ -5,6 +5,7 @@ import {
     IsInt,
     IsNotEmpty,
     IsOptional,
+    IsPositive,
     IsString,
 } from 'class-validator';
 import { SETTING_KEY_REGISTRY } from '../utils/setting-key.registry';
@@ -13,12 +14,13 @@ import { SettingValue } from '../utils/setting-value.util';
 export class CreateSettingDto {
     @ApiPropertyOptional({
         description:
-            'Id of the Location this setting overrides. Omit to write the tenant-wide default.',
+            'Id of the Business this setting overrides. Omit to write the global default.',
         example: 1,
     })
     @IsOptional()
     @IsInt()
-    readonly locationId?: number;
+    @IsPositive()
+    readonly businessId?: number;
 
     @ApiProperty({
         enum: Object.keys(SETTING_KEY_REGISTRY),

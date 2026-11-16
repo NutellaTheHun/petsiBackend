@@ -8,14 +8,12 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateSettingDto } from '../dto/create-setting.dto';
 import { UpdateSettingDto } from '../dto/update-setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
+import { SettingsService } from '../services/settings.service';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 import { SettingTestUtil } from '../utils/setting-test.util';
 import { SettingValidator } from './setting.validator';
@@ -24,46 +22,40 @@ const P = `t${Date.now()}`;
 
 describe('setting validator', () => {
     let testingUtil: SettingTestUtil;
-    let locationTestUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
-    let requestContext: TestRequestContextService;
 
     let validator: SettingValidator;
     let settingRepo: Repository<Setting>;
-    let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let locationA: Location;
-    let existingDefault: Setting;
+    let business: Business;
+    let otherBusiness: Business;
+    let globalTaxRate: Setting;
+    let existingOverride: Setting;
 
     beforeAll(async () => {
         const module: TestingModule = await getSettingsTestingModule();
         testingUtil = module.get<SettingTestUtil>(SettingTestUtil);
-        locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
         validator = module.get<SettingValidator>(SettingValidator);
         settingRepo = module.get(getRepositoryToken(Setting));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        ({
-            tenant,
-            locations: [locationA],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
-        requestContext.setContext({ tenantId: tenant.id });
+        await module.get(SettingsService).ensureGlobalDefaults();
+        globalTaxRate = await testingUtil.getGlobalDefault('taxRate');
 
-        existingDefault = await testingUtil.seedSetting(
-            tenant.id,
-            'taxRate',
-            SettingValueType.Number,
-            0.08,
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
+        existingOverride = await testingUtil.seedSetting(
+            business.id,
+            'orderNumberPrefix',
+            SettingValueType.String,
+            'A-',
         );
     });
 
     afterAll(async () => {
-        await settingRepo.delete(existingDefault.id);
-        await tenantRepo.delete(tenant.id);
+        await settingRepo.delete(existingOverride.id);
+        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     beforeEach(() => {
@@ -74,10 +66,11 @@ describe('setting validator', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    it('successfully validate create: no validation errors', async () => {
+    it('successfully validate create: a business override with no existing override', async () => {
         const dto = plainToInstance(CreateSettingDto, {
-            name: 'orderNumberPrefix',
-            value: 'ORD-',
+            businessId: business.id,
+            name: 'taxRate',
+            value: 0.1,
         });
 
         const errors = await validator.validateDto(dto, 'root');
@@ -86,6 +79,7 @@ describe('setting validator', () => {
 
     it('fail validate create: unregistered setting key', async () => {
         const dto = plainToInstance(CreateSettingDto, {
+            businessId: business.id,
             name: `${P}-not-a-real-key`,
             value: 'anything',
         });
@@ -103,8 +97,9 @@ describe('setting validator', () => {
 
     it('fail validate create: value type does not match the registry', async () => {
         const dto = plainToInstance(CreateSettingDto, {
-            name: 'orderNumberPrefix',
-            value: 12345,
+            businessId: business.id,
+            name: 'taxRate',
+            value: '12345',
         });
 
         const errors = await validator.validateDto(dto, 'root');
@@ -118,7 +113,7 @@ describe('setting validator', () => {
         );
     });
 
-    it('fail validate create: tenant default already exists for this key', async () => {
+    it('fail validate create: a global default already exists for this key', async () => {
         const dto = plainToInstance(CreateSettingDto, {
             name: 'taxRate',
             value: 0.09,
@@ -133,21 +128,55 @@ describe('setting validator', () => {
         );
     });
 
-    it('allows a location override for a key that already has a tenant default', async () => {
+    it('fail validate create: the business already has an override for this key', async () => {
         const dto = plainToInstance(CreateSettingDto, {
-            name: 'taxRate',
-            locationId: locationA.id,
-            value: 0.1,
+            businessId: business.id,
+            name: 'orderNumberPrefix',
+            value: 'A2-',
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('ALREADY_EXISTS', undefined, ['name']),
+        );
+    });
+
+    it('allows the same override name for another business', async () => {
+        const dto = plainToInstance(CreateSettingDto, {
+            businessId: otherBusiness.id,
+            name: 'orderNumberPrefix',
+            value: 'B-',
         });
 
         const errors = await validator.validateDto(dto, 'root');
         expect(errors).toBeNull();
     });
 
+    it('fail validate create: the business does not exist', async () => {
+        const dto = plainToInstance(CreateSettingDto, {
+            businessId: 9_999_999,
+            name: 'taxRate',
+            value: 0.1,
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'businessId',
+            ]),
+        );
+    });
+
     it("successfully validate update: value matches the existing key's registered type", async () => {
         const dto = plainToInstance(UpdateSettingDto, { value: 0.11 });
 
-        const errors = await validator.validateDto(dto, existingDefault.id);
+        const errors = await validator.validateDto(dto, globalTaxRate.id);
         expect(errors).toBeNull();
     });
 
@@ -156,7 +185,7 @@ describe('setting validator', () => {
             value: 'not-a-number',
         });
 
-        const errors = await validator.validateDto(dto, existingDefault.id);
+        const errors = await validator.validateDto(dto, globalTaxRate.id);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,

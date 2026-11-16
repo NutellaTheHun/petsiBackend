@@ -7,8 +7,7 @@ describe('SettingChangeDetector', () => {
     const baseEntity = (): Setting =>
         ({
             id: 1,
-            tenantId: 1,
-            locationId: null,
+            businessId: null,
             name: 'taxRate',
             valueType: SettingValueType.Number,
             value: '0.08',
