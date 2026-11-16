@@ -33,7 +33,7 @@ export type OrderEntity = EntityBase<Order, CreateOrderDto, UpdateOrderDto>;
  * A list of {@link OrderMenuItem} and fullfilment information, facilitating the purchasing of {@link MenuItem}.
  */
 @Entity('orders')
-@Unique(['tenantId', 'locationId', 'templateOrderId', 'recurrenceDate'])
+@Unique(['locationId', 'templateOrderId', 'recurrenceDate'])
 export class Order {
     @ApiProperty({
         example: 1,
@@ -43,19 +43,9 @@ export class Order {
     id: number;
 
     /**
-     * The Tenant this order belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this order belongs to. Denormalized scalar column, same
-     * reasoning as tenantId.
+     * The Location this order belongs to. Denormalized scalar column (not a
+     * relation) so location filtering never needs a join. Its business is the
+     * location's business.
      */
     @ApiProperty({
         example: 1,

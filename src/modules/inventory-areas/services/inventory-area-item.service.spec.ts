@@ -71,11 +71,10 @@ describe('Inventory area item service', () => {
     let tenant: Tenant;
     let location: Location;
     let otherTenant: Tenant;
-    let otherTenantLocation: Location;
+    let otherLocation: Location;
 
     const setAdminContext = () =>
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: true,
             locations: [],
         });
@@ -104,27 +103,19 @@ describe('Inventory area item service', () => {
             RequestContextService,
         );
 
-        // InventoryItemSize is tenant-scoped — this file creates new sizes via
-        // nested-create DTOs, which route through InventoryItemSizeComposer
-        // and stamp tenantId from RequestContextService. Set a tenant/location
-        // so that stamp (and InventoryAreaItem's own tenant/location columns,
-        // stamped straight from the create DTO in these direct-service tests)
-        // has something consistent to write.
+        // InventoryAreaItem's locationId is stamped straight from the create
+        // DTO in these direct-service tests; seed a location for it.
         ({
             tenant,
             locations: [location],
         } = await locationTestUtil.seedLocations(P, undefined, 1));
         ({
             tenant: otherTenant,
-            locations: [otherTenantLocation],
+            locations: [otherLocation],
         } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
         setAdminContext();
 
-        ({ areas, counts } = await testingUtil.seedCounts(
-            P,
-            tenant.id,
-            location.id,
-        ));
+        ({ areas, counts } = await testingUtil.seedCounts(P, location.id));
         ({ categories, vendors, packages, items, sizes } =
             await testingUtil.seedInventoryItems(P));
     });
@@ -158,7 +149,6 @@ describe('Inventory area item service', () => {
                 countedInventoryItemId: items[0].id,
                 countedItemSizeId: sizes[0].id,
                 amount: 5,
-                tenantId: counts[0].tenantId,
                 locationId: counts[0].locationId,
             });
             await dataSource.transaction(async (manager) => {
@@ -216,7 +206,6 @@ describe('Inventory area item service', () => {
             countedInventoryItemId: items[1].id,
             countedItemSize: sizeDto,
             amount: 4,
-            tenantId: counts[0].tenantId,
             locationId: counts[0].locationId,
         });
 
@@ -245,7 +234,6 @@ describe('Inventory area item service', () => {
                     countedInventoryItemId: items[2].id,
                     countedItemSizeId: sizes[4].id,
                     amount: 1,
-                    tenantId: counts[0].tenantId,
                     locationId: counts[0].locationId,
                 }),
                 manager,
@@ -287,7 +275,6 @@ describe('Inventory area item service', () => {
                     countedInventoryItemId: items[3].id,
                     countedItemSizeId: sizes[6].id,
                     amount: 1,
-                    tenantId: counts[1].tenantId,
                     locationId: counts[1].locationId,
                 }),
                 manager,
@@ -314,7 +301,6 @@ describe('Inventory area item service', () => {
                     countedInventoryItemId: items[0].id,
                     countedItemSizeId: sizes[0].id,
                     amount: 1,
-                    tenantId: counts[1].tenantId,
                     locationId: counts[1].locationId,
                 }),
                 manager,
@@ -348,7 +334,6 @@ describe('Inventory area item service', () => {
                     countedInventoryItemId: items[0].id,
                     countedItemSizeId: sizes[0].id,
                     amount: 1,
-                    tenantId: counts[0].tenantId,
                     locationId: counts[0].locationId,
                 }),
                 manager,
@@ -373,27 +358,28 @@ describe('Inventory area item service', () => {
         );
     });
 
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('findOne throws NotFoundException for an item belonging to a different tenant', async () => {
+    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
+        it('findOne throws NotFoundException for an item at a location the caller is not assigned to', async () => {
             const otherArea = await areaRepo.save({
-                name: `${P}-other-tenant-area`,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
+                name: `${P}-other-location-area`,
+                locationId: otherLocation.id,
             } as InventoryArea);
             const otherCount = await countRepo.save({
                 inventoryArea: otherArea,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
+                locationId: otherLocation.id,
             } as InventoryAreaCount);
             const otherItem = await areaItemRepo.save({
                 parentInventoryCount: otherCount,
                 countedInventoryItem: { id: items[0].id },
                 countedItemSize: { id: sizes[0].id },
                 amount: 1,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
+                locationId: otherLocation.id,
             } as InventoryAreaItem);
 
+            requestContext.setContext({
+                isOwner: false,
+                locations: [{ locationId: location.id, roles: ['staff'] }],
+            });
             await expect(areaItemService.findOne(otherItem.id)).rejects.toThrow(
                 NotFoundException,
             );
@@ -405,7 +391,6 @@ describe('Inventory area item service', () => {
 
         it('findAll excludes items belonging to a location the caller is not assigned to (non-admin)', async () => {
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: false,
                 locations: [{ locationId: location.id, roles: ['staff'] }],
             });

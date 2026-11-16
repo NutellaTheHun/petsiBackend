@@ -63,12 +63,10 @@ describe('order menu item service', () => {
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
     let requestContext: TestRequestContextService;
-    let fixtureTenantId: number;
     let fixtureLocationId: number;
 
     const setAdminContext = () =>
         requestContext.setContext({
-            tenantId: fixtureTenantId,
             isOwner: true,
             locations: [],
         });
@@ -94,8 +92,6 @@ describe('order menu item service', () => {
         );
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
-
-        fixtureTenantId = await testingUtil.getDefaultTenantId();
         fixtureLocationId = await testingUtil.getDefaultLocationId();
         setAdminContext();
 
@@ -146,7 +142,6 @@ describe('order menu item service', () => {
             menuItemId: menuItem.id,
             sizeId: menuItem.sizes[0].id,
             quantity: 2,
-            tenantId: order.tenantId,
             locationId: order.locationId,
         });
 
@@ -178,7 +173,6 @@ describe('order menu item service', () => {
             menuItemId: container.id,
             sizeId: line.parentItemSize.id,
             quantity: 1,
-            tenantId: order.tenantId,
             locationId: order.locationId,
             containerOrderMenuItems: [
                 plainToInstance(NestedCreateOrderContainerItemDto, {
@@ -358,7 +352,6 @@ describe('order menu item service', () => {
                 menuItemId: singleItems[1].id,
                 sizeId: singleItems[1].sizes[0].id,
                 quantity: 1,
-                tenantId: orders[1].tenantId,
                 locationId: orders[1].locationId,
             });
             await dataSource.transaction(async (manager) => {
@@ -376,27 +369,18 @@ describe('order menu item service', () => {
         });
     });
 
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('findOne throws NotFoundException for an item belonging to a different tenant', async () => {
-            const otherItem = await orderMenuItemRepo.save({
-                parentOrder: orders[0],
-                menuItem: singleItems[0],
-                quantity: 1,
-                size: singleItems[0].sizes[0],
-                tenantId: fixtureTenantId + 999_999,
-                locationId: fixtureLocationId,
-            } as OrderMenuItem);
-
-            await expect(
-                orderItemService.findOne(otherItem.id),
-            ).rejects.toThrow(NotFoundException);
-
-            await orderMenuItemRepo.delete(otherItem.id);
+    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
+        it('findOne returns the row to a non-owner assigned to its location', async () => {
+            requestContext.setContext({
+                isOwner: false,
+                locations: [{ locationId: fixtureLocationId, roles: [] }],
+            });
+            const result = await orderItemService.findOne(orderMenuItems[0].id);
+            expect(result.id).toBe(orderMenuItems[0].id);
         });
 
         it("findOne rejects a non-admin caller not assigned to the item's location, isOwner bypasses that check", async () => {
             requestContext.setContext({
-                tenantId: fixtureTenantId,
                 isOwner: false,
                 locations: [],
             });

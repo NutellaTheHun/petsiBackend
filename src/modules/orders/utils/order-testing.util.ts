@@ -58,16 +58,16 @@ export class OrderTestingUtil {
     }
 
     /**
-     * Order/OrderMenuItem/OrderContainerItem/RecurringOrderSchedule still
-     * require a tenantId (NOT NULL). Most order-module fixtures don't care
-     * about tenant scoping themselves — they only need a valid tenantId to
-     * satisfy the column — so this lazily provisions (or reuses, by fixed
-     * subdomain, across the whole test run) one shared fixture Tenant.
+     * Location still requires a tenant until tenancy is removed, so the
+     * shared fixture Location (see `getDefaultLocationId`) sits under one
+     * shared fixture Tenant, lazily provisioned (or reused, by fixed
+     * subdomain, across the whole test run). Orders themselves carry no
+     * tenant.
      */
     private static readonly DEFAULT_TENANT_SUBDOMAIN =
         'order-testing-util-fixture-tenant';
     private defaultTenantId?: number;
-    public async getDefaultTenantId(): Promise<number> {
+    private async getDefaultTenantId(): Promise<number> {
         if (this.defaultTenantId === undefined) {
             const existing = await this.tenantRepo.findOne({
                 where: { subdomain: OrderTestingUtil.DEFAULT_TENANT_SUBDOMAIN },
@@ -103,10 +103,9 @@ export class OrderTestingUtil {
     }
 
     /**
-     * Order/OrderMenuItem/OrderContainerItem/RecurringOrderSchedule now
-     * require a locationId (NOT NULL) too. Same lazy shared-fixture
-     * rationale as `getDefaultTenantId` — one fixture Location under the
-     * default fixture Tenant, reused across the whole test run.
+     * Order/OrderMenuItem/OrderContainerItem/RecurringOrderSchedule require a
+     * locationId (NOT NULL). Fixtures that don't exercise location scoping use
+     * this one shared fixture Location, reused across the whole test run.
      */
     private defaultLocationId?: number;
     public async getDefaultLocationId(): Promise<number> {
@@ -216,7 +215,6 @@ export class OrderTestingUtil {
                     menuItem,
                     quantity: quantity++,
                     size,
-                    tenantId: order.tenantId,
                     locationId: order.locationId,
                 } as OrderMenuItem);
             }
@@ -256,7 +254,6 @@ export class OrderTestingUtil {
                     menuItem: containerMenuItem,
                     quantity: 1,
                     size: containerMenuItem.sizes[0],
-                    tenantId: order.tenantId,
                     locationId: order.locationId,
                     containerOrderMenuItems: [] as Record<string, unknown>[],
                 };
@@ -271,7 +268,6 @@ export class OrderTestingUtil {
                             containedMenuItem: validItem.containedMenuItem,
                             containedItemSize: validItem.containedItemSize,
                             quantity: containerMenuItem.variableMaxAmount,
-                            tenantId: order.tenantId,
                             locationId: order.locationId,
                         });
                     }
@@ -283,7 +279,6 @@ export class OrderTestingUtil {
                     menuItem: containerMenuItem,
                     quantity: 1,
                     size: containerMenuItem.sizes[0],
-                    tenantId: order.tenantId,
                     locationId: order.locationId,
                     containerOrderMenuItems: [] as Record<string, unknown>[],
                 };
@@ -298,7 +293,6 @@ export class OrderTestingUtil {
                             containedMenuItem: validItem.containedMenuItem,
                             containedItemSize: validItem.containedItemSize,
                             quantity: validItem.quantity,
-                            tenantId: order.tenantId,
                             locationId: order.locationId,
                         });
                     }
@@ -336,7 +330,6 @@ export class OrderTestingUtil {
     ): Promise<Order[]> {
         await this.initOrderCategoryTestDatabase(testContext);
 
-        const tenantId = await this.getDefaultTenantId();
         const locationId = await this.getDefaultLocationId();
 
         const recipients: string[] = [
@@ -375,7 +368,6 @@ export class OrderTestingUtil {
                 email: 'email' + idx,
                 note: 'note' + idx,
                 isFrozen: false,
-                tenantId,
                 locationId,
             } as Order);
             idx++;
@@ -390,13 +382,11 @@ export class OrderTestingUtil {
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
             isFrozen: false,
-            tenantId,
             locationId,
             recurrenceSchedule: {
                 rrule: `${dtstartDate}\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=TU;TZID=America/New_York;`,
                 startDate: new Date(),
                 timezone: 'America/New_York',
-                tenantId,
                 locationId,
             } as RecurringOrderSchedule,
         } as Order);
@@ -513,19 +503,17 @@ export class OrderTestingUtil {
 
     /**
      * 7 orders (recipient-a .. recipient-g), rotating through categories and fulfillment types.
-     * `tenantId`/`locationId` default to a shared fixture Location (see
-     * `getDefaultLocationId`) — pass them explicitly when the test actually
-     * exercises tenant/location scoping.
+     * `locationId` defaults to a shared fixture Location (see
+     * `getDefaultLocationId`) — pass it explicitly when the test actually
+     * exercises location scoping.
      */
     public async seedOrders(
         P = '',
-        tenantId?: number,
         locationId?: number,
     ): Promise<{
         categories: OrderCategory[];
         orders: Order[];
     }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
         const effectiveLocationId =
             locationId ?? (await this.getDefaultLocationId());
         const { categories } = await this.seedCategories(P);
@@ -561,7 +549,6 @@ export class OrderTestingUtil {
                     email: `${entityName}-email@example.com`,
                     note: `${entityName}-note`,
                     isFrozen: false,
-                    tenantId: effectiveTenantId,
                     locationId: effectiveLocationId,
                 } as Order),
             );
@@ -582,7 +569,6 @@ export class OrderTestingUtil {
      */
     public async seedOrderMenuItems(
         P = '',
-        tenantId?: number,
         locationId?: number,
     ): Promise<{
         categories: OrderCategory[];
@@ -596,11 +582,7 @@ export class OrderTestingUtil {
         orderMenuItems: OrderMenuItem[];
         containerOrderMenuItems: OrderMenuItem[];
     }> {
-        const { categories, orders } = await this.seedOrders(
-            P,
-            tenantId,
-            locationId,
-        );
+        const { categories, orders } = await this.seedOrders(P, locationId);
         const {
             menuItemCategories,
             menuItemSizes,
@@ -634,7 +616,6 @@ export class OrderTestingUtil {
                     menuItem,
                     quantity: qty++,
                     size,
-                    tenantId: order.tenantId,
                     locationId: order.locationId,
                 } as OrderMenuItem);
                 orderMenuItems.push(
@@ -659,7 +640,6 @@ export class OrderTestingUtil {
                 menuItem: container,
                 quantity: 1,
                 size,
-                tenantId: order.tenantId,
                 locationId: order.locationId,
             } as OrderMenuItem);
 
@@ -674,7 +654,6 @@ export class OrderTestingUtil {
                     containedMenuItem: line.containedMenuItem,
                     containedItemSize: line.containedItemSize,
                     quantity: line.quantity,
-                    tenantId: order.tenantId,
                     locationId: order.locationId,
                 } as OrderContainerItem);
             }
@@ -707,7 +686,6 @@ export class OrderTestingUtil {
      */
     public async seedRecurringOrder(
         P = '',
-        tenantId?: number,
         locationId?: number,
     ): Promise<{
         categories: OrderCategory[];
@@ -723,11 +701,10 @@ export class OrderTestingUtil {
         recurringOrder: Order;
         recurringOrderSchedule: RecurringOrderSchedule;
     }> {
-        const seeded = await this.seedOrderMenuItems(P, tenantId, locationId);
+        const seeded = await this.seedOrderMenuItems(P, locationId);
         const entityName = P
             ? `${P}-recurring-recipient`
             : 'recurring-recipient';
-        const effectiveTenantId = seeded.orders[0].tenantId;
         const effectiveLocationId = seeded.orders[0].locationId;
 
         const dtstartDate = buildRRULEDateString(new Date());
@@ -737,13 +714,11 @@ export class OrderTestingUtil {
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
             isFrozen: false,
-            tenantId: effectiveTenantId,
             locationId: effectiveLocationId,
             recurrenceSchedule: {
                 rrule: `${dtstartDate}\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=TU;TZID=America/New_York;`,
                 startDate: new Date(),
                 timezone: 'America/New_York',
-                tenantId: effectiveTenantId,
                 locationId: effectiveLocationId,
             } as RecurringOrderSchedule,
         } as Order);

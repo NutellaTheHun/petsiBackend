@@ -47,10 +47,8 @@ describe('order DTO shape failures (HTTP)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
         const testingUtil = module.get(OrderTestingUtil);
-        const tenantId = await testingUtil.getDefaultTenantId();
         locationId = await testingUtil.getDefaultLocationId();
         const currentUser: TestUser = {
-            tenantId,
             isOwner: false,
             locations: [{ locationId, roles: ['staff'] }],
         };

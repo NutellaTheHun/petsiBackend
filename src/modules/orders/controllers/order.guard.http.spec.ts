@@ -19,10 +19,8 @@ describe('order controller (location scope enforcement)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
         const testingUtil = module.get(OrderTestingUtil);
-        const tenantId = await testingUtil.getDefaultTenantId();
         locationId = await testingUtil.getDefaultLocationId();
         currentUser = {
-            tenantId,
             isOwner: false,
             locations: [{ locationId, roles: ['staff'] }],
         };

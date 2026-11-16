@@ -4,6 +4,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
+import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -237,7 +238,9 @@ describe('SquareLocationImportService', () => {
             await issueRepo.delete({ tenantId: tenant.id });
             await unresolvedRepo.delete({ tenantId: tenant.id });
             await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await orderRepo.delete({
+                locationId: atTenantLocations(tenant.id),
+            });
         });
     });
 
@@ -398,10 +401,14 @@ describe('SquareLocationImportService', () => {
             ];
             const counts = async () => ({
                 orders: await orderRepo.count({
-                    where: { tenantId: tenant.id },
+                    where: { locationId: atTenantLocations(tenant.id) },
                 }),
                 items: await orderItemRepo.count({
-                    where: { parentOrder: { tenantId: tenant.id } },
+                    where: {
+                        parentOrder: {
+                            locationId: atTenantLocations(tenant.id),
+                        },
+                    },
                 }),
                 unresolved: await unresolvedRepo.count({
                     where: { tenantId: tenant.id },

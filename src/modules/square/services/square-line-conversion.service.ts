@@ -82,8 +82,15 @@ export class SquareLineConversionService implements OnModuleInit {
 
     onModuleInit(): void {
         // Lines on a frozen order wait until it's unfrozen.
+        // Orders carry no tenant; the order's pending lines do.
         this.orderWriteHooks.onUnfrozen(async (order) => {
-            await this.convertForOrders(order.tenantId, [order.id]);
+            const line = await this.unresolvedRepo.findOne({
+                where: { orderId: order.id, status: 'pending' },
+                select: { id: true, tenantId: true },
+            });
+            if (line) {
+                await this.convertForOrders(line.tenantId, [order.id]);
+            }
         });
     }
 
@@ -223,7 +230,7 @@ export class SquareLineConversionService implements OnModuleInit {
         actorUserId: number | undefined,
     ): Promise<{ kind: 'converted'; lineIds: number[] } | { kind: 'failed' }> {
         const order = await this.orderRepo.findOne({
-            where: { id: orderId, tenantId },
+            where: { id: orderId },
             relations: ORDER_LINE_RELATIONS,
         });
         const link = await this.orderLinkRepo.findOne({

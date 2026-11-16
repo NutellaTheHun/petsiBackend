@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { SelectQueryBuilder } from 'typeorm';
 import { EntityBase } from './entity.base';
+import { LocationScopedServiceBase } from './location-scoped-service.base';
 import { ServiceBase } from './service.base';
 
 /**
@@ -67,5 +68,55 @@ export abstract class TenantScopedServiceBase<
 
     public getCacheScope(): string {
         return `tenant:${this.getTenantId()}`;
+    }
+}
+
+/**
+ * Interim: `LocationScopedServiceBase` plus tenant scoping, for the two
+ * location-scoped services whose entities still carry `tenantId`
+ * (`SettingsService` until settings move to business overrides,
+ * `UserLocationService` until users and roles become global). Deleted with
+ * the rest of this file when tenancy is removed. Operational entities
+ * (orders, inventory areas and counts) extend `LocationScopedServiceBase`
+ * directly.
+ */
+export abstract class TenantLocationScopedServiceBase<
+    TEntity extends EntityBase<any, any, any>,
+> extends LocationScopedServiceBase<TEntity> {
+    protected getTenantId(): number {
+        const tenantId = this.requestContextService.get<number>('tenantId');
+        if (tenantId == null) {
+            throw new NotFoundException();
+        }
+        return tenantId;
+    }
+
+    async findOne(
+        id: number,
+        relations?: string[],
+    ): Promise<TEntity['__Entity']> {
+        const entity = await super.findOne(id, relations);
+        if ((entity as { tenantId?: number }).tenantId !== this.getTenantId()) {
+            throw new NotFoundException();
+        }
+        return entity;
+    }
+
+    protected applyScope(
+        query: SelectQueryBuilder<TEntity['__Entity']>,
+        options?: { locationId?: number; businessId?: number },
+    ): void {
+        super.applyScope(query, options);
+        query.andWhere('entity.tenantId = :tenantId', {
+            tenantId: this.getTenantId(),
+        });
+    }
+
+    public getCacheScope(): string {
+        return `tenant:${this.getTenantId()}${super.getCacheScope()}`;
+    }
+
+    public getCacheInvalidationScope(): string {
+        return `tenant:${this.getTenantId()}${super.getCacheInvalidationScope()}`;
     }
 }

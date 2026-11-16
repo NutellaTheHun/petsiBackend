@@ -37,21 +37,9 @@ export class InventoryAreaCount {
     id: number;
 
     /**
-     * The Tenant this count belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join —
-     * mirrors {@link InventoryArea.tenantId}, always copied from the
-     * referenced InventoryArea, never re-derived independently.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this count belongs to. Denormalized scalar column, same
-     * reasoning as tenantId.
+     * The Location this count belongs to. Denormalized scalar column (not a
+     * relation) so location filtering never needs a join. Its business is the
+     * location's business.
      */
     @ApiProperty({
         example: 1,

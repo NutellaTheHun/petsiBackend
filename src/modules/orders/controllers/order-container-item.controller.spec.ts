@@ -60,10 +60,7 @@ describe('order container item controller', () => {
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-
-        const fixtureTenantId = await testingUtil.getDefaultTenantId();
         requestContext.setContext({
-            tenantId: fixtureTenantId,
             isOwner: true,
             locations: [],
         });

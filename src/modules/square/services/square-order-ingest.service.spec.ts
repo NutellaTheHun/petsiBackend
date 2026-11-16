@@ -5,6 +5,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
+import { atTenantLocations } from '../../../test/at-tenant-locations';
 import {
     createValidationErrorPayload,
     expectValidationErrorPayload,
@@ -291,7 +292,9 @@ describe('SquareOrderIngestService', () => {
             await issueRepo.delete({ tenantId: tenant.id });
             await unresolvedRepo.delete({ tenantId: tenant.id });
             await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await orderRepo.delete({
+                locationId: atTenantLocations(tenant.id),
+            });
         });
     });
 
@@ -317,7 +320,9 @@ describe('SquareOrderIngestService', () => {
                 expect(await linkFor(order.id!)).toBeNull();
                 expect(await linesFor(order.id!)).toEqual([]);
                 expect(
-                    await orderRepo.count({ where: { tenantId: tenant.id } }),
+                    await orderRepo.count({
+                        where: { locationId: atTenantLocations(tenant.id) },
+                    }),
                 ).toBe(0);
             },
         );
@@ -361,7 +366,6 @@ describe('SquareOrderIngestService', () => {
 
             const petsiOrder = await loadOrder(result.orderId);
             expect(petsiOrder).toMatchObject({
-                tenantId: tenant.id,
                 locationId: location.id,
                 recipient: 'Jane Doe',
                 phoneNumber: '555-0100',
@@ -505,7 +509,9 @@ describe('SquareOrderIngestService', () => {
             await issueRepo.delete({ tenantId: tenant.id });
             await unresolvedRepo.delete({ tenantId: tenant.id });
             await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await orderRepo.delete({
+                locationId: atTenantLocations(tenant.id),
+            });
         });
 
         it('imports version 1', async () => {
@@ -663,7 +669,9 @@ describe('SquareOrderIngestService', () => {
         afterAll(async () => {
             await unresolvedRepo.delete({ tenantId: tenant.id });
             await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await orderRepo.delete({
+                locationId: atTenantLocations(tenant.id),
+            });
         });
 
         const pieItemOf = (order: Order) =>
@@ -1403,7 +1411,9 @@ describe('SquareOrderIngestService', () => {
             }
             expect(await linkFor(order.id!)).toBeNull();
             expect(
-                await orderRepo.count({ where: { tenantId: tenant.id } }),
+                await orderRepo.count({
+                    where: { locationId: atTenantLocations(tenant.id) },
+                }),
             ).toBe(0);
         });
 
@@ -1513,7 +1523,9 @@ describe('SquareOrderIngestService', () => {
             });
             expect(await linkFor(order.id!)).toBeNull();
             expect(
-                await orderRepo.count({ where: { tenantId: tenant.id } }),
+                await orderRepo.count({
+                    where: { locationId: atTenantLocations(tenant.id) },
+                }),
             ).toBe(0);
         });
 

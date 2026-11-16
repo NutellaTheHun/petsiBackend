@@ -296,7 +296,7 @@ export class SquareOrderIngestService {
         const existingOrder =
             existingLink?.orderId != null
                 ? await this.orderRepo.findOne({
-                      where: { id: existingLink.orderId, tenantId },
+                      where: { id: existingLink.orderId },
                       relations: ORDER_LINE_RELATIONS,
                   })
                 : null;
@@ -399,7 +399,7 @@ export class SquareOrderIngestService {
         const order =
             link.orderId != null
                 ? await this.orderRepo.findOne({
-                      where: { id: link.orderId, tenantId },
+                      where: { id: link.orderId },
                       select: { id: true, status: true },
                       loadEagerRelations: false,
                   })
@@ -465,7 +465,7 @@ export class SquareOrderIngestService {
         const order =
             link.orderId != null
                 ? await this.orderRepo.findOne({
-                      where: { id: link.orderId, tenantId },
+                      where: { id: link.orderId },
                       select: { id: true, status: true, locationId: true },
                       loadEagerRelations: false,
                   })
@@ -583,7 +583,7 @@ export class SquareOrderIngestService {
         const existingOrder =
             existingLink?.orderId != null
                 ? await this.orderRepo.findOne({
-                      where: { id: existingLink.orderId, tenantId },
+                      where: { id: existingLink.orderId },
                       select: { id: true, locationId: true },
                       loadEagerRelations: false,
                   })

@@ -34,20 +34,9 @@ export class OrderContainerItem {
     id: number;
 
     /**
-     * The Tenant this contained item belongs to. Denormalized scalar column,
-     * always copied from the parent {@link Order} (via {@link OrderMenuItem}),
-     * never re-derived independently.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this contained item belongs to. Denormalized scalar
-     * column, same reasoning as tenantId.
+     * The Location this contained item belongs to. Denormalized scalar column (not a
+     * relation) so location filtering never needs a join. Its business is the
+     * location's business.
      */
     @ApiProperty({
         example: 1,

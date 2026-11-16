@@ -55,14 +55,13 @@ export class InventoryAreaTestUtil {
     ) {}
 
     /**
-     * InventoryArea now requires tenantId/locationId (NOT NULL). Most
-     * inventory-areas fixtures don't care about tenant/location scoping
-     * themselves — they only need valid ids to satisfy the columns — so this
-     * lazily provisions (or reuses, by fixed subdomain, across the whole test
-     * run) one shared fixture Tenant+Location rather than requiring every
-     * seed method's callers to plumb ids through. Tests that actually
-     * exercise tenant/location scoping (inventory-area.*.spec.ts) seed and
-     * pass their own explicit tenant/location.
+     * InventoryArea requires a locationId (NOT NULL). Most inventory-areas
+     * fixtures don't care about location scoping themselves — they only need
+     * a valid id to satisfy the column — so this lazily provisions (or reuses,
+     * by fixed name, across the whole test run) one shared fixture Location
+     * (under a fixture Tenant, which Location still requires until tenancy is
+     * removed). Tests that actually exercise location scoping
+     * (inventory-area.*.spec.ts) seed and pass their own location.
      */
     private static readonly DEFAULT_TENANT_SUBDOMAIN =
         'inventory-area-test-util-fixture-tenant';
@@ -118,7 +117,6 @@ export class InventoryAreaTestUtil {
                 await this.areaBuilder
                     .reset()
                     .areaName(name)
-                    .tenantId(location.tenant.id)
                     .locationId(location.id)
                     .build(),
             );
@@ -143,7 +141,6 @@ export class InventoryAreaTestUtil {
             return this.areaCountBuilder
                 .reset()
                 .inventoryAreaById(area.id)
-                .tenantId(area.tenantId)
                 .locationId(area.locationId)
                 .build();
         };
@@ -197,7 +194,6 @@ export class InventoryAreaTestUtil {
                     .countedItemById(itemA.id)
                     .countedItemSizeById(sizeA.id)
                     .amount(1)
-                    .tenantId(counts[i].tenantId)
                     .locationId(counts[i].locationId)
                     .build(),
             );
@@ -214,7 +210,6 @@ export class InventoryAreaTestUtil {
                     .countedItemById(itemB.id)
                     .countedItemSizeById(sizeB.id)
                     .amount(1)
-                    .tenantId(counts[i].tenantId)
                     .locationId(counts[i].locationId)
                     .build(),
             );
@@ -361,25 +356,16 @@ export class InventoryAreaTestUtil {
     // These do not register cleanup — callers are responsible for deleting by ID.
 
     /**
-     * `tenantId`/`locationId` default to a shared fixture Location (see
-     * `getDefaultLocation`) — pass them explicitly when the test actually
-     * exercises tenant/location scoping.
+     * `locationId` defaults to a shared fixture Location (see
+     * `getDefaultLocation`) — pass it explicitly when the test actually
+     * exercises location scoping.
      */
     public async seedAreas(
         P: string = '',
-        tenantId?: number,
         locationId?: number,
     ): Promise<{ areas: InventoryArea[] }> {
-        let effectiveTenantId = tenantId;
-        let effectiveLocationId = locationId;
-        if (
-            effectiveTenantId === undefined ||
-            effectiveLocationId === undefined
-        ) {
-            const location = await this.getDefaultLocation();
-            effectiveTenantId ??= location.tenant.id;
-            effectiveLocationId ??= location.id;
-        }
+        const effectiveLocationId =
+            locationId ?? (await this.getDefaultLocation()).id;
 
         const names = getAreaNames();
         const areas: InventoryArea[] = [];
@@ -388,7 +374,6 @@ export class InventoryAreaTestUtil {
             const entity = await this.areaBuilder
                 .reset()
                 .areaName(areaName)
-                .tenantId(effectiveTenantId)
                 .locationId(effectiveLocationId)
                 .build();
             areas.push(await this.areaRepo.save(entity));
@@ -415,13 +400,12 @@ export class InventoryAreaTestUtil {
      */
     public async seedCounts(
         P: string = '',
-        tenantId?: number,
         locationId?: number,
     ): Promise<{
         areas: InventoryArea[];
         counts: InventoryAreaCount[];
     }> {
-        const { areas } = await this.seedAreas(P, tenantId, locationId);
+        const { areas } = await this.seedAreas(P, locationId);
         const countsPerArea = [1, 1, 2, 3];
 
         const counts: InventoryAreaCount[] = [];
@@ -430,7 +414,6 @@ export class InventoryAreaTestUtil {
                 const entity = await this.areaCountBuilder
                     .reset()
                     .inventoryAreaById(areas[i].id)
-                    .tenantId(areas[i].tenantId)
                     .locationId(areas[i].locationId)
                     .build();
                 counts.push(await this.areaCountRepo.save(entity));
@@ -468,7 +451,6 @@ export class InventoryAreaTestUtil {
                     .countedItemById(items[idx].id)
                     .countedItemSizeById(sizes[idx * 2].id)
                     .amount(1)
-                    .tenantId(count.tenantId)
                     .locationId(count.locationId)
                     .build();
                 areaItems.push(await this.areaItemRepo.save(entity));

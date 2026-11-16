@@ -152,7 +152,6 @@ describe('ReportExecutionService', () => {
             fulfillmentDate: DATE_1,
             fulfillmentType: 'pickup',
             isFrozen: false,
-            tenantId: tenant.id,
             locationId: FIXTURE_LOCATION_ID,
         });
         orderBob = await orderRepo.save({
@@ -160,7 +159,6 @@ describe('ReportExecutionService', () => {
             fulfillmentDate: DATE_2,
             fulfillmentType: 'delivery',
             isFrozen: false,
-            tenantId: tenant.id,
             locationId: FIXTURE_LOCATION_ID,
         });
         orderFrozen = await orderRepo.save({
@@ -168,7 +166,6 @@ describe('ReportExecutionService', () => {
             fulfillmentDate: DATE_1,
             fulfillmentType: 'pickup',
             isFrozen: true,
-            tenantId: tenant.id,
             locationId: FIXTURE_LOCATION_ID,
         });
         orderCancelled = await orderRepo.save({
@@ -177,7 +174,6 @@ describe('ReportExecutionService', () => {
             fulfillmentType: 'pickup',
             isFrozen: false,
             status: ORDER_STATUSES.CANCELLED,
-            tenantId: tenant.id,
             locationId: FIXTURE_LOCATION_ID,
         });
 
@@ -186,7 +182,6 @@ describe('ReportExecutionService', () => {
             size: menuItemSize,
             quantity: 2,
             parentOrder: orderAlice,
-            tenantId: tenant.id,
             locationId: FIXTURE_LOCATION_ID,
         });
         orderMenuItemBob = await orderMenuItemRepo.save({
@@ -194,7 +189,6 @@ describe('ReportExecutionService', () => {
             size: menuItemSize,
             quantity: 3,
             parentOrder: orderBob,
-            tenantId: tenant.id,
             locationId: FIXTURE_LOCATION_ID,
         });
 
@@ -688,7 +682,6 @@ describe('ReportExecutionService', () => {
                 fulfillmentDate: DATE_1,
                 fulfillmentType: 'pickup',
                 isFrozen: false,
-                tenantId: tenant.id,
                 locationId: FIXTURE_LOCATION_ID,
             });
             testCtx.addCleanupFunction(async () => {
@@ -700,21 +693,18 @@ describe('ReportExecutionService', () => {
                 size: menuItemSize,
                 quantity: 1,
                 parentOrder: containerOrder,
-                tenantId: tenant.id,
                 locationId: FIXTURE_LOCATION_ID,
                 containerOrderMenuItems: [
                     {
                         containedMenuItem: menuItem,
                         containedItemSize: menuItemSize,
                         quantity: 2,
-                        tenantId: tenant.id,
                         locationId: FIXTURE_LOCATION_ID,
                     },
                     {
                         containedMenuItem: menuItem2,
                         containedItemSize: menuItemSize,
                         quantity: 3,
-                        tenantId: tenant.id,
                         locationId: FIXTURE_LOCATION_ID,
                     },
                 ],

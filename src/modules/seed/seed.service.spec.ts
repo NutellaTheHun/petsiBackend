@@ -4,7 +4,6 @@ import { TestRequestContextService } from '../../test/mocks/test-request-context
 import { InventoryAreaCountService } from '../inventory-areas/services/inventory-area-count.service';
 import { InventoryAreaItemService } from '../inventory-areas/services/inventory-area-item.service';
 import { InventoryAreaService } from '../inventory-areas/services/inventory-area.service';
-import { InventoryAreaTestUtil } from '../inventory-areas/utils/inventory-area-test.util';
 import { InventoryItemCategoryService } from '../inventory-items/services/inventory-item-category.service';
 import { InventoryItemPackageService } from '../inventory-items/services/inventory-item-package.service';
 import { InventoryItemSizeService } from '../inventory-items/services/inventory-item-size.service';
@@ -20,7 +19,6 @@ import { OrderCategoryService } from '../orders/services/order-category.service'
 import { OrderContainerItemService } from '../orders/services/order-container-item.service';
 import { OrderMenuItemService } from '../orders/services/order-menu-item.service';
 import { OrderService } from '../orders/services/order.service';
-import { OrderTestingUtil } from '../orders/utils/order-testing.util';
 import { RecipeCategoryService } from '../recipes/services/recipe-category.service';
 import { RecipeIngredientService } from '../recipes/services/recipe-ingredient.service';
 import { RecipeSubCategoryService } from '../recipes/services/recipe-sub-category.service';
@@ -40,8 +38,6 @@ describe('Seed Service', () => {
     let inventoryAreaCountService: InventoryAreaCountService;
     let inventoryAreaItemService: InventoryAreaItemService;
     let inventoryAreaService: InventoryAreaService;
-    let inventoryAreaTestUtil: InventoryAreaTestUtil;
-    let orderTestingUtil: OrderTestingUtil;
     let requestContext: TestRequestContextService;
 
     let inventoryItemService: InventoryItemService;
@@ -89,10 +85,6 @@ describe('Seed Service', () => {
         );
         inventoryAreaService =
             module.get<InventoryAreaService>(InventoryAreaService);
-        inventoryAreaTestUtil = module.get<InventoryAreaTestUtil>(
-            InventoryAreaTestUtil,
-        );
-        orderTestingUtil = module.get<OrderTestingUtil>(OrderTestingUtil);
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
@@ -185,14 +177,10 @@ describe('Seed Service', () => {
         await seedService.seedTestDb(textContext);
 
         // inventory areas — InventoryAreaService/InventoryAreaCountService/
-        // InventoryAreaItemService are all tenant/location-scoped
-        // (TenantScopedServiceBase/LocationScopedServiceBase) — read as the
-        // fixture owner so findAll sees every location's seeded rows
-        // under that tenant.
-        const fixtureLocation =
-            await inventoryAreaTestUtil.getDefaultLocation();
+        // InventoryAreaItemService are location-scoped
+        // (LocationScopedServiceBase) — read as the owner so findAll sees
+        // every location's seeded rows.
         requestContext.setContext({
-            tenantId: fixtureLocation.tenant.id,
             isOwner: true,
             locations: [],
         });
@@ -246,14 +234,10 @@ describe('Seed Service', () => {
         const menuSizes = await menuItemSizeService.findAll();
         expect(menuSizes.items.length).toBeGreaterThan(0);
 
-        // Orders — Order/OrderMenuItem/OrderContainerItem are tenant/location-
-        // scoped (LocationScopedServiceBase), OrderCategory is tenant-scoped
-        // (TenantScopedServiceBase); all read as the OrderTestingUtil fixture
-        // owner so findAll sees every seeded row.
-        const orderFixtureTenantId =
-            await orderTestingUtil.getDefaultTenantId();
+        // Orders — Order/OrderMenuItem/OrderContainerItem are location-scoped
+        // (LocationScopedServiceBase); read as the owner so findAll sees every
+        // seeded row. OrderCategory is business-partitioned and unscoped.
         requestContext.setContext({
-            tenantId: orderFixtureTenantId,
             isOwner: true,
             locations: [],
         });

@@ -35,7 +35,7 @@ export class SquareOrderDetachService {
             throw new NotFoundException();
         }
         const order = await this.orderRepo.findOne({
-            where: { id: orderId, tenantId, locationId },
+            where: { id: orderId, locationId },
             select: { id: true },
             loadEagerRelations: false,
         });

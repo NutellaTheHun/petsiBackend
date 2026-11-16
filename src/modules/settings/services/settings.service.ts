@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, IsNull, Repository } from 'typeorm';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { TenantLocationScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
 import { AppHttpException } from '../../../common/exceptions/app-http-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateSettingDto } from '../dto/create-setting.dto';
@@ -25,7 +25,7 @@ import { SettingChangeDetector } from '../utils/change-detectors/setting.change-
 import { SettingValidator } from '../validators/setting.validator';
 
 @Injectable()
-export class SettingsService extends LocationScopedServiceBase<SettingEntity> {
+export class SettingsService extends TenantLocationScopedServiceBase<SettingEntity> {
     constructor(
         @InjectRepository(Setting) repo: Repository<Setting>,
         requestContextService: RequestContextService,

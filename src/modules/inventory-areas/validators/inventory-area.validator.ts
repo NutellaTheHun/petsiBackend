@@ -45,11 +45,7 @@ export class InventoryAreaValidator extends ValidatorBase<
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                    locationId: identity.locationId,
-                },
+                { locationId: identity.locationId },
             );
         }
 

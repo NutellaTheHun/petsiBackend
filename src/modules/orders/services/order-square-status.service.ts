@@ -23,7 +23,7 @@ export const NO_SQUARE_STATUS: OrderSquareStatus = {
  * the Square-owned data of linked orders. Reads the
  * Square tables directly (not through `SquareModule`, which imports this
  * module). Callers pass orders they've already loaded through the scoped
- * `OrderService`, so no tenant or location check is repeated here.
+ * `OrderService`, so no location check is repeated here.
  */
 @Injectable()
 export class OrderSquareStatusService {

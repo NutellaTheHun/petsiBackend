@@ -1,6 +1,6 @@
 ---
 module: src/modules/inventory-areas
-last_reviewed: 2026-07-04
+last_reviewed: 2026-11-16
 ---
 
 ## Overview
@@ -14,7 +14,7 @@ Key relationships:
 - `InventoryAreaItem *—1 InventoryItem` and `InventoryAreaItem *—1 InventoryItemSize`, both from `inventory-items` (cross-module dependency; `InventoryAreasModule` imports `InventoryItemsModule`).
 - `InventoryAreaCount *—1 InventoryArea`, both `onDelete: 'CASCADE'` with `orphanedRowAction: 'delete'` — deleting an `InventoryArea` deletes every `InventoryAreaCount` (and transitively every `InventoryAreaItem`) ever recorded for it; there is no soft-delete or archival here.
 - `InventoryAreaItem.countedInventoryItem`/`countedItemSize` are also `onDelete: 'CASCADE'` — deleting an `InventoryItem` or `InventoryItemSize` cascades to delete every historical `InventoryAreaItem` row that referenced it, silently erasing count history for that item/size.
-- `InventoryArea.name` is `@Column({ unique: true })`, enforced in code via `InventoryAreaValidator.validateIdentity` calling `enforceUnique`, not just the DB constraint.
+- `InventoryArea.name` is unique per location (`@Unique(['locationId', 'name'])`), enforced in code via `InventoryAreaValidator.validateIdentity` calling `enforceUnique` scoped to `{ locationId }`, not just the DB constraint.
 
 ## Enforced Patterns
 
@@ -28,7 +28,7 @@ Key relationships:
 - **`InventoryAreaItemChangeDetector.detect` does not diff the nested `countedItemSize` sub-object** — that comparison is commented out in the entity-transformer, so a change expressed only as a new nested `countedItemSize` DTO (rather than swapping to a different existing `countedItemSizeId`) will not be detected as a change by this comparison and relies on the composer/validator paths instead.
 - **`InventoryAreaCountService.getUpdateDiffRelations()` must include every nested relation the detector needs** (`['inventoryArea', 'countedInventoryItems', 'countedInventoryItems.countedInventoryItem', 'countedInventoryItems.countedItemSize']`) — omitting one means the pre-update `findOne` won't have it loaded, and the change detector will compare against `undefined`, treating every nested item as "new" and causing false-positive updates.
 - **`InventoryAreaBuilder`/`InventoryAreaCountBuilder`/`InventoryAreaItemBuilder` are test/seed-time construction helpers, not part of the request-handling path** — production create/update flows go through the composer, while the builders are consumed only by test-fixture utilities. Don't assume builder methods run on the live create/update HTTP path.
-- **`InventoryAreaCount`/`InventoryAreaItem` are `LocationScopedServiceBase` with denormalized `tenantId`/`locationId`, but neither's create DTO carries a client-facing `locationId`.** `InventoryAreaCountService.createEntity`/`updateEntity` look up the referenced `InventoryArea`, copy its `tenantId`/`locationId`, and call `this.assertLocationAuthorized(area.locationId)` explicitly — `RoleGuard`'s `@LocationScope` can't see a location derived from `inventoryAreaId`. `InventoryAreaItem` inherits its values from the parent `InventoryAreaCount` via composer context. `InventoryAreaController.create` carries `@LocationScope('body', 'locationId')`; `update` doesn't, since an area's `locationId` can't change (`IMMUTABLE_FIELD` from `InventoryAreaValidator`).
+- **`InventoryArea`/`InventoryAreaCount`/`InventoryAreaItem` are `LocationScopedServiceBase` with a denormalized `locationId` and no tenant or business column (their business is the location's). Neither the count's nor the item's create DTO carries a client-facing `locationId`.** `InventoryAreaCountService.createEntity`/`updateEntity` look up the referenced `InventoryArea`, copy its `locationId`, and call `this.assertLocationAuthorized(area.locationId)` explicitly — `RoleGuard`'s `@LocationScope` can't see a location derived from `inventoryAreaId`. `InventoryAreaItem` inherits its values from the parent `InventoryAreaCount` via composer context. `InventoryAreaController.create` carries `@LocationScope('body', 'locationId')`; `update` doesn't, since an area's `locationId` can't change (`IMMUTABLE_FIELD` from `InventoryAreaValidator`).
 
 ## Gotchas
 

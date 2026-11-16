@@ -64,7 +64,7 @@ describe('Inventory area count service', () => {
     let tenant: Tenant;
     let location: Location;
     let otherTenant: Tenant;
-    let otherTenantLocation: Location;
+    let otherLocation: Location;
     let areas: InventoryArea[];
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
@@ -74,7 +74,6 @@ describe('Inventory area count service', () => {
 
     const setAdminContext = () =>
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: true,
             locations: [],
         });
@@ -134,22 +133,19 @@ describe('Inventory area count service', () => {
             RequestContextService,
         );
 
-        // InventoryItemSize is tenant-scoped — this file creates new sizes via
-        // nested-create DTOs, which route through InventoryItemSizeComposer
-        // and stamp tenantId from RequestContextService. Set a tenant/location
-        // so that stamp (and InventoryAreaCount's own tenant/location
-        // scoping) has something consistent to write/authorize against.
+        // InventoryAreaCount derives its location from its area; seed a
+        // location to authorize against, plus a second one for scoping tests.
         ({
             tenant,
             locations: [location],
         } = await locationTestUtil.seedLocations(P, undefined, 1));
         ({
             tenant: otherTenant,
-            locations: [otherTenantLocation],
+            locations: [otherLocation],
         } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
         setAdminContext();
 
-        ({ areas } = await testingUtil.seedAreas(P, tenant.id, location.id));
+        ({ areas } = await testingUtil.seedAreas(P, location.id));
         ({ categories, vendors, packages, items, sizes } =
             await testingUtil.seedInventoryItems(P));
     });
@@ -609,10 +605,9 @@ describe('Inventory area count service', () => {
         });
     });
 
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
+    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
         it("createEntity rejects a caller not authorized for the target area's (derived) location", async () => {
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: false,
                 locations: [],
             });
@@ -621,18 +616,20 @@ describe('Inventory area count service', () => {
             );
         });
 
-        it("findOne throws NotFoundException for a count belonging to a different tenant's area", async () => {
+        it('findOne throws NotFoundException for a count at a location the caller is not assigned to', async () => {
             const otherArea = await areaRepo.save({
-                name: `${P}-other-tenant-area`,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
+                name: `${P}-other-location-area`,
+                locationId: otherLocation.id,
             } as InventoryArea);
             const otherCount = await countRepo.save({
                 inventoryArea: otherArea,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
+                locationId: otherLocation.id,
             } as InventoryAreaCount);
 
+            requestContext.setContext({
+                isOwner: false,
+                locations: [{ locationId: location.id, roles: ['staff'] }],
+            });
             await expect(countService.findOne(otherCount.id)).rejects.toThrow(
                 NotFoundException,
             );
@@ -643,7 +640,6 @@ describe('Inventory area count service', () => {
 
         it('isOwner bypasses per-location authorization when deriving the location from the target area', async () => {
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             });

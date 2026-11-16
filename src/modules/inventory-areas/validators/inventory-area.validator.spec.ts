@@ -52,9 +52,9 @@ describe('inventory area validator', () => {
             tenant,
             locations: [locationA, locationB],
         } = await locationTestUtil.seedLocations(P, undefined, 2));
-        requestContext.setContext({ tenantId: tenant.id });
+        requestContext.setContext({ isOwner: true, locations: [] });
 
-        ({ areas } = await testingUtil.seedAreas(P, tenant.id, locationA.id));
+        ({ areas } = await testingUtil.seedAreas(P, locationA.id));
     });
 
     afterAll(async () => {

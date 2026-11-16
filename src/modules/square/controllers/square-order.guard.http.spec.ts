@@ -3,6 +3,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
 import { Repository } from 'typeorm';
+import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
@@ -72,14 +73,15 @@ describe('square order controller (location scope + wiring)', () => {
 
     async function seedLinkedOrder(): Promise<Order> {
         const order = await orderRepo.save({
-            tenantId: tenant.id,
             locationId: location.id,
             recipient: `${P} Jane`,
             fulfillmentDate: new Date('2026-11-02T15:00:00Z'),
             fulfillmentType: 'pickup',
         });
         testCtx.addCleanupFunction(async () => {
-            await orderRepo.delete({ tenantId: tenant.id });
+            await orderRepo.delete({
+                locationId: atTenantLocations(tenant.id),
+            });
         });
         await orderLinkRepo.save({
             tenantId: tenant.id,
@@ -160,7 +162,6 @@ describe('square order controller (location scope + wiring)', () => {
 
     it('404s an order not imported from Square', async () => {
         const order = await orderRepo.save({
-            tenantId: tenant.id,
             locationId: location.id,
             recipient: `${P} Walk-in`,
             fulfillmentDate: new Date('2026-11-02T15:00:00Z'),

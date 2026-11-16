@@ -76,12 +76,10 @@ describe('order service', () => {
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
     let requestContext: TestRequestContextService;
-    let fixtureTenantId: number;
     let fixtureLocationId: number;
 
     const setAdminContext = () =>
         requestContext.setContext({
-            tenantId: fixtureTenantId,
             isOwner: true,
             locations: [],
         });
@@ -110,8 +108,6 @@ describe('order service', () => {
         recurringOrderScheduleRepo = module.get(
             getRepositoryToken(RecurringOrderSchedule),
         );
-
-        fixtureTenantId = await testingUtil.getDefaultTenantId();
         fixtureLocationId = await testingUtil.getDefaultLocationId();
         setAdminContext();
 
@@ -985,8 +981,8 @@ describe('order service', () => {
         });
     });
 
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('create stamps the caller tenant', async () => {
+    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
+        it('create stamps the DTO location on the order and its lines', async () => {
             const dto = plainToInstance(CreateOrderDto, {
                 recipient: `${P}-scoping-recipient`,
                 fulfillmentDate: new Date('2026-04-01'),
@@ -1004,30 +1000,24 @@ describe('order service', () => {
             });
 
             const created = await orderService.create(dto);
-            expect(created.tenantId).toBe(fixtureTenantId);
+            expect(created.locationId).toBe(fixtureLocationId);
+            expect(created.orderedItems?.[0].locationId).toBe(
+                fixtureLocationId,
+            );
             await orderRepo.delete(created.id);
         });
 
-        it('findOne throws NotFoundException for an order belonging to a different tenant', async () => {
-            const otherOrder = await orderRepo.save({
-                recipient: `${P}-other-tenant-order`,
-                fulfillmentDate: new Date(),
-                fulfillmentType: 'pickup',
-                isFrozen: false,
-                tenantId: fixtureTenantId + 999_999,
-                locationId: fixtureLocationId,
-            } as Order);
-
-            await expect(orderService.findOne(otherOrder.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            await orderRepo.delete(otherOrder.id);
+        it('findOne returns the row to a non-owner assigned to its location', async () => {
+            requestContext.setContext({
+                isOwner: false,
+                locations: [{ locationId: fixtureLocationId, roles: [] }],
+            });
+            const result = await orderService.findOne(orders[0].id);
+            expect(result.id).toBe(orders[0].id);
         });
 
         it("findOne rejects a non-admin caller not assigned to the order's location, isOwner bypasses that check", async () => {
             requestContext.setContext({
-                tenantId: fixtureTenantId,
                 isOwner: false,
                 locations: [],
             });

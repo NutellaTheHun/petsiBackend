@@ -23,7 +23,7 @@ export type InventoryAreaEntity = EntityBase<
  * Is the context of when a inventory count occurs.
  */
 @Entity()
-@Unique(['tenantId', 'locationId', 'name'])
+@Unique(['locationId', 'name'])
 export class InventoryArea {
     @ApiProperty({
         example: 1,
@@ -33,19 +33,9 @@ export class InventoryArea {
     id: number;
 
     /**
-     * The Tenant this area belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this area belongs to. Denormalized scalar column, same
-     * reasoning as tenantId.
+     * The Location this area belongs to. Denormalized scalar column (not a
+     * relation) so location filtering never needs a join. Its business is the
+     * location's business.
      */
     @ApiProperty({
         example: 1,

@@ -39,7 +39,6 @@ describe('inventory area controller', () => {
     let otherLocationAreas: InventoryArea[];
 
     const staffAtLocationContext = () => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId: location.id, roles: ['staff'] }],
     });
@@ -63,10 +62,9 @@ describe('inventory area controller', () => {
         } = await locationTestUtil.seedLocations(P, undefined, 2));
         requestContext.setContext(staffAtLocationContext());
 
-        ({ areas } = await testingUtil.seedAreas(P, tenant.id, location.id));
+        ({ areas } = await testingUtil.seedAreas(P, location.id));
         ({ areas: otherLocationAreas } = await testingUtil.seedAreas(
             `${P}-other-loc`,
-            tenant.id,
             otherLocation.id,
         ));
     });
@@ -123,13 +121,12 @@ describe('inventory area controller', () => {
     });
 
     describe('location-scoped caching', () => {
-        it('findOne cache does not leak across location contexts within the same tenant', async () => {
+        it('findOne cache does not leak across location contexts', async () => {
             requestContext.setContext(staffAtLocationContext());
             const cached = await controller.findOne(areas[0].id);
             expect(cached.id).toBe(areas[0].id);
 
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: false,
                 locations: [{ locationId: otherLocation.id, roles: ['staff'] }],
             });
@@ -138,7 +135,7 @@ describe('inventory area controller', () => {
             );
         });
 
-        it('findAll cache does not leak across location contexts within the same tenant', async () => {
+        it('findAll cache does not leak across location contexts', async () => {
             requestContext.setContext(staffAtLocationContext());
             const ownResult = await controller.findAll(undefined, 100);
             expect(
@@ -149,7 +146,6 @@ describe('inventory area controller', () => {
             ).toBeUndefined();
 
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: false,
                 locations: [{ locationId: otherLocation.id, roles: ['staff'] }],
             });
@@ -164,14 +160,13 @@ describe('inventory area controller', () => {
             ).toBeDefined();
         });
 
-        it('create at one location invalidates the findAll cache for other location views in the same tenant', async () => {
+        it('create at one location invalidates the findAll cache for other location views', async () => {
             const adminContext = {
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             };
             requestContext.setContext(adminContext);
-            await controller.findAll(undefined, 100); // primes the admin's (tenant-wide) findAll cache
+            await controller.findAll(undefined, 100); // primes the owner's (all-locations) findAll cache
 
             requestContext.setContext(staffAtLocationContext());
             const created = await controller.create(

@@ -47,16 +47,12 @@ describe('Inventory area service', () => {
     let tenant: Tenant;
     let locationA: Location;
     let locationB: Location;
-    let otherTenant: Tenant;
-    let otherTenantLocation: Location;
 
     let areas: InventoryArea[];
     let otherLocationArea: InventoryArea;
-    let otherTenantArea: InventoryArea;
 
     const setNormalContext = () =>
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['staff'] }],
         });
@@ -80,23 +76,13 @@ describe('Inventory area service', () => {
             tenant,
             locations: [locationA, locationB],
         } = await locationTestUtil.seedLocations(P, undefined, 2));
-        ({
-            tenant: otherTenant,
-            locations: [otherTenantLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
 
         setNormalContext();
 
-        ({ areas } = await testingUtil.seedAreas(P, tenant.id, locationA.id));
+        ({ areas } = await testingUtil.seedAreas(P, locationA.id));
         otherLocationArea = await areaRepo.save({
             name: `${P}-other-location-area`,
-            tenantId: tenant.id,
             locationId: locationB.id,
-        } as InventoryArea);
-        otherTenantArea = await areaRepo.save({
-            name: `${P}-other-tenant-area`,
-            tenantId: otherTenant.id,
-            locationId: otherTenantLocation.id,
         } as InventoryArea);
     });
 
@@ -104,9 +90,8 @@ describe('Inventory area service', () => {
         await areaRepo.delete([
             ...areas.map((a) => a.id),
             otherLocationArea.id,
-            otherTenantArea.id,
         ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -131,7 +116,7 @@ describe('Inventory area service', () => {
             });
             expect(area.id).toBeDefined();
             expect(area.name).toBe(dto.name);
-            expect(area.tenantId).toBe(tenant.id);
+            expect(area.locationId).toBe(locationA.id);
         });
 
         it('should update area', async () => {
@@ -218,35 +203,22 @@ describe('Inventory area service', () => {
         });
     });
 
-    describe('tenant/location scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
+    describe('location scoping', () => {
+        it('create stamps the DTO location', async () => {
             const created = await service.create(
                 plainToInstance(CreateInventoryAreaDto, {
-                    name: `${P}-tenant-stamped`,
+                    name: `${P}-location-stamped`,
                     locationId: locationA.id,
                 }),
             );
-            expect(created.tenantId).toBe(tenant.id);
+            expect(created.locationId).toBe(locationA.id);
             await areaRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(service.findOne(otherTenantArea.id)).rejects.toThrow(
-                NotFoundException,
-            );
         });
 
         it('findOne throws NotFoundException for an id at a location the caller is not assigned to', async () => {
             await expect(service.findOne(otherLocationArea.id)).rejects.toThrow(
                 NotFoundException,
             );
-        });
-
-        it("findAll excludes another tenant's areas", async () => {
-            const result = await service.findAll({ limit: 100 });
-            expect(
-                result.items.find((a) => a.id === otherTenantArea.id),
-            ).toBeUndefined();
         });
 
         it('findAll excludes areas at locations the caller is not assigned to', async () => {
@@ -275,21 +247,14 @@ describe('Inventory area service', () => {
             ).toBe(true);
         });
 
-        it('remove throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(service.remove(otherTenantArea.id)).rejects.toThrow(
-                NotFoundException,
-            );
-        });
-
         it('remove throws NotFoundException for an id at an unauthorized location', async () => {
             await expect(service.remove(otherLocationArea.id)).rejects.toThrow(
                 NotFoundException,
             );
         });
 
-        it('isOwner bypasses location authorization within the same tenant', async () => {
+        it('isOwner bypasses location authorization', async () => {
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             });
@@ -301,9 +266,6 @@ describe('Inventory area service', () => {
             expect(
                 findAllResult.items.find((a) => a.id === otherLocationArea.id),
             ).toBeDefined();
-            expect(
-                findAllResult.items.find((a) => a.id === otherTenantArea.id),
-            ).toBeUndefined();
         });
     });
 });

@@ -68,11 +68,8 @@ describe('order controller', () => {
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-
-        const fixtureTenantId = await testingUtil.getDefaultTenantId();
         fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
-            tenantId: fixtureTenantId,
             isOwner: true,
             locations: [],
         });

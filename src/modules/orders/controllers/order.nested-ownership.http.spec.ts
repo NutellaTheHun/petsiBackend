@@ -30,7 +30,6 @@ import { OrderTestingUtil } from '../utils/order-testing.util';
 const P = `t${Date.now()}`;
 
 type Fixture = {
-    tenantId: number;
     locationId: number;
     category: OrderCategory;
     size: MenuItemSize;
@@ -56,6 +55,8 @@ describe('order nested id ownership (HTTP)', () => {
     let menuItemRepo: Repository<MenuItem>;
     let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
+    /** Location still needs a tenant until tenancy is removed; orders don't. */
+    let otherTenant: Tenant;
     let otherBusiness: Business;
     let homeBusiness: Business;
 
@@ -64,13 +65,11 @@ describe('order nested id ownership (HTTP)', () => {
     const orderIds: number[] = [];
 
     const userFor = (f: Fixture): TestUser => ({
-        tenantId: f.tenantId,
         isOwner: false,
         locations: [{ locationId: f.locationId, roles: ['staff'] }],
     });
 
     async function seedFixture(
-        tenantId: number,
         locationId: number,
         businessId: number,
         tag: string,
@@ -93,7 +92,7 @@ describe('order nested id ownership (HTTP)', () => {
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size, altSize],
         });
-        return { tenantId, locationId, category, size, altSize, menuItem };
+        return { locationId, category, size, altSize, menuItem };
     }
 
     const orderBody = (f: Fixture, recipient: string, items: object[]) => ({
@@ -183,12 +182,11 @@ describe('order nested id ownership (HTTP)', () => {
             'home-business',
         );
         home = await seedFixture(
-            await testingUtil.getDefaultTenantId(),
             await testingUtil.getDefaultLocationId(),
             homeBusiness.id,
             'home',
         );
-        const otherTenant = await tenantRepo.save({
+        otherTenant = await tenantRepo.save({
             name: `${P}-other-tenant`,
             subdomain: `${P}-other-subdomain`,
         });
@@ -202,12 +200,7 @@ describe('order nested id ownership (HTTP)', () => {
             tenant: { id: otherTenant.id } as Tenant,
             name: `${P}-other-location`,
         });
-        other = await seedFixture(
-            otherTenant.id,
-            otherLocation.id,
-            otherBusiness.id,
-            'other',
-        );
+        other = await seedFixture(otherLocation.id, otherBusiness.id, 'other');
 
         currentUser = userFor(home);
         ({ app, logger } = await createHttpTestApp(module, {
@@ -223,7 +216,7 @@ describe('order nested id ownership (HTTP)', () => {
             await categoryRepo.delete(f.category.id);
         }
         await locationRepo.delete(other.locationId);
-        await tenantRepo.delete(other.tenantId);
+        await tenantRepo.delete(otherTenant.id);
         await locationRepo.manager
             .getRepository(Business)
             .delete([otherBusiness.id, homeBusiness.id]);
@@ -307,9 +300,9 @@ describe('order nested id ownership (HTTP)', () => {
         expect(await itemsOf(orderA.id)).toHaveLength(1);
     });
 
-    it("rejects another tenant's item id as an item of another order, and leaves it unchanged", async () => {
-        const orderA = await postOrder(home, `${P}-a-tenant`);
-        const orderB = await postOrder(other, `${P}-b-tenant`);
+    it("rejects another location's item id as an item of another order, and leaves it unchanged", async () => {
+        const orderA = await postOrder(home, `${P}-a-location`);
+        const orderB = await postOrder(other, `${P}-b-location`);
         const [itemB] = await itemsOf(orderB.id);
 
         const res = await putOrderedItems(orderA, [
@@ -319,7 +312,7 @@ describe('order nested id ownership (HTTP)', () => {
         expect(res.status).toBe(400);
         const errors = validationErrors(res);
         expectValidationErrorSize(errors, 1);
-        // Nested ownership no longer checks tenant: it's a row under another parent.
+        // Nested ownership doesn't check location: it's a row under another parent.
         expectValidationErrorPayload(
             errors,
             [{ prop: 'orderedItems', id: itemB.id }],
@@ -333,7 +326,7 @@ describe('order nested id ownership (HTTP)', () => {
             relations: ['parentOrder'],
         });
         expect(reloaded.parentOrder.id).toBe(orderB.id);
-        expect(reloaded.tenantId).toBe(other.tenantId);
+        expect(reloaded.locationId).toBe(other.locationId);
         expect(reloaded.quantity).toBe(1);
     });
 

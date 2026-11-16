@@ -118,9 +118,9 @@ export class OrderController extends ControllerBase<OrderEntity> {
     async listOrderRevisions(
         @Param('id', ParseIntPipe) id: number,
     ): Promise<RevisionHistoryListItemDto[]> {
-        // Resolve the owning entity through the tenant/location-scoped service
-        // first — RevisionHistoryService itself has no tenant/location
-        // awareness, so this is what turns a cross-tenant/location id into
+        // Resolve the owning entity through the location-scoped service
+        // first — RevisionHistoryService itself has no location
+        // awareness, so this is what turns an unassigned-location id into
         // NotFoundException instead of a leak.
         await this.orderService.findOne(id);
         return this.revisionHistoryService.listRevisions(
@@ -137,7 +137,7 @@ export class OrderController extends ControllerBase<OrderEntity> {
         @Param('id', ParseIntPipe) id: number,
         @Param('revisionNumber', ParseIntPipe) revisionNumber: number,
     ): Promise<RevisionHistoryDetailDto> {
-        // See listOrderRevisions — owning-entity lookup enforces tenant/location scope.
+        // See listOrderRevisions — owning-entity lookup enforces location scope.
         await this.orderService.findOne(id);
         return this.revisionHistoryService.getRevisionOrThrow(
             REVISION_ENTITY_TYPES.ORDER,

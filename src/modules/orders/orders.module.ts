@@ -11,7 +11,6 @@ import { SquareOrderLink } from '../square/entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../square/entities/square-unresolved-line.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { RevisionHistoryModule } from '../revision-history/revision-history.module';
-import { TenantsModule } from '../tenants/tenants.module';
 import { OrderCategoryBuilder } from './builders/order-category.builder';
 import { OrderContainerItemBuilder } from './builders/order-container-item.builder';
 import { OrderMenuItemBuilder } from './builders/order-menu-item.builder';
@@ -66,7 +65,6 @@ import { RecurringOrderScheduleValidator } from './validators/recurring-order-sc
         ]),
         MenuItemsModule,
         RevisionHistoryModule,
-        TenantsModule,
         LocationsModule,
         CacheModule.register(),
         RequestContextModule,

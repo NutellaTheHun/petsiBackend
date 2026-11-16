@@ -1,20 +1,23 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SelectQueryBuilder } from 'typeorm';
 import { EntityBase } from './entity.base';
-import { TenantScopedServiceBase } from './tenant-scoped-service.base';
+import { ServiceBase } from './service.base';
 
 /**
- * Sits between `TenantScopedServiceBase` and a domain's concrete
- * `ServiceBase` subclass for location-bound (operational) entities. Same
- * deliberate exception as `TenantScopedServiceBase` to the "domain services
- * only touch lifecycle hooks" rule (see src/common/base/CLAUDE.md) — this
- * class also overrides the concrete CRUD methods, layering location
- * authorization on top of the inherited tenant scoping.
+ * Sits between `ServiceBase` and a domain's concrete service for
+ * location-bound (operational) entities: orders and their line items,
+ * recurring schedules, inventory areas, counts and area items. Their business
+ * comes from their location; they carry no business or tenant column.
+ *
+ * Deliberate exception to the "domain services only touch lifecycle hooks"
+ * rule (see src/common/base/CLAUDE.md): this class overrides the concrete
+ * `findOne`/`remove` methods so location authorization can't be forgotten by
+ * an individual domain module.
  *
  * Scopes data, not requests:
  * - Reading/mutating an *existing* entity at a location the caller isn't
- *   assigned to behaves like the entity doesn't exist (`NotFoundException`),
- *   same reasoning as the tenant case.
+ *   assigned to behaves like the entity doesn't exist (`NotFoundException`)
+ *   — never confirm another location's data exists.
  * - Authorizing a client-chosen target `locationId` on create is
  *   `RoleGuard`'s job, via `@LocationScope('body', 'locationId')` on the
  *   route — not this class. Moving an entity to another location is rejected
@@ -23,14 +26,16 @@ import { TenantScopedServiceBase } from './tenant-scoped-service.base';
  *   `InventoryAreaCount` via `inventoryAreaId`) is checked in
  *   `createEntity` with `assertLocationAuthorized`.
  *
- * A domain service extending this only needs to: add `tenantId`/`locationId`
- * columns to its entity, stamp them via `this.getTenantId()`/`dto.locationId`
- * inside `createEntity`, and change `extends ServiceBase<X>` to
- * `extends LocationScopedServiceBase<X>` — no constructor changes required.
+ * The owner (`isOwner` request-context value) bypasses every location check.
+ *
+ * A domain service extending this only needs to: add a `locationId` column to
+ * its entity, stamp it from `dto.locationId` inside `createEntity`, and change
+ * `extends ServiceBase<X>` to `extends LocationScopedServiceBase<X>` — no
+ * constructor changes required.
  */
 export abstract class LocationScopedServiceBase<
     TEntity extends EntityBase<any, any, any>,
-> extends TenantScopedServiceBase<TEntity> {
+> extends ServiceBase<TEntity> {
     protected isOwner(): boolean {
         return this.requestContextService.get<boolean>('isOwner') === true;
     }
@@ -64,7 +69,7 @@ export abstract class LocationScopedServiceBase<
         id: number,
         relations?: string[],
     ): Promise<TEntity['__Entity']> {
-        const entity = await super.findOne(id, relations); // already tenant-scoped
+        const entity = await super.findOne(id, relations);
         if (
             !this.isLocationAuthorized(
                 (entity as { locationId: number }).locationId,
@@ -73,6 +78,14 @@ export abstract class LocationScopedServiceBase<
             throw new NotFoundException();
         }
         return entity;
+    }
+
+    async remove(id: number): Promise<boolean> {
+        // `ServiceBase.remove` looks the row up through the raw manager,
+        // bypassing `findOne`; route through `findOne` first so a row at an
+        // unassigned location 404s instead of being deleted.
+        await this.findOne(id);
+        return super.remove(id);
     }
 
     protected applyScope(
@@ -102,29 +115,28 @@ export abstract class LocationScopedServiceBase<
     }
 
     /**
-     * Results vary not just by tenant but by which locations the caller is
-     * authorized for (an unscoped `findAll`/`findOne` implicitly filters to
-     * the caller's location set — see `applyScope` above), so the cache key
-     * must fold that in too, or two callers in the same tenant with different
-     * location assignments could be served each other's cached results.
+     * Results vary by which locations the caller is authorized for (an
+     * unscoped `findAll` implicitly filters to the caller's location set — see
+     * `applyScope` above), so the cache key folds that in, or two callers with
+     * different location assignments could be served each other's cached
+     * results.
      */
     public getCacheScope(): string {
-        const tenantScope = super.getCacheScope();
+        const baseScope = super.getCacheScope();
         if (this.isOwner()) {
-            return `${tenantScope}|owner`;
+            return `${baseScope}|owner`;
         }
         const locationIds = [...this.getAuthorizedLocationIds()].sort(
             (a, b) => a - b,
         );
-        return `${tenantScope}|locations:${locationIds.join(',')}`;
+        return `${baseScope}|locations:${locationIds.join(',')}`;
     }
 
     /**
      * Unlike `getCacheScope()`, invalidation deliberately drops the location
      * component: a create/update/remove at one location must invalidate the
-     * `findAll` cache for every location-view variant within the tenant, not
-     * just the writer's own. Falls back to the tenant-only scope from
-     * `TenantScopedServiceBase`.
+     * `findAll` cache for every location-view variant, not just the writer's
+     * own. Falls back to the base (location-free) scope.
      */
     public getCacheInvalidationScope(): string {
         return super.getCacheScope();

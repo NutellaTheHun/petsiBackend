@@ -32,7 +32,6 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
     ): Promise<InventoryArea> {
         const result = manager.create(InventoryArea, {
             name: dto.name,
-            tenantId: this.getTenantId(),
             locationId: dto.locationId,
         });
         return await manager.save(result);

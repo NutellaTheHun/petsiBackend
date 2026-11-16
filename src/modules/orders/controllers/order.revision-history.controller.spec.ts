@@ -10,7 +10,6 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
@@ -45,9 +44,7 @@ describe('order revision history (controller)', () => {
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
     let fixtureLocationId: number;
-    let fixtureTenantId: number;
     let requestContext: TestRequestContextService;
-    let tenantRepo: Repository<Tenant>;
 
     const createdOrderIds: number[] = [];
 
@@ -65,15 +62,11 @@ describe('order revision history (controller)', () => {
         );
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-
-        fixtureTenantId = await testingUtil.getDefaultTenantId();
         fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
-            tenantId: fixtureTenantId,
             isOwner: true,
             locations: [],
         });
@@ -259,59 +252,6 @@ describe('order revision history (controller)', () => {
         expect(rev.payload).toBeDefined();
     });
 
-    it('blocks revision reads/revert for an order belonging to a different tenant', async () => {
-        const cat = categories[0];
-        const mi = singleItems[0];
-
-        const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
-                recipient: `${P}-cross-tenant-order`,
-                fulfillmentDate: new Date('2026-02-01'),
-                fulfillmentType: 'pickup',
-                categoryId: cat.id,
-                locationId: fixtureLocationId,
-                orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
-                        menuItemId: mi.id,
-                        sizeId: mi.sizes[0].id,
-                        quantity: 1,
-                    }),
-                ],
-            }),
-        );
-        createdOrderIds.push(created.id);
-
-        const otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-
-        try {
-            requestContext.setContext({
-                tenantId: otherTenant.id,
-                isOwner: true,
-                locations: [],
-            });
-            await expect(
-                controller.listOrderRevisions(created.id),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                controller.getOrderRevision(created.id, 1),
-            ).rejects.toThrow(NotFoundException);
-            await expect(controller.revertOrder(created.id, 1)).rejects.toThrow(
-                NotFoundException,
-            );
-        } finally {
-            await tenantRepo.delete(otherTenant.id);
-            requestContext.setContext({
-                tenantId: fixtureTenantId,
-                isOwner: true,
-                locations: [],
-            });
-        }
-    });
-
     it('blocks revision reads/revert for an order at a location the caller is not assigned to', async () => {
         const cat = categories[1];
         const mi = singleItems[1];
@@ -336,10 +276,9 @@ describe('order revision history (controller)', () => {
         createdOrderIds.push(created.id);
 
         try {
-            // Same tenant, but not an owner and no UserLocation
-            // assignment for the fixture location.
+            // Not an owner and no UserLocation assignment for the
+            // fixture location.
             requestContext.setContext({
-                tenantId: fixtureTenantId,
                 isOwner: false,
                 locations: [],
             });
@@ -354,7 +293,6 @@ describe('order revision history (controller)', () => {
             );
         } finally {
             requestContext.setContext({
-                tenantId: fixtureTenantId,
                 isOwner: true,
                 locations: [],
             });

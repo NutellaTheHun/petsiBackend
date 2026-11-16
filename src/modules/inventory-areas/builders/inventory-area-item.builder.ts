@@ -185,10 +185,6 @@ export class InventoryAreaItemBuilder extends BuilderBase<InventoryAreaItem> {
         );
     }
 
-    public tenantId(tenantId: number): this {
-        return this.setPropByVal('tenantId', tenantId);
-    }
-
     public locationId(locationId: number): this {
         return this.setPropByVal('locationId', locationId);
     }

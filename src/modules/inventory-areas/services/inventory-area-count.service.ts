@@ -60,7 +60,6 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
 
         const entity = manager.create(InventoryAreaCount, {
             inventoryArea: { id: dto.inventoryAreaId },
-            tenantId: area.tenantId,
             locationId: area.locationId,
         });
 
@@ -74,7 +73,6 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
                     [],
                     {
                         parentInventoryCountId: savedEntity.id,
-                        tenantId: savedEntity.tenantId,
                         locationId: savedEntity.locationId,
                     },
                 );
@@ -105,7 +103,6 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
             entity.inventoryArea = manager.create(InventoryArea, {
                 id: dto.inventoryAreaId,
             });
-            entity.tenantId = area.tenantId;
             entity.locationId = area.locationId;
         }
 
@@ -135,7 +132,6 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
                     entity.countedInventoryItems ?? [],
                     {
                         parentInventoryCountId: entity.id,
-                        tenantId: entity.tenantId,
                         locationId: entity.locationId,
                     },
                 );

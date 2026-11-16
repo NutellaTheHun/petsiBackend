@@ -14,9 +14,8 @@ import { RecurringOrderScheduleService } from './recurring-order-schedule.servic
  * All recurring order schedule create/update flows go through the order
  * entity (see order.service.spec.ts) — RecurringOrderScheduleService's own
  * create()/update() are unused on any live path (no dedicated controller).
- * This file only proves it inherited LocationScopedServiceBase's tenant/
- * location scoping on findOne(), per the multi-tenancy-support PRD's
- * testing decisions.
+ * This file only proves it inherited LocationScopedServiceBase's
+ * location scoping on findOne().
  */
 describe('RecurringOrderScheduleService', () => {
     let testingUtil: OrderTestingUtil;
@@ -24,8 +23,6 @@ describe('RecurringOrderScheduleService', () => {
     let requestContext: TestRequestContextService;
     let orderRepo: Repository<Order>;
     let recurringOrderScheduleRepo: Repository<RecurringOrderSchedule>;
-
-    let fixtureTenantId: number;
     let fixtureLocationId: number;
     let order: Order;
     let schedule: RecurringOrderSchedule;
@@ -44,8 +41,6 @@ describe('RecurringOrderScheduleService', () => {
         recurringOrderScheduleRepo = module.get(
             getRepositoryToken(RecurringOrderSchedule),
         );
-
-        fixtureTenantId = await testingUtil.getDefaultTenantId();
         fixtureLocationId = await testingUtil.getDefaultLocationId();
 
         order = await orderRepo.save({
@@ -53,7 +48,6 @@ describe('RecurringOrderScheduleService', () => {
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
             isFrozen: false,
-            tenantId: fixtureTenantId,
             locationId: fixtureLocationId,
         } as Order);
         schedule = await recurringOrderScheduleRepo.save({
@@ -61,7 +55,6 @@ describe('RecurringOrderScheduleService', () => {
             rrule: 'DTSTART:20260101T000000Z\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO',
             startDate: new Date('2026-01-01'),
             timezone: 'America/New_York',
-            tenantId: fixtureTenantId,
             locationId: fixtureLocationId,
         } as RecurringOrderSchedule);
     });
@@ -71,22 +64,18 @@ describe('RecurringOrderScheduleService', () => {
         await orderRepo.delete(order.id);
     });
 
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('findOne throws NotFoundException for a schedule belonging to a different tenant', async () => {
+    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
+        it('findOne returns the row to a non-owner assigned to its location', async () => {
             requestContext.setContext({
-                tenantId: fixtureTenantId + 999_999,
-                isOwner: true,
-                locations: [],
+                isOwner: false,
+                locations: [{ locationId: fixtureLocationId, roles: [] }],
             });
-
-            await expect(service.findOne(schedule.id)).rejects.toThrow(
-                NotFoundException,
-            );
+            const result = await service.findOne(schedule.id);
+            expect(result.id).toBe(schedule.id);
         });
 
         it("findOne rejects a non-admin caller not assigned to the schedule's location, isOwner bypasses that check", async () => {
             requestContext.setContext({
-                tenantId: fixtureTenantId,
                 isOwner: false,
                 locations: [],
             });
@@ -95,7 +84,6 @@ describe('RecurringOrderScheduleService', () => {
             );
 
             requestContext.setContext({
-                tenantId: fixtureTenantId,
                 isOwner: true,
                 locations: [],
             });

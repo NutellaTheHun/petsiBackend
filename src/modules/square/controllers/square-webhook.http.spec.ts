@@ -8,6 +8,7 @@ import { createHmac } from 'crypto';
 import { Square } from 'square';
 import * as request from 'supertest';
 import { Repository } from 'typeorm';
+import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { Location } from '../../locations/entities/location.entity';
@@ -178,7 +179,7 @@ describe('Square webhook endpoint (HTTP)', () => {
 
     const ordersOf = (t: Tenant) =>
         orderRepo.find({
-            where: { tenantId: t.id },
+            where: { locationId: atTenantLocations(t.id) },
             relations: ['orderedItems'],
         });
 
@@ -305,7 +306,7 @@ describe('Square webhook endpoint (HTTP)', () => {
                 await issueRepo.delete({ tenantId: t.id });
                 await unresolvedRepo.delete({ tenantId: t.id });
                 await orderLinkRepo.delete({ tenantId: t.id });
-                await orderRepo.delete({ tenantId: t.id });
+                await orderRepo.delete({ locationId: atTenantLocations(t.id) });
             }
         });
     });

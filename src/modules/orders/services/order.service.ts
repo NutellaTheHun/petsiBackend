@@ -111,7 +111,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             occurrenceState: dto.occurrenceState as OccurrenceState | null,
             recurrenceDate,
             templateOrderId: dto.templateOrderId ?? null,
-            tenantId: this.getTenantId(),
             locationId: dto.locationId,
         });
 
@@ -125,7 +124,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                     [],
                     {
                         parentOrderId: savedResult.id,
-                        tenantId: savedResult.tenantId,
                         locationId: savedResult.locationId,
                     },
                 );
@@ -143,7 +141,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                         manager,
                         {
                             orderId: savedResult.id,
-                            tenantId: savedResult.tenantId,
                             locationId: savedResult.locationId,
                         },
                     );
@@ -231,7 +228,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                     previous,
                     {
                         parentOrderId: entity.id,
-                        tenantId: entity.tenantId,
                         locationId: entity.locationId,
                     },
                 );
@@ -269,7 +265,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                         manager,
                         {
                             orderId: entity.id,
-                            tenantId: entity.tenantId,
                             locationId: entity.locationId,
                         },
                         entity.recurrenceSchedule,
@@ -440,7 +435,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                         ? manager.create(MenuItemSize, { id: line.sizeId })
                         : null,
                 quantity: line.quantity,
-                tenantId: order.tenantId,
                 locationId: order.locationId,
             });
             const savedLine = await manager.save(omi);
@@ -454,7 +448,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                         id: c.containedItemSizeId,
                     }),
                     quantity: c.quantity,
-                    tenantId: order.tenantId,
                     locationId: order.locationId,
                 });
                 await manager.save(oci);
@@ -482,7 +475,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                     : null,
                 timezone:
                     snap.recurrenceSchedule.timezone ?? 'America/New_York',
-                tenantId: order.tenantId,
                 locationId: order.locationId,
             });
             order.recurrenceSchedule = await manager.save(rs);
@@ -499,8 +491,8 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         // raw `manager.findOne` calls below intentionally bypass
         // LocationScopedServiceBase's scoping (they need full relation graphs
         // mid-transaction), so this is the one place in this method
-        // tenant/location authorization is enforced. RevisionHistoryService
-        // has no tenant/location awareness of its own.
+        // location authorization is enforced. RevisionHistoryService
+        // has no location awareness of its own.
         await this.findOne(orderId);
         // A revert replaces every line (new ids), which would orphan the
         // Square line map: a linked order must be detached first.

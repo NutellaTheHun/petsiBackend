@@ -61,9 +61,7 @@ describe('inventory area count controller', () => {
             RequestContextService,
         );
 
-        const defaultLocation = await testingUtil.getDefaultLocation();
         requestContext.setContext({
-            tenantId: defaultLocation.tenant.id,
             isOwner: true,
             locations: [],
         });

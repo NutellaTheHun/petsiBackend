@@ -32,7 +32,6 @@ export class OrderMenuItemComposer extends ComposerBase<OrderMenuItemEntity> {
             menuItem: { id: dto.menuItemId },
             quantity: dto.quantity,
             size: { id: dto.sizeId },
-            tenantId: dto.tenantId,
             locationId: dto.locationId,
         });
 
@@ -50,7 +49,6 @@ export class OrderMenuItemComposer extends ComposerBase<OrderMenuItemEntity> {
                         parentOrderMenuItemId: savedResult.id,
                         parentMenuItemId: savedResult.menuItem.id,
                         parentMenuItemSizeId: savedResult.size?.id,
-                        tenantId: savedResult.tenantId,
                         locationId: savedResult.locationId,
                     },
                 );
@@ -90,7 +88,6 @@ export class OrderMenuItemComposer extends ComposerBase<OrderMenuItemEntity> {
                         parentOrderMenuItemId: entity.id,
                         parentMenuItemId: entity.menuItem.id,
                         parentMenuItemSizeId: entity.size?.id,
-                        tenantId: entity.tenantId,
                         locationId: entity.locationId,
                     },
                 );
@@ -121,8 +118,8 @@ export class OrderMenuItemComposer extends ComposerBase<OrderMenuItemEntity> {
         if (!context?.parentOrderId) {
             throw new Error('Parent order id is required');
         }
-        if (context.tenantId == null || context.locationId == null) {
-            throw new Error('tenantId/locationId are required in context');
+        if (context.locationId == null) {
+            throw new Error('locationId is required in context');
         }
 
         return {
@@ -131,7 +128,6 @@ export class OrderMenuItemComposer extends ComposerBase<OrderMenuItemEntity> {
             sizeId: dto.sizeId,
             quantity: dto.quantity,
             containerOrderMenuItems: dto.containerOrderMenuItems,
-            tenantId: context.tenantId,
             locationId: context.locationId,
         };
     }

@@ -67,7 +67,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
         const testingUtil = module.get(OrderTestingUtil);
-        const tenantId = await testingUtil.getDefaultTenantId();
         locationId = await testingUtil.getDefaultLocationId();
 
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
@@ -94,7 +93,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         });
 
         const currentUser: TestUser = {
-            tenantId,
             isOwner: false,
             locations: [{ locationId, roles: ['staff'] }],
         };
