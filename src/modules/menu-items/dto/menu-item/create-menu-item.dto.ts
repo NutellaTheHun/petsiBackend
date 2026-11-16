@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
     IsArray,
     IsIn,
+    IsInt,
     IsNotEmpty,
     IsNumber,
     IsOptional,
@@ -12,12 +13,22 @@ import {
 } from 'class-validator';
 import { MENU_ITEM_TYPES } from '../../utils/menu-item-type';
 import { EntityId } from '../../../../common/types';
+import { Business } from '../../../businesses/entities/business.entity';
 import { MenuItemCategory } from '../../entities/menu-item-category.entity';
 import { MenuItemSize } from '../../entities/menu-item-size.entity';
 import { NestedCreateMenuItemContainerItemDto } from '../menu-item-container-item/nested-create-menu-item-container-item.dto';
 import { DynamicPropertyValueDto } from './dynamic-property-value.dto';
 
 export class CreateMenuItemDto {
+    @ApiProperty({
+        description:
+            'Id of the Business the menu item belongs to. Set once on create; it never changes business.',
+        example: 1,
+    })
+    @IsInt()
+    @IsPositive()
+    readonly businessId: EntityId<Business>;
+
     @ApiProperty({
         description: 'Name of MenuItem entity.',
         example: 'classic apple',

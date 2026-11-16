@@ -271,8 +271,11 @@ export class SquareCatalogSyncService {
                 await this.updateIfChanged(this.hintRepo, hint, squareFields);
             } else {
                 menuItemIdsByName ??= idsByName(
+                    // Menu items belong to a business, not a tenant, and
+                    // Square isn't on Business yet (brief 2), so names match
+                    // across every business; a name in more than one stays
+                    // unmatched.
                     await this.menuItemRepo.find({
-                        where: { tenantId },
                         select: { id: true, name: true },
                         loadEagerRelations: false,
                     }),
@@ -573,7 +576,9 @@ export class SquareCatalogSyncService {
             return;
         }
         const singles = await this.menuItemRepo.find({
-            where: { tenantId, type: MENU_ITEM_TYPES.SINGLE },
+            // Across every business until Square moves onto Business
+            // (brief 2); see applyItems.
+            where: { type: MENU_ITEM_TYPES.SINGLE },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

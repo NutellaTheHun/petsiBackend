@@ -207,7 +207,7 @@ describe('SquareOrderIngestService', () => {
         [applePie, cherryPie, scone] = await menuItemRepo.save(
             [`${P} Apple Pie`, `${P} Cherry Pie`, `${P} Scone`].map((name) =>
                 menuItemRepo.create({
-                    tenantId: tenant.id,
+                    businessId: business.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [large],
@@ -269,7 +269,7 @@ describe('SquareOrderIngestService', () => {
         await variationRepo.delete({ tenantId: tenant.id });
         await locationLinkRepo.delete({ tenantId: tenant.id });
         await connectionRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: tenant.id });
+        await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await categoryRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
@@ -958,7 +958,7 @@ describe('SquareOrderIngestService', () => {
             menuItemRepo.save(
                 names.map((name) =>
                     menuItemRepo.create({
-                        tenantId: tenant.id,
+                        businessId: business.id,
                         name: `${P} ${name}`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         sizes: [each],
@@ -993,7 +993,7 @@ describe('SquareOrderIngestService', () => {
             ]);
             [boxOf6, platter] = await menuItemRepo.save([
                 menuItemRepo.create({
-                    tenantId: tenant.id,
+                    businessId: business.id,
                     name: `${P} Box of 6 Cookies`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     variableMaxAmount: 6,
@@ -1004,7 +1004,7 @@ describe('SquareOrderIngestService', () => {
                     ]),
                 }),
                 menuItemRepo.create({
-                    tenantId: tenant.id,
+                    businessId: business.id,
                     name: `${P} Pastry Platter`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     variableMaxAmount: null,

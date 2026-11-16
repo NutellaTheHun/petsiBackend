@@ -8,6 +8,7 @@ import {
     HolderEntityType,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
+import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { NestedCreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-create-menu-item-container-item.dto';
 import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
@@ -21,6 +22,14 @@ import { MenuItemContainerItemValidatorIdentity } from './identities/menu-item-c
 import { MenuItemValidatorIdentity } from './identities/menu-item.validator.identity.interface';
 import { MenuItemContainerItemValidator } from './menu-item-container-item.validator';
 
+/**
+ * A menu item belongs to one business, permanently
+ * (`helper.enforceBusinessScope`), and its name is unique within that
+ * business. Its category and sizes must be in the same business
+ * (`helper.enforceSameBusiness`), and so must each container line's contained
+ * item and size (checked by `MenuItemContainerItemValidator`, which gets the
+ * item's business).
+ */
 @Injectable()
 export class MenuItemValidator extends ValidatorBase<
     MenuItemEntity,
@@ -42,6 +51,9 @@ export class MenuItemValidator extends ValidatorBase<
         private readonly containerItemRepo: Repository<MenuItemContainerItem>,
 
         private readonly configService: DynamicPropertyConfigService,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'MenuItem', requestContextService);
@@ -53,28 +65,40 @@ export class MenuItemValidator extends ValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
+        await this.helper.enforceBusinessScope(
+            identity,
+            this.businessRepo,
+            errorMap,
+        );
+
+        const businessId = identity.existingBusinessId ?? identity.businessId;
+        if (identity.name && businessId != null) {
             await this.helper.enforceUnique(
                 identity.name,
                 this.repo,
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
+                { businessId },
             );
         }
 
-        if (identity.categoryId !== undefined && identity.categoryId !== null) {
-            await this.helper.enforceExists(
-                identity.categoryId,
-                this.categoryRepo,
-                'category',
-                errorMap,
-            );
-        }
+        await this.helper.enforceSameBusiness(
+            businessId,
+            [
+                {
+                    field: 'category',
+                    repo: this.categoryRepo,
+                    id: identity.categoryId,
+                },
+                ...(identity.sizeIds ?? []).map((sizeId) => ({
+                    field: 'sizes' as const,
+                    repo: this.menuItemSizeRepo,
+                    id: sizeId,
+                })),
+            ],
+            errorMap,
+        );
 
         if (
             identity.variableMaxAmount !== undefined &&
@@ -85,17 +109,6 @@ export class MenuItemValidator extends ValidatorBase<
                 'variableMaxAmount',
                 errorMap,
             );
-        }
-
-        if (identity.sizeIds && identity.sizeIds.length) {
-            for (const sizeId of identity.sizeIds) {
-                await this.helper.enforceExists(
-                    sizeId,
-                    this.menuItemSizeRepo,
-                    'sizes',
-                    errorMap,
-                );
-            }
         }
 
         if (identity.containerMenuItems && identity.containerMenuItems.length) {
@@ -152,7 +165,7 @@ export class MenuItemValidator extends ValidatorBase<
                 // nested validator call
                 await this.menuItemContainerValidator.validateNestedIdentity(
                     'containerMenuItems',
-                    containerItem,
+                    { ...containerItem, businessId },
                     errorMap,
                 );
             }
@@ -302,6 +315,7 @@ export class MenuItemValidator extends ValidatorBase<
         }
 
         return {
+            ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
             type: dto.type,
             categoryId: dto.categoryId,

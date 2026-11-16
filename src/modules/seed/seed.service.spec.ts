@@ -17,7 +17,6 @@ import { MenuItemCategoryService } from '../menu-items/services/menu-item-catego
 import { MenuItemContainerItemService } from '../menu-items/services/menu-item-container-item.service';
 import { MenuItemSizeService } from '../menu-items/services/menu-item-size.service';
 import { MenuItemService } from '../menu-items/services/menu-item.service';
-import { MenuItemTestingUtil } from '../menu-items/utils/menu-item-testing.util';
 import { OrderCategoryService } from '../orders/services/order-category.service';
 import { OrderContainerItemService } from '../orders/services/order-container-item.service';
 import { OrderMenuItemService } from '../orders/services/order-menu-item.service';
@@ -61,7 +60,6 @@ describe('Seed Service', () => {
     let menuItemCategoryService: MenuItemCategoryService;
     let menuItemContainerItemService: MenuItemContainerItemService;
     let menuItemSizeService: MenuItemSizeService;
-    let menuItemTestUtil: MenuItemTestingUtil;
 
     let orderService: OrderService;
     let orderCategoryService: OrderCategoryService;
@@ -134,7 +132,6 @@ describe('Seed Service', () => {
         );
         menuItemSizeService =
             module.get<MenuItemSizeService>(MenuItemSizeService);
-        menuItemTestUtil = module.get<MenuItemTestingUtil>(MenuItemTestingUtil);
 
         // Order
         orderService = module.get<OrderService>(OrderService);
@@ -243,11 +240,7 @@ describe('Seed Service', () => {
         const labelTypes = await labelTypeService.findAll();
         expect(labelTypes.items.length).toBeGreaterThan(0);
 
-        // Menu Items — all tenant-scoped; read as MenuItemTestingUtil's own
-        // fixture tenant.
-        requestContext.setContext({
-            tenantId: await menuItemTestUtil.getDefaultTenantId(),
-        });
+        // Menu Items — business-partitioned; findAll spans every business.
         const menuItems = await menuItemService.findAll();
         expect(menuItems.items.length).toBeGreaterThan(0);
 

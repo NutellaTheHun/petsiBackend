@@ -253,7 +253,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         [applePie, cherryPie] = await menuItemRepo.save(
             [`${P} Apple Pie`, `${P} Cherry Pie`].map((name) =>
                 menuItemRepo.create({
-                    tenantId: tenant.id,
+                    businessId: business.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [large],
@@ -263,7 +263,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         [chocChip, lemon] = await menuItemRepo.save(
             [`${P} Chocolate Chip`, `${P} Lemon`].map((name) =>
                 menuItemRepo.create({
-                    tenantId: tenant.id,
+                    businessId: business.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [each],
@@ -272,7 +272,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
         boxOf6 = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Box of 6`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
@@ -280,7 +280,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                 // Lemon is added by the retry test
                 containerMenuItems: [
                     {
-                        tenantId: tenant.id,
                         parentItemSize: boxSize,
                         containedMenuItem: chocChip,
                         containedItemSize: each,
@@ -306,7 +305,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     afterAll(async () => {
         await locationLinkRepo.delete({ tenantId: tenant.id });
         await connectionRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: tenant.id });
+        await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
         await tenantRepo.delete(tenant.id);

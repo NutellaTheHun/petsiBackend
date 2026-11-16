@@ -36,9 +36,11 @@ export type MenuItemContainerItemEntity = NestedEntityBase<
  * For Example, a Box of 6 scones consists of any amount of Lemon Glaze, Triple Berry, or Currant scones totaling to 6.
  * - Can be { lemon: 6, trip: 0, currant: 0 }
  * - Can be { lemon: 2, trip: 2, currant: 2 }
+ *
+ * Has no business column: a container line belongs to its parent menu item's
+ * business, and its contained item and size must be in that business.
  */
 @Unique([
-    'tenantId',
     'parentMenuItem',
     'parentItemSize',
     'containedMenuItem',
@@ -52,17 +54,6 @@ export class MenuItemContainerItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this container line belongs to. Denormalized scalar column
-     * (not a relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The {@link MenuItem} the component represents.

@@ -101,10 +101,7 @@ export class TemplateTestingUtil {
         tenantId?: number,
     ): Promise<TemplateMenuItem[]> {
         const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        await this.menuItemTestUtil.initMenuItemTestDatabase(
-            testContext,
-            effectiveTenantId,
-        );
+        await this.menuItemTestUtil.initMenuItemTestDatabase(testContext);
         await this.initTemplateTestDatabase(testContext, effectiveTenantId);
 
         const items = await this.menuItemRepo.find();
@@ -216,7 +213,7 @@ export class TemplateTestingUtil {
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await this.menuItemTestUtil.seedItems(P, effectiveTenantId);
+        } = await this.menuItemTestUtil.seedItems(P);
 
         const allItems = [
             ...singleItems,

@@ -23,7 +23,8 @@ import { RecipeIngredientValidator } from './recipe-ingredient.validator';
 /**
  * A recipe belongs to one business, permanently
  * (`helper.enforceBusinessScope`), and its name is unique within that
- * business. Its category and sub-category must be in the same business
+ * business. Its category, sub-category and produced menu item must be in the
+ * same business
  * (`helper.enforceSameBusiness`), and so must each ingredient's inventory
  * item or sub-recipe (checked by `RecipeIngredientValidator`, which gets the
  * recipe's business).
@@ -94,6 +95,11 @@ export class RecipeValidator extends ValidatorBase<
                     repo: this.recipeSubCategoryRepo,
                     id: identity.subCategoryId,
                 },
+                {
+                    field: 'producedMenuItem',
+                    repo: this.menuItemRepo,
+                    id: identity.producedMenuItemId,
+                },
             ],
             errorMap,
         );
@@ -105,18 +111,6 @@ export class RecipeValidator extends ValidatorBase<
             this.helper.enforcePositive(
                 identity.batchResultQuantity,
                 'batchResultQuantity',
-                errorMap,
-            );
-        }
-
-        if (
-            identity.producedMenuItemId !== undefined &&
-            identity.producedMenuItemId !== null
-        ) {
-            await this.helper.enforceExists(
-                identity.producedMenuItemId,
-                this.menuItemRepo,
-                'producedMenuItem',
                 errorMap,
             );
         }

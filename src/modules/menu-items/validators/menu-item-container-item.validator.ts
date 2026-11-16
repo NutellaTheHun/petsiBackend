@@ -17,6 +17,11 @@ import { MenuItem } from '../entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
 import { MenuItemContainerItemValidatorIdentity } from './identities/menu-item-container-item.validator.identity.interface';
 
+/**
+ * A container line has no business of its own: its contained item and size
+ * must be in the parent menu item's business (`identity.businessId` from
+ * `MenuItemValidator`, or read from `parentMenuItemId` / the stored line).
+ */
 @Injectable()
 export class MenuItemContainerItemValidator extends NestedValidatorBase<
     MenuItemContainerItemEntity,
@@ -78,25 +83,50 @@ export class MenuItemContainerItemValidator extends NestedValidatorBase<
     ): Promise<ValidationErrorMap> {
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.containedItemSizeId !== undefined) {
-            // validate exists
-            await this.helper.enforceExists(
-                identity.containedItemSizeId,
-                this.menuItemSizeRepo,
-                'containedItemSize',
+        const businessId =
+            identity.businessId ??
+            (await this.resolveParentBusinessId(identity, id));
+
+        // The contained item and size must be in the parent menu item's
+        // business. With no known business (parent missing), only existence
+        // is checked.
+        if (businessId != null) {
+            await this.helper.enforceSameBusiness(
+                businessId,
+                [
+                    {
+                        field: 'containedMenuItem',
+                        repo: this.menuItemRepo,
+                        id: identity.containedMenuItemId,
+                    },
+                    {
+                        field: 'containedItemSize',
+                        repo: this.menuItemSizeRepo,
+                        id: identity.containedItemSizeId,
+                    },
+                ],
                 errorMap,
             );
+        } else {
+            if (identity.containedItemSizeId != null) {
+                await this.helper.enforceExists(
+                    identity.containedItemSizeId,
+                    this.menuItemSizeRepo,
+                    'containedItemSize',
+                    errorMap,
+                );
+            }
+            if (identity.containedMenuItemId != null) {
+                await this.helper.enforceExists(
+                    identity.containedMenuItemId,
+                    this.menuItemRepo,
+                    'containedMenuItem',
+                    errorMap,
+                );
+            }
         }
 
         if (identity.containedMenuItemId !== undefined) {
-            // validate exists
-            await this.helper.enforceExists(
-                identity.containedMenuItemId,
-                this.menuItemRepo,
-                'containedMenuItem',
-                errorMap,
-            );
-
             // validate is single
             await this.helper.enforcePropertyState(
                 identity.containedMenuItemId,
@@ -169,5 +199,33 @@ export class MenuItemContainerItemValidator extends NestedValidatorBase<
         }
 
         return errorMap;
+    }
+
+    /**
+     * The business of the line's parent menu item, when no parent validator
+     * supplied one: from `parentMenuItemId` on a standalone create, or from
+     * the stored line on a standalone update.
+     */
+    private async resolveParentBusinessId(
+        identity: MenuItemContainerItemValidatorIdentity,
+        id: number | string,
+    ): Promise<number | undefined> {
+        if (identity.parentMenuItemId !== undefined) {
+            const parent = await this.menuItemRepo.findOne({
+                where: { id: identity.parentMenuItemId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            });
+            return parent?.businessId;
+        }
+        if (typeof id === 'number') {
+            const line = await this.containerItemRepo.findOne({
+                where: { id },
+                relations: { parentMenuItem: true },
+                loadEagerRelations: false,
+            });
+            return line?.parentMenuItem?.businessId;
+        }
+        return undefined;
     }
 }

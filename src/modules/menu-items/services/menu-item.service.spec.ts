@@ -4,16 +4,15 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import {
     DynamicPropertyConfig,
     HolderEntityType,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistory } from '../../revision-history/entities/revision-history.entity';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import {
     MenuItemSnapshotV2,
     MENU_ITEM_SNAPSHOT_V2_PAYLOAD_VERSION,
@@ -50,6 +49,12 @@ class TestableMenuItemService extends MenuItemService {
 
 const P = `t${Date.now()}`;
 
+/**
+ * `DynamicPropertyConfig.tenantId` is a bare column (no FK) until configs
+ * become global, so the configs here use a placeholder id.
+ */
+const CONFIG_TENANT_ID = 1;
+
 describe('menu item service', () => {
     let testingUtil: MenuItemTestingUtil;
     let service: TestableMenuItemService;
@@ -61,21 +66,15 @@ describe('menu item service', () => {
     let containerItemRepo: Repository<MenuItemContainerItem>;
     let valueRepo: Repository<MenuItemDynamicPropertyValue>;
     let configRepo: Repository<DynamicPropertyConfig>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let business: Business;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let singleItems: MenuItem[];
     let fixedContainerItems: MenuItem[];
     let varContainerItems: MenuItem[];
     let containerLines: MenuItemContainerItem[];
-    let otherTenantCategories: MenuItemCategory[];
-    let otherTenantSizes: MenuItemSize[];
-    let otherTenantItems: MenuItem[];
-    let otherTenantItem: MenuItem;
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule({
@@ -96,20 +95,9 @@ describe('menu item service', () => {
             getRepositoryToken(MenuItemDynamicPropertyValue),
         );
         configRepo = module.get(getRepositoryToken(DynamicPropertyConfig));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
         ({
             categories,
@@ -118,20 +106,7 @@ describe('menu item service', () => {
             fixedContainerItems,
             varContainerItems,
             containerLines,
-        } = await testingUtil.seedContainerLines(P, tenant.id));
-
-        const otherItemsSeed = await testingUtil.seedItems(
-            `${P}-other`,
-            otherTenant.id,
-        );
-        otherTenantCategories = otherItemsSeed.categories;
-        otherTenantSizes = otherItemsSeed.sizes;
-        otherTenantItems = [
-            ...otherItemsSeed.singleItems,
-            ...otherItemsSeed.fixedContainerItems,
-            ...otherItemsSeed.varContainerItems,
-        ];
-        otherTenantItem = otherItemsSeed.singleItems[0];
+        } = await testingUtil.seedContainerLines(P, business.id));
     });
 
     afterAll(async () => {
@@ -140,17 +115,10 @@ describe('menu item service', () => {
             ...fixedContainerItems.map((i) => i.id),
             ...varContainerItems.map((i) => i.id),
             ...singleItems.map((i) => i.id),
-            ...otherTenantItems.map((i) => i.id),
         ]);
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            ...otherTenantCategories.map((c) => c.id),
-        ]);
-        await sizeRepo.delete([
-            ...sizes.map((s) => s.id),
-            ...otherTenantSizes.map((s) => s.id),
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await categoryRepo.delete(categories.map((c) => c.id));
+        await sizeRepo.delete(sizes.map((s) => s.id));
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -166,6 +134,7 @@ describe('menu item service', () => {
 
         it('should create item of type single', async () => {
             const dto = plainToInstance(CreateMenuItemDto, {
+                businessId: business.id,
                 name: `${P}-single-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -197,6 +166,7 @@ describe('menu item service', () => {
         it('should create item of type container', async () => {
             const containedItem = singleItems[0];
             const dto = plainToInstance(CreateMenuItemDto, {
+                businessId: business.id,
                 name: `${P}-container-item`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 categoryId: categories[0].id,
@@ -350,7 +320,7 @@ describe('menu item service', () => {
                     holderEntityType: HolderEntityType.MenuItem,
                     propertyName: `${P}-service-spec-filepath`,
                     valueType: ValueType.Filepath,
-                    tenantId: tenant.id,
+                    tenantId: CONFIG_TENANT_ID,
                 }),
             );
             testEntityRefConfig = await configRepo.save(
@@ -359,7 +329,7 @@ describe('menu item service', () => {
                     propertyName: `${P}-service-spec-entity-ref`,
                     valueType: ValueType.EntityReference,
                     valueEntityType: 'menuItem',
-                    tenantId: tenant.id,
+                    tenantId: CONFIG_TENANT_ID,
                 }),
             );
         });
@@ -375,6 +345,7 @@ describe('menu item service', () => {
 
         it('should persist value rows when creating MenuItem with dynamicProperties', async () => {
             const dto = plainToInstance(CreateMenuItemDto, {
+                businessId: business.id,
                 name: `${P}-dp-create-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -462,6 +433,7 @@ describe('menu item service', () => {
 
         it('should leave existing value row unchanged when config is omitted from update', async () => {
             const dto = plainToInstance(CreateMenuItemDto, {
+                businessId: business.id,
                 name: `${P}-dp-omit-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -508,6 +480,7 @@ describe('menu item service', () => {
             await dataSource.transaction(async (manager) => {
                 const ref = await service.createEntityForTest(
                     plainToInstance(CreateMenuItemDto, {
+                        businessId: business.id,
                         name: `${P}-ref-item-set-null`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         categoryId: categories[0].id,
@@ -522,6 +495,7 @@ describe('menu item service', () => {
             await dataSource.transaction(async (manager) => {
                 const holder = await service.createEntityForTest(
                     plainToInstance(CreateMenuItemDto, {
+                        businessId: business.id,
                         name: `${P}-holder-item-set-null`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         categoryId: categories[0].id,
@@ -565,23 +539,20 @@ describe('menu item service', () => {
         });
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
+    describe('business', () => {
+        it('create stores the business from the dto', async () => {
             const dto = plainToInstance(CreateMenuItemDto, {
-                name: `${P}-tenant-stamped`,
+                businessId: business.id,
+                name: `${P}-business-stamped`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
                 sizeIds: [sizes[0].id],
             });
             const created = await service.create(dto);
-            expect(created.tenantId).toBe(tenant.id);
-            await itemRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(service.findOne(otherTenantItem.id)).rejects.toThrow(
-                NotFoundException,
-            );
+            testCtx.addCleanupFunction(async () => {
+                await itemRepo.delete(created.id);
+            });
+            expect(created.businessId).toBe(business.id);
         });
     });
 });
@@ -594,9 +565,9 @@ describe('menu item service – revision history snapshots', () => {
     let configRepo: Repository<DynamicPropertyConfig>;
     let revisionRepo: Repository<RevisionHistory>;
     let itemRepo: Repository<MenuItem>;
-    let tenantRepo: Repository<Tenant>;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let seedItemIds: number[];
@@ -615,18 +586,11 @@ describe('menu item service – revision history snapshots', () => {
         configRepo = module.get(getRepositoryToken(DynamicPropertyConfig));
         revisionRepo = module.get(getRepositoryToken(RevisionHistory));
         itemRepo = module.get(getRepositoryToken(MenuItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        const requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${PR}-tenant`,
-            subdomain: `${PR}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, PR);
 
-        const seedResult = await testingUtil.seedItems(PR, tenant.id);
+        const seedResult = await testingUtil.seedItems(PR, business.id);
         ({ categories, sizes } = seedResult);
         // seedItems also creates single/container MenuItem rows as a side
         // effect (needed as category/size dependents); this describe block
@@ -644,7 +608,7 @@ describe('menu item service – revision history snapshots', () => {
         await itemRepo.delete(seedItemIds);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -665,7 +629,7 @@ describe('menu item service – revision history snapshots', () => {
                     holderEntityType: HolderEntityType.MenuItem,
                     propertyName: `${PR}-rev-spec-filepath`,
                     valueType: ValueType.Filepath,
-                    tenantId: tenant.id,
+                    tenantId: CONFIG_TENANT_ID,
                 }),
             );
         });
@@ -677,6 +641,7 @@ describe('menu item service – revision history snapshots', () => {
 
         it('should store a v2 snapshot with dynamicProperties on create', async () => {
             const dto = plainToInstance(CreateMenuItemDto, {
+                businessId: business.id,
                 name: `${PR}-rev-create-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -749,6 +714,7 @@ describe('menu item service – revision history snapshots', () => {
 
     it('should store dynamicProperties: [] for an item with no dynamic property values', async () => {
         const dto = plainToInstance(CreateMenuItemDto, {
+            businessId: business.id,
             name: `${PR}-rev-no-props-test`,
             type: MENU_ITEM_TYPES.SINGLE,
             categoryId: categories[0].id,

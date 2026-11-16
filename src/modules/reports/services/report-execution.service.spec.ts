@@ -140,11 +140,11 @@ describe('ReportExecutionService', () => {
         );
         menuItem = await menuItemRepo.save({
             name: `${P}-apple-pie`,
-            tenantId: tenant.id,
+            businessId: business.id,
         } as MenuItem);
         menuItem2 = await menuItemRepo.save({
             name: `${P}-cherry-pie`,
-            tenantId: tenant.id,
+            businessId: business.id,
         } as MenuItem);
 
         orderAlice = await orderRepo.save({

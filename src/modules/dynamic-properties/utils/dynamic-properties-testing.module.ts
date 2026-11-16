@@ -10,6 +10,7 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemsModule } from '../../menu-items/menu-items.module';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { TenantsModule } from '../../tenants/tenants.module';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
 import { DynamicPropertyConfigController } from '../controllers/dynamic-property-config.controller';
 import { DynamicPropertiesModule } from '../dynamic-properties.module';
@@ -38,6 +39,8 @@ export async function getDynamicPropertiesTestingModule(opts?: {
 
             DynamicPropertiesModule,
             MenuItemsModule,
+            // Configs are still tenant-scoped; the spec seeds tenants.
+            TenantsModule,
 
             CacheModule.register(),
             LoggerModule.forRoot({

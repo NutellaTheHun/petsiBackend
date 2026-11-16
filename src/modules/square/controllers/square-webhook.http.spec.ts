@@ -236,7 +236,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         });
         applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -287,7 +287,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             await locationLinkRepo.delete({ tenantId: t.id });
             await connectionRepo.delete({ tenantId: t.id });
         }
-        await menuItemRepo.delete({ tenantId: tenant.id });
+        await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
         await tenantRepo.delete([tenant.id, reauthTenant.id]);

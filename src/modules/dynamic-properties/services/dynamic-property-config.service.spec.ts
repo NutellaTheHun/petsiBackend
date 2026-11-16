@@ -9,6 +9,8 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { MenuItemDynamicPropertyValue } from '../../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
 import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
@@ -51,6 +53,7 @@ describe('DynamicPropertyConfigService', () => {
 
     let tenant: Tenant;
     let otherTenant: Tenant;
+    let business: Business;
     let lockTestMenuItem: MenuItem;
 
     beforeAll(async () => {
@@ -83,15 +86,20 @@ describe('DynamicPropertyConfigService', () => {
         });
         requestContext.setContext({ tenantId: tenant.id });
 
+        business = await seedBusiness(
+            menuItemRepo.manager.getRepository(Business),
+            P,
+        );
         lockTestMenuItem = await menuItemRepo.save({
             name: `${P}-lock-test-item`,
-            tenantId: tenant.id,
+            businessId: business.id,
         } as MenuItem);
     });
 
     afterAll(async () => {
         await menuItemRepo.delete(lockTestMenuItem.id);
         await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await menuItemRepo.manager.getRepository(Business).delete(business.id);
     });
 
     beforeEach(() => {

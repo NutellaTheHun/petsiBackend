@@ -3,9 +3,8 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
@@ -24,10 +23,9 @@ describe('menu item container item controller', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
+    let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
+    let business: Business;
     let categories: MenuItemCategory[];
     let singleItems: MenuItem[];
     let fixedContainerItems: MenuItem[];
@@ -47,16 +45,9 @@ describe('menu item container item controller', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
+        businessRepo = module.get(getRepositoryToken(Business));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
+        business = await seedBusiness(businessRepo, P);
 
         ({
             categories,
@@ -65,7 +56,7 @@ describe('menu item container item controller', () => {
             varContainerItems,
             sizes,
             containerLines,
-        } = await testingUtil.seedContainerLines(P, tenant.id));
+        } = await testingUtil.seedContainerLines(P, business.id));
     });
 
     afterAll(async () => {
@@ -77,7 +68,7 @@ describe('menu item container item controller', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {

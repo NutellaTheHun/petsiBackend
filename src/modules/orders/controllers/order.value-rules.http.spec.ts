@@ -87,7 +87,7 @@ describe('order value rules vs DTO shape (HTTP)', () => {
             name: `${P}-size`,
         });
         menuItem = await menuItemRepo.save({
-            tenantId,
+            businessId: business.id,
             name: `${P}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size],

@@ -165,7 +165,7 @@ describe('Square catalog sync', () => {
         ]);
         applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large, small],
@@ -173,7 +173,7 @@ describe('Square catalog sync', () => {
         );
         cookieBox = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Cookie Box`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
@@ -182,7 +182,7 @@ describe('Square catalog sync', () => {
         );
         chocolateChip = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Chocolate Chip`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [small],
@@ -191,12 +191,12 @@ describe('Square catalog sync', () => {
         // Two menu items with the same normalized name: never auto-matched
         await menuItemRepo.save([
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Twin`,
                 sizes: [large],
             }),
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P}  twin `,
                 sizes: [large],
             }),
@@ -207,7 +207,7 @@ describe('Square catalog sync', () => {
     });
 
     afterAll(async () => {
-        await menuItemRepo.delete({ tenantId: tenant.id });
+        await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await connectionRepo.delete(connection.id);
         await tenantRepo.delete(tenant.id);

@@ -4,7 +4,6 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { ensureBusiness } from '../../businesses/utils/business-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { MenuItemCategoryBuilder } from '../builders/menu-item-category.builder';
 import { MenuItemContainerItemBuilder } from '../builders/menu-item-container-item.builder';
 import { MenuItemSizeBuilder } from '../builders/menu-item-size.builder';
@@ -44,15 +43,13 @@ export class MenuItemTestingUtil {
         private readonly categoryBuilder: MenuItemCategoryBuilder,
         private readonly containerItemBuilder: MenuItemContainerItemBuilder,
 
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
-
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
     ) {}
 
     /**
-     * Sizes and categories belong to a business. Fixture helpers that aren't
+     * Items, sizes and categories belong to a business (container lines take
+     * their parent item's). Fixture helpers that aren't
      * about business partitioning default to one shared fixture business
      * (fixed name, reused across runs, never deleted). Specs that test
      * partitioning seed their own business with `seedBusiness` and pass its id.
@@ -70,37 +67,6 @@ export class MenuItemTestingUtil {
             ).id;
         }
         return this.defaultBusinessId;
-    }
-
-    /**
-     * MenuItem/MenuItemContainerItem still require a tenantId (NOT NULL). Most consumers of this util (seed.service.ts,
-     * order/label/template testing utils) don't care about tenant scoping
-     * themselves — they only need a valid tenantId to satisfy the column — so
-     * this lazily provisions (or reuses, by fixed subdomain, across the whole
-     * test run) one shared fixture Tenant rather than requiring every seed
-     * method's callers to plumb a tenantId through. Tests that actually
-     * exercise tenant scoping (this module's own *.service.spec.ts files)
-     * seed and pass their own explicit tenantId.
-     */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'menu-item-testing-util-fixture-tenant';
-    private defaultTenantId?: number;
-    public async getDefaultTenantId(): Promise<number> {
-        if (this.defaultTenantId === undefined) {
-            const existing = await this.tenantRepo.findOne({
-                where: {
-                    subdomain: MenuItemTestingUtil.DEFAULT_TENANT_SUBDOMAIN,
-                },
-            });
-            const tenant =
-                existing ??
-                (await this.tenantRepo.save({
-                    name: 'Menu Item Testing Util Fixture Tenant',
-                    subdomain: MenuItemTestingUtil.DEFAULT_TENANT_SUBDOMAIN,
-                }));
-            this.defaultTenantId = tenant.id;
-        }
-        return this.defaultTenantId;
     }
 
     // Menu Item Size
@@ -222,11 +188,18 @@ export class MenuItemTestingUtil {
      */
     public async getTestMenuItemEntities(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<MenuItem[]> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        await this.initMenuItemSizeTestDatabase(testContext);
-        await this.initMenuItemCategoryTestDatabase(testContext);
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
+        await this.initMenuItemSizeTestDatabase(
+            testContext,
+            effectiveBusinessId,
+        );
+        await this.initMenuItemCategoryTestDatabase(
+            testContext,
+            effectiveBusinessId,
+        );
 
         const categoryIds = (await this.categoryRepo.find()).map(
             (cat) => cat.id,
@@ -309,7 +282,7 @@ export class MenuItemTestingUtil {
         }
 
         results.forEach((r) => {
-            r.tenantId = effectiveTenantId;
+            r.businessId = effectiveBusinessId;
         });
 
         return results;
@@ -317,7 +290,7 @@ export class MenuItemTestingUtil {
 
     public async initMenuItemTestDatabase(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<void> {
         if (this.menuItemInit) {
             return;
@@ -327,7 +300,10 @@ export class MenuItemTestingUtil {
         testContext.addCleanupFunction(() =>
             this.cleanupMenuItemTestDatabase(),
         );
-        const items = await this.getTestMenuItemEntities(testContext, tenantId);
+        const items = await this.getTestMenuItemEntities(
+            testContext,
+            businessId,
+        );
         for (const item of items) {
             if (await this.itemRepo.findOne({ where: { name: item.name } })) {
                 continue;
@@ -348,10 +324,9 @@ export class MenuItemTestingUtil {
      */
     public async getTestMenuItemContainerItemEntities(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<MenuItemContainerItem[]> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        await this.initMenuItemTestDatabase(testContext, effectiveTenantId);
+        await this.initMenuItemTestDatabase(testContext, businessId);
 
         const singleItems = await this.itemRepo.find({
             where: { type: MENU_ITEM_TYPES.SINGLE },
@@ -412,10 +387,6 @@ export class MenuItemTestingUtil {
             }
         }
 
-        results.forEach((r) => {
-            r.tenantId = effectiveTenantId;
-        });
-
         return results;
     }
 
@@ -429,7 +400,7 @@ export class MenuItemTestingUtil {
      */
     public async initMenuItemContainerItemTestDatabase(
         testContext: DatabaseTestContext,
-        tenantId?: number,
+        businessId?: number,
     ): Promise<void> {
         if (this.menuItemContainerItemInit) {
             return;
@@ -441,7 +412,7 @@ export class MenuItemTestingUtil {
 
         const containerItems = await this.getTestMenuItemContainerItemEntities(
             testContext,
-            tenantId,
+            businessId,
         );
         for (const containerItem of containerItems) {
             // if containerItem is not already in the database, save it
@@ -523,7 +494,6 @@ export class MenuItemTestingUtil {
      */
     public async seedItems(
         P = '',
-        tenantId?: number,
         businessId?: number,
     ): Promise<{
         categories: MenuItemCategory[];
@@ -532,9 +502,13 @@ export class MenuItemTestingUtil {
         fixedContainerItems: MenuItem[];
         varContainerItems: MenuItem[];
     }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-        const { categories } = await this.seedCategories(P, businessId);
-        const { sizes } = await this.seedSizes(P, businessId);
+        const effectiveBusinessId =
+            businessId ?? (await this.getDefaultBusinessId());
+        const { categories } = await this.seedCategories(
+            P,
+            effectiveBusinessId,
+        );
+        const { sizes } = await this.seedSizes(P, effectiveBusinessId);
 
         const singleNames = getTestItemNames();
         const singleItems: MenuItem[] = [];
@@ -547,7 +521,7 @@ export class MenuItemTestingUtil {
                 .categorybyId(categories[i % categories.length].id)
                 .validSizesById([sizes[0].id, sizes[1].id])
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             const saved = await this.itemRepo.save(entity);
             singleItems.push(
                 await this.itemRepo.findOneOrFail({
@@ -568,7 +542,7 @@ export class MenuItemTestingUtil {
                 .categorybyId(categories[0].id)
                 .validSizesById([sizes[2].id, sizes[3].id])
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             const saved = await this.itemRepo.save(entity);
             fixedContainerItems.push(
                 await this.itemRepo.findOneOrFail({
@@ -590,7 +564,7 @@ export class MenuItemTestingUtil {
                 .categorybyId(categories[1].id)
                 .validSizesById([sizes[0].id])
                 .build();
-            entity.tenantId = effectiveTenantId;
+            entity.businessId = effectiveBusinessId;
             const saved = await this.itemRepo.save(entity);
             varContainerItems.push(
                 await this.itemRepo.findOneOrFail({
@@ -619,7 +593,7 @@ export class MenuItemTestingUtil {
      */
     public async seedContainerLines(
         P = '',
-        tenantId?: number,
+        businessId?: number,
     ): Promise<{
         categories: MenuItemCategory[];
         sizes: MenuItemSize[];
@@ -628,14 +602,13 @@ export class MenuItemTestingUtil {
         varContainerItems: MenuItem[];
         containerLines: MenuItemContainerItem[];
     }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
         const {
             categories,
             sizes,
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await this.seedItems(P, effectiveTenantId);
+        } = await this.seedItems(P, businessId);
 
         const rawLines: MenuItemContainerItem[] = [];
 
@@ -651,7 +624,6 @@ export class MenuItemTestingUtil {
                         .containedItemSizeById(sizes[0].id)
                         .quantity(1)
                         .build();
-                    line.tenantId = effectiveTenantId;
                     rawLines.push(await this.containerItemRepo.save(line));
                 }
             }
@@ -669,7 +641,6 @@ export class MenuItemTestingUtil {
                     .containedItemSizeById(sizes[0].id)
                     .quantity(6)
                     .build();
-                line.tenantId = effectiveTenantId;
                 rawLines.push(await this.containerItemRepo.save(line));
             }
         }

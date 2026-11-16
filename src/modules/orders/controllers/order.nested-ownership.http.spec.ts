@@ -88,7 +88,7 @@ describe('order nested id ownership (HTTP)', () => {
             name: `${P}-${tag}-alt-size`,
         });
         const menuItem = await menuItemRepo.save({
-            tenantId,
+            businessId,
             name: `${P}-${tag}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size, altSize],

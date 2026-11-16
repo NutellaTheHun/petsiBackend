@@ -19,7 +19,7 @@ import {
     ChangeDetectionResult,
     ChangeDetectorBase,
 } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { OrderContainerItem } from '../../orders/entities/order-container-item.entity';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -54,7 +54,7 @@ import {
 import { MenuItemValidator } from '../validators/menu-item.validator';
 
 @Injectable()
-export class MenuItemService extends TenantScopedServiceBase<MenuItemEntity> {
+export class MenuItemService extends ServiceBase<MenuItemEntity> {
     constructor(
         @InjectRepository(MenuItem)
         repo: Repository<MenuItem>,
@@ -93,7 +93,7 @@ export class MenuItemService extends TenantScopedServiceBase<MenuItemEntity> {
                 manager.create(MenuItemSize, { id }),
             ),
             variableMaxAmount: dto.variableMaxAmount ?? null,
-            tenantId: this.getTenantId(),
+            businessId: dto.businessId,
         });
 
         const savedResult = await manager.save(entity);
@@ -416,12 +416,7 @@ export class MenuItemService extends TenantScopedServiceBase<MenuItemEntity> {
         menuItemId: number,
         targetRevisionNumber: number,
     ): Promise<MenuItem> {
-        // Authorize the menu item itself before touching revision history —
-        // the raw `manager.findOne` calls below intentionally bypass
-        // TenantScopedServiceBase's scoping (they need full relation graphs
-        // mid-transaction), so this is the one place in this method
-        // tenant authorization is enforced. RevisionHistoryService has no
-        // tenant awareness of its own.
+        // The menu item must exist before touching revision history.
         await this.findOne(menuItemId);
 
         const row = await this.revisionHistoryService.getRevisionRow(

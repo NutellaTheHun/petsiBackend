@@ -9,6 +9,8 @@ import {
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
+import { MenuItem } from '../../menu-items/entities/menu-item.entity';
+import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
@@ -55,6 +57,10 @@ describe('recipe validator', () => {
     /** A second business, for per-business uniqueness and same-business edges. */
     let otherBusiness: Business;
     let other: Awaited<ReturnType<RecipeTestUtil['seedIngredients']>>;
+    let menuItemRepo: Repository<MenuItem>;
+    /** A menu item in each business, for the produced-menu-item edge. */
+    let menuItem: MenuItem;
+    let otherMenuItem: MenuItem;
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule();
@@ -72,6 +78,19 @@ describe('recipe validator', () => {
 
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
+        menuItemRepo = module.get(getRepositoryToken(MenuItem));
+        [menuItem, otherMenuItem] = await menuItemRepo.save([
+            menuItemRepo.create({
+                businessId: business.id,
+                name: `${P}-produced-item`,
+                type: MENU_ITEM_TYPES.SINGLE,
+            }),
+            menuItemRepo.create({
+                businessId: otherBusiness.id,
+                name: `${P}-other-produced-item`,
+                type: MENU_ITEM_TYPES.SINGLE,
+            }),
+        ]);
         ({
             categories,
             subCategories,
@@ -109,6 +128,7 @@ describe('recipe validator', () => {
         await invCategoryRepo.delete(
             [...invCategories, ...other.invCategories].map((c) => c.id),
         );
+        await menuItemRepo.delete([menuItem.id, otherMenuItem.id]);
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
@@ -989,6 +1009,25 @@ describe('recipe validator', () => {
                 [{ prop: 'ingredients', id: 'c1' }],
                 createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                     'ingredientRecipe',
+                ]),
+            );
+        });
+
+        it('successfully validate create: produced menu item in the same business', async () => {
+            const dto = createDto({ producedMenuItemId: menuItem.id });
+            const errors = await validator.validateDto(dto, 'root');
+            expect(errors).toBeNull();
+        });
+
+        it('fail validate create: produced menu item from another business', async () => {
+            const dto = createDto({ producedMenuItemId: otherMenuItem.id });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'producedMenuItem',
                 ]),
             );
         });

@@ -122,7 +122,6 @@ describe('Square catalog mapping', () => {
     let applePie: MenuItem;
     let cherryPie: MenuItem;
     let cookieBox: MenuItem;
-    let otherTenantItem: MenuItem;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
@@ -154,37 +153,29 @@ describe('Square catalog mapping', () => {
         ]);
         [applePie, cherryPie, cookieBox] = await menuItemRepo.save([
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large, small],
             }),
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Cherry Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
             }),
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Cookie Box`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
                 sizes: [boxSize],
             }),
         ]);
-        otherTenantItem = await menuItemRepo.save(
-            menuItemRepo.create({
-                tenantId: otherTenant.id,
-                name: `${P} Other Pie`,
-                type: MENU_ITEM_TYPES.SINGLE,
-            }),
-        );
     });
 
     afterAll(async () => {
-        await menuItemRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: otherTenant.id });
+        await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await tenantRepo.delete([tenant.id, otherTenant.id]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
@@ -319,12 +310,14 @@ describe('Square catalog mapping', () => {
             );
         });
 
-        it('rejects a menu item from another tenant', async () => {
+        // Until Square moves onto Business (brief 2), any existing menu item
+        // is accepted, whatever its business.
+        it('rejects a menu item that does not exist', async () => {
             await seedCatalog();
             await expectValidationError(
                 mappingService.setItemHintForCurrentTenant(
                     (await findHint('pie')).id,
-                    otherTenantItem.id,
+                    9_999_999,
                 ),
                 'REFERENCE_NOT_FOUND',
                 'menuItemId',
@@ -529,12 +522,14 @@ describe('Square catalog mapping', () => {
             );
         });
 
-        it('rejects a menu item from another tenant', async () => {
+        // Until Square moves onto Business (brief 2), any existing menu item
+        // is accepted, whatever its business.
+        it('rejects a menu item that does not exist', async () => {
             await seedCatalog();
             await expectValidationError(
                 mappingService.overrideVariationLinkForCurrentTenant(
                     (await findVariation('pie-large')).id,
-                    { menuItemId: otherTenantItem.id },
+                    { menuItemId: 9_999_999 },
                 ),
                 'REFERENCE_NOT_FOUND',
                 'menuItemId',

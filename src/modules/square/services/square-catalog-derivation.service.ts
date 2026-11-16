@@ -96,7 +96,9 @@ export class SquareCatalogDerivationService {
             return new Map();
         }
         const items = await this.menuItemRepo.find({
-            where: { tenantId, id: In([...new Set(ids)]) },
+            // Menu items belong to a business, not a tenant; until Square
+            // moves onto Business (brief 2) any existing item is loaded.
+            where: { id: In([...new Set(ids)]) },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

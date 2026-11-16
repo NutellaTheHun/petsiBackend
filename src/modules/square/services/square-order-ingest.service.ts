@@ -709,8 +709,9 @@ export class SquareOrderIngestService {
             return new Map();
         }
         const containers = await this.menuItemRepo.find({
+            // Menu items belong to a business, not a tenant; until Square
+            // moves onto Business (brief 2) any existing container is loaded.
             where: {
-                tenantId,
                 id: In(ids),
                 type: MENU_ITEM_TYPES.CONTAINER,
             },

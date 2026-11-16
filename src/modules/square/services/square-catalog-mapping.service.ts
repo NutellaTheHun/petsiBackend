@@ -81,10 +81,9 @@ export class SquareCatalogMappingService {
         const hint = await this.findOrThrow(this.hintRepo, id);
         if (menuItemId != null) {
             this.enforceFound(
-                await this.menuItemRepo.existsBy({
-                    id: menuItemId,
-                    tenantId: hint.tenantId,
-                }),
+                // Menu items belong to a business, not a tenant; until Square
+                // moves onto Business (brief 2) any existing item is accepted.
+                await this.menuItemRepo.existsBy({ id: menuItemId }),
                 hint.id,
                 menuItemId,
                 'menuItemId',

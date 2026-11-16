@@ -145,7 +145,7 @@ describe('SquareOrderIssueService', () => {
         });
         const pie = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
+                businessId: business.id,
                 name: `${P} Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -176,7 +176,7 @@ describe('SquareOrderIssueService', () => {
         await variationRepo.delete({ tenantId: tenant.id });
         await locationLinkRepo.delete({ tenantId: tenant.id });
         await connectionRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: tenant.id });
+        await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);

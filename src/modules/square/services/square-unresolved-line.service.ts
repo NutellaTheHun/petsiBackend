@@ -135,7 +135,8 @@ export class SquareUnresolvedLineService {
             errorMap.addError('INCONSISTENT_STATE', undefined, ['reason']);
         }
         const menuItem = await this.menuItemRepo.findOne({
-            where: { id: dto.menuItemId, tenantId: line.tenantId },
+            // Any business until Square moves onto Business (brief 2).
+            where: { id: dto.menuItemId },
             relations: { sizes: true },
         });
         if (!menuItem) {

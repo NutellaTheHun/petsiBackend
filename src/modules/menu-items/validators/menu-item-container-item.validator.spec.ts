@@ -8,6 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/create-menu-item-container-item.dto';
 import { UpdateMenuItemContainerItemDto } from '../dto/menu-item-container-item/update-menu-item-container-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
@@ -425,5 +427,82 @@ describe('menu item container item validator', () => {
                 'type',
             ]),
         );
+    });
+
+    describe('same business as the parent menu item', () => {
+        let businessRepo: Repository<Business>;
+        let otherBusiness: Business;
+        let other: Awaited<ReturnType<MenuItemTestingUtil['seedItems']>>;
+
+        beforeAll(async () => {
+            businessRepo = itemRepo.manager.getRepository(Business);
+            otherBusiness = await seedBusiness(
+                businessRepo,
+                P,
+                'other-business',
+            );
+            other = await testingUtil.seedItems(`${P}-other`, otherBusiness.id);
+        });
+
+        afterAll(async () => {
+            await itemRepo.delete(
+                [
+                    ...other.singleItems,
+                    ...other.fixedContainerItems,
+                    ...other.varContainerItems,
+                ].map((i) => i.id),
+            );
+            await categoryRepo.delete(other.categories.map((c) => c.id));
+            await sizeRepo.delete(other.sizes.map((s) => s.id));
+            await businessRepo.delete(otherBusiness.id);
+        });
+
+        it('fail validate create: contained item and size from another business', async () => {
+            const parent = fixedContainerItems[0];
+            const dto = plainToInstance(CreateMenuItemContainerItemDto, {
+                parentMenuItemId: parent.id,
+                parentItemSizeId: parent.sizes[0].id,
+                containedMenuItemId: other.singleItems[0].id,
+                containedItemSizeId: other.sizes[0].id,
+                quantity: 1,
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 2);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'containedMenuItem',
+                ]),
+            );
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'containedItemSize',
+                ]),
+            );
+        });
+
+        it('fail validate update: contained item changed to another business', async () => {
+            // The stored line's parent gives the business. The foreign item
+            // lacks the line's size, so enforceValidSize adds
+            // INVALID_REFERENCE on containedItemSize.
+            const line = containerLines[0];
+            const dto = plainToInstance(UpdateMenuItemContainerItemDto, {
+                containedMenuItemId: other.singleItems[0].id,
+                containedItemSizeId: line.containedItemSize.id,
+                quantity: line.quantity,
+            });
+            const errors = await validator.validateDto(dto, line.id);
+            expectValidationErrorSize(errors, 2);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'containedMenuItem',
+                ]),
+            );
+        });
     });
 });

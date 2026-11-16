@@ -42,10 +42,9 @@ export class SquareVariationLinkValidator {
             mapping.menuItemId == null
                 ? null
                 : await this.menuItemRepo.findOne({
-                      where: {
-                          id: mapping.menuItemId,
-                          tenantId: link.tenantId,
-                      },
+                      // Any business until Square moves onto Business
+                      // (brief 2).
+                      where: { id: mapping.menuItemId },
                       relations: { sizes: true },
                       loadEagerRelations: false,
                   });
