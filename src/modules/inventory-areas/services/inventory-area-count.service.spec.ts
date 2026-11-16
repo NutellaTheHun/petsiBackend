@@ -11,6 +11,8 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
+import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -135,10 +137,24 @@ describe('Inventory area count service', () => {
 
         // InventoryAreaCount derives its location from its area; seed a
         // location to authorize against, plus a second one for scoping tests.
+        // Counted items must be in the location's business, so the primary
+        // location sits in the business seedInventoryItems uses.
+        const stockBusiness = await module
+            .get<Repository<Business>>(getRepositoryToken(Business))
+            .findOneByOrFail({
+                id: await module
+                    .get(InventoryItemTestingUtil)
+                    .getDefaultBusinessId(),
+            });
         ({
             tenant,
             locations: [location],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(
+            P,
+            undefined,
+            1,
+            stockBusiness,
+        ));
         ({
             tenant: otherTenant,
             locations: [otherLocation],

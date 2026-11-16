@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { Location } from '../../locations/entities/location.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
 import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
@@ -36,6 +37,9 @@ export class InventoryAreaCountValidator extends ValidatorBase<
 
         @Inject(forwardRef(() => InventoryAreaItemValidator))
         private readonly areaItemValidator: InventoryAreaItemValidator,
+
+        @InjectRepository(Location)
+        private readonly locationRepo: Repository<Location>,
     ) {
         super(repo, 'InventoryAreaCount', requestContextService);
     }
@@ -72,7 +76,7 @@ export class InventoryAreaCountValidator extends ValidatorBase<
             for (const item of identity.countedInventoryItems) {
                 await this.areaItemValidator.validateNestedIdentity(
                     'countedInventoryItems',
-                    item,
+                    { ...item, businessId: identity.businessId },
                     errorMap,
                 );
             }
@@ -81,9 +85,47 @@ export class InventoryAreaCountValidator extends ValidatorBase<
         return errorMap;
     }
 
+    /**
+     * The business of the count's location: the DTO area's location (the
+     * area, and with it the location, may change on update), falling back
+     * to the stored count's location. Undefined when neither resolves.
+     */
+    private async resolveBusinessId(
+        inventoryAreaId: number | undefined,
+        id: number | string,
+    ): Promise<number | undefined> {
+        let locationId: number | undefined;
+        if (inventoryAreaId !== undefined) {
+            locationId = (
+                await this.inventoryAreaRepo.findOne({
+                    where: { id: inventoryAreaId },
+                    select: { id: true, locationId: true },
+                    loadEagerRelations: false,
+                })
+            )?.locationId;
+        }
+        if (locationId == null && typeof id === 'number') {
+            locationId = (
+                await this.repo.findOne({
+                    where: { id },
+                    select: { id: true, locationId: true },
+                    loadEagerRelations: false,
+                })
+            )?.locationId;
+        }
+        if (locationId == null) return undefined;
+        return (
+            await this.locationRepo.findOne({
+                where: { id: locationId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            })
+        )?.businessId;
+    }
+
     public async resolveIdentity(
         dto: UpdateInventoryAreaCountDto | CreateInventoryAreaCountDto,
-        _id: number,
+        id: number | string,
     ): Promise<ValidatorIdentityBaseInterface> {
         const countedItemIdentities: InventoryAreaItemValidatorIdentity[] = [];
         if (dto.countedInventoryItems && dto.countedInventoryItems.length > 0) {
@@ -101,6 +143,7 @@ export class InventoryAreaCountValidator extends ValidatorBase<
         return {
             inventoryAreaId: dto.inventoryAreaId,
             countedInventoryItems: countedItemIdentities,
+            businessId: await this.resolveBusinessId(dto.inventoryAreaId, id),
         } as InventoryAreaCountValidatorIdentity;
     }
 }

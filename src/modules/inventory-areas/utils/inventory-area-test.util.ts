@@ -10,8 +10,6 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { Business } from '../../businesses/entities/business.entity';
-import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { InventoryAreaCountBuilder } from '../builders/inventory-area-count.builder';
@@ -80,18 +78,23 @@ export class InventoryAreaTestUtil {
                 });
             }
 
+            // A counted item must be in the business of its count's location,
+            // so the fixture location shares the inventory item fixture
+            // business that seedInventoryItems uses.
+            const businessId =
+                await this.inventoryItemTestUtil.getDefaultBusinessId();
             let location = await this.locationRepo.findOne({
-                where: { tenant: { id: tenant.id }, name: 'fixture-location' },
+                where: {
+                    tenant: { id: tenant.id },
+                    businessId,
+                    name: 'fixture-location',
+                },
                 relations: ['tenant'],
             });
             if (!location) {
-                const business = await ensureBusiness(
-                    this.locationRepo.manager.getRepository(Business),
-                    'inventory-area-test-util-fixture-business',
-                );
                 location = await this.locationRepo.save({
                     tenant,
-                    businessId: business.id,
+                    businessId,
                     name: 'fixture-location',
                 });
                 location.tenant = tenant;

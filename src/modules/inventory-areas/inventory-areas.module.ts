@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { InventoryItemSize } from '../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItem } from '../inventory-items/entities/inventory-item.entity';
 import { InventoryItemsModule } from '../inventory-items/inventory-items.module';
+import { Location } from '../locations/entities/location.entity';
 import { LocationsModule } from '../locations/locations.module';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { InventoryAreaCountBuilder } from './builders/inventory-area-count.builder';
@@ -35,6 +36,7 @@ import { InventoryAreaValidator } from './validators/inventory-area.validator';
             InventoryAreaItem,
             InventoryItem,
             InventoryItemSize,
+            Location,
         ]),
         InventoryItemsModule,
         LocationsModule,

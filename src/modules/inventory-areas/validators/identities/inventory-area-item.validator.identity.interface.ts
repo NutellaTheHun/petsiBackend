@@ -7,4 +7,6 @@ export interface InventoryAreaItemValidatorIdentity extends ValidatorIdentityBas
     readonly countedItemSizeId?: number;
     readonly countedItemSize?: InventoryItemSizeValidatorIdentity;
     readonly parentInventoryCountId?: number;
+    /** Business of the count's location, set by `InventoryAreaCountValidator` when nested. */
+    readonly businessId?: number;
 }

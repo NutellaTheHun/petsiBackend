@@ -4,4 +4,9 @@ import { InventoryAreaItemValidatorIdentity } from './inventory-area-item.valida
 export interface InventoryAreaCountValidatorIdentity extends ValidatorIdentityBaseInterface {
     readonly inventoryAreaId?: number;
     readonly countedInventoryItems?: InventoryAreaItemValidatorIdentity[];
+    /**
+     * Business of the count's location: the DTO area's location, else the
+     * stored count's location. Undefined when neither resolves.
+     */
+    readonly businessId?: number;
 }
