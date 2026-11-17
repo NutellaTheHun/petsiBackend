@@ -8,6 +8,7 @@ import { MenuItemCategory } from '../menu-items/entities/menu-item-category.enti
 import { MenuItemContainerItem } from '../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemDynamicPropertyValue } from '../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { Business } from '../businesses/entities/business.entity';
+import { Location } from '../locations/entities/location.entity';
 import { MenuItemSize } from '../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
 import { OrderCategory } from '../orders/entities/order-category.entity';
@@ -85,6 +86,7 @@ export async function getReportsExecutionTestingModule(): Promise<TestingModule>
                 MenuItem,
                 MenuItemSize,
                 Business,
+                Location,
                 MenuItemCategory,
                 MenuItemContainerItem,
                 MenuItemDynamicPropertyValue,
@@ -99,6 +101,7 @@ export async function getReportsExecutionTestingModule(): Promise<TestingModule>
                 },
             }),
         ],
+        controllers: [ReportDefinitionController],
         providers: [ReportDefinitionService, ReportExecutionService],
     })
         .overrideProvider(RequestContextService)

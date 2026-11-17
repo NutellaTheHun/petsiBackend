@@ -16,7 +16,8 @@ export class RoleGuard implements CanActivate {
      * locations. `@LocationScope` (with or without `@Roles`): the caller must
      * be assigned to the target location, and hold one of the roles there if
      * any are required. A target locationId that can't be resolved from the
-     * request is denied. Owners pass both checks.
+     * request is denied, unless the scope is `optional`: then the plain
+     * `@Roles` check applies. Owners pass both checks.
      */
     canActivate(context: ExecutionContext): boolean {
         const requiredRoles =
@@ -45,11 +46,12 @@ export class RoleGuard implements CanActivate {
             ? user.locations
             : [];
 
-        if (locationScope) {
-            const targetLocationId = this.extractLocationId(
-                context,
-                locationScope,
-            );
+        const targetLocationId = locationScope
+            ? this.extractLocationId(context, locationScope)
+            : undefined;
+        const skipScope = locationScope?.optional && targetLocationId == null;
+
+        if (locationScope && !skipScope) {
             if (targetLocationId == null) {
                 return false;
             }
@@ -75,10 +77,13 @@ export class RoleGuard implements CanActivate {
         scope: LocationScopeMetadata,
     ): number | undefined {
         const request = context.switchToHttp().getRequest<AppRequest>();
-        const source = request[scope.source] as
-            | Record<string, unknown>
-            | undefined;
-        const raw = source?.[scope.key];
+        let raw: unknown = request[scope.source];
+        for (const segment of scope.key.split('.')) {
+            raw =
+                raw != null && typeof raw === 'object'
+                    ? (raw as Record<string, unknown>)[segment]
+                    : undefined;
+        }
         if (raw == null) {
             return undefined;
         }

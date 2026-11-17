@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RequestContextModule } from '../request-context/request-context.module';
+import { Location } from '../locations/entities/location.entity';
 import { OrderMenuItem } from '../orders/entities/order-menu-item.entity';
 import { ReportDefinitionController } from './controllers/report-definition.controller';
 import { ReportSchemaController } from './controllers/report-schema.controller';
@@ -11,7 +12,7 @@ import { ReportSchemaService } from './services/report-schema.service';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([ReportDefinition, OrderMenuItem]),
+        TypeOrmModule.forFeature([ReportDefinition, OrderMenuItem, Location]),
         RequestContextModule,
     ],
     controllers: [ReportDefinitionController, ReportSchemaController],

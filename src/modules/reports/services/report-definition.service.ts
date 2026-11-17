@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { LocationClaim } from '../../auth/utils/jwt-payload';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { CreateReportDefinitionDto } from '../dto/create-report-definition.dto';
 import { UpdateReportDefinitionDto } from '../dto/update-report-definition.dto';
@@ -43,9 +44,18 @@ export class ReportDefinitionService {
     }
 
     async findAll(): Promise<ReportDefinition[]> {
-        const roles = this.requestContextService.get<string[]>('roles') ?? [];
+        // Listing isn't location-scoped: management definitions are listed
+        // for the owner or a manager/admin at any location. Running one is
+        // checked against the run's scope (`ReportExecutionService`).
+        const locations =
+            this.requestContextService.get<LocationClaim[]>('locations') ?? [];
         const canSeeAll =
-            roles.includes(ROLE_MANAGER) || roles.includes(ROLE_ADMIN);
+            this.requestContextService.get<boolean>('isOwner') === true ||
+            locations.some(
+                (l) =>
+                    l.roles.includes(ROLE_MANAGER) ||
+                    l.roles.includes(ROLE_ADMIN),
+            );
 
         const qb = this.repo
             .createQueryBuilder('rd')

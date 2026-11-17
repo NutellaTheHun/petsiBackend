@@ -14,7 +14,13 @@ import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { ROLE_MANAGER, ROLE_STAFF } from '../../roles/utils/constants';
+import { Location } from '../../locations/entities/location.entity';
+import { seedLocation } from '../../locations/utils/location-test.util';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../../roles/utils/constants';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import {
     ReportDefinition,
@@ -191,8 +197,6 @@ describe('ReportExecutionService', () => {
             parentOrder: orderBob,
             locationId: FIXTURE_LOCATION_ID,
         });
-
-        testContextService.run(() => {}, { roles: [ROLE_MANAGER] });
     });
 
     afterAll(async () => {
@@ -660,18 +664,261 @@ describe('ReportExecutionService', () => {
         });
     });
 
-    describe('visibility enforcement', () => {
-        it('staff role receives ForbiddenException for management-visibility definition', async () => {
-            const defn = await createDefinition(
-                [{ type: 'text', order: 1, title: 'T', content: 'c' }],
-                'management',
-            );
+    describe('report scoping and visibility', () => {
+        // Business A (`business`) has locations A1 and A2; business B has B1.
+        // One order with one line at each location.
+        let locationRepo: Repository<Location>;
+        let businessB: Business;
+        let locA1: Location;
+        let locA2: Location;
+        let locB1: Location;
+        let menuItemB: MenuItem;
+        let scopeOrders: Order[];
+        let scopeLines: OrderMenuItem[];
 
-            testContextService.run(() => {}, { roles: [ROLE_STAFF] });
-            await expect(service.execute(defn.id, {})).rejects.toThrow(
+        const asOwner = () =>
+            testContextService.setContext({ isOwner: true, locations: [] });
+        const asUser = (locations: { locationId: number; roles: string[] }[]) =>
+            testContextService.setContext({ isOwner: false, locations });
+
+        const recipientsTable = (): ReportDefinition['sections'] => [
+            {
+                type: 'table',
+                order: 1,
+                title: 'Orders',
+                entity: 'orders',
+                columns: [{ fieldKey: 'recipient' }],
+                filters: [
+                    {
+                        source: 'fixed',
+                        field: 'recipient',
+                        operator: 'LIKE',
+                        value: `${P}-scope-%`,
+                    },
+                ],
+            },
+        ];
+        const quantityMetric = (): ReportDefinition['sections'] => [
+            {
+                type: 'metric',
+                order: 1,
+                title: 'Qty',
+                entity: 'orderMenuItems',
+                columns: [],
+                filters: [
+                    {
+                        source: 'fixed',
+                        field: 'itemName',
+                        operator: 'LIKE',
+                        value: `${P}-%`,
+                    },
+                ],
+                aggregates: [{ fieldKey: 'quantity', fn: 'sum', label: 'qty' }],
+            },
+        ];
+        const recipients = (result: ReportResultDto) =>
+            tableSection(result).rows.map((r) => r.recipient);
+        const qty = (result: ReportResultDto) =>
+            Number(metricSection(result).metrics[0].value);
+
+        beforeAll(async () => {
+            locationRepo = orderRepo.manager.getRepository(Location);
+            const businessRepo = orderRepo.manager.getRepository(Business);
+            businessB = await seedBusiness(businessRepo, P, 'business-b');
+            locA1 = await seedLocation(locationRepo, P, business, tenant, 'a1');
+            locA2 = await seedLocation(locationRepo, P, business, tenant, 'a2');
+            locB1 = await seedLocation(
+                locationRepo,
+                P,
+                businessB,
+                tenant,
+                'b1',
+            );
+            menuItemB = await menuItemRepo.save({
+                name: `${P}-b-cake`,
+                businessId: businessB.id,
+            } as MenuItem);
+
+            const fixtures: [Location, MenuItem, number][] = [
+                [locA1, menuItem, 7],
+                [locA2, menuItem2, 13],
+                [locB1, menuItemB, 17],
+            ];
+            scopeOrders = [];
+            scopeLines = [];
+            for (const [location, item, quantity] of fixtures) {
+                const order = await orderRepo.save({
+                    recipient: `${P}-scope-${location.name}`,
+                    fulfillmentDate: DATE_1,
+                    fulfillmentType: 'pickup',
+                    isFrozen: false,
+                    locationId: location.id,
+                });
+                scopeOrders.push(order);
+                scopeLines.push(
+                    await orderMenuItemRepo.save({
+                        menuItem: item,
+                        quantity,
+                        parentOrder: order,
+                        locationId: location.id,
+                    }),
+                );
+            }
+        });
+
+        afterEach(() => asOwner());
+
+        afterAll(async () => {
+            await orderMenuItemRepo.delete(scopeLines.map((l) => l.id));
+            await orderRepo.delete(scopeOrders.map((o) => o.id));
+            await menuItemRepo.delete(menuItemB.id);
+            await locationRepo.delete([locA1.id, locA2.id, locB1.id]);
+            await orderRepo.manager
+                .getRepository(Business)
+                .delete(businessB.id);
+        });
+
+        it('location scope includes only that location in table and metric sections', async () => {
+            const table = await createDefinition(recipientsTable());
+            const metric = await createDefinition(quantityMetric());
+
+            const result = await service.execute(table.id, {
+                locationId: locA1.id,
+            });
+            expect(recipients(result)).toEqual([`${P}-scope-${locA1.name}`]);
+            expect(
+                qty(await service.execute(metric.id, { locationId: locA1.id })),
+            ).toBe(7);
+        });
+
+        it('business scope includes every location of the business and excludes the other business', async () => {
+            const table = await createDefinition(recipientsTable());
+            const metric = await createDefinition(quantityMetric());
+
+            const rows = recipients(
+                await service.execute(table.id, { businessId: business.id }),
+            );
+            expect(rows).toEqual(
+                expect.arrayContaining([
+                    `${P}-scope-${locA1.name}`,
+                    `${P}-scope-${locA2.name}`,
+                ]),
+            );
+            expect(rows).not.toContain(`${P}-scope-${locB1.name}`);
+            expect(
+                qty(
+                    await service.execute(metric.id, {
+                        businessId: business.id,
+                    }),
+                ),
+            ).toBe(20);
+            expect(
+                qty(
+                    await service.execute(metric.id, {
+                        businessId: businessB.id,
+                    }),
+                ),
+            ).toBe(17);
+        });
+
+        it('an unscoped run by the owner reads every business', async () => {
+            const table = await createDefinition(recipientsTable());
+            const metric = await createDefinition(quantityMetric());
+
+            expect(recipients(await service.execute(table.id, {}))).toEqual(
+                expect.arrayContaining(
+                    [locA1, locA2, locB1].map((l) => `${P}-scope-${l.name}`),
+                ),
+            );
+            // 7 + 13 + 17, plus the file's top-level alice (2) and bob (3) lines.
+            expect(qty(await service.execute(metric.id, {}))).toBe(42);
+        });
+
+        it('a staff caller with a role in the business can run a business-scoped staff report', async () => {
+            const table = await createDefinition(recipientsTable(), 'staff');
+            asUser([{ locationId: locA2.id, roles: [ROLE_STAFF] }]);
+            const rows = recipients(
+                await service.execute(table.id, { businessId: business.id }),
+            );
+            expect(rows).toHaveLength(2);
+        });
+
+        it('rejects an unscoped run by a non-owner', async () => {
+            const table = await createDefinition(recipientsTable(), 'staff');
+            asUser([{ locationId: locA1.id, roles: [ROLE_ADMIN] }]);
+            await expect(service.execute(table.id, {})).rejects.toThrow(
                 ForbiddenException,
             );
-            testContextService.run(() => {}, { roles: [ROLE_MANAGER] });
+        });
+
+        it('rejects a business scope when the caller has no role in that business', async () => {
+            const table = await createDefinition(recipientsTable(), 'staff');
+            asUser([{ locationId: locB1.id, roles: [ROLE_ADMIN] }]);
+            await expect(
+                service.execute(table.id, { businessId: business.id }),
+            ).rejects.toThrow(ForbiddenException);
+        });
+
+        it('rejects a location scope at a location the caller is not assigned to', async () => {
+            const table = await createDefinition(recipientsTable(), 'staff');
+            asUser([{ locationId: locA2.id, roles: [ROLE_ADMIN] }]);
+            await expect(
+                service.execute(table.id, { locationId: locA1.id }),
+            ).rejects.toThrow(ForbiddenException);
+        });
+
+        it('rejects a run that names both a location and a business with 400', async () => {
+            const table = await createDefinition(recipientsTable());
+            await expect(
+                service.execute(table.id, {
+                    locationId: locA1.id,
+                    businessId: business.id,
+                }),
+            ).rejects.toThrow(AppHttpException);
+        });
+
+        describe('management visibility', () => {
+            it('is granted by a manager or admin role at the scoped location', async () => {
+                const defn = await createDefinition(recipientsTable());
+                asUser([{ locationId: locA1.id, roles: [ROLE_MANAGER] }]);
+                await expect(
+                    service.execute(defn.id, { locationId: locA1.id }),
+                ).resolves.toBeDefined();
+                asUser([{ locationId: locA1.id, roles: [ROLE_ADMIN] }]);
+                await expect(
+                    service.execute(defn.id, { locationId: locA1.id }),
+                ).resolves.toBeDefined();
+            });
+
+            it('is granted by a manager role at any location of the scoped business', async () => {
+                const defn = await createDefinition(recipientsTable());
+                asUser([{ locationId: locA2.id, roles: [ROLE_MANAGER] }]);
+                await expect(
+                    service.execute(defn.id, { businessId: business.id }),
+                ).resolves.toBeDefined();
+            });
+
+            it('is denied to staff at the scoped location, even with a manager role elsewhere', async () => {
+                const defn = await createDefinition(recipientsTable());
+                asUser([
+                    { locationId: locA1.id, roles: [ROLE_STAFF] },
+                    { locationId: locB1.id, roles: [ROLE_MANAGER] },
+                ]);
+                await expect(
+                    service.execute(defn.id, { locationId: locA1.id }),
+                ).rejects.toThrow(ForbiddenException);
+            });
+
+            it('is denied for a business scope when the manager role is in another business', async () => {
+                const defn = await createDefinition(recipientsTable());
+                asUser([
+                    { locationId: locA1.id, roles: [ROLE_STAFF] },
+                    { locationId: locB1.id, roles: [ROLE_MANAGER] },
+                ]);
+                await expect(
+                    service.execute(defn.id, { businessId: business.id }),
+                ).rejects.toThrow(ForbiddenException);
+            });
         });
     });
 

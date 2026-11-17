@@ -11,6 +11,7 @@ import {
     Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
 import {
     ROLE_ADMIN,
@@ -73,8 +74,14 @@ export class ReportDefinitionController {
         return this.service.remove(id);
     }
 
+    /**
+     * `params.locationId` scopes the run to a location, authorized here by
+     * `RoleGuard`. `params.businessId` scopes it to a business, and no scope
+     * means everything (owner only); the service authorizes both.
+     */
     @Post(':id/execute')
     @Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)
+    @LocationScope('body', 'params.locationId', { optional: true })
     @HttpCode(HttpStatus.OK)
     async execute(
         @Param('id', ParseIntPipe) id: number,

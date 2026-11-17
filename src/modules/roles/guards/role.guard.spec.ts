@@ -27,7 +27,7 @@ describe('RoleGuard', () => {
 
     function mockMetadata(
         roles: string[] | undefined,
-        locationScope?: { source: string; key: string },
+        locationScope?: { source: string; key: string; optional?: boolean },
     ) {
         jest.spyOn(reflector, 'getAllAndOverride').mockImplementation(
             (key: unknown) => {
@@ -129,6 +129,55 @@ describe('RoleGuard', () => {
             { params: {} },
         );
         expect(guard.canActivate(context)).toBe(false);
+    });
+
+    describe('optional location scope with a nested key', () => {
+        const scope = {
+            source: 'body',
+            key: 'params.locationId',
+            optional: true,
+        };
+
+        it('checks the role at the nested target location when present', () => {
+            mockMetadata(['manager'], scope);
+            const user = {
+                isOwner: false,
+                locations: [
+                    { locationId: 1, roles: ['manager'] },
+                    { locationId: 2, roles: ['staff'] },
+                ],
+            };
+            expect(
+                guard.canActivate(
+                    buildContext(user, { body: { params: { locationId: 1 } } }),
+                ),
+            ).toBe(true);
+            expect(
+                guard.canActivate(
+                    buildContext(user, { body: { params: { locationId: 2 } } }),
+                ),
+            ).toBe(false);
+        });
+
+        it('falls back to the any-location role check when the target is absent', () => {
+            mockMetadata(['manager'], scope);
+            const manager = {
+                isOwner: false,
+                locations: [{ locationId: 1, roles: ['manager'] }],
+            };
+            const staff = {
+                isOwner: false,
+                locations: [{ locationId: 1, roles: ['staff'] }],
+            };
+            expect(guard.canActivate(buildContext(manager, { body: {} }))).toBe(
+                true,
+            );
+            expect(
+                guard.canActivate(
+                    buildContext(staff, { body: { params: {} } }),
+                ),
+            ).toBe(false);
+        });
     });
 
     describe('location scope without required roles', () => {

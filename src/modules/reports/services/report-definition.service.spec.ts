@@ -137,7 +137,13 @@ describe('ReportDefinitionService', () => {
         });
 
         it('manager context sees both management and staff definitions', async () => {
-            testContextService.run(() => {}, { roles: [ROLE_MANAGER] });
+            testContextService.run(() => {}, {
+                isOwner: false,
+                locations: [
+                    { locationId: 1, roles: [ROLE_STAFF] },
+                    { locationId: 2, roles: [ROLE_MANAGER] },
+                ],
+            });
             const results = await service.findAll();
             const ids = results.map((r) => r.id);
             expect(ids).toContain(mgmtDef.id);
@@ -145,7 +151,10 @@ describe('ReportDefinitionService', () => {
         });
 
         it('staff context excludes management definitions', async () => {
-            testContextService.run(() => {}, { roles: [ROLE_STAFF] });
+            testContextService.run(() => {}, {
+                isOwner: false,
+                locations: [{ locationId: 1, roles: [ROLE_STAFF] }],
+            });
             const results = await service.findAll();
             const ids = results.map((r) => r.id);
             expect(ids).not.toContain(mgmtDef.id);
