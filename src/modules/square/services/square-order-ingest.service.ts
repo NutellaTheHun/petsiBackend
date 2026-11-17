@@ -18,6 +18,7 @@ import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
@@ -303,9 +304,9 @@ export class SquareOrderIngestService {
 
         let written: { orderId: number; lineMap: SquareOrderLineMap };
         try {
-            written = await this.asSystemWriter(
-                tenantId,
-                opts.actorUserId,
+            written = await runAsSquareSystemWriter(
+                this.requestContext,
+                { tenantId, actorUserId: opts.actorUserId },
                 () =>
                     existingOrder
                         ? this.updateOrder(existingOrder, existingLink!, plan)
@@ -358,33 +359,6 @@ export class SquareOrderIngestService {
     }
 
     /**
-     * Runs `fn` as the Square system writer: the connection's tenant, any of
-     * its locations, allowed to write Square-owned fields and lines.
-     */
-    private asSystemWriter<T>(
-        tenantId: number,
-        actorUserId: number | undefined,
-        fn: () => Promise<T>,
-    ): Promise<T> {
-        return this.requestContext.runWithContext(
-            {
-                tenantId,
-                // A system writer may write at any of the tenant's locations.
-                isOwner: true,
-                userId: actorUserId,
-                locations: undefined,
-                roles: undefined,
-                // No triggering user means a webhook-driven write
-                revisionActorType:
-                    actorUserId == null ? 'square_webhook' : undefined,
-                // May write the Square-owned fields and lines
-                squareSystemWriter: true,
-            },
-            fn,
-        );
-    }
-
-    /**
      * Square cancelled an imported order: the Petsi order becomes
      * `CANCELLED` (through `OrderService`, so it gets a revision) and its
      * pending unresolved lines are dismissed. Nothing else about the order
@@ -406,13 +380,16 @@ export class SquareOrderIngestService {
                 : null;
         if (order && order.status !== ORDER_STATUSES.CANCELLED) {
             try {
-                await this.asSystemWriter(tenantId, opts.actorUserId, () =>
-                    this.orderService.update(
-                        order.id,
-                        plainToInstance(UpdateOrderDto, {
-                            status: ORDER_STATUSES.CANCELLED,
-                        }),
-                    ),
+                await runAsSquareSystemWriter(
+                    this.requestContext,
+                    { tenantId, actorUserId: opts.actorUserId },
+                    () =>
+                        this.orderService.update(
+                            order.id,
+                            plainToInstance(UpdateOrderDto, {
+                                status: ORDER_STATUSES.CANCELLED,
+                            }),
+                        ),
                 );
             } catch (err) {
                 if (!(err instanceof ValidationException)) {

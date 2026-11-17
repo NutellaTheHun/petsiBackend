@@ -12,6 +12,7 @@ import { OrderService } from '../../orders/services/order.service';
 import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
@@ -301,19 +302,9 @@ export class SquareLineConversionService implements OnModuleInit {
         });
         const lineIds = placed.map((p) => p.row.id);
         try {
-            await this.requestContext.runWithContext(
-                {
-                    tenantId,
-                    // A system writer may write at any of the tenant's locations.
-                    isOwner: true,
-                    userId: actorUserId,
-                    locations: undefined,
-                    roles: undefined,
-                    revisionActorType:
-                        actorUserId == null ? 'square_webhook' : undefined,
-                    // May write the Square-owned fields and lines
-                    squareSystemWriter: true,
-                },
+            await runAsSquareSystemWriter(
+                this.requestContext,
+                { tenantId, actorUserId },
                 () =>
                     this.orderWriteHooks.runWithInTransactionHook(
                         order.id,
