@@ -218,7 +218,7 @@ describe('SquareOrderIngestService', () => {
 
         connection = await module
             .get(SquareTestUtil)
-            .seedConnection(P, tenant.id, {
+            .seedConnection(P, business, tenant, {
                 defaultOrderCategoryId: squareCategory.id,
             });
         await locationLinkRepo.save([

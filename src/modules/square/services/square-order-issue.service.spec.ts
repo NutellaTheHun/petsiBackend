@@ -158,7 +158,7 @@ describe('SquareOrderIssueService', () => {
         );
         connection = await module
             .get(SquareTestUtil)
-            .seedConnection(P, tenant.id);
+            .seedConnection(P, business, tenant);
         await locationLinkRepo.save({
             tenantId: tenant.id,
             squareLocationId: SQ_LOCATION,

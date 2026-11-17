@@ -7,6 +7,7 @@ import {
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from 'typeorm';
+import { Business } from '../../businesses/entities/business.entity';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 
 export const SQUARE_CONNECTION_STATUSES = [
@@ -19,19 +20,31 @@ export type SquareConnectionStatus =
     (typeof SQUARE_CONNECTION_STATUSES)[number];
 
 /**
- * A tenant's OAuth link to one Square seller. One per tenant, and a Square
- * merchant can belong to only one tenant (webhooks are routed by merchant id).
+ * A business's OAuth link to one Square seller. At most one per business, and
+ * a Square merchant can belong to only one connection (webhooks are routed by
+ * merchant id). `merchantId` never changes on a row once set.
  *
  * Never returned from an endpoint: the tokens must not reach any response,
- * DTO, log or revision snapshot. Map to `SquareConnectionStatusDto` instead.
+ * DTO, log or revision snapshot. Map to `SquareConnectionDto` instead.
  */
 @Entity()
 export class SquareConnection {
     @PrimaryGeneratedColumn()
     id: number;
 
-    /** Denormalized scalar column (not a relation), like other tenant-scoped entities. */
+    /** Set on create and never changed. At most one connection per business. */
     @Column({ unique: true })
+    businessId: number;
+
+    @ManyToOne(() => Business, { nullable: false, onDelete: 'RESTRICT' })
+    @JoinColumn({ name: 'businessId' })
+    business?: Business;
+
+    /**
+     * Interim and not unique: the link tables are still keyed by tenant and
+     * read it from the connection. Dropped when they key by connection.
+     */
+    @Column()
     tenantId: number;
 
     @Column({ unique: true })

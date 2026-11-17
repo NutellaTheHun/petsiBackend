@@ -54,7 +54,7 @@ describe('square location link controller (access + wiring)', () => {
             business,
             locations: [location],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
-        await module.get(SquareTestUtil).seedConnection(P, tenant.id);
+        await module.get(SquareTestUtil).seedConnection(P, business, tenant);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,

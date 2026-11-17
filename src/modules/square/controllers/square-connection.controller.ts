@@ -5,6 +5,8 @@ import {
     Get,
     HttpCode,
     HttpStatus,
+    Param,
+    ParseIntPipe,
     Patch,
     Post,
     UseGuards,
@@ -12,14 +14,15 @@ import {
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
-    ApiConflictResponse,
     ApiForbiddenResponse,
+    ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
     ApiTags,
 } from '@nestjs/swagger';
 import { SquareAuthorizeUrlDto } from '../dto/square-authorize-url.dto';
-import { SquareConnectionStatusDto } from '../dto/square-connection-status.dto';
+import { SquareAuthorizeDto } from '../dto/square-authorize.dto';
+import { SquareConnectionDto } from '../dto/square-connection.dto';
 import { UpdateSquareDefaultCategoryDto } from '../dto/update-square-default-category.dto';
 import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { SquareConnectionService } from '../services/square-connection.service';
@@ -31,7 +34,7 @@ import { SquareOAuthService } from '../services/square-oauth.service';
 @ApiForbiddenResponse({
     description: 'Caller is not an owner',
 })
-@Controller('square/connection')
+@Controller('square/connections')
 export class SquareConnectionController {
     constructor(
         private readonly connectionService: SquareConnectionService,
@@ -41,51 +44,61 @@ export class SquareConnectionController {
     @Get()
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
-        summary: "Returns the tenant's Square connection status (owners)",
+        summary:
+            'Lists the Square connections, one per business at most (owners)',
     })
-    @ApiOkResponse({ type: SquareConnectionStatusDto })
-    async getStatus(): Promise<SquareConnectionStatusDto> {
-        return this.connectionService.getStatusForCurrentTenant();
+    @ApiOkResponse({ type: SquareConnectionDto, isArray: true })
+    async list(): Promise<SquareConnectionDto[]> {
+        return this.connectionService.list();
     }
 
     @Post('authorize')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Starts connecting Square: returns the Square authorize URL to navigate to (owners)',
+            'Starts connecting a Square account to a business: returns the Square authorize URL to navigate to (owners)',
     })
     @ApiOkResponse({ type: SquareAuthorizeUrlDto })
-    async authorize(): Promise<SquareAuthorizeUrlDto> {
-        return this.oauthService.startForCurrentTenant();
+    @ApiBadRequestResponse({
+        description: 'VALIDATION_ERROR: the business does not exist',
+    })
+    async authorize(
+        @Body() dto: SquareAuthorizeDto,
+    ): Promise<SquareAuthorizeUrlDto> {
+        return this.oauthService.start(dto.businessId);
     }
 
-    @Delete()
+    @Delete(':id')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Disconnects Square: revokes access and keeps all mappings for a later reconnect (owners)',
+            'Disconnects one Square connection: revokes access and keeps all its mappings for a later reconnect (owners)',
     })
-    @ApiOkResponse({ type: SquareConnectionStatusDto })
-    @ApiConflictResponse({ description: 'SQUARE_NOT_CONNECTED' })
-    async disconnect(): Promise<SquareConnectionStatusDto> {
-        return this.connectionService.disconnectForCurrentTenant();
+    @ApiOkResponse({ type: SquareConnectionDto })
+    @ApiNotFoundResponse({ description: 'No connection with this id' })
+    async disconnect(
+        @Param('id', ParseIntPipe) id: number,
+    ): Promise<SquareConnectionDto> {
+        return this.connectionService.disconnect(id);
     }
 
-    @Patch('default-category')
+    @Patch(':id/default-category')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Sets or clears the order category stamped on imported orders (owners)',
+            "Sets or clears the order category stamped on this connection's imported orders (owners)",
     })
-    @ApiOkResponse({ type: SquareConnectionStatusDto })
+    @ApiOkResponse({ type: SquareConnectionDto })
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the category does not exist',
     })
-    @ApiConflictResponse({ description: 'SQUARE_NOT_CONNECTED' })
+    @ApiNotFoundResponse({ description: 'No connection with this id' })
     async setDefaultCategory(
+        @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareDefaultCategoryDto,
-    ): Promise<SquareConnectionStatusDto> {
-        return this.connectionService.setDefaultOrderCategoryForCurrentTenant(
+    ): Promise<SquareConnectionDto> {
+        return this.connectionService.setDefaultOrderCategory(
+            id,
             dto.orderCategoryId,
         );
     }

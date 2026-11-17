@@ -1,6 +1,7 @@
+import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { SquareError } from 'square';
+import { Square, SquareError } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
@@ -8,8 +9,6 @@ import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
     SquareReauthRequiredException,
@@ -27,37 +26,33 @@ describe('SquareConnection', () => {
     let module: TestingModule;
     let connectionRepo: Repository<SquareConnection>;
     let categoryRepo: Repository<OrderCategory>;
+    let businessRepo: Repository<Business>;
     let tenantRepo: Repository<Tenant>;
     let squareTestUtil: SquareTestUtil;
     let tenant: Tenant;
-    let otherTenant: Tenant;
     let business: Business;
+    let otherBusiness: Business;
     let testCtx: DatabaseTestContext;
     let connectionService: SquareConnectionService;
     let fake: FakeSquareClientFactory;
-    let requestContext: TestRequestContextService;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        businessRepo = categoryRepo.manager.getRepository(Business);
         squareTestUtil = module.get(SquareTestUtil);
         connectionService = module.get(SquareConnectionService);
         fake = module.get(SquareClientFactory);
-        requestContext = module.get(RequestContextService);
-        const locationTestUtil = module.get(LocationTestUtil);
-        tenant = await locationTestUtil.seedTenant(P);
-        otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
-        business = await seedBusiness(
-            categoryRepo.manager.getRepository(Business),
-            P,
-        );
+        tenant = await module.get(LocationTestUtil).seedTenant(P);
+        business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
     });
 
     afterAll(async () => {
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
-        await categoryRepo.manager.getRepository(Business).delete(business.id);
+        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
 
@@ -71,12 +66,13 @@ describe('SquareConnection', () => {
     });
 
     async function seed(
-        tenantId: number,
+        forBusiness: Business = business,
         overrides: Partial<SquareConnection> = {},
     ) {
         const connection = await squareTestUtil.seedConnection(
             P,
-            tenantId,
+            forBusiness,
+            tenant,
             overrides,
         );
         testCtx.addCleanupFunction(async () => {
@@ -93,7 +89,7 @@ describe('SquareConnection', () => {
         testCtx.addCleanupFunction(async () => {
             await categoryRepo.delete(category.id);
         });
-        const connection = await seed(tenant.id, {
+        const connection = await seed(business, {
             defaultOrderCategoryId: category.id,
         });
 
@@ -105,25 +101,103 @@ describe('SquareConnection', () => {
         expect(reloaded.defaultOrderCategoryId).toBeNull();
     });
 
-    it('allows one connection per tenant', async () => {
-        await seed(tenant.id);
+    it('allows one connection per business', async () => {
+        await seed(business);
         await expect(
-            squareTestUtil.seedConnection(`${P}-dup`, tenant.id),
+            squareTestUtil.seedConnection(`${P}-dup`, business, tenant),
         ).rejects.toThrow();
     });
 
-    it('rejects a merchant already linked to another tenant', async () => {
-        const first = await seed(tenant.id);
+    it('rejects a merchant already linked to another business', async () => {
+        const first = await seed(business);
         await expect(
-            squareTestUtil.seedConnection(P, otherTenant.id, {
+            squareTestUtil.seedConnection(P, otherBusiness, tenant, {
                 merchantId: first.merchantId,
             }),
         ).rejects.toThrow();
     });
 
+    it('lists every connection with its business, merchant name and status, and no tokens', async () => {
+        const a = await seed(business);
+        const b = await seed(otherBusiness, { status: 'needs_reauth' });
+
+        const list = await connectionService.list();
+        const ours = list.filter((c) => [a.id, b.id].includes(c.id));
+
+        expect(ours).toEqual(
+            expect.arrayContaining([
+                {
+                    id: a.id,
+                    businessId: business.id,
+                    businessName: business.name,
+                    merchantName: `${P}-business`,
+                    status: 'connected',
+                    defaultOrderCategoryId: null,
+                },
+                expect.objectContaining({
+                    id: b.id,
+                    businessId: otherBusiness.id,
+                    status: 'needs_reauth',
+                }),
+            ]),
+        );
+        expect(ours).toHaveLength(2);
+        expect(JSON.stringify(ours)).not.toMatch(/token/i);
+    });
+
+    it('404s an unknown connection id', async () => {
+        await expect(connectionService.getById(9_999_999)).rejects.toThrow(
+            NotFoundException,
+        );
+        await expect(connectionService.disconnect(9_999_999)).rejects.toThrow(
+            NotFoundException,
+        );
+        await expect(
+            connectionService.setDefaultOrderCategory(9_999_999, null),
+        ).rejects.toThrow(NotFoundException);
+    });
+
+    describe('disconnect', () => {
+        it('revokes by merchant and disconnects only that connection', async () => {
+            const target = await seed(business);
+            const other = await seed(otherBusiness);
+            const revokeToken = jest.fn(
+                (): Promise<Square.RevokeTokenResponse> =>
+                    Promise.resolve({ success: true }),
+            );
+            fake.appApi.oAuth.revokeToken = revokeToken;
+
+            const dto = await connectionService.disconnect(target.id);
+
+            expect(dto).toMatchObject({
+                id: target.id,
+                status: 'disconnected',
+            });
+            expect(revokeToken).toHaveBeenCalledTimes(1);
+            expect(revokeToken).toHaveBeenCalledWith(
+                expect.objectContaining({ merchantId: target.merchantId }),
+                expect.anything(),
+            );
+            expect(
+                await connectionRepo.findOneByOrFail({ id: target.id }),
+            ).toMatchObject({
+                status: 'disconnected',
+                accessToken: null,
+                refreshToken: null,
+                merchantId: target.merchantId,
+            });
+            expect(
+                await connectionRepo.findOneByOrFail({ id: other.id }),
+            ).toMatchObject({
+                status: 'connected',
+                accessToken: other.accessToken,
+            });
+        });
+    });
+
     describe('callTenant', () => {
         it('sets needs_reauth when Square returns 401, and refuses later calls without calling Square', async () => {
-            const connection = await seed(tenant.id);
+            const connection = await seed();
             const list = jest.fn(() =>
                 Promise.reject(
                     new SquareError({
@@ -167,7 +241,7 @@ describe('SquareConnection', () => {
         });
 
         it('leaves the connection connected on other Square failures', async () => {
-            const connection = await seed(tenant.id);
+            const connection = await seed();
             fake.tenantApi.locations.list = () =>
                 Promise.reject(new SquareError({ statusCode: 500 }));
 
@@ -183,8 +257,8 @@ describe('SquareConnection', () => {
         });
 
         it('does not revive a disconnected connection', async () => {
-            const connection = await seed(tenant.id);
-            await connectionService.markDisconnected(tenant.id);
+            const connection = await seed();
+            await connectionService.markDisconnected(connection.id);
 
             await connectionService.markNeedsReauth(connection);
 
@@ -192,15 +266,6 @@ describe('SquareConnection', () => {
                 (await connectionRepo.findOneByOrFail({ id: connection.id }))
                     .status,
             ).toBe('disconnected');
-        });
-
-        it('reports needs_reauth through the status endpoint', async () => {
-            await seed(tenant.id, { status: 'needs_reauth' });
-            requestContext.setContext({ tenantId: tenant.id });
-
-            await expect(
-                connectionService.getStatusForCurrentTenant(),
-            ).resolves.toMatchObject({ status: 'needs_reauth' });
         });
     });
 });

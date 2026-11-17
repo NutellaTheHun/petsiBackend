@@ -1,29 +1,36 @@
 import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { Square } from 'square';
 import * as request from 'supertest';
 import { Repository } from 'typeorm';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
+import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareOAuthState } from '../entities/square-oauth-state.entity';
+import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareTestUtil } from '../utils/square-test.util';
 
 const P = `t${Date.now()}`;
 
-describe('square connection controller (status + access)', () => {
+describe('square connection controller (access)', () => {
     let app: INestApplication;
+    let fake: FakeSquareClientFactory;
     let connectionRepo: Repository<SquareConnection>;
+    let stateRepo: Repository<SquareOAuthState>;
     let tenantRepo: Repository<Tenant>;
-    let squareTestUtil: SquareTestUtil;
-    let testCtx: DatabaseTestContext;
+    let businessRepo: Repository<Business>;
 
     let tenant: Tenant;
+    let business: Business;
     let location: Location;
+    let connection: SquareConnection;
     let currentUser: TestUser | undefined;
 
     const owner = (): TestUser => ({
@@ -34,14 +41,20 @@ describe('square connection controller (status + access)', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
+        fake = module.get(SquareClientFactory);
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
+        stateRepo = module.get(getRepositoryToken(SquareOAuthState));
         tenantRepo = module.get(getRepositoryToken(Tenant));
-        squareTestUtil = module.get(SquareTestUtil);
+        businessRepo = tenantRepo.manager.getRepository(Business);
 
         ({
             tenant,
+            business,
             locations: [location],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
+        connection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, business, tenant);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -49,89 +62,119 @@ describe('square connection controller (status + access)', () => {
     });
 
     afterAll(async () => {
+        await stateRepo.delete({ businessId: business.id });
+        await connectionRepo.delete(connection.id);
         await tenantRepo.delete(tenant.id);
+        await businessRepo.delete(business.id);
         await app.close();
     });
 
     beforeEach(() => {
-        testCtx = new DatabaseTestContext();
+        fake.reset();
+        fake.appApi.oAuth.revokeToken =
+            (): Promise<Square.RevokeTokenResponse> =>
+                Promise.resolve({ success: true });
         currentUser = owner();
     });
 
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
-    });
-
-    const getStatus = () =>
-        request(app.getHttpServer()).get('/square/connection');
-
-    it('returns not_connected for a tenant with no connection', async () => {
-        const res = await getStatus();
-        expect(res.status).toBe(200);
-        expect(res.body).toEqual({
-            status: 'not_connected',
-            businessName: null,
-            defaultOrderCategoryId: null,
-        });
-    });
-
-    it('returns status and business name, and no token fields', async () => {
-        const connection = await squareTestUtil.seedConnection(P, tenant.id, {
-            status: 'needs_reauth',
-        });
-        testCtx.addCleanupFunction(async () => {
-            await connectionRepo.delete(connection.id);
-        });
-
-        const res = await getStatus();
-        expect(res.status).toBe(200);
-        expect(res.body).toEqual({
-            status: 'needs_reauth',
-            businessName: `${P}-business`,
-            defaultOrderCategoryId: null,
-        });
-        expect(res.text).not.toMatch(/token/i);
-    });
-
-    // Every owner route: start, disconnect, default category, status
-    const adminRoutes = [
-        ['GET /square/connection', () => getStatus()],
+    // Every owner route
+    const ownerRoutes = [
         [
-            'POST /square/connection/authorize',
+            'GET /square/connections',
+            () => request(app.getHttpServer()).get('/square/connections'),
+        ],
+        [
+            'POST /square/connections/authorize',
             () =>
-                request(app.getHttpServer()).post(
-                    '/square/connection/authorize',
+                request(app.getHttpServer())
+                    .post('/square/connections/authorize')
+                    .send({ businessId: business.id }),
+        ],
+        [
+            'DELETE /square/connections/:id',
+            () =>
+                request(app.getHttpServer()).delete(
+                    `/square/connections/${connection.id}`,
                 ),
         ],
         [
-            'DELETE /square/connection',
-            () => request(app.getHttpServer()).delete('/square/connection'),
-        ],
-        [
-            'PATCH /square/connection/default-category',
+            'PATCH /square/connections/:id/default-category',
             () =>
                 request(app.getHttpServer())
-                    .patch('/square/connection/default-category')
+                    .patch(
+                        `/square/connections/${connection.id}/default-category`,
+                    )
                     .send({ orderCategoryId: null }),
         ],
     ] as const;
 
-    describe.each(adminRoutes)('%s', (_route, send) => {
-        it('rejects a location admin who is not an owner with 403', async () => {
-            currentUser = {
-                tenantId: tenant.id,
-                isOwner: false,
-                locations: [{ locationId: location.id, roles: ['admin'] }],
-            };
-            const res = await send();
-            expect(res.status).toBe(403);
-        });
+    describe.each(ownerRoutes)('%s', (_route, send) => {
+        it.each(['admin', 'manager'])(
+            'rejects a location %s who is not an owner with 403',
+            async (role) => {
+                currentUser = {
+                    tenantId: tenant.id,
+                    isOwner: false,
+                    locations: [{ locationId: location.id, roles: [role] }],
+                };
+                const res = await send();
+                expect(res.status).toBe(403);
+            },
+        );
 
         it('rejects an unauthenticated request with 401', async () => {
             currentUser = undefined;
             const res = await send();
             expect(res.status).toBe(401);
         });
+
+        it('lets the owner through', async () => {
+            const res = await send();
+            expect(res.status).toBe(200);
+        });
+    });
+
+    it('lists the connection with its business and no token fields', async () => {
+        const res = await request(app.getHttpServer()).get(
+            '/square/connections',
+        );
+        expect(res.status).toBe(200);
+        expect(res.body).toContainEqual({
+            id: connection.id,
+            businessId: business.id,
+            businessName: business.name,
+            merchantName: `${P}-business`,
+            status: expect.any(String) as unknown,
+            defaultOrderCategoryId: null,
+        });
+        expect(res.text).not.toMatch(/token/i);
+    });
+
+    it('404s an unknown connection id', async () => {
+        const disconnect = await request(app.getHttpServer()).delete(
+            '/square/connections/9999999',
+        );
+        expect(disconnect.status).toBe(404);
+        const category = await request(app.getHttpServer())
+            .patch('/square/connections/9999999/default-category')
+            .send({ orderCategoryId: null });
+        expect(category.status).toBe(404);
+    });
+
+    it('rejects authorize for a business that does not exist', async () => {
+        const res = await request(app.getHttpServer())
+            .post('/square/connections/authorize')
+            .send({ businessId: 9_999_999 });
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+
+    it('rejects authorize without a business id as an invalid request', async () => {
+        const res = await request(app.getHttpServer())
+            .post('/square/connections/authorize')
+            .send({});
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'INVALID_REQUEST' });
     });
 
     it('lets the OAuth callback through without a user', async () => {

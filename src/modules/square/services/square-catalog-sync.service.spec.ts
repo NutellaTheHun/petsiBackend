@@ -203,7 +203,7 @@ describe('Square catalog sync', () => {
         ]);
         connection = await module
             .get(SquareTestUtil)
-            .seedConnection(P, tenant.id);
+            .seedConnection(P, business, tenant);
     });
 
     afterAll(async () => {

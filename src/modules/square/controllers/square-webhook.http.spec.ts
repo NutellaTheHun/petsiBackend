@@ -74,6 +74,7 @@ describe('Square webhook endpoint (HTTP)', () => {
 
     let tenant: Tenant;
     let business: Business;
+    let reauthBusiness: Business;
     let reauthTenant: Tenant;
     let location: Location;
     let connection: SquareConnection;
@@ -227,6 +228,11 @@ describe('Square webhook endpoint (HTTP)', () => {
             P,
         );
         reauthTenant = await locationUtil.seedTenant(`${P}-reauth`);
+        reauthBusiness = await seedBusiness(
+            sizeRepo.manager.getRepository(Business),
+            P,
+            'reauth-business',
+        );
         ({
             locations: [location],
         } = await locationUtil.seedLocations(P, tenant, 1, business));
@@ -245,12 +251,13 @@ describe('Square webhook endpoint (HTTP)', () => {
         );
 
         const squareTestUtil = module.get(SquareTestUtil);
-        connection = await squareTestUtil.seedConnection(P, tenant.id, {
+        connection = await squareTestUtil.seedConnection(P, business, tenant, {
             catalogSyncedAt: CATALOG_CURSOR,
         });
         reauthConnection = await squareTestUtil.seedConnection(
             P,
-            reauthTenant.id,
+            reauthBusiness,
+            reauthTenant,
             { status: 'needs_reauth' },
         );
         await locationLinkRepo.save(
@@ -292,7 +299,9 @@ describe('Square webhook endpoint (HTTP)', () => {
         await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
         await tenantRepo.delete([tenant.id, reauthTenant.id]);
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
+        await sizeRepo.manager
+            .getRepository(Business)
+            .delete([business.id, reauthBusiness.id]);
         await app.close();
     });
 
@@ -573,8 +582,11 @@ describe('Square webhook endpoint (HTTP)', () => {
     });
 
     describe('oauth.authorization.revoked', () => {
-        it('disconnects the tenant and keeps its link tables, even when it needs reauth', async () => {
-            for (const target of [connection, reauthConnection]) {
+        it('disconnects only the matching connection and keeps its link tables, even when it needs reauth', async () => {
+            for (const [target, other] of [
+                [connection, reauthConnection],
+                [reauthConnection, connection],
+            ]) {
                 await post(
                     envelope(target.merchantId, 'oauth.authorization.revoked', {
                         revocation: {
@@ -592,6 +604,15 @@ describe('Square webhook endpoint (HTTP)', () => {
                     accessToken: null,
                     refreshToken: null,
                 });
+                if (other === reauthConnection) {
+                    // The other merchant's connection is untouched
+                    expect(
+                        await connectionRepo.findOneByOrFail({ id: other.id }),
+                    ).toMatchObject({
+                        status: 'needs_reauth',
+                        accessToken: other.accessToken,
+                    });
+                }
                 expect(
                     await locationLinkRepo.count({
                         where: { tenantId: target.tenantId },

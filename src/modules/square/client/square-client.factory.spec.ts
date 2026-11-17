@@ -2,6 +2,8 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -23,6 +25,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
     let tenantRepo: Repository<Tenant>;
     let squareTestUtil: SquareTestUtil;
     let tenant: Tenant;
+    let business: Business;
     let testCtx: DatabaseTestContext;
 
     beforeAll(async () => {
@@ -32,10 +35,15 @@ describe('SquareClientFactory (faked at client construction)', () => {
         tenantRepo = module.get(getRepositoryToken(Tenant));
         squareTestUtil = module.get(SquareTestUtil);
         tenant = await module.get(LocationTestUtil).seedTenant(P);
+        business = await seedBusiness(
+            tenantRepo.manager.getRepository(Business),
+            P,
+        );
     });
 
     afterAll(async () => {
         await tenantRepo.delete(tenant.id);
+        await tenantRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 
@@ -51,7 +59,8 @@ describe('SquareClientFactory (faked at client construction)', () => {
     async function seed(overrides: Partial<SquareConnection> = {}) {
         const connection = await squareTestUtil.seedConnection(
             P,
-            tenant.id,
+            business,
+            tenant,
             overrides,
         );
         testCtx.addCleanupFunction(async () => {

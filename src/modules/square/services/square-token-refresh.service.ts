@@ -18,7 +18,7 @@ import { SquareTokenCryptoService } from './square-token-crypto.service';
 /** Access tokens expiring within this window are refreshed. */
 export const SQUARE_REFRESH_WINDOW_DAYS = 7;
 
-/** Tenant ids per outcome of one refresh run. */
+/** Connection ids per outcome of one refresh run. */
 export interface SquareTokenRefreshResult {
     refreshed: number[];
     needsReauth: number[];
@@ -29,7 +29,7 @@ export interface SquareTokenRefreshResult {
 /**
  * Keeps OAuth access tokens (30-day lifetime) valid. Code-flow refresh tokens
  * don't expire until access is revoked, so a rejected refresh means the
- * tenant has to reconnect.
+ * owner has to reconnect that business.
  */
 @Injectable()
 export class SquareTokenRefreshService {
@@ -78,19 +78,19 @@ export class SquareTokenRefreshService {
         for (const connection of connections) {
             try {
                 await this.refresh(connection);
-                result.refreshed.push(connection.tenantId);
+                result.refreshed.push(connection.id);
             } catch (err) {
                 if (isRejectedGrant(err)) {
                     await this.connectionService.markNeedsReauth(connection);
-                    result.needsReauth.push(connection.tenantId);
+                    result.needsReauth.push(connection.id);
                     continue;
                 }
-                result.failed.push(connection.tenantId);
+                result.failed.push(connection.id);
                 // No request, so the global filter never sees this. The
                 // converted message carries only status and Square error codes.
                 const converted = toSquareAppException(err);
                 this.logger.warn(
-                    { tenantId: connection.tenantId },
+                    { connectionId: connection.id },
                     `Square token refresh failed: ${
                         converted instanceof Error
                             ? converted.message

@@ -4,6 +4,8 @@ import { PinoLogger } from 'nestjs-pino';
 import { Square, SquareError } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
@@ -35,8 +37,9 @@ describe('SquareTokenRefreshService', () => {
     let tenantRepo: Repository<Tenant>;
     let tokenCrypto: SquareTokenCryptoService;
     let squareTestUtil: SquareTestUtil;
-    let tenantA: Tenant;
-    let tenantB: Tenant;
+    let tenant: Tenant;
+    let businessA: Business;
+    let businessB: Business;
     let testCtx: DatabaseTestContext;
 
     beforeAll(async () => {
@@ -48,12 +51,17 @@ describe('SquareTokenRefreshService', () => {
         tokenCrypto = module.get(SquareTokenCryptoService);
         squareTestUtil = module.get(SquareTestUtil);
         const locationTestUtil = module.get(LocationTestUtil);
-        tenantA = await locationTestUtil.seedTenant(`${P}-a`);
-        tenantB = await locationTestUtil.seedTenant(`${P}-b`);
+        tenant = await locationTestUtil.seedTenant(P);
+        const businessRepo = tenantRepo.manager.getRepository(Business);
+        businessA = await seedBusiness(businessRepo, P, 'business-a');
+        businessB = await seedBusiness(businessRepo, P, 'business-b');
     });
 
     afterAll(async () => {
-        await tenantRepo.delete([tenantA.id, tenantB.id]);
+        await tenantRepo.delete(tenant.id);
+        await tenantRepo.manager
+            .getRepository(Business)
+            .delete([businessA.id, businessB.id]);
         await module.close();
     });
 
@@ -70,12 +78,13 @@ describe('SquareTokenRefreshService', () => {
     /** Tokens are `${prefix}-access-token` / `${prefix}-refresh-token`. */
     async function seed(
         prefix: string,
-        tenantId: number,
+        business: Business,
         expiresInDays: number,
     ) {
         const connection = await squareTestUtil.seedConnection(
             prefix,
-            tenantId,
+            business,
+            tenant,
             {
                 accessTokenExpiresAt: new Date(
                     Date.now() + expiresInDays * DAY,
@@ -121,14 +130,14 @@ describe('SquareTokenRefreshService', () => {
         connectionRepo.findOneByOrFail({ id: connection.id });
 
     it('refreshes a connection expiring within 7 days and leaves a later one alone', async () => {
-        const soon = await seed(`${P}-soon`, tenantA.id, 3);
-        const later = await seed(`${P}-later`, tenantB.id, 20);
+        const soon = await seed(`${P}-soon`, businessA, 3);
+        const later = await seed(`${P}-later`, businessB, 20);
         const obtainToken = stubObtainToken();
 
         const result = await service.refreshExpiring();
 
-        expect(result.refreshed).toContain(tenantA.id);
-        expect(result.refreshed).not.toContain(tenantB.id);
+        expect(result.refreshed).toContain(soon.id);
+        expect(result.refreshed).not.toContain(later.id);
         expect(obtainToken).toHaveBeenCalledWith({
             clientId: SQUARE_TEST_CONFIG.applicationId,
             clientSecret: expect.any(String) as unknown,
@@ -158,7 +167,7 @@ describe('SquareTokenRefreshService', () => {
     });
 
     it('refreshes an already-expired token and stores a rotated refresh token', async () => {
-        const expired = await seed(`${P}-expired`, tenantA.id, -2);
+        const expired = await seed(`${P}-expired`, businessA, -2);
         fake.appApi.oAuth.obtainToken = () =>
             Promise.resolve({
                 accessToken: `${P}-rotated-access`,
@@ -174,17 +183,17 @@ describe('SquareTokenRefreshService', () => {
         );
     });
 
-    it('sets needs_reauth on a 401 while another tenant still refreshes', async () => {
-        const failing = await seed(`${P}-revoked`, tenantA.id, 1);
-        const ok = await seed(`${P}-ok`, tenantB.id, 1);
+    it('sets needs_reauth on a 401 while another connection still refreshes', async () => {
+        const failing = await seed(`${P}-revoked`, businessA, 1);
+        const ok = await seed(`${P}-ok`, businessB, 1);
         stubObtainToken({
             [`${P}-revoked`]: squareError(401, 'UNAUTHORIZED', 'revoked'),
         });
 
         const result = await service.refreshExpiring();
 
-        expect(result.needsReauth).toContain(tenantA.id);
-        expect(result.refreshed).toContain(tenantB.id);
+        expect(result.needsReauth).toContain(failing.id);
+        expect(result.refreshed).toContain(ok.id);
         const failed = await reload(failing);
         expect(failed.status).toBe('needs_reauth');
         expect(failed.accessToken).toBe(failing.accessToken);
@@ -194,7 +203,7 @@ describe('SquareTokenRefreshService', () => {
     });
 
     it('sets needs_reauth on a 400 invalid_grant', async () => {
-        const failing = await seed(`${P}-grant`, tenantA.id, 1);
+        const failing = await seed(`${P}-grant`, businessA, 1);
         stubObtainToken({
             [`${P}-grant`]: squareError(400, 'invalid_grant', 'bad grant'),
         });
@@ -206,7 +215,7 @@ describe('SquareTokenRefreshService', () => {
 
     it('leaves the connection connected on a transient failure and logs no tokens or details', async () => {
         const warn = jest.spyOn(PinoLogger.prototype, 'warn');
-        const connection = await seed(`${P}-flaky`, tenantA.id, 1);
+        const connection = await seed(`${P}-flaky`, businessA, 1);
         stubObtainToken({
             [`${P}-flaky`]: squareError(
                 503,
@@ -217,7 +226,7 @@ describe('SquareTokenRefreshService', () => {
 
         const result = await service.refreshExpiring();
 
-        expect(result.failed).toContain(tenantA.id);
+        expect(result.failed).toContain(connection.id);
         const reloaded = await reload(connection);
         expect(reloaded.status).toBe('connected');
         expect(reloaded.accessToken).toBe(connection.accessToken);
@@ -225,7 +234,8 @@ describe('SquareTokenRefreshService', () => {
         const logged = JSON.stringify(
             warn.mock.calls.filter(
                 ([obj]) =>
-                    (obj as { tenantId?: number }).tenantId === tenantA.id,
+                    (obj as { connectionId?: number }).connectionId ===
+                    connection.id,
             ),
         );
         expect(logged).toContain('SERVICE_UNAVAILABLE');
@@ -237,7 +247,8 @@ describe('SquareTokenRefreshService', () => {
     it('skips connections that are not connected', async () => {
         const connection = await squareTestUtil.seedConnection(
             `${P}-reauth`,
-            tenantA.id,
+            businessA,
+            tenant,
             {
                 status: 'needs_reauth',
                 accessTokenExpiresAt: new Date(Date.now() + DAY),

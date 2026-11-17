@@ -71,9 +71,7 @@ export class SquareWebhookService {
         // Revocation is honoured whatever the connection's state
         if (event.kind === 'revoked') {
             if (connection.status !== 'disconnected') {
-                await this.connectionService.markDisconnected(
-                    connection.tenantId,
-                );
+                await this.connectionService.markDisconnected(connection.id);
             }
             return 'processed';
         }

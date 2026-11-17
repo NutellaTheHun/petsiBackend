@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Business } from '../businesses/entities/business.entity';
 import { Location } from '../locations/entities/location.entity';
 import { MenuItemSize } from '../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
@@ -77,6 +78,7 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
             MenuItemSize,
             OrderCategory,
             Location,
+            Business,
         ]),
         // No default secret: SquareOAuthStateService passes its own on each call
         JwtModule.register({}),
