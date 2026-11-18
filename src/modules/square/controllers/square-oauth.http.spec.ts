@@ -145,7 +145,7 @@ describe('square OAuth connect flow (HTTP)', () => {
         );
         fake.appApi.oAuth.obtainToken = obtainToken;
         fake.appApi.oAuth.revokeToken = revokeToken;
-        fake.tenantApi.merchants.get = getMerchant;
+        fake.sellerApi.merchants.get = getMerchant;
         const searchCatalog = jest.fn(
             (): Promise<Square.SearchCatalogObjectsResponse> =>
                 Promise.resolve({
@@ -172,8 +172,8 @@ describe('square OAuth connect flow (HTTP)', () => {
                     latestTime: '2026-10-28T00:00:00.000Z',
                 }),
         );
-        fake.tenantApi.locations.list = listLocations;
-        fake.tenantApi.catalog.search = searchCatalog;
+        fake.sellerApi.locations.list = listLocations;
+        fake.sellerApi.catalog.search = searchCatalog;
         return {
             obtainToken,
             getMerchant,
@@ -283,7 +283,7 @@ describe('square OAuth connect flow (HTTP)', () => {
                 '2026-11-27T00:00:00.000Z',
             );
             // The merchant profile and both syncs used the new token
-            expect(fake.tenantAccessTokens).toEqual([
+            expect(fake.sellerAccessTokens).toEqual([
                 `${P}-access`,
                 `${P}-access`,
                 `${P}-access`,

@@ -225,7 +225,7 @@ describe('Square catalog sync', () => {
         ...pages: Square.CatalogObject[][]
     ): Square.SearchCatalogObjectsRequest[] {
         const requests: Square.SearchCatalogObjectsRequest[] = [];
-        fake.tenantApi.catalog.search = (req) => {
+        fake.sellerApi.catalog.search = (req) => {
             requests.push(req);
             const index = req.cursor ? Number(req.cursor) : 0;
             return Promise.resolve({
@@ -356,7 +356,7 @@ describe('Square catalog sync', () => {
             connectionId: connection.id,
         });
         // The same Square ids under the other connection: new rows, no clash
-        fake.tenantApi.catalog.search = () =>
+        fake.sellerApi.catalog.search = () =>
             Promise.resolve({
                 objects: [pies(), pie(), box()],
                 latestTime: '2026-11-01T00:00:00.000Z',

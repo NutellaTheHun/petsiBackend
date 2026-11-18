@@ -9,7 +9,6 @@ import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareCatalogDto } from '../dto/square-catalog.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
@@ -25,11 +24,10 @@ describe('square catalog controller (access + wiring)', () => {
     let hintRepo: Repository<SquareItemHint>;
     let variationRepo: Repository<SquareVariationLink>;
     let modifierRepo: Repository<SquareModifierLink>;
-    let tenantRepo: Repository<Tenant>;
     let connectionRepo: Repository<SquareConnection>;
+    let locationTestUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let otherBusiness: Business;
     let location: Location;
@@ -54,19 +52,17 @@ describe('square catalog controller (access + wiring)', () => {
         hintRepo = module.get(getRepositoryToken(SquareItemHint));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
-        const locationTestUtil = module.get(LocationTestUtil);
+        locationTestUtil = module.get(LocationTestUtil);
         ({
-            tenant,
             business,
             locations: [location],
         } = await locationTestUtil.seedLocations(P, undefined, 1));
         ({
             business: otherBusiness,
             locations: [otherLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, tenant, 1));
+        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
         const squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P, business);
         otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);
@@ -79,9 +75,8 @@ describe('square catalog controller (access + wiring)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        // Locations cascade with their tenant
-        await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager
+        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
+        await connectionRepo.manager
             .getRepository(Business)
             .delete([business.id, otherBusiness.id]);
         await app.close();

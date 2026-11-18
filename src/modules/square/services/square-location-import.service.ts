@@ -143,7 +143,7 @@ export class SquareLocationImportService {
         query: Square.SearchOrdersQuery,
         cursor: string | undefined,
     ): Promise<Square.SearchOrdersResponse> {
-        return this.connectionService.callTenant(connection, (api) =>
+        return this.connectionService.callSeller(connection, (api) =>
             api.orders.search({
                 locationIds: [link.squareLocationId],
                 cursor,

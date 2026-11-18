@@ -140,7 +140,7 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
         let squareOrder: Square.Order;
 
         it('reaches Square with the connection', async () => {
-            const { merchant } = await connectionService.callTenant(
+            const { merchant } = await connectionService.callSeller(
                 connection,
                 (api) => api.merchants.get({ merchantId: 'me' }),
             );
@@ -181,14 +181,14 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
 
         it('finds a real pickup or delivery order', async () => {
             if (ORDER_ID) {
-                const { order } = await connectionService.callTenant(
+                const { order } = await connectionService.callSeller(
                     connection,
                     (api) => api.orders.get({ orderId: ORDER_ID }),
                 );
                 expect(order).toBeDefined();
                 squareOrder = order!;
             } else {
-                const { orders } = await connectionService.callTenant(
+                const { orders } = await connectionService.callSeller(
                     connection,
                     (api) =>
                         api.orders.search({

@@ -10,7 +10,6 @@ import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareOAuthState } from '../entities/square-oauth-state.entity';
@@ -25,18 +24,16 @@ describe('square connection controller (access)', () => {
     let fake: FakeSquareClientFactory;
     let connectionRepo: Repository<SquareConnection>;
     let stateRepo: Repository<SquareOAuthState>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let squareTestUtil: SquareTestUtil;
+    let locationTestUtil: LocationTestUtil;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let connection: SquareConnection;
     let currentUser: TestUser | undefined;
 
     const owner = (): TestUser => ({
-        tenantId: tenant.id,
         isOwner: true,
         locations: [],
     });
@@ -46,14 +43,13 @@ describe('square connection controller (access)', () => {
         fake = module.get(SquareClientFactory);
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         stateRepo = module.get(getRepositoryToken(SquareOAuthState));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        businessRepo = tenantRepo.manager.getRepository(Business);
+        businessRepo = connectionRepo.manager.getRepository(Business);
+        locationTestUtil = module.get(LocationTestUtil);
 
         ({
-            tenant,
             business,
             locations: [location],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, undefined, 1));
         squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P, business);
 
@@ -65,7 +61,7 @@ describe('square connection controller (access)', () => {
     afterAll(async () => {
         await stateRepo.delete({ businessId: business.id });
         await connectionRepo.delete(connection.id);
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [location]);
         await businessRepo.delete(business.id);
         await app.close();
     });
@@ -114,7 +110,6 @@ describe('square connection controller (access)', () => {
             'rejects a location %s who is not an owner with 403',
             async (role) => {
                 currentUser = {
-                    tenantId: tenant.id,
                     isOwner: false,
                     locations: [{ locationId: location.id, roles: [role] }],
                 };

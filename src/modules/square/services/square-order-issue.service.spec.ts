@@ -4,8 +4,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
-import { atTenantLocations } from '../../../test/at-tenant-locations';
+import { In, Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -16,7 +15,6 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { Order } from '../../orders/entities/order.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
@@ -76,11 +74,9 @@ describe('SquareOrderIssueService', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
+    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let otherLocation: Location;
@@ -110,7 +106,7 @@ describe('SquareOrderIssueService', () => {
                 },
             }),
         );
-        fake.tenantApi.orders.get = get;
+        fake.sellerApi.orders.get = get;
         return get;
     };
 
@@ -129,8 +125,7 @@ describe('SquareOrderIssueService', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
+        locationUtil = module.get(LocationTestUtil);
 
         // The catalog and the locations share one business: an order's items
         // must be in its location's business.
@@ -139,7 +134,6 @@ describe('SquareOrderIssueService', () => {
             P,
         );
         ({
-            tenant,
             locations: [location, otherLocation],
         } = await module
             .get(LocationTestUtil)
@@ -182,8 +176,7 @@ describe('SquareOrderIssueService', () => {
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
+        await locationUtil.deleteLocations(P, [location, otherLocation]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -203,7 +196,7 @@ describe('SquareOrderIssueService', () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: In([location.id, otherLocation.id]),
             });
         });
     });
@@ -280,7 +273,7 @@ describe('SquareOrderIssueService', () => {
 
         it('keeps the issue open when the order is still rejected', async () => {
             const { order, issue } = await seedRejectedOrder();
-            fake.tenantApi.orders.get = () =>
+            fake.sellerApi.orders.get = () =>
                 Promise.resolve({ order: { ...order, version: 2 } });
             asManager();
 

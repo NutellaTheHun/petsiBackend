@@ -11,7 +11,6 @@ import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareAttentionDto } from '../dto/square-attention.dto';
 import {
     SquareUnresolvedLineDto,
@@ -39,12 +38,10 @@ describe('square unresolved line + attention controllers (location scope + wirin
     let issueRepo: Repository<SquareOrderIssue>;
     let variationRepo: Repository<SquareVariationLink>;
     let modifierRepo: Repository<SquareModifierLink>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
+    let locationTestUtil: LocationTestUtil;
 
-    let tenant: Tenant;
     let business: Business;
     let connection: SquareConnection;
     let otherBusiness: Business;
@@ -64,12 +61,10 @@ describe('square unresolved line + attention controllers (location scope + wirin
         issueRepo = module.get(getRepositoryToken(SquareOrderIssue));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
+        locationTestUtil = module.get(LocationTestUtil);
 
         ({
-            tenant,
             business,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
@@ -77,7 +72,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
             .get(SquareTestUtil)
             .seedConnection(P, business);
         otherBusiness = await seedBusiness(
-            tenantRepo.manager.getRepository(Business),
+            connectionRepo.manager.getRepository(Business),
             P,
             'other-business',
         );
@@ -93,9 +88,8 @@ describe('square unresolved line + attention controllers (location scope + wirin
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await locationRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager
+        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
+        await connectionRepo.manager
             .getRepository(Business)
             .delete([business.id, otherBusiness.id]);
         await app.close();

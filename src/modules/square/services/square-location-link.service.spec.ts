@@ -11,7 +11,6 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
@@ -30,7 +29,6 @@ describe('Square location links', () => {
     let linkRepo: Repository<SquareLocationLink>;
     let locationRepo: Repository<Location>;
     let connectionRepo: Repository<SquareConnection>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let business: Business;
     let otherBusiness: Business;
@@ -40,12 +38,15 @@ describe('Square location links', () => {
     let requestContext: TestRequestContextService;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let connection: SquareConnection;
     let otherConnection: SquareConnection;
     // Petsi locations: one unique name, two sharing a name (ambiguous)
     let downtown: Location;
     let foreignLocation: Location;
+    // Seeded only to give the other locations their (interim) scope
+    let anchor: Location;
+    let scope: ReturnType<LocationTestUtil['locationScopeOf']>;
+    let locationTestUtil: LocationTestUtil;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
@@ -53,7 +54,6 @@ describe('Square location links', () => {
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
         locationRepo = module.get(getRepositoryToken(Location));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, `${P}-other`);
@@ -62,24 +62,27 @@ describe('Square location links', () => {
         importService = module.get(SquareLocationImportService);
         requestContext = module.get(RequestContextService);
 
-        const locationTestUtil = module.get(LocationTestUtil);
-        tenant = await locationTestUtil.seedTenant(P);
+        locationTestUtil = module.get(LocationTestUtil);
+        ({
+            locations: [anchor],
+        } = await locationTestUtil.seedLocations(P, undefined, 1, business));
+        scope = locationTestUtil.locationScopeOf(anchor);
         downtown = await locationRepo.save({
-            tenantId: tenant.id,
+            ...scope,
             businessId: business.id,
             name: `${P} Downtown`,
         });
         await locationRepo.save([
-            { tenantId: tenant.id, businessId: business.id, name: `${P} Twin` },
+            { ...scope, businessId: business.id, name: `${P} Twin` },
             {
-                tenantId: tenant.id,
+                ...scope,
                 businessId: business.id,
                 name: `${P}  twin `,
             },
         ]);
         // Same name as `downtown`, but another business's: never a candidate
         foreignLocation = await locationRepo.save({
-            tenantId: tenant.id,
+            ...scope,
             businessId: otherBusiness.id,
             name: `${P} Downtown`,
         });
@@ -91,8 +94,7 @@ describe('Square location links', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        // Locations cascade with their tenant
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [anchor]);
         await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
@@ -101,9 +103,9 @@ describe('Square location links', () => {
         testCtx = new DatabaseTestContext();
         fake.reset();
         // Enabling runs the initial import; these specs import nothing
-        fake.tenantApi.orders.search = () => Promise.resolve({});
-        // LocationService (create-location) is still tenant-scoped
-        requestContext.setContext({ tenantId: tenant.id, userId: 5 });
+        fake.sellerApi.orders.search = () => Promise.resolve({});
+        // LocationService (create-location) still needs the interim scope
+        requestContext.setContext({ ...scope, userId: 5 });
         testCtx.addCleanupFunction(async () => {
             await linkRepo.delete({ connectionId: connection.id });
         });
@@ -114,7 +116,7 @@ describe('Square location links', () => {
     });
 
     function stubLocations(locations: Square.Location[]) {
-        fake.tenantApi.locations.list = () => Promise.resolve({ locations });
+        fake.sellerApi.locations.list = () => Promise.resolve({ locations });
     }
 
     const squareLocation = (
@@ -405,7 +407,7 @@ describe('Square location links', () => {
                 id: result.locationId!,
             });
             expect(created).toMatchObject({
-                tenantId: tenant.id,
+                ...scope,
                 businessId: business.id,
                 name: `${P} Truck`,
             });

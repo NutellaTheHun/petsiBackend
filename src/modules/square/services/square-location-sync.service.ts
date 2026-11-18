@@ -32,7 +32,7 @@ export class SquareLocationSyncService {
      */
     async sync(connection: SquareConnection): Promise<void> {
         const { id: connectionId, businessId } = connection;
-        const { locations = [] } = await this.connectionService.callTenant(
+        const { locations = [] } = await this.connectionService.callSeller(
             connection,
             (api) => api.locations.list(),
         );

@@ -190,7 +190,7 @@ export class SquareOAuthService {
                 await this.findDefaultCategoryId(connection.businessId);
         }
 
-        const { merchant } = await this.connectionService.callTenant(
+        const { merchant } = await this.connectionService.callSeller(
             connection,
             (api) => api.merchants.get({ merchantId: 'me' }),
         );

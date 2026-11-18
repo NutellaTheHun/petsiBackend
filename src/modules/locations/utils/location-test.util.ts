@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Like, Repository } from 'typeorm';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
@@ -73,6 +73,7 @@ export class LocationTestUtil {
         for (let i = 0; i < count; i++) {
             const entity = this.locationRepo.create({
                 tenant: resolvedTenant,
+                tenantId: resolvedTenant.id,
                 businessId: resolvedBusiness.id,
                 name: `${P}-location-${i}`,
                 address: `${i} Test St`,
@@ -86,5 +87,57 @@ export class LocationTestUtil {
             business: resolvedBusiness,
             locations,
         };
+    }
+
+    // ─── Interim tenancy helpers ────────────────────────────────────────────────
+    // `Location` is still tenant-scoped. These keep tenancy out of the specs of
+    // modules that are already tenant-free (Square); they go with tenancy.
+
+    /**
+     * The extra request-context / `TestUser` fields the still tenant-scoped
+     * `LocationService` (create, `GET /locations`) needs to act alongside
+     * `location`. Spread it into `setContext({...})` or a `TestUser`.
+     */
+    public locationScopeOf(location: Pick<Location, 'tenantId'>): {
+        tenantId: number;
+    } {
+        return { tenantId: location.tenantId };
+    }
+
+    /**
+     * Deletes `locations`, plus any other location in their scope whose name
+     * starts with `P` (e.g. one a test created through `LocationService`),
+     * then each scope `seedLocations` made for them that is left empty.
+     * Delete the locations' own rows (orders, Square links) first and the
+     * business after.
+     */
+    public async deleteLocations(
+        P: string,
+        locations: Pick<Location, 'id'>[],
+    ): Promise<void> {
+        if (locations.length === 0) {
+            return;
+        }
+        const rows = await this.locationRepo.find({
+            select: { id: true, tenantId: true },
+            where: { id: In(locations.map((l) => l.id)) },
+        });
+        if (rows.length === 0) {
+            return;
+        }
+        const scopeIds = [...new Set(rows.map((l) => l.tenantId))];
+        await this.locationRepo.delete({ id: In(rows.map((l) => l.id)) });
+        await this.locationRepo.delete({
+            tenantId: In(scopeIds),
+            name: Like(`${P}%`),
+        });
+        for (const tenantId of scopeIds) {
+            if ((await this.locationRepo.countBy({ tenantId })) === 0) {
+                await this.tenantRepo.delete({
+                    id: tenantId,
+                    name: Like('%-location-tenant'),
+                });
+            }
+        }
     }
 }

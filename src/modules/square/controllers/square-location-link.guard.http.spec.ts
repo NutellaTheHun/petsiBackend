@@ -9,7 +9,6 @@ import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -25,13 +24,11 @@ describe('square location link controller (access + wiring)', () => {
     let app: INestApplication;
     let linkRepo: Repository<SquareLocationLink>;
     let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let connectionRepo: Repository<SquareConnection>;
     let fake: FakeSquareClientFactory;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let otherBusiness: Business;
     let location: Location;
@@ -39,9 +36,11 @@ describe('square location link controller (access + wiring)', () => {
     let otherConnection: SquareConnection;
     let currentUser: TestUser | undefined;
 
+    let locationTestUtil: LocationTestUtil;
+
     const owner = (): TestUser => ({
-        // Read by the tenant-scoped GET /locations
-        tenantId: tenant.id,
+        // Read by GET /locations and create-location (interim scope)
+        ...locationTestUtil.locationScopeOf(location),
         isOwner: true,
         locations: [],
     });
@@ -52,16 +51,15 @@ describe('square location link controller (access + wiring)', () => {
         const module: TestingModule = await getSquareTestingModule();
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
         locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         fake = module.get(SquareClientFactory);
+        locationTestUtil = module.get(LocationTestUtil);
 
         ({
-            tenant,
             business,
             locations: [location],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, undefined, 1));
         otherBusiness = await businessRepo.save({ name: `${P}-other` });
         const squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P, business);
@@ -75,7 +73,7 @@ describe('square location link controller (access + wiring)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [location]);
         await businessRepo.delete([business.id, otherBusiness.id]);
         await app.close();
     });
@@ -85,7 +83,7 @@ describe('square location link controller (access + wiring)', () => {
         currentUser = owner();
         fake.reset();
         // Enabling and re-syncing search Square; no orders come back
-        fake.tenantApi.orders.search = () => Promise.resolve({});
+        fake.sellerApi.orders.search = () => Promise.resolve({});
     });
 
     afterEach(async () => {

@@ -3,12 +3,12 @@ import { Square, SquareClient } from 'square';
 type OAuthRequestOptions = Parameters<SquareClient['oAuth']['revokeToken']>[1];
 
 /**
- * The Square calls a tenant client may make: reads only. `SquareClient`
+ * The Square calls a seller client may make: reads only. `SquareClient`
  * satisfies this structurally, so the real factory returns one directly, and a
  * test fake only has to implement these methods with plain Promises.
  * Add a read method here when a slice needs it; never a write.
  */
-export interface SquareTenantApi {
+export interface SquareSellerApi {
     orders: {
         get(request: Square.GetOrdersRequest): Promise<Square.GetOrderResponse>;
         batchGet(
@@ -44,7 +44,7 @@ export interface SquareTenantApi {
     };
 }
 
-/** OAuth calls made with no tenant token (the app's own access management). */
+/** OAuth calls made with no seller token (the app's own access management). */
 export interface SquareAppApi {
     oAuth: {
         obtainToken(

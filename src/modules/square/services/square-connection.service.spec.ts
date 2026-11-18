@@ -17,7 +17,6 @@ import {
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Order } from '../../orders/entities/order.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareCategoryLink } from '../entities/square-category-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
@@ -44,7 +43,6 @@ describe('SquareConnection', () => {
     let squareTestUtil: SquareTestUtil;
     let business: Business;
     let otherBusiness: Business;
-    let tenant: Tenant;
     let location: Location;
     let orderRepo: Repository<Order>;
     let testCtx: DatabaseTestContext;
@@ -63,7 +61,6 @@ describe('SquareConnection', () => {
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
         ({
-            tenant,
             locations: [location],
         } = await module
             .get(LocationTestUtil)
@@ -71,9 +68,7 @@ describe('SquareConnection', () => {
     });
 
     afterAll(async () => {
-        const m = businessRepo.manager;
-        await m.getRepository(Location).delete({ tenantId: tenant.id });
-        await m.getRepository(Tenant).delete(tenant.id);
+        await module.get(LocationTestUtil).deleteLocations(P, [location]);
         await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
@@ -394,7 +389,7 @@ describe('SquareConnection', () => {
         });
     });
 
-    describe('callTenant', () => {
+    describe('callSeller', () => {
         it('sets needs_reauth when Square returns 401, and refuses later calls without calling Square', async () => {
             const connection = await seed();
             const list = jest.fn(() =>
@@ -413,10 +408,10 @@ describe('SquareConnection', () => {
                     }),
                 ),
             );
-            fake.tenantApi.locations.list = list;
+            fake.sellerApi.locations.list = list;
 
             const err: unknown = await connectionService
-                .callTenant(connection, (api) => api.locations.list())
+                .callSeller(connection, (api) => api.locations.list())
                 .catch((e: unknown) => e);
 
             expect(err).toBeInstanceOf(SquareReauthRequiredException);
@@ -432,7 +427,7 @@ describe('SquareConnection', () => {
             expect(reloaded.status).toBe('needs_reauth');
 
             await expect(
-                connectionService.callTenant(reloaded, (api) =>
+                connectionService.callSeller(reloaded, (api) =>
                     api.locations.list(),
                 ),
             ).rejects.toBeInstanceOf(SquareReauthRequiredException);
@@ -441,11 +436,11 @@ describe('SquareConnection', () => {
 
         it('leaves the connection connected on other Square failures', async () => {
             const connection = await seed();
-            fake.tenantApi.locations.list = () =>
+            fake.sellerApi.locations.list = () =>
                 Promise.reject(new SquareError({ statusCode: 500 }));
 
             await expect(
-                connectionService.callTenant(connection, (api) =>
+                connectionService.callSeller(connection, (api) =>
                     api.locations.list(),
                 ),
             ).rejects.toBeInstanceOf(SquareUpstreamException);

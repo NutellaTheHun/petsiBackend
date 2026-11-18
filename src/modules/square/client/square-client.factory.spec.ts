@@ -75,7 +75,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         expect(stored.accessToken).not.toContain(`${P}-access-token`);
         expect(stored.refreshToken).not.toContain(`${P}-refresh-token`);
 
-        factory.tenantApi.merchants.get = () =>
+        factory.sellerApi.merchants.get = () =>
             Promise.resolve({
                 merchant: {
                     id: stored.merchantId,
@@ -87,7 +87,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         const res = await api.merchants.get({ merchantId: 'me' });
 
         expect(res.merchant?.businessName).toBe('Fixture');
-        expect(factory.tenantAccessTokens).toEqual([`${P}-access-token`]);
+        expect(factory.sellerAccessTokens).toEqual([`${P}-access-token`]);
     });
 
     it('refuses a connection that needs re-authorization', async () => {
@@ -106,7 +106,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         expect(() => factory.forConnection(connection)).toThrow(
             SquareNotConnectedException,
         );
-        expect(factory.tenantAccessTokens).toEqual([]);
+        expect(factory.sellerAccessTokens).toEqual([]);
     });
 
     it('rejects unstubbed calls instead of reaching Square', async () => {

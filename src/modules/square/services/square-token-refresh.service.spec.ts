@@ -90,7 +90,7 @@ describe('SquareTokenRefreshService', () => {
 
     /**
      * Refreshing `${prefix}-refresh-token` returns `${prefix}-new-access`.
-     * Prefixes in `failures` reject with that error instead. Other tenants'
+     * Prefixes in `failures` reject with that error instead. Other specs'
      * leftover connections in the test DB get a rejection too.
      */
     function stubObtainToken(failures: Record<string, Error> = {}) {

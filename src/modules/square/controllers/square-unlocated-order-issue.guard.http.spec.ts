@@ -5,7 +5,6 @@ import { Square } from 'square';
 import * as request from 'supertest';
 import { App } from 'supertest/types';
 import { Repository } from 'typeorm';
-import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
@@ -17,7 +16,6 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { Order } from '../../orders/entities/order.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareOrderIssueDto } from '../dto/square-order-issue.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -77,11 +75,9 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let testCtx: DatabaseTestContext;
+    let locationTestUtil: LocationTestUtil;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let connection: SquareConnection;
@@ -104,10 +100,9 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
         unresolvedRepo = module.get(getRepositoryToken(SquareUnresolvedLine));
         locationLinkRepo = module.get(getRepositoryToken(SquareLocationLink));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
+        locationTestUtil = module.get(LocationTestUtil);
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
         // Catalog and locations share one business (orders need it)
         business = await seedBusiness(
@@ -115,7 +110,6 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
             P,
         );
         ({
-            tenant,
             locations: [location],
         } = await module
             .get(LocationTestUtil)
@@ -164,13 +158,12 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
     });
 
     afterAll(async () => {
-        await orderRepo.delete({ locationId: atTenantLocations(tenant.id) });
+        await orderRepo.delete({ locationId: location.id });
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
@@ -188,7 +181,7 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: location.id,
             });
         });
     });
@@ -311,7 +304,7 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
     it('after mapping the location, retry imports the order and the issue moves to the location', async () => {
         const { order, issue } = await seedUnlocatedIssue();
         await mapLocation();
-        fake.tenantApi.orders.get = () =>
+        fake.sellerApi.orders.get = () =>
             Promise.resolve({ order: { ...order, version: 2 } });
 
         const res = await retry(issue.id);
@@ -344,7 +337,7 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
             squareOrder({ fulfillments: [pickup(false)] }),
         );
         await mapLocation();
-        fake.tenantApi.orders.get = () =>
+        fake.sellerApi.orders.get = () =>
             Promise.resolve({ order: { ...order, version: 2 } });
 
         const res = await retry(issue.id);

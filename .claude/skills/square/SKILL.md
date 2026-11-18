@@ -62,7 +62,7 @@ Every Square call for a connection first loads its `SquareConnection` and refuse
 
 ## Enablement / mapping layer
 
-Tenants control which Square data flows into Petsi. The link tables *are* that control layer. Every Square object we've seen gets a row, whether it's mapped, unmapped or disabled, because the UI needs to list things that have no Petsi entity yet. Columns on `Location`/`MenuItem` can't represent "seen in Square, not mapped, disabled". A link table also keeps Square ids out of `Order`'s revision-history snapshot (`OrderSnapshotV1`), which a new column on `Order` would force into the snapshot.
+The owner (locations) and managers (catalog) control which Square data flows into Petsi. The link tables *are* that control layer. Every Square object we've seen gets a row, whether it's mapped, unmapped or disabled, because the UI needs to list things that have no Petsi entity yet. Columns on `Location`/`MenuItem` can't represent "seen in Square, not mapped, disabled". A link table also keeps Square ids out of `Order`'s revision-history snapshot (`OrderSnapshotV1`), which a new column on `Order` would force into the snapshot.
 
 Every Square table belongs to a connection: a `connectionId` FK to `SquareConnection` with `onDelete: 'CASCADE'` (location, category, item hint, size alias, variation, modifier, order link, order issue, unresolved line, webhook receipt), with `@Unique(['connectionId', '<squareId column>'])`, so the two Square accounts' identical ids never collide. Only the OAuth state row carries `businessId` instead (it predates any connection). Deleting a connection deletes all its Square rows. Syncs, derivation, ingest and webhooks take the connection explicitly (each keeps its own `catalogSyncedAt`). **Syncs refresh Square-side fields only; they never overwrite a user's choices** (`enabled`, mappings, modes). Auto-match is exact (trim + lowercase + collapse whitespace), only on new unmapped rows, only when there's exactly one candidate. No fuzzy matching. Catalog mapping is **per connection**: ignore `present_at_location_ids`.
 
@@ -73,8 +73,8 @@ FKs from link tables to Petsi entities (`locationId`, `menuItemId`, `menuItemSiz
 `squareLocationId`, `squareName`, `squareStatus`, `timezone`, `squareAddress`, `enabled` (**default `false`**), `locationId` (nullable FK to Petsi `Location`, **not unique**: many-to-one), `pickupHandling`, `deliveryAddressOverride`.
 
 - A sync calls `locations.list()` and upserts by `squareLocationId`.
-- Auto-match `locationId` by exact name as above.
-- "Create a new Petsi location from this Square location" is an explicit tenant action in the UI. It must go through `LocationService` and its validator, never the sync. Locations carry user assignments and permissions.
+- Auto-match `locationId` by exact name as above, only among locations in the connection's business. A manual mapping to another business's location is `REFERENCE_NOT_FOUND`.
+- "Create a new Petsi location from this Square location" is an explicit owner action in the UI (`POST :id/create-location`, in the connection's business). It must go through `LocationService` and its validator, never the sync. Locations carry user assignments and permissions.
 - Keep `timezone`. Square timestamps are UTC, and the location's timezone decides the local fulfillment day.
 - Enabling a location runs the initial import for it (see below). Enabling requires `locationId` to be set.
 - **Pickup rule** (for a Square location that is really another business's pickup spot, such as "Chill on Park"). `squareAddress` is Square-side: the sync writes it from the Square location's `address`, joined with the mapper's `joinAddress`. `pickupHandling` (`as_is` | `deliver_to_spot`, default `as_is`) and `deliveryAddressOverride` (nullable text) are the owner's choices, and a sync never touches them. `as_is` keeps today's import. `deliver_to_spot` turns a Square PICKUP into a Petsi delivery to the destination `deliveryAddressOverride ?? squareAddress`, due at the pickup time and made at the linked Petsi location. A Square DELIVERY is mapped as usual under either rule. Only two values exist; a lead time, if one is ever needed, becomes a nullable minutes column, not a third value.
@@ -97,7 +97,7 @@ These pre-fill variation links. Neither is read by ingest directly.
 One row per `ITEM_VARIATION`, because order line items reference variations: `squareVariationId`, `squareItemId`, `squareItemName`, `squareVariationName`, `squareVersion` (bigint), `isDeleted`, `isArchived`, `enabled`, `menuItemId` and `menuItemSizeId` (both nullable), `modifierMode` (`none | modifier_is_item | container_contents`, default `none`), `mappingSource` (`derived | manual`), `reviewedAt` (nullable).
 
 - **Derivation.** For `derived` links, `menuItemId` comes from the item hint and `menuItemSizeId` from the size alias of the normalized variation name. It's applied only when the size is in that menu item's `sizes`; otherwise the link is left unmapped. When the mapped item is a `CONTAINER` with non-null `variableMaxAmount`, `modifierMode` defaults to `container_contents`.
-- **Manual override.** A tenant edit sets `mappingSource = manual`. Item-hint or alias changes never overwrite manual links. This is what handles items whose variations are different products ("Baked Item / Whoopie Pie", "Cookie / Linzer Cookie").
+- **Manual override.** A user edit sets `mappingSource = manual`. Item-hint or alias changes never overwrite manual links. This is what handles items whose variations are different products ("Baked Item / Whoopie Pie", "Cookie / Linzer Cookie").
 - **Re-derive.** Changing an item hint or a size alias re-derives every `derived` link it affects, then runs pending-line conversion (see "Resolution") for links that became mapped.
 - **Mapping validation at save time:** `modifierMode = container_contents` requires a variable container; `modifier_is_item` requires the variation to have attached modifier lists.
 
@@ -115,7 +115,7 @@ One row per Square `MODIFIER`: `squareModifierId`, `squareModifierListId`, `squa
 
 ### Needs review
 
-Links created by a sync have `reviewedAt = null`. A tenant viewing or saving one sets it. Archived and deleted items keep their links (old orders reference them) but are hidden from the default mapping view; they're never auto-disabled.
+Links created by a sync have `reviewedAt = null`. A manager viewing or saving one sets it. Archived and deleted items keep their links (old orders reference them) but are hidden from the default mapping view; they're never auto-disabled.
 
 ## Order ingest
 
@@ -139,7 +139,7 @@ One ingest path, fed by webhooks, the initial import and "Re-sync location". Giv
 
 ## Initial import and re-sync
 
-- **Trigger:** enabling a location link (tenant admin), and the manual, rate-limited, admin-only "Re-sync location" action. Not the OAuth callback, and never a cron.
+- **Trigger:** enabling a location link (owner), and the manual, rate-limited, owner-only "Re-sync location" action (`POST /square/connections/:connectionId/location-links/:id/resync`). Not the OAuth callback, and never a cron.
 - **Query:** `orders.search` for that Square location: `state` in `OPEN, COMPLETED`; fulfillment type `PICKUP`/`DELIVERY`; then keep only orders whose due date is **today or later in the location link's `timezone`**. No historical orders.
 - Every result goes through "Order ingest". Dedupe and version checks make re-sync idempotent.
 - This is how webhook gaps (outage, a period with the flag off) are recovered. It isn't polling and must not become a scheduled job.
@@ -159,7 +159,7 @@ A line the system can't place needs a person to step in. That covers an unmapped
 - **Alert.** No notification system exists. The "alert" is data: an attention endpoint returning, per location, pending unresolved lines and open order issues, plus counts of enabled-but-unmapped links and links awaiting review (per connection; plus, for the owner only, per-connection counts of open issues with no Petsi location). Don't build push or email notifications unless asked.
 - **Resolution screen.** Pending lines grouped by `squareVariationId` (and by modifier for `unmapped_modifier`), with ad-hoc lines listed one by one.
   - **Map a variation/modifier** (or fix an item hint / size alias): update the link(s), then convert pending lines that now resolve.
-  - **Map an ad-hoc line:** the tenant picks a menu item and size for that one line, and it's converted the same way.
+  - **Map an ad-hoc line:** a manager picks a menu item and size (in the connection's business) for that one line, and it's converted the same way.
   - **Disable a variation:** its pending lines become `dismissed`, and future lines for it are skipped.
   - **Fix a container problem** (e.g. add a flavor to the box's allowed list in Petsi): "Retry" re-runs that line.
 - **Conversion rules.** Convert pending lines on orders that are `ACTIVE`, not `detached` and **not frozen**, regardless of due date. Lines on frozen orders stay `pending` until the order is unfrozen. Run one transaction per order through `OrderService`, with the resolving user as revision actor, marking lines `resolved` in the same transaction. If one order fails validation, only its lines stay pending and a `SquareOrderIssue` is recorded; other orders still convert.
@@ -180,14 +180,14 @@ A line the system can't place needs a person to step in. That covers an unmapped
 
 ## Order category
 
-`SquareConnection.defaultOrderCategoryId`. On connect, pre-select a tenant category named "Square" (case-insensitive) if one exists, otherwise leave it null. Never create a category from the integration; tenants create one through `OrderCategoryService` in settings. Ingest sets it on create only (category is Petsi-owned). Per-location overrides are deferred.
+`SquareConnection.defaultOrderCategoryId`. On connect, pre-select a category named "Square" (case-insensitive) in the connection's business if one exists, otherwise leave it null. Setting it (`PATCH :id/default-category`) only accepts a category of that business (`REFERENCE_NOT_FOUND` otherwise). Never create a category from the integration; staff create one through `OrderCategoryService` in settings. Ingest sets it on create only (category is Petsi-owned). Per-location overrides are deferred.
 
 ## Access
 
 | Action | Who |
 |---|---|
 | Connect, disconnect, remove, default category (`/square/connections`, `:id/remove`, `:id/default-category`) | Owner (`OwnerGuard`) |
-| Location links (map, enable, re-sync) under `/square/connections/:connectionId/location-links` | Owner (`OwnerGuard`) |
+| Location links (map, create location, enable, re-sync, pickup rule) under `/square/connections/:connectionId/location-links` | Owner (`OwnerGuard`) |
 | Catalog mapping (category toggles, item hints, size aliases, variation/modifier links, review) under `/square/connections/:connectionId/catalog` | `admin` or `manager` at any location, in either business (no per-business check) |
 | List, retry or dismiss a connection's unlocated issues (`/square/connections/:connectionId/order-issues`) | Owner (`OwnerGuard`) |
 | Resolve/dismiss unresolved lines, retry/dismiss issues, Detach | `manager`+ at the order's location (`@LocationScope`) |
@@ -198,10 +198,10 @@ Roles alone gate every Square route (there is no feature flag). The webhook and 
 ## SDK usage rules
 
 - **Package:** `square` (v46+). Import from `'square'`, never from `'square/legacy'` (the pre-v40 `Client` / `ordersApi.createOrder` style). Types are under the `Square` namespace: `import { Square, SquareClient, SquareError } from 'square'`.
-- **Clients are per tenant, built by one injected factory.** A provider in `src/modules/square/` takes a tenant's `SquareConnection`, decrypts the access token and returns a `SquareClient`. Services get that factory through DI so tests can override it. Never call `new SquareClient` in a domain service, and never share one tenant client across tenants. The OAuth calls (`obtainToken`/`revokeToken`) use a client with no tenant token.
+- **Clients are per connection, built by one injected factory.** `SquareClientFactory.forConnection` takes a `SquareConnection`, decrypts the access token and returns a seller client (`SquareSellerApi`); domain services call it only through `SquareConnectionService.callSeller`. Services get that factory through DI so tests can override it. Never call `new SquareClient` in a domain service, and never share one connection's client with another. The OAuth calls (`obtainToken`/`revokeToken`) use `forApp()`, a client with no seller token.
 - **Environment comes from `NODE_ENV`, like the DB config.** Use `SquareEnvironment.Production` only when `NODE_ENV === 'production'`, and `SquareEnvironment.Sandbox` otherwise, so dev and test can never reach production data. A Sandbox token against the Production base URL (or the other way round) gives 401 `UNAUTHORIZED`. App-level config goes through `ConfigService`, never `process.env` in services.
 - **Pin the API version.** Pass `version: '2026-09-16'` (the only value v46's types allow) so a dependency bump can't silently change response shapes.
-- **Least privilege.** Request only `ORDERS_READ`, `ITEMS_READ` and `MERCHANT_PROFILE_READ`. Adding a scope later means every tenant has to re-authorize, so ask before adding one.
+- **Least privilege.** Request only `ORDERS_READ`, `ITEMS_READ` and `MERCHANT_PROFILE_READ`. Adding a scope later means every connected seller has to re-authorize, so ask before adding one.
 
 ## Data-shape gotchas
 
@@ -226,14 +226,14 @@ Roles alone gate every Square route (there is no feature flag). The webhook and 
 - **Payloads are thin.** `order.created` / `order.updated` / `order.fulfillment.updated` carry only `orderId`, `version`, `state` and `locationId` under `data.object.order_created|order_updated`. Always fetch the full order with `client.orders.get({ orderId })`. `catalog.version.updated` carries only a timestamp, so pull changes with `catalog.search({ beginTime: catalogSyncedAt, includeDeletedObjects: true })`, run sibling propagation and derivation on new or changed links, and store `latestTime` as the next cursor.
 - **Webhooks are the live order path; there's no polling job.** The initial import and manual "Re-sync location" share the ingest path (see above). The old risk that POS sales don't fire `order.*` webhooks no longer matters, because counter sales aren't imported. An early task must still confirm that a **Square Online pickup order** in Sandbox fires `order.created`/`order.updated`. If it doesn't, stop and raise it with the user rather than quietly adding polling.
 - **Events are at-least-once and can arrive out of order.** Dedupe on `event_id`, and ignore an order event whose `version` is ≤ the order link's `squareVersion`. Return 2xx quickly. Non-2xx and timeouts make Square retry. An event for a disabled or unmapped location, or an order Petsi rejects, still gets a 2xx.
-- **No request context exists on the webhook path.** `TenantScopedServiceBase.getTenantId()` reads `tenantId` from `RequestContextService` and 404s without it, and `LocationScopedServiceBase` checks the caller's assigned locations. Square rows are keyed by the matched `SquareConnection`; resolve it before touching domain services. Orders carry no tenant: writes run through `runAsSquareSystemWriter` (owner flag, actor, `squareSystemWriter`), with no tenant id. Read `location-scoped-service.base.ts` before routing writes through `OrderService`. A system writer may need to stamp `tenantId`/`locationId` explicitly, as `OrderRecurrenceService.cloneTemplateToOccurence` does (see `src/modules/orders/CLAUDE.md`).
-- **Revision actor.** Changes made from a webhook should be recorded as `{ type: 'square_webhook' }`. `getRevisionActor` (`src/modules/revision-history/utils/revision-actor.util.ts`) only returns `user`/`system` today, so extend it rather than letting webhook writes show up as `system`.
+- **No request context exists on the webhook path.** `LocationScopedServiceBase` checks the caller's assigned locations, so a write with no context fails. Square rows are keyed by the matched `SquareConnection`; resolve it before touching domain services. Order writes run through `runAsSquareSystemWriter` (`src/modules/square/utils/square-system-writer-context.ts`: owner flag, actor, `squareSystemWriter`), never a hand-built context. Read `location-scoped-service.base.ts` before routing writes through `OrderService`. A system writer stamps `locationId` explicitly, as `OrderRecurrenceService.cloneTemplateToOccurence` does (see `src/modules/orders/CLAUDE.md`).
+- **Revision actor.** Changes made from a webhook are recorded as `{ type: 'square_webhook' }`: ingest without an actor sets `revisionActorType: 'square_webhook'`, which `getRevisionActor` (`src/modules/revision-history/utils/revision-actor.util.ts`) checks before `userId`. Import, re-sync, retry and resolution pass the triggering user as actor.
 
 ## Errors and logging
 
 - The SDK throws `SquareError` (`statusCode`, `errors[]` with `category`/`code`/`detail`, `body`) and `SquareTimeoutError`. Catch them at the Square-service boundary and rethrow as the app's typed exceptions from `src/common/exceptions/` (read its `CLAUDE.md`). Don't log there: `GlobalHttpExceptionFilter` is the only error logger. Never forward `err.body` to API clients. It can contain merchant data.
 - Never log access tokens, webhook signature keys or full raw webhook bodies.
-- A 401 from Square on a tenant's connection means the token was revoked or expired. Set the connection to `needs_reauth` so the UI can prompt the tenant to reconnect, instead of retrying forever.
+- A 401 from Square on a connection means the token was revoked or expired. Set that connection to `needs_reauth` so the UI can prompt the owner to reconnect, instead of retrying forever.
 
 ## Testing
 

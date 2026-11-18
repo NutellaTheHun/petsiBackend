@@ -17,7 +17,6 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { Order } from '../../orders/entities/order.entity';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
@@ -53,8 +52,7 @@ describe('Square webhook endpoint (HTTP)', () => {
     >;
     let testCtx: DatabaseTestContext;
 
-    let tenantRepo: Repository<Tenant>;
-    let locationRepo: Repository<Location>;
+    let locationUtil: LocationTestUtil;
     let connectionRepo: Repository<SquareConnection>;
     let locationLinkRepo: Repository<SquareLocationLink>;
     let variationRepo: Repository<SquareVariationLink>;
@@ -67,7 +65,6 @@ describe('Square webhook endpoint (HTTP)', () => {
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
 
-    let tenant: Tenant;
     let business: Business;
     let reauthBusiness: Business;
     let location: Location;
@@ -166,7 +163,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             (req: Square.GetOrdersRequest): Promise<Square.GetOrderResponse> =>
                 Promise.resolve({ order: squareOrder(req.orderId, version) }),
         );
-        fake.tenantApi.orders.get = get;
+        fake.sellerApi.orders.get = get;
         return get;
     }
 
@@ -197,8 +194,6 @@ describe('Square webhook endpoint (HTTP)', () => {
             'appendRevision',
         );
 
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        locationRepo = module.get(getRepositoryToken(Location));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         locationLinkRepo = module.get(getRepositoryToken(SquareLocationLink));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
@@ -211,8 +206,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
 
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
+        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
@@ -224,7 +218,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1, business));
+        } = await locationUtil.seedLocations(P, undefined, 1, business));
 
         large = await sizeRepo.save({
             businessId: business.id,
@@ -278,8 +272,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         await connectionRepo.delete([connection.id, reauthConnection.id]);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager
             .getRepository(Business)
             .delete([business.id, reauthBusiness.id]);
@@ -427,7 +420,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         it('still acknowledges an order Petsi rejects, and accepts a redelivery after a failure', async () => {
             const squareOrderId = newOrderId();
             const eventId = `${P}-event-retry`;
-            fake.tenantApi.orders.get = () =>
+            fake.sellerApi.orders.get = () =>
                 Promise.reject(new Error('connection reset'));
             await post(orderEvent(squareOrderId, 1, { eventId })).expect(500);
 
@@ -437,7 +430,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             expect(await ordersAtLocation()).toHaveLength(1);
 
             // A rejected order (here: no recipient) is still a 200
-            fake.tenantApi.orders.get = (req) =>
+            fake.sellerApi.orders.get = (req) =>
                 Promise.resolve({
                     order: {
                         ...squareOrder(req.orderId, 1),
@@ -533,7 +526,7 @@ describe('Square webhook endpoint (HTTP)', () => {
                         ],
                     }),
             );
-            fake.tenantApi.catalog.search = search;
+            fake.sellerApi.catalog.search = search;
 
             await post(
                 envelope(connection.merchantId, 'catalog.version.updated', {

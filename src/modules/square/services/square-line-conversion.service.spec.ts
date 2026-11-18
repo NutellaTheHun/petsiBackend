@@ -4,7 +4,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
-import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { expectValidationErrorPayload } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
@@ -21,7 +20,6 @@ import { OrderService } from '../../orders/services/order.service';
 import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
@@ -116,11 +114,9 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let menuItemRepo: Repository<MenuItem>;
     let containerItemRepo: Repository<MenuItemContainerItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
+    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let connection: SquareConnection;
@@ -236,18 +232,15 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             getRepositoryToken(MenuItemContainerItem),
         );
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
+        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1, business));
+        } = await locationUtil.seedLocations(P, undefined, 1, business));
         [large, each, boxSize] = await sizeRepo.save(
             ['Large', 'Each', 'Box'].map((name) => ({
                 businessId: business.id,
@@ -311,8 +304,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -330,7 +322,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: location.id,
             });
             await modifierRepo.delete({ connectionId: connection.id });
             await variationRepo.delete({ connectionId: connection.id });

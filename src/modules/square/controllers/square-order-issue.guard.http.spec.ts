@@ -9,7 +9,6 @@ import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareOrderIssueDto } from '../dto/square-order-issue.dto';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -26,12 +25,10 @@ const P = `t${Date.now()}`;
 describe('square order issue controller (location scope + wiring)', () => {
     let app: INestApplication;
     let issueRepo: Repository<SquareOrderIssue>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
+    let locationTestUtil: LocationTestUtil;
 
-    let tenant: Tenant;
     let business: Business;
     let connection: SquareConnection;
     let location: Location;
@@ -46,12 +43,10 @@ describe('square order issue controller (location scope + wiring)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
         issueRepo = module.get(getRepositoryToken(SquareOrderIssue));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
+        locationTestUtil = module.get(LocationTestUtil);
 
         ({
-            tenant,
             business,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
@@ -67,9 +62,10 @@ describe('square order issue controller (location scope + wiring)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await locationRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager.getRepository(Business).delete(business.id);
+        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
+        await connectionRepo.manager
+            .getRepository(Business)
+            .delete(business.id);
         await app.close();
     });
 

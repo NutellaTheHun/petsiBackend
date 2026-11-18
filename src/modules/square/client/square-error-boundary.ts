@@ -9,7 +9,7 @@ export const SQUARE_CONNECTION_NOT_DISCONNECTED =
     'SQUARE_CONNECTION_NOT_DISCONNECTED';
 export const SQUARE_CONNECTION_HAS_ORDERS = 'SQUARE_CONNECTION_HAS_ORDERS';
 
-/** The tenant has no usable connection (none, or `disconnected`). */
+/** The business has no usable connection (none, or `disconnected`). */
 export class SquareNotConnectedException extends AppHttpException {
     constructor() {
         super(
@@ -21,7 +21,7 @@ export class SquareNotConnectedException extends AppHttpException {
 }
 
 /**
- * Square rejected the tenant's token (401), or the connection is already
+ * Square rejected the connection's token (401), or the connection is already
  * `needs_reauth`. A 409 rather than a 401, so the frontend doesn't treat it as
  * its own session expiring. Catch this type to set `needs_reauth`.
  */

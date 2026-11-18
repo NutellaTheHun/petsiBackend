@@ -5,7 +5,7 @@ import { IsNull, Not, Repository } from 'typeorm';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
-import { SquareTenantApi } from '../client/square-api';
+import { SquareSellerApi } from '../client/square-api';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
     SquareConnectionHasOrdersException,
@@ -73,13 +73,13 @@ export class SquareConnectionService {
     }
 
     /**
-     * Runs one tenant Square call through the error boundary. Every tenant
+     * Runs one seller Square call through the error boundary. Every seller
      * call goes through here, so a Square 401 marks the connection
      * `needs_reauth` before the `SquareReauthRequiredException` is rethrown.
      */
-    async callTenant<T>(
+    async callSeller<T>(
         connection: SquareConnection,
-        call: (api: SquareTenantApi) => Promise<T>,
+        call: (api: SquareSellerApi) => Promise<T>,
     ): Promise<T> {
         try {
             return await callSquare(() =>

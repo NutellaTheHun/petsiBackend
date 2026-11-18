@@ -123,7 +123,7 @@ export class SquareWebhookService {
                 return 'stale';
             }
         }
-        const { order } = await this.connectionService.callTenant(
+        const { order } = await this.connectionService.callSeller(
             connection,
             (api) => api.orders.get({ orderId: event.orderId }),
         );

@@ -4,7 +4,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
-import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -17,7 +16,6 @@ import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareReauthRequiredException } from '../client/square-error-boundary';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -71,11 +69,9 @@ describe('SquareLocationImportService', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
+    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let connection: SquareConnection;
@@ -151,18 +147,15 @@ describe('SquareLocationImportService', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
+        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1, business));
+        } = await locationUtil.seedLocations(P, undefined, 1, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,
@@ -203,8 +196,7 @@ describe('SquareLocationImportService', () => {
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -215,7 +207,7 @@ describe('SquareLocationImportService', () => {
         searchPages = [];
         completedPages = [];
         searchRequests = [];
-        fake.tenantApi.orders.search = (request) => {
+        fake.sellerApi.orders.search = (request) => {
             searchRequests.push(request);
             const pages = request.query?.filter?.stateFilter?.states.includes(
                 'COMPLETED',
@@ -239,7 +231,7 @@ describe('SquareLocationImportService', () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: location.id,
             });
         });
     });
@@ -401,12 +393,12 @@ describe('SquareLocationImportService', () => {
             ];
             const counts = async () => ({
                 orders: await orderRepo.count({
-                    where: { locationId: atTenantLocations(tenant.id) },
+                    where: { locationId: location.id },
                 }),
                 items: await orderItemRepo.count({
                     where: {
                         parentOrder: {
-                            locationId: atTenantLocations(tenant.id),
+                            locationId: location.id,
                         },
                     },
                 }),

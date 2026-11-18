@@ -5,7 +5,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
-import { atTenantLocations } from '../../../test/at-tenant-locations';
 import {
     createValidationErrorPayload,
     expectValidationErrorPayload,
@@ -31,7 +30,6 @@ import { NestedCreateOrderMenuItemDto } from '../../orders/dto/order-menu-item/n
 import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
@@ -117,11 +115,9 @@ describe('SquareOrderIngestService', () => {
     let categoryRepo: Repository<OrderCategory>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
+    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let squareCategory: OrderCategory;
@@ -186,18 +182,15 @@ describe('SquareOrderIngestService', () => {
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
+        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1, business));
+        } = await locationUtil.seedLocations(P, undefined, 1, business));
         [squareCategory, otherCategory] = await categoryRepo.save([
             { businessId: business.id, name: `${P} Square` },
             { businessId: business.id, name: `${P} Catering` },
@@ -273,8 +266,7 @@ describe('SquareOrderIngestService', () => {
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await categoryRepo.delete({ businessId: business.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -292,7 +284,7 @@ describe('SquareOrderIngestService', () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: location.id,
             });
         });
     });
@@ -320,7 +312,7 @@ describe('SquareOrderIngestService', () => {
                 expect(await linesFor(order.id!)).toEqual([]);
                 expect(
                     await orderRepo.count({
-                        where: { locationId: atTenantLocations(tenant.id) },
+                        where: { locationId: location.id },
                     }),
                 ).toBe(0);
             },
@@ -506,7 +498,7 @@ describe('SquareOrderIngestService', () => {
                 locations: [otherLocation],
             } = await module
                 .get(LocationTestUtil)
-                .seedLocations(`${P}-other`, tenant, 1, otherBusiness);
+                .seedLocations(`${P}-other`, undefined, 1, otherBusiness);
             const otherSize = await sizeRepo.save({
                 businessId: otherBusiness.id,
                 name: `${P} Other Large`,
@@ -528,7 +520,7 @@ describe('SquareOrderIngestService', () => {
                 await businessRepo.delete(otherBusiness.id);
             });
             testCtx.addCleanupFunction(async () => {
-                await locationRepo.delete(otherLocation.id);
+                await locationUtil.deleteLocations(P, [otherLocation]);
             });
             testCtx.addCleanupFunction(async () => {
                 await menuItemRepo.delete(otherPie.id);
@@ -606,7 +598,7 @@ describe('SquareOrderIngestService', () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: location.id,
             });
         });
 
@@ -772,7 +764,7 @@ describe('SquareOrderIngestService', () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
             await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: location.id,
             });
         });
 
@@ -1526,7 +1518,7 @@ describe('SquareOrderIngestService', () => {
             expect(await linkFor(order.id!)).toBeNull();
             expect(
                 await orderRepo.count({
-                    where: { locationId: atTenantLocations(tenant.id) },
+                    where: { locationId: location.id },
                 }),
             ).toBe(0);
         });
@@ -1638,7 +1630,7 @@ describe('SquareOrderIngestService', () => {
             expect(await linkFor(order.id!)).toBeNull();
             expect(
                 await orderRepo.count({
-                    where: { locationId: atTenantLocations(tenant.id) },
+                    where: { locationId: location.id },
                 }),
             ).toBe(0);
         });
@@ -2210,7 +2202,7 @@ describe('SquareOrderIngestService', () => {
             expect(await linkFor(order.id!)).toBeNull();
             expect(
                 await orderRepo.count({
-                    where: { locationId: atTenantLocations(tenant.id) },
+                    where: { locationId: location.id },
                 }),
             ).toBe(0);
             const issue = await issueRepo.findOneOrFail({
@@ -2227,7 +2219,7 @@ describe('SquareOrderIngestService', () => {
             await setRule({ deliveryAddressOverride: OVERRIDE });
             module.get<FakeSquareClientFactory>(
                 SquareClientFactory,
-            ).tenantApi.orders.get = () => Promise.resolve({ order });
+            ).sellerApi.orders.get = () => Promise.resolve({ order });
             const retried = await asStaff(() =>
                 module
                     .get(SquareOrderIssueService)

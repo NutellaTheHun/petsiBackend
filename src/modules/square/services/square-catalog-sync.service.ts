@@ -148,7 +148,7 @@ export class SquareCatalogSyncService {
         let cursor: string | undefined;
         let latestTime: string | undefined;
         do {
-            const page = await this.connectionService.callTenant(
+            const page = await this.connectionService.callSeller(
                 connection,
                 (api) =>
                     api.catalog.search({

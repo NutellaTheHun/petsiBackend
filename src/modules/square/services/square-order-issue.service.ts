@@ -91,7 +91,7 @@ export class SquareOrderIssueService {
         const connection = await this.importService.requireConnection(
             issue.connectionId,
         );
-        const { order } = await this.connectionService.callTenant(
+        const { order } = await this.connectionService.callSeller(
             connection,
             (api) => api.orders.get({ orderId: issue.squareOrderId }),
         );

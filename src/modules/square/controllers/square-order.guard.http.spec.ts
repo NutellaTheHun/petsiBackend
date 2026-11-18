@@ -2,8 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
-import { atTenantLocations } from '../../../test/at-tenant-locations';
+import { In, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
@@ -11,7 +10,6 @@ import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Order } from '../../orders/entities/order.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
@@ -28,12 +26,10 @@ describe('square order controller (location scope + wiring)', () => {
     let app: INestApplication;
     let orderRepo: Repository<Order>;
     let orderLinkRepo: Repository<SquareOrderLink>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
+    let locationTestUtil: LocationTestUtil;
 
-    let tenant: Tenant;
     let business: Business;
     let connection: SquareConnection;
     let locationLink: SquareLocationLink;
@@ -50,12 +46,10 @@ describe('square order controller (location scope + wiring)', () => {
         const module: TestingModule = await getSquareTestingModule();
         orderRepo = module.get(getRepositoryToken(Order));
         orderLinkRepo = module.get(getRepositoryToken(SquareOrderLink));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
+        locationTestUtil = module.get(LocationTestUtil);
 
         ({
-            tenant,
             business,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
@@ -78,9 +72,10 @@ describe('square order controller (location scope + wiring)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await locationRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager.getRepository(Business).delete(business.id);
+        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
+        await connectionRepo.manager
+            .getRepository(Business)
+            .delete(business.id);
         await app.close();
     });
 
@@ -102,7 +97,7 @@ describe('square order controller (location scope + wiring)', () => {
         });
         testCtx.addCleanupFunction(async () => {
             await orderRepo.delete({
-                locationId: atTenantLocations(tenant.id),
+                locationId: In([location.id, otherLocation.id]),
             });
         });
         await orderLinkRepo.save({
