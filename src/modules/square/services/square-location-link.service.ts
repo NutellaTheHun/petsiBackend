@@ -85,18 +85,17 @@ export class SquareLocationLinkService {
 
     /**
      * Creates a Petsi location named after the Square location, through
-     * `LocationService` and its validator, in `businessId`, and maps the link
-     * to it. The caller picks the business until the Square connection hangs
-     * off a Business (brief 2).
+     * `LocationService` and its validator, in the connection's business, and
+     * maps the link to it.
      */
     async createLocation(
         connectionId: number,
         id: number,
-        businessId: number,
     ): Promise<SquareLocationLinkDto> {
+        const connection = await this.connectionService.getById(connectionId);
         const link = await this.findLinkOrThrow(connectionId, id);
         const location = await this.locationService.create({
-            businessId,
+            businessId: connection.businessId,
             name: link.squareName,
         });
         await invalidateFindAllCache(

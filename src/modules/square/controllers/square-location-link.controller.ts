@@ -26,7 +26,6 @@ import { Throttle } from '@nestjs/throttler';
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
 import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { UpdateSquareLocationLinkEnabledDto } from '../dto/update-square-location-link-enabled.dto';
-import { CreateSquareLocationLinkLocationDto } from '../dto/create-square-location-link-location.dto';
 import { UpdateSquareLocationLinkLocationDto } from '../dto/update-square-location-link-location.dto';
 import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { SquareLocationLinkService } from '../services/square-location-link.service';
@@ -87,11 +86,12 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({
         summary:
-            'Creates a Petsi location named after the Square location and maps the link to it (owners)',
+            "Creates a Petsi location named after the Square location, in the connection's business, and maps the link to it (owners)",
     })
     @ApiCreatedResponse({ type: SquareLocationLinkDto })
     @ApiBadRequestResponse({
-        description: 'VALIDATION_ERROR: the business does not exist',
+        description:
+            "VALIDATION_ERROR: the new location is invalid, e.g. its name is taken in the connection's business",
     })
     @ApiNotFoundResponse({
         description: 'No such connection, or no such location link on it',
@@ -99,13 +99,8 @@ export class SquareLocationLinkController {
     async createLocation(
         @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: CreateSquareLocationLinkLocationDto,
     ): Promise<SquareLocationLinkDto> {
-        return this.linkService.createLocation(
-            connectionId,
-            id,
-            dto.businessId,
-        );
+        return this.linkService.createLocation(connectionId, id);
     }
 
     @Patch(':id/enabled')

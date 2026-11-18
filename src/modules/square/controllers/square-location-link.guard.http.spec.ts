@@ -24,6 +24,7 @@ const P = `t${Date.now()}`;
 describe('square location link controller (access + wiring)', () => {
     let app: INestApplication;
     let linkRepo: Repository<SquareLocationLink>;
+    let locationRepo: Repository<Location>;
     let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let connectionRepo: Repository<SquareConnection>;
@@ -50,6 +51,7 @@ describe('square location link controller (access + wiring)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
+        locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
@@ -158,12 +160,16 @@ describe('square location link controller (access + wiring)', () => {
         // Prime LocationController's findAll cache
         expect((await server().get('/locations')).status).toBe(200);
 
-        const res = await server()
-            .post(linksUrl(`/${link.id}/create-location`))
-            .send({ businessId: business.id });
+        const res = await server().post(
+            linksUrl(`/${link.id}/create-location`),
+        );
         expect(res.status).toBe(201);
         const { locationId } = res.body as SquareLocationLinkDto;
         expect(locationId).toEqual(expect.any(Number));
+        const created = await locationRepo.findOneByOrFail({
+            id: locationId!,
+        });
+        expect(created.businessId).toBe(business.id);
 
         const list = await server().get('/locations');
         expect(list.status).toBe(200);

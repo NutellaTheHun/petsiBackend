@@ -265,13 +265,18 @@ describe('Square location links', () => {
         });
 
         it("rejects mapping to another business's location", async () => {
-            await expect(
-                linkService.setLocation(
-                    connection.id,
-                    linkA.id,
-                    foreignLocation.id,
-                ),
-            ).rejects.toBeInstanceOf(ValidationException);
+            const err: unknown = await linkService
+                .setLocation(connection.id, linkA.id, foreignLocation.id)
+                .catch((e: unknown) => e);
+            expect(err).toBeInstanceOf(ValidationException);
+            expect((err as ValidationException).errors).toMatchObject({
+                errorPayload: [
+                    {
+                        errorCode: 'REFERENCE_NOT_FOUND',
+                        fields: ['locationId'],
+                    },
+                ],
+            });
             expect((await findLink('a')).locationId).toBeNull();
         });
 
@@ -348,11 +353,10 @@ describe('Square location links', () => {
             });
         });
 
-        it('creates a Petsi location named after the Square location and maps the link', async () => {
+        it("creates a Petsi location in the connection's business and maps the link", async () => {
             const result = await linkService.createLocation(
                 connection.id,
                 linkB.id,
-                business.id,
             );
             expect(result.locationId).not.toBeNull();
             const created = await locationRepo.findOneByOrFail({
@@ -366,11 +370,34 @@ describe('Square location links', () => {
             expect((await findLink('b')).locationId).toBe(created.id);
         });
 
+        it("creates the location in the other connection's business for its link", async () => {
+            stubLocations([squareLocation('other-site', `${P} Other Site`)]);
+            await syncService.sync(otherConnection);
+            const otherLink = await linkRepo.findOneByOrFail({
+                connectionId: otherConnection.id,
+                squareLocationId: `${P}-other-site`,
+            });
+            testCtx.addCleanupFunction(async () => {
+                await linkRepo.delete({ connectionId: otherConnection.id });
+            });
+
+            const result = await linkService.createLocation(
+                otherConnection.id,
+                otherLink.id,
+            );
+            const created = await locationRepo.findOneByOrFail({
+                id: result.locationId!,
+            });
+            expect(created).toMatchObject({
+                businessId: otherBusiness.id,
+                name: `${P} Other Site`,
+            });
+        });
+
         it('unmaps a link when its Petsi location is deleted', async () => {
             const result = await linkService.createLocation(
                 connection.id,
                 linkB.id,
-                business.id,
             );
             await locationRepo.delete(result.locationId!);
             expect((await findLink('b')).locationId).toBeNull();
