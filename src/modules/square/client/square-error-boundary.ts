@@ -5,6 +5,9 @@ import { AppHttpException } from '../../../common/exceptions/app-http-exception'
 export const SQUARE_NOT_CONNECTED = 'SQUARE_NOT_CONNECTED';
 export const SQUARE_REAUTH_REQUIRED = 'SQUARE_REAUTH_REQUIRED';
 export const SQUARE_NOT_FOUND = 'SQUARE_NOT_FOUND';
+export const SQUARE_CONNECTION_NOT_DISCONNECTED =
+    'SQUARE_CONNECTION_NOT_DISCONNECTED';
+export const SQUARE_CONNECTION_HAS_ORDERS = 'SQUARE_CONNECTION_HAS_ORDERS';
 
 /** The tenant has no usable connection (none, or `disconnected`). */
 export class SquareNotConnectedException extends AppHttpException {
@@ -38,6 +41,32 @@ export class SquareNotFoundException extends AppHttpException {
             'The Square object was not found',
             HttpStatus.NOT_FOUND,
             SQUARE_NOT_FOUND,
+        );
+    }
+}
+
+/** Remove was asked for a connection that isn't `disconnected` yet. */
+export class SquareConnectionNotDisconnectedException extends AppHttpException {
+    constructor() {
+        super(
+            'Disconnect the Square connection before removing it',
+            HttpStatus.CONFLICT,
+            SQUARE_CONNECTION_NOT_DISCONNECTED,
+        );
+    }
+}
+
+/**
+ * Remove was asked for a connection with an order link that still has a Petsi
+ * order (linked or detached). Removing would cascade the link away and lose
+ * the order's Square provenance.
+ */
+export class SquareConnectionHasOrdersException extends AppHttpException {
+    constructor() {
+        super(
+            'The Square connection has imported orders and cannot be removed',
+            HttpStatus.CONFLICT,
+            SQUARE_CONNECTION_HAS_ORDERS,
         );
     }
 }

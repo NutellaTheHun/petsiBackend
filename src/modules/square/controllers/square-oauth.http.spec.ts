@@ -479,6 +479,28 @@ describe('square OAuth connect flow (HTTP)', () => {
             },
         );
 
+        it('connects a different merchant once the old disconnected connection is removed', async () => {
+            const existing = await seedOwn({
+                merchantId: `${P}-old-merchant`,
+                status: 'disconnected',
+            });
+            stubSquare();
+
+            const removed = await request(app.getHttpServer()).post(
+                `/square/connections/${existing.id}/remove`,
+            );
+            expect(removed.status).toBe(204);
+
+            const state = await startState();
+            expectOutcome(await callback({ code: 'c', state }), 'connected');
+            const connection = await findConnection();
+            expect(connection).toMatchObject({
+                merchantId,
+                status: 'connected',
+            });
+            expect(connection?.id).not.toBe(existing.id);
+        });
+
         it('lists business_has_other_merchant among the outcomes the frontend reads', () => {
             expect(SQUARE_OAUTH_OUTCOMES).toContain(
                 'business_has_other_merchant',

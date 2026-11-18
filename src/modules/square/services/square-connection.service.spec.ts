@@ -9,10 +9,26 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
+    SquareConnectionHasOrdersException,
+    SquareConnectionNotDisconnectedException,
     SquareReauthRequiredException,
     SquareUpstreamException,
 } from '../client/square-error-boundary';
+import { Location } from '../../locations/entities/location.entity';
+import { LocationTestUtil } from '../../locations/utils/location-test.util';
+import { Order } from '../../orders/entities/order.entity';
+import { Tenant } from '../../tenants/entities/tenant.entity';
+import { SquareCategoryLink } from '../entities/square-category-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareItemHint } from '../entities/square-item-hint.entity';
+import { SquareLocationLink } from '../entities/square-location-link.entity';
+import { SquareModifierLink } from '../entities/square-modifier-link.entity';
+import { SquareOrderIssue } from '../entities/square-order-issue.entity';
+import { SquareOrderLink } from '../entities/square-order-link.entity';
+import { SquareSizeAlias } from '../entities/square-size-alias.entity';
+import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
+import { SquareVariationLink } from '../entities/square-variation-link.entity';
+import { SquareWebhookReceipt } from '../entities/square-webhook-receipt.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareTestUtil } from '../utils/square-test.util';
@@ -28,6 +44,9 @@ describe('SquareConnection', () => {
     let squareTestUtil: SquareTestUtil;
     let business: Business;
     let otherBusiness: Business;
+    let tenant: Tenant;
+    let location: Location;
+    let orderRepo: Repository<Order>;
     let testCtx: DatabaseTestContext;
     let connectionService: SquareConnectionService;
     let fake: FakeSquareClientFactory;
@@ -40,11 +59,21 @@ describe('SquareConnection', () => {
         squareTestUtil = module.get(SquareTestUtil);
         connectionService = module.get(SquareConnectionService);
         fake = module.get(SquareClientFactory);
+        orderRepo = module.get(getRepositoryToken(Order));
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
+        ({
+            tenant,
+            locations: [location],
+        } = await module
+            .get(LocationTestUtil)
+            .seedLocations(P, undefined, 1, business));
     });
 
     afterAll(async () => {
+        const m = businessRepo.manager;
+        await m.getRepository(Location).delete({ tenantId: tenant.id });
+        await m.getRepository(Tenant).delete(tenant.id);
         await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
@@ -184,6 +213,183 @@ describe('SquareConnection', () => {
                 status: 'connected',
                 accessToken: other.accessToken,
             });
+        });
+    });
+
+    describe('remove', () => {
+        const ROW_ENTITIES = [
+            SquareLocationLink,
+            SquareCategoryLink,
+            SquareItemHint,
+            SquareSizeAlias,
+            SquareVariationLink,
+            SquareModifierLink,
+            SquareOrderLink,
+            SquareOrderIssue,
+            SquareUnresolvedLine,
+            SquareWebhookReceipt,
+        ] as const;
+
+        /** One row in every Square table, plus an order link with no order. */
+        async function seedSquareRows(connection: SquareConnection) {
+            const m = connectionRepo.manager;
+            const c = { connectionId: connection.id };
+            const tag = `${P}-${connection.id}`;
+            await m.save(SquareLocationLink, {
+                ...c,
+                squareLocationId: `${tag}-loc`,
+                squareName: `${tag} Kiosk`,
+                locationId: location.id,
+            });
+            await m.save(SquareCategoryLink, {
+                ...c,
+                squareCategoryId: `${tag}-cat`,
+                squareName: `${tag} Pies`,
+            });
+            await m.save(SquareItemHint, {
+                ...c,
+                squareItemId: `${tag}-item`,
+                squareItemName: `${tag} Pie`,
+            });
+            await m.save(SquareSizeAlias, {
+                ...c,
+                squareVariationName: `${tag} large`,
+            });
+            await m.save(SquareVariationLink, {
+                ...c,
+                squareVariationId: `${tag}-var`,
+                squareItemId: `${tag}-item`,
+                squareItemName: `${tag} Pie`,
+                squareVariationName: 'Large',
+            });
+            await m.save(SquareModifierLink, {
+                ...c,
+                squareModifierId: `${tag}-mod`,
+                squareModifierListId: `${tag}-modlist`,
+                squareModifierListName: 'Flavor',
+                squareModifierName: 'Apple',
+            });
+            // Orphaned: the Petsi order was deleted
+            await m.save(SquareOrderLink, {
+                ...c,
+                squareOrderId: `${tag}-orphan`,
+                squareVersion: '1',
+                squareLocationId: `${tag}-loc`,
+                orderId: null,
+            });
+            // Rejected: no Petsi order was ever created
+            await m.save(SquareOrderIssue, {
+                ...c,
+                squareLocationId: `${tag}-loc`,
+                locationId: location.id,
+                squareOrderId: `${tag}-rejected`,
+                squareVersion: '1',
+                reason: 'validation_failed',
+                lastAttemptAt: new Date(),
+            });
+            await m.save(SquareUnresolvedLine, {
+                ...c,
+                locationId: location.id,
+                squareOrderId: `${tag}-rejected`,
+                squareLineUid: 'l-1',
+                reason: 'ad_hoc',
+                quantity: 1,
+            });
+            await m.save(SquareWebhookReceipt, {
+                ...c,
+                eventId: `${tag}-event`,
+                type: 'order.updated',
+            });
+        }
+
+        async function countSquareRows(connectionId: number) {
+            const counts = await Promise.all(
+                ROW_ENTITIES.map((entity) =>
+                    connectionRepo.manager.countBy(entity, { connectionId }),
+                ),
+            );
+            return counts.reduce((a, b) => a + b, 0);
+        }
+
+        it('refuses a connection that is not disconnected, deleting nothing', async () => {
+            const connection = await seed(business, { status: 'needs_reauth' });
+            await seedSquareRows(connection);
+
+            await expect(
+                connectionService.remove(connection.id),
+            ).rejects.toBeInstanceOf(SquareConnectionNotDisconnectedException);
+
+            expect(await connectionRepo.existsBy({ id: connection.id })).toBe(
+                true,
+            );
+            expect(await countSquareRows(connection.id)).toBe(
+                ROW_ENTITIES.length,
+            );
+        });
+
+        it('refuses with 409 while an order link has a Petsi order, deleting nothing', async () => {
+            const connection = await seed(business, { status: 'disconnected' });
+            await seedSquareRows(connection);
+            const order = await orderRepo.save({
+                locationId: location.id,
+                recipient: `${P} Jane`,
+                fulfillmentDate: new Date('2026-11-02T15:00:00Z'),
+                fulfillmentType: 'pickup',
+            });
+            testCtx.addCleanupFunction(async () => {
+                await orderRepo.delete(order.id);
+            });
+            await connectionRepo.manager.save(SquareOrderLink, {
+                connectionId: connection.id,
+                squareOrderId: `${P}-live`,
+                squareVersion: '1',
+                squareLocationId: `${P}-loc`,
+                orderId: order.id,
+                status: 'detached',
+            });
+
+            const err: unknown = await connectionService
+                .remove(connection.id)
+                .catch((e: unknown) => e);
+
+            expect(err).toBeInstanceOf(SquareConnectionHasOrdersException);
+            expect(
+                (err as SquareConnectionHasOrdersException).getStatus(),
+            ).toBe(409);
+            expect(await connectionRepo.existsBy({ id: connection.id })).toBe(
+                true,
+            );
+            expect(await countSquareRows(connection.id)).toBe(
+                ROW_ENTITIES.length + 1,
+            );
+        });
+
+        it('hard-deletes a disconnected connection with only orphaned or rejected order links, cascading every Square table', async () => {
+            const connection = await seed(business, { status: 'disconnected' });
+            const other = await seed(otherBusiness, { status: 'disconnected' });
+            await seedSquareRows(connection);
+            await seedSquareRows(other);
+
+            await connectionService.remove(connection.id);
+
+            expect(await connectionRepo.existsBy({ id: connection.id })).toBe(
+                false,
+            );
+            expect(await countSquareRows(connection.id)).toBe(0);
+            // The other business's connection is untouched
+            expect(await countSquareRows(other.id)).toBe(ROW_ENTITIES.length);
+
+            // The business is free to connect a different merchant
+            const replacement = await seed(business, {
+                merchantId: `${P}-new-merchant`,
+            });
+            expect(replacement.businessId).toBe(business.id);
+        });
+
+        it('404s an unknown connection id', async () => {
+            await expect(connectionService.remove(9_999_999)).rejects.toThrow(
+                NotFoundException,
+            );
         });
     });
 

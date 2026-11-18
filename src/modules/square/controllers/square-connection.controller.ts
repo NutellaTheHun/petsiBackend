@@ -14,7 +14,9 @@ import {
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
+    ApiConflictResponse,
     ApiForbiddenResponse,
+    ApiNoContentResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
@@ -80,6 +82,22 @@ export class SquareConnectionController {
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareConnectionDto> {
         return this.connectionService.disconnect(id);
+    }
+
+    @Post(':id/remove')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({
+        summary:
+            'Removes a disconnected Square connection and all its mappings, so the business can connect a different Square account (owners)',
+    })
+    @ApiNoContentResponse({ description: 'Connection removed' })
+    @ApiConflictResponse({
+        description:
+            'SQUARE_CONNECTION_NOT_DISCONNECTED: disconnect first; SQUARE_CONNECTION_HAS_ORDERS: an imported order still exists',
+    })
+    @ApiNotFoundResponse({ description: 'No connection with this id' })
+    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+        await this.connectionService.remove(id);
     }
 
     @Patch(':id/default-category')

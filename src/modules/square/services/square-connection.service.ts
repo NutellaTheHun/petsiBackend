@@ -1,18 +1,21 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { SquareTenantApi } from '../client/square-api';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
+    SquareConnectionHasOrdersException,
+    SquareConnectionNotDisconnectedException,
     SquareReauthRequiredException,
     callSquare,
 } from '../client/square-error-boundary';
 import { SquareConnectionDto } from '../dto/square-connection.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
 
 /**
@@ -115,6 +118,37 @@ export class SquareConnectionService {
             await this.markDisconnected(connection.id);
         }
         return this.getDto(connection.id);
+    }
+
+    /**
+     * Hard-deletes a disconnected connection; every Square table cascades from
+     * it, so the business can then connect a different merchant. 409
+     * `SQUARE_CONNECTION_NOT_DISCONNECTED` unless it is `disconnected`, and 409
+     * `SQUARE_CONNECTION_HAS_ORDERS` while any of its order links still has a
+     * Petsi order (linked or detached). Order links whose order is gone and
+     * issues for rejected orders don't block. The row is locked for the
+     * checks, so a concurrent reconnect can't slip in between.
+     */
+    async remove(id: number): Promise<void> {
+        await this.connectionRepo.manager.transaction(async (manager) => {
+            const connection = await manager.findOne(SquareConnection, {
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!connection) {
+                throw new NotFoundException();
+            }
+            if (connection.status !== 'disconnected') {
+                throw new SquareConnectionNotDisconnectedException();
+            }
+            const hasOrders = await manager.exists(SquareOrderLink, {
+                where: { connectionId: id, orderId: Not(IsNull()) },
+            });
+            if (hasOrders) {
+                throw new SquareConnectionHasOrdersException();
+            }
+            await manager.delete(SquareConnection, { id });
+        });
     }
 
     /**

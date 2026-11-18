@@ -7,6 +7,7 @@ import { Repository } from 'typeorm';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
@@ -26,6 +27,7 @@ describe('square connection controller (access)', () => {
     let stateRepo: Repository<SquareOAuthState>;
     let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
+    let squareTestUtil: SquareTestUtil;
 
     let tenant: Tenant;
     let business: Business;
@@ -52,9 +54,8 @@ describe('square connection controller (access)', () => {
             business,
             locations: [location],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P, business);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -131,6 +132,73 @@ describe('square connection controller (access)', () => {
         it('lets the owner through', async () => {
             const res = await send();
             expect(res.status).toBe(200);
+        });
+    });
+
+    describe('POST /square/connections/:id/remove', () => {
+        let removable: SquareConnection;
+        let removableBusiness: Business;
+
+        beforeEach(async () => {
+            removableBusiness = await seedBusiness(
+                businessRepo,
+                P,
+                `removable-${Date.now()}`,
+            );
+            removable = await squareTestUtil.seedConnection(
+                P,
+                removableBusiness,
+                { status: 'disconnected' },
+            );
+        });
+
+        afterEach(async () => {
+            await connectionRepo.delete(removable.id);
+            await businessRepo.delete(removableBusiness.id);
+        });
+
+        const remove = (id = removable.id) =>
+            request(app.getHttpServer()).post(
+                `/square/connections/${id}/remove`,
+            );
+
+        it.each(['admin', 'manager'])(
+            'rejects a location %s who is not an owner with 403, removing nothing',
+            async (role) => {
+                currentUser = {
+                    isOwner: false,
+                    locations: [{ locationId: location.id, roles: [role] }],
+                };
+                expect((await remove()).status).toBe(403);
+                expect(
+                    await connectionRepo.existsBy({ id: removable.id }),
+                ).toBe(true);
+            },
+        );
+
+        it('rejects an unauthenticated request with 401', async () => {
+            currentUser = undefined;
+            expect((await remove()).status).toBe(401);
+        });
+
+        it('lets the owner remove a disconnected connection', async () => {
+            expect((await remove()).status).toBe(204);
+            expect(await connectionRepo.existsBy({ id: removable.id })).toBe(
+                false,
+            );
+        });
+
+        it('returns 409 for a connection that is still connected', async () => {
+            await connectionRepo.update(removable.id, { status: 'connected' });
+            const res = await remove();
+            expect(res.status).toBe(409);
+            expect(res.body).toMatchObject({
+                code: 'SQUARE_CONNECTION_NOT_DISCONNECTED',
+            });
+        });
+
+        it('404s an unknown connection id', async () => {
+            expect((await remove(9_999_999)).status).toBe(404);
         });
     });
 
