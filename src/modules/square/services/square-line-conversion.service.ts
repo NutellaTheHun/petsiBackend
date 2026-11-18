@@ -240,6 +240,7 @@ export class SquareLineConversionService implements OnModuleInit {
         });
         const link = await this.orderLinkRepo.findOne({
             where: { connectionId, orderId, status: 'linked' },
+            relations: { locationLink: true },
         });
         if (
             !order ||
@@ -423,7 +424,7 @@ export class SquareLineConversionService implements OnModuleInit {
                 squareOrderId: link.squareOrderId,
             });
         Object.assign(issue, {
-            squareLocationId: link.squareLocationId,
+            squareLocationId: link.locationLink!.squareLocationId,
             squareVersion: link.squareVersion,
             locationId: order.locationId,
             orderId: order.id,

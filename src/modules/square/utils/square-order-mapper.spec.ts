@@ -11,6 +11,7 @@ import {
     SquareOrderModifierMapping,
     SquareOrderPlan,
     SquareOrderVariationMapping,
+    SquarePickupConversion,
     squareRefundSummary,
 } from './square-order-mapper';
 
@@ -60,9 +61,36 @@ function pickupOrder(overrides: Partial<Square.Order> = {}): Square.Order {
     };
 }
 
+const AS_IS: SquarePickupConversion = {
+    pickupHandling: 'as_is',
+    destinationAddress: null,
+};
+
+const TO_SPOT: SquarePickupConversion = {
+    pickupHandling: 'deliver_to_spot',
+    destinationAddress: '1 Park Ave, Springfield, 01101',
+};
+
+const deliveryOrder = (): Square.Order =>
+    pickupOrder({
+        fulfillments: [
+            {
+                type: 'DELIVERY',
+                deliveryDetails: {
+                    deliverAt: '2026-11-03T15:00:00Z',
+                    recipient: {
+                        ...recipient,
+                        address: { addressLine1: '12 Main St' },
+                    },
+                },
+            },
+        ],
+    });
+
 interface Catalog {
     modifiers?: Record<string, SquareOrderModifierMapping>;
     containers?: Map<number, SquareOrderContainerDefinition>;
+    pickup?: SquarePickupConversion;
 }
 
 function input(
@@ -78,6 +106,7 @@ function input(
         modifiers: new Map(Object.entries(catalog.modifiers ?? {})),
         containers: catalog.containers ?? new Map(),
         timezone: 'America/New_York',
+        pickup: catalog.pickup ?? AS_IS,
     };
 }
 
@@ -175,6 +204,83 @@ describe('mapSquareOrder', () => {
                 ValidationException,
             );
         });
+    });
+
+    describe('pickup conversion', () => {
+        const pickupWithAddress = () =>
+            pickupOrder({
+                fulfillments: [
+                    {
+                        type: 'PICKUP',
+                        pickupDetails: {
+                            pickupAt: '2026-11-02T15:00:00Z',
+                            recipient: {
+                                ...recipient,
+                                address: { addressLine1: '99 Customer Rd' },
+                            },
+                        },
+                    },
+                ],
+            });
+
+        it('turns a pickup at a deliver_to_spot link into a delivery to the destination', () => {
+            const result = plan(pickupWithAddress(), undefined, {
+                pickup: TO_SPOT,
+            });
+            expect(result.fields).toEqual({
+                fulfillmentType: 'delivery',
+                // The pickup time, no lead time
+                fulfillmentDate: new Date('2026-11-02T15:00:00Z'),
+                fulfillmentLocalDate: '2026-11-02',
+                // Still the customer's order
+                recipient: 'Jane Doe',
+                phoneNumber: '555-0100',
+                email: 'jane@example.com',
+                // The pickup recipient's own address is ignored
+                deliveryAddress: '1 Park Ave, Springfield, 01101',
+            });
+            expect(result.convertedFromPickup).toBe(true);
+            expect(result.destinationAddress).toBe(
+                '1 Park Ave, Springfield, 01101',
+            );
+        });
+
+        it('maps a delivery as usual under deliver_to_spot', () => {
+            const result = plan(deliveryOrder(), undefined, {
+                pickup: TO_SPOT,
+            });
+            expect(result.fields).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: '12 Main St',
+            });
+            expect(result.convertedFromPickup).toBe(false);
+            expect(result.destinationAddress).toBeNull();
+        });
+
+        it('keeps a pickup a pickup under as_is, even with a destination', () => {
+            const result = plan(pickupOrder(), undefined, {
+                pickup: { ...TO_SPOT, pickupHandling: 'as_is' },
+            });
+            expect(result.fields).toMatchObject({
+                fulfillmentType: 'pickup',
+                deliveryAddress: null,
+            });
+            expect(result.convertedFromPickup).toBe(false);
+            expect(result.destinationAddress).toBeNull();
+        });
+
+        it.each([null, '   '])(
+            'rejects a converted pickup with destination %p',
+            (destinationAddress) => {
+                expect(() =>
+                    mapSquareOrder(
+                        input(pickupOrder(), undefined, {
+                            pickup: { ...TO_SPOT, destinationAddress },
+                        }),
+                    ),
+                ).toThrow(ValidationException);
+            },
+        );
     });
 
     describe('lines (modifierMode none)', () => {

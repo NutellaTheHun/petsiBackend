@@ -235,7 +235,7 @@ describe('SquareConnection', () => {
             const m = connectionRepo.manager;
             const c = { connectionId: connection.id };
             const tag = `${P}-${connection.id}`;
-            await m.save(SquareLocationLink, {
+            const locationLink = await m.save(SquareLocationLink, {
                 ...c,
                 squareLocationId: `${tag}-loc`,
                 squareName: `${tag} Kiosk`,
@@ -274,7 +274,7 @@ describe('SquareConnection', () => {
                 ...c,
                 squareOrderId: `${tag}-orphan`,
                 squareVersion: '1',
-                squareLocationId: `${tag}-loc`,
+                locationLinkId: locationLink.id,
                 orderId: null,
             });
             // Rejected: no Petsi order was ever created
@@ -300,6 +300,7 @@ describe('SquareConnection', () => {
                 eventId: `${tag}-event`,
                 type: 'order.updated',
             });
+            return locationLink;
         }
 
         async function countSquareRows(connectionId: number) {
@@ -329,7 +330,7 @@ describe('SquareConnection', () => {
 
         it('refuses with 409 while an order link has a Petsi order, deleting nothing', async () => {
             const connection = await seed(business, { status: 'disconnected' });
-            await seedSquareRows(connection);
+            const locationLink = await seedSquareRows(connection);
             const order = await orderRepo.save({
                 locationId: location.id,
                 recipient: `${P} Jane`,
@@ -343,7 +344,7 @@ describe('SquareConnection', () => {
                 connectionId: connection.id,
                 squareOrderId: `${P}-live`,
                 squareVersion: '1',
-                squareLocationId: `${P}-loc`,
+                locationLinkId: locationLink.id,
                 orderId: order.id,
                 status: 'detached',
             });

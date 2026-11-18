@@ -9,6 +9,7 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { SquareConnection } from './square-connection.entity';
+import { SquareLocationLink } from './square-location-link.entity';
 import { Order } from '../../orders/entities/order.entity';
 
 export const SQUARE_ORDER_LINK_STATUSES = ['linked', 'detached'] as const;
@@ -23,6 +24,10 @@ export type SquareOrderLineMap = Record<string, number[]>;
  * and (through `lineMap`) which of the Petsi order's lines are Square-derived.
  * Lines missing from `lineMap` were added by staff and ingest never touches
  * them. Skipped orders (out of scope, `DRAFT`, disabled location) get no row.
+ *
+ * `convertedFromPickup` and `destinationAddress` freeze the location link's
+ * pickup rule at first import: later versions are mapped with these values,
+ * not the link's current ones, until Square switches PICKUP ↔ DELIVERY.
  */
 @Entity()
 @Unique(['connectionId', 'squareOrderId'])
@@ -44,8 +49,28 @@ export class SquareOrderLink {
     @Column({ type: 'bigint' })
     squareVersion: string;
 
+    /**
+     * The Square location the order came from. Location links are deleted
+     * only with their connection, which remove refuses while an order link
+     * still has an order.
+     */
     @Column()
-    squareLocationId: string;
+    locationLinkId: number;
+
+    @ManyToOne(() => SquareLocationLink, {
+        nullable: false,
+        onDelete: 'RESTRICT',
+    })
+    @JoinColumn({ name: 'locationLinkId' })
+    locationLink?: SquareLocationLink;
+
+    /** A Square PICKUP imported as a Petsi delivery (`deliver_to_spot`). */
+    @Column({ default: false })
+    convertedFromPickup: boolean;
+
+    /** The delivery address a converted pickup was imported with. */
+    @Column({ type: 'text', nullable: true })
+    destinationAddress: string | null;
 
     @Column({ type: 'int', nullable: true })
     orderId: number | null;

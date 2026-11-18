@@ -123,6 +123,8 @@ describe('SquareLocationImportService', () => {
             ...overrides,
         });
         testCtx.addCleanupFunction(async () => {
+            // Order links restrict deleting their location link
+            await orderLinkRepo.delete({ locationLinkId: link.id });
             await locationLinkRepo.delete(link.id);
         });
         return link;

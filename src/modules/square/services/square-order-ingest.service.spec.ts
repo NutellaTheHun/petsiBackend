@@ -43,6 +43,9 @@ import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareOrderDetachService } from './square-order-detach.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
+import { SquareOrderIssueService } from './square-order-issue.service';
+import { SquareClientFactory } from '../client/square-client.factory';
+import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 
 const P = `t${Date.now()}`;
 
@@ -124,6 +127,7 @@ describe('SquareOrderIngestService', () => {
     let squareCategory: OrderCategory;
     let otherCategory: OrderCategory;
     let connection: SquareConnection;
+    let mainLink: SquareLocationLink;
     let large: MenuItemSize;
     let applePie: MenuItem;
     let cherryPie: MenuItem;
@@ -218,7 +222,7 @@ describe('SquareOrderIngestService', () => {
             .seedConnection(P, business, {
                 defaultOrderCategoryId: squareCategory.id,
             });
-        await locationLinkRepo.save([
+        [mainLink] = await locationLinkRepo.save([
             {
                 connectionId: connection.id,
                 squareLocationId: SQ_LOCATION,
@@ -386,7 +390,9 @@ describe('SquareOrderIngestService', () => {
                 )!.id;
             expect(link).toMatchObject({
                 orderId: petsiOrder.id,
-                squareLocationId: SQ_LOCATION,
+                locationLinkId: mainLink.id,
+                convertedFromPickup: false,
+                destinationAddress: null,
                 squareVersion: '1',
                 lineMap: {
                     'l-pie': [idOf(applePie.id)],
@@ -1895,6 +1901,311 @@ describe('SquareOrderIngestService', () => {
             expect(result).toEqual({ outcome: 'skipped', reason: 'cancelled' });
             expect((await issueFor(rejected.id!))?.status).toBe('resolved');
             expect(await linkFor(rejected.id!)).toBeNull();
+        });
+    });
+
+    describe('pickup to delivery conversion', () => {
+        const SQ_SPOT = `${P}-sq-spot`;
+        const SPOT_ADDRESS = '1 Park Ave, Springfield, 01101';
+        const OVERRIDE = 'Back door, 1 Park Ave';
+        let spotLink: SquareLocationLink;
+
+        /** Sets the spot link's rule (straight to the row, like a later edit). */
+        const setRule = async (rule: Partial<SquareLocationLink>) => {
+            await locationLinkRepo.update({ id: spotLink.id }, rule);
+        };
+
+        const customerPickup = (pickupAt = '2026-11-04T16:00:00Z') => ({
+            ...pickup(pickupAt),
+            pickupDetails: {
+                ...pickup(pickupAt).pickupDetails,
+                recipient: {
+                    ...pickup(pickupAt).pickupDetails!.recipient,
+                    address: { addressLine1: '99 Customer Rd' },
+                },
+            },
+        });
+
+        const customerDelivery = (): Square.Fulfillment => ({
+            type: 'DELIVERY',
+            deliveryDetails: {
+                deliverAt: '2026-11-04T17:00:00Z',
+                recipient: {
+                    displayName: 'Jane Doe',
+                    phoneNumber: '555-0100',
+                    address: {
+                        addressLine1: '12 Main St',
+                        locality: 'Springfield',
+                    },
+                },
+            },
+        });
+
+        const spotOrder = (overrides: Partial<Square.Order> = {}) =>
+            squareOrder({
+                locationId: SQ_SPOT,
+                fulfillments: [customerPickup()],
+                ...overrides,
+            });
+
+        const created = async (order: Square.Order) => {
+            const result = await ingestService.ingest(connection, order);
+            if (result.outcome !== 'created') throw new Error(result.outcome);
+            return loadOrder(result.orderId);
+        };
+
+        beforeAll(async () => {
+            // Cascades with the connection in the outer afterAll
+            spotLink = await locationLinkRepo.save({
+                connectionId: connection.id,
+                squareLocationId: SQ_SPOT,
+                squareName: `${P} Chill on Park`,
+                timezone: 'America/New_York',
+                squareAddress: SPOT_ADDRESS,
+                enabled: true,
+                locationId: location.id,
+            });
+        });
+
+        afterEach(() => {
+            module.get<FakeSquareClientFactory>(SquareClientFactory).reset();
+        });
+
+        beforeEach(async () => {
+            await setRule({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: null,
+                squareAddress: SPOT_ADDRESS,
+            });
+        });
+
+        it('imports a pickup as a delivery to the override, due at pickup time, for the customer, at the link location', async () => {
+            await setRule({ deliveryAddressOverride: OVERRIDE });
+            const order = spotOrder();
+
+            const petsiOrder = await created(order);
+
+            expect(petsiOrder).toMatchObject({
+                locationId: location.id,
+                fulfillmentType: 'delivery',
+                deliveryAddress: OVERRIDE,
+                recipient: 'Jane Doe',
+                phoneNumber: '555-0100',
+                email: 'jane@example.com',
+            });
+            expect(petsiOrder.fulfillmentDate.toISOString()).toBe(
+                '2026-11-04T16:00:00.000Z',
+            );
+            expect(await linkFor(order.id!)).toMatchObject({
+                locationLinkId: spotLink.id,
+                convertedFromPickup: true,
+                destinationAddress: OVERRIDE,
+            });
+        });
+
+        it('delivers to the synced Square address without an override', async () => {
+            const order = spotOrder();
+
+            const petsiOrder = await created(order);
+
+            expect(petsiOrder.deliveryAddress).toBe(SPOT_ADDRESS);
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: SPOT_ADDRESS,
+            });
+        });
+
+        it("keeps a delivery a delivery to the customer's address", async () => {
+            const order = spotOrder({ fulfillments: [customerDelivery()] });
+
+            const petsiOrder = await created(order);
+
+            expect(petsiOrder).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: '12 Main St, Springfield',
+            });
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: false,
+                destinationAddress: null,
+            });
+        });
+
+        it('keeps a pickup at an as_is link a pickup', async () => {
+            await setRule({ pickupHandling: 'as_is' });
+            const order = spotOrder();
+
+            const petsiOrder = await created(order);
+
+            // Unchanged import: the pickup recipient's own address
+            expect(petsiOrder).toMatchObject({
+                fulfillmentType: 'pickup',
+                deliveryAddress: '99 Customer Rd',
+            });
+            expect((await linkFor(order.id!))?.convertedFromPickup).toBe(false);
+        });
+
+        it('keeps the imported type and address when the rule or override changes', async () => {
+            const converted = spotOrder({ version: 1 });
+            const asIs = spotOrder({ version: 1 });
+            const first = await created(converted);
+            await setRule({ pickupHandling: 'as_is' });
+            const second = await created(asIs);
+
+            // Now the rule flips both ways and the override changes
+            await setRule({
+                pickupHandling: 'as_is',
+                deliveryAddressOverride: OVERRIDE,
+            });
+            const convertedResult = await ingestService.ingest(connection, {
+                ...converted,
+                version: 2,
+                fulfillments: [customerPickup('2026-11-05T16:00:00Z')],
+            });
+            await setRule({ pickupHandling: 'deliver_to_spot' });
+            const asIsResult = await ingestService.ingest(connection, {
+                ...asIs,
+                version: 2,
+                fulfillments: [customerPickup('2026-11-05T16:00:00Z')],
+            });
+
+            expect(convertedResult.outcome).toBe('updated');
+            expect(asIsResult.outcome).toBe('updated');
+            const firstAfter = await loadOrder(first.id);
+            expect(firstAfter).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: SPOT_ADDRESS,
+            });
+            // Time and contact still sync
+            expect(firstAfter.fulfillmentDate.toISOString()).toBe(
+                '2026-11-05T16:00:00.000Z',
+            );
+            expect(await loadOrder(second.id)).toMatchObject({
+                fulfillmentType: 'pickup',
+                deliveryAddress: '99 Customer Rd',
+            });
+            expect(await linkFor(converted.id!)).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: SPOT_ADDRESS,
+            });
+            expect(await linkFor(asIs.id!)).toMatchObject({
+                convertedFromPickup: false,
+                destinationAddress: null,
+            });
+        });
+
+        it('recomputes when Square switches between PICKUP and DELIVERY', async () => {
+            const order = spotOrder({ version: 1 });
+            const petsiOrder = await created(order);
+
+            await ingestService.ingest(connection, {
+                ...order,
+                version: 2,
+                fulfillments: [customerDelivery()],
+            });
+            expect(await loadOrder(petsiOrder.id)).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: '12 Main St, Springfield',
+            });
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: false,
+                destinationAddress: null,
+            });
+
+            // Back to a pickup: the link's current rule and override apply
+            await setRule({ deliveryAddressOverride: OVERRIDE });
+            await ingestService.ingest(connection, {
+                ...order,
+                version: 3,
+                fulfillments: [customerPickup()],
+            });
+            expect(await loadOrder(petsiOrder.id)).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: OVERRIDE,
+            });
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: OVERRIDE,
+            });
+        });
+
+        it("rejects staff edits to a converted order's type and address", async () => {
+            const petsiOrder = await created(spotOrder());
+
+            const err: unknown = await asStaff(() =>
+                orderService.update(
+                    petsiOrder.id,
+                    orderToUpdateDto(petsiOrder, {
+                        fulfillmentType: 'pickup',
+                        deliveryAddress: 'Elsewhere',
+                    }),
+                ),
+            ).catch((e: unknown) => e);
+
+            expect(err).toBeInstanceOf(ValidationException);
+            expectValidationErrorPayload(
+                (err as ValidationException).errors,
+                [],
+                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                    'fulfillmentType',
+                    'deliveryAddress',
+                ]),
+            );
+            // Echoing the stored converted values is fine
+            await asStaff(() =>
+                orderService.update(
+                    petsiOrder.id,
+                    orderToUpdateDto(petsiOrder, {}),
+                ),
+            );
+        });
+
+        it('records delivery_address_missing with no order, and a retry after an address is set imports it', async () => {
+            await setRule({ squareAddress: null });
+            const order = spotOrder();
+
+            const result = await ingestService.ingest(connection, order);
+
+            expect(result).toMatchObject({
+                outcome: 'rejected',
+                reason: 'delivery_address_missing',
+            });
+            expect(await linkFor(order.id!)).toBeNull();
+            expect(
+                await orderRepo.count({
+                    where: { locationId: atTenantLocations(tenant.id) },
+                }),
+            ).toBe(0);
+            const issue = await issueRepo.findOneOrFail({
+                where: { connectionId: connection.id, squareOrderId: order.id },
+            });
+            expect(issue).toMatchObject({
+                reason: 'delivery_address_missing',
+                status: 'open',
+                locationId: location.id,
+                orderId: null,
+                squareLocationId: SQ_SPOT,
+            });
+
+            await setRule({ deliveryAddressOverride: OVERRIDE });
+            module.get<FakeSquareClientFactory>(
+                SquareClientFactory,
+            ).tenantApi.orders.get = () => Promise.resolve({ order });
+            const retried = await asStaff(() =>
+                module
+                    .get(SquareOrderIssueService)
+                    .retry(location.id, issue.id),
+            );
+
+            expect(retried.status).toBe('resolved');
+            const link = await linkFor(order.id!);
+            expect(link).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: OVERRIDE,
+            });
+            expect(await loadOrder(link!.orderId!)).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: OVERRIDE,
+            });
         });
     });
 

@@ -14,6 +14,7 @@ import { Order } from '../../orders/entities/order.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 
@@ -35,6 +36,7 @@ describe('square order controller (location scope + wiring)', () => {
     let tenant: Tenant;
     let business: Business;
     let connection: SquareConnection;
+    let locationLink: SquareLocationLink;
     let location: Location;
     let otherLocation: Location;
     let currentUser: TestUser | undefined;
@@ -60,6 +62,13 @@ describe('square order controller (location scope + wiring)', () => {
         connection = await module
             .get(SquareTestUtil)
             .seedConnection(P, business);
+        locationLink = await connectionRepo.manager.save(SquareLocationLink, {
+            connectionId: connection.id,
+            squareLocationId: `${P}-sq-loc`,
+            squareName: `${P} Main`,
+            enabled: true,
+            locationId: location.id,
+        });
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -100,7 +109,7 @@ describe('square order controller (location scope + wiring)', () => {
             connectionId: connection.id,
             squareOrderId: `${P}-order`,
             squareVersion: '1',
-            squareLocationId: `${P}-sq-loc`,
+            locationLinkId: locationLink.id,
             orderId: order.id,
             lineMap: { 'l-1': [1] },
         });

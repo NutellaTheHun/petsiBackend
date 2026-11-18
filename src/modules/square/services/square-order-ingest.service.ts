@@ -23,6 +23,7 @@ import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareConnectionService } from './square-connection.service';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
+import { pickupDestinationAddress } from '../validators/square-location-link.validator';
 import {
     SquareOrderLineMap,
     SquareOrderLink,
@@ -35,6 +36,8 @@ import {
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import {
+    convertsPickup,
+    findImportedFulfillment,
     isSquareOrderCancelled,
     mapSquareOrder,
     squareOrderSkipReason,
@@ -49,6 +52,7 @@ import {
     SquareOrderSkipReason,
     SquareOrderVariationMapping,
     SquareAdHocMapping,
+    SquarePickupConversion,
 } from '../utils/square-order-mapper';
 
 export type SquareIngestSkipReason =
@@ -74,9 +78,14 @@ export type SquareIngestResult =
     | {
           /** Recorded as an order issue; no order was created or changed. */
           outcome: 'rejected';
-          reason: 'validation_failed' | 'location_unmapped';
+          reason: SquareIngestRejectReason;
           issueId: number;
       };
+
+export type SquareIngestRejectReason =
+    | 'validation_failed'
+    | 'location_unmapped'
+    | 'delivery_address_missing';
 
 export const ORDER_LINE_RELATIONS = [
     'orderedItems',
@@ -261,6 +270,29 @@ export class SquareOrderIngestService {
         }
         const locationId = locationLink.locationId;
 
+        const existingOrder =
+            existingLink?.orderId != null
+                ? await this.orderRepo.findOne({
+                      where: { id: existingLink.orderId },
+                      relations: ORDER_LINE_RELATIONS,
+                  })
+                : null;
+        // In scope, so it has a pickup or delivery (squareOrderSkipReason)
+        const fulfillment = findImportedFulfillment(squareOrder)!;
+        const pickup = this.pickupConversion(
+            locationLink,
+            existingLink,
+            existingOrder,
+            fulfillment,
+        );
+        if (convertsPickup(fulfillment, pickup) && !pickup.destinationAddress) {
+            return this.reject(connectionId, squareOrder, existingLink, {
+                reason: 'delivery_address_missing',
+                detail: null,
+                locationId,
+            });
+        }
+
         const variations = await this.loadVariations(connectionId, squareOrder);
         const adHocMappings = await this.loadAdHocMappings(
             connectionId,
@@ -278,6 +310,7 @@ export class SquareOrderIngestService {
                 ]),
                 adHocMappings,
                 timezone: locationLink.timezone,
+                pickup,
             });
         } catch (err) {
             // A whole-order problem in Square's data (no recipient, no due
@@ -295,14 +328,6 @@ export class SquareOrderIngestService {
             return { outcome: 'skipped', reason: mapping.reason };
         }
         const plan = mapping.plan;
-
-        const existingOrder =
-            existingLink?.orderId != null
-                ? await this.orderRepo.findOne({
-                      where: { id: existingLink.orderId },
-                      relations: ORDER_LINE_RELATIONS,
-                  })
-                : null;
 
         let written: { orderId: number; lineMap: SquareOrderLineMap };
         try {
@@ -330,6 +355,7 @@ export class SquareOrderIngestService {
             await this.saveOrderLink(manager, {
                 existing: existingLink,
                 connectionId,
+                locationLinkId: locationLink.id,
                 plan,
                 orderId: written.orderId,
                 lineMap: written.lineMap,
@@ -358,6 +384,46 @@ export class SquareOrderIngestService {
             outcome: existingOrder ? 'updated' : 'created',
             orderId: written.orderId,
         };
+    }
+
+    /**
+     * The pickup rule this version is mapped with. The decision is frozen at
+     * first import: a later version reuses the order link's
+     * `convertedFromPickup` and `destinationAddress`, so changing the
+     * location link's rule or override never flips an imported order. It is
+     * recomputed from the location link only on first import (including
+     * re-creating an order whose Petsi order is gone) and when Square switches
+     * the fulfillment between PICKUP and DELIVERY.
+     */
+    private pickupConversion(
+        locationLink: SquareLocationLink,
+        existingLink: SquareOrderLink | null,
+        existingOrder: Order | null,
+        fulfillment: Square.Fulfillment,
+    ): SquarePickupConversion {
+        const current: SquarePickupConversion = {
+            pickupHandling: locationLink.pickupHandling,
+            destinationAddress: pickupDestinationAddress(
+                locationLink,
+                locationLink,
+            ),
+        };
+        if (!existingLink || !existingOrder) {
+            return current;
+        }
+        // Square-owned while linked, so the order still says what Square sent
+        const wasPickup =
+            existingLink.convertedFromPickup ||
+            existingOrder.fulfillmentType === 'pickup';
+        if (wasPickup !== (fulfillment.type === 'PICKUP')) {
+            return current;
+        }
+        return existingLink.convertedFromPickup
+            ? {
+                  pickupHandling: 'deliver_to_spot',
+                  destinationAddress: existingLink.destinationAddress,
+              }
+            : { pickupHandling: 'as_is', destinationAddress: null };
     }
 
     /**
@@ -554,7 +620,7 @@ export class SquareOrderIngestService {
         squareOrder: Square.Order,
         existingLink: SquareOrderLink | null,
         args: {
-            reason: 'validation_failed' | 'location_unmapped';
+            reason: SquareIngestRejectReason;
             detail: SquareOrderIssueDetail | null;
             locationId: number | null;
         },
@@ -919,6 +985,7 @@ export class SquareOrderIngestService {
         args: {
             existing: SquareOrderLink | null;
             connectionId: number;
+            locationLinkId: number;
             plan: SquareOrderPlan;
             orderId: number;
             lineMap: SquareOrderLineMap;
@@ -932,7 +999,9 @@ export class SquareOrderIngestService {
                 status: 'linked',
             });
         link.squareVersion = args.plan.squareVersion;
-        link.squareLocationId = args.plan.squareLocationId;
+        link.locationLinkId = args.locationLinkId;
+        link.convertedFromPickup = args.plan.convertedFromPickup;
+        link.destinationAddress = args.plan.destinationAddress;
         link.orderId = args.orderId;
         link.lineMap = args.lineMap;
         await manager.save(link);

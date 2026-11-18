@@ -8,6 +8,7 @@ import { MenuItem } from '../menu-items/entities/menu-item.entity';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { LocationsModule } from '../locations/locations.module';
 import { SquareConnection } from '../square/entities/square-connection.entity';
+import { SquareLocationLink } from '../square/entities/square-location-link.entity';
 import { SquareOrderLink } from '../square/entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../square/entities/square-unresolved-line.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
@@ -63,6 +64,7 @@ import { RecurringOrderScheduleValidator } from './validators/recurring-order-sc
             // Read-only, for the Square flags on OrderResponseDto (the
             // connection only for the link tables' relation metadata)
             SquareConnection,
+            SquareLocationLink,
             SquareOrderLink,
             SquareUnresolvedLine,
         ]),

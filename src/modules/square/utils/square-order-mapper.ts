@@ -6,6 +6,7 @@ import {
     SquareModifierSnapshot,
     SquareUnresolvedLineReason,
 } from '../entities/square-unresolved-line.entity';
+import { SquarePickupHandling } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareRefundSummary } from '../entities/square-order-issue.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
@@ -56,10 +57,22 @@ export interface SquareLineMappingInput {
     adHocMappings?: ReadonlyMap<string, SquareAdHocMapping>;
 }
 
+/**
+ * What a Square PICKUP becomes. On first import (and when Square switches
+ * between PICKUP and DELIVERY) it is the location link's rule; on later
+ * versions, the values frozen on the order link.
+ */
+export interface SquarePickupConversion {
+    pickupHandling: SquarePickupHandling;
+    /** The `deliver_to_spot` delivery address; null when there is none. */
+    destinationAddress: string | null;
+}
+
 export interface SquareOrderMappingInput extends SquareLineMappingInput {
     order: Square.Order;
     /** The location link's IANA timezone; null if Square sent none. */
     timezone: string | null;
+    pickup: SquarePickupConversion;
 }
 
 /** Why an order is left out of Petsi entirely (no order link is written). */
@@ -114,10 +127,13 @@ export interface PlannedOrderFields {
 
 export interface SquareOrderPlan {
     squareOrderId: string;
-    squareLocationId: string;
     /** Square's order version as a decimal string (stored as bigint). */
     squareVersion: string;
     fields: PlannedOrderFields;
+    /** A Square PICKUP planned as a delivery to `destinationAddress`. */
+    convertedFromPickup: boolean;
+    /** The converted pickup's delivery address; null unless converted. */
+    destinationAddress: string | null;
     lines: PlannedSquareLine[];
     unresolved: PlannedUnresolvedLine[];
     /** Every line uid in the Square order, placed, unresolved or skipped. */
@@ -175,7 +191,12 @@ export function mapSquareOrder(
     }
 
     const errors = new ValidationErrorMap(order.id);
-    const fields = mapFulfillmentFields(fulfillment, input.timezone, errors);
+    const mapped = mapFulfillmentFields(
+        fulfillment,
+        input.timezone,
+        input.pickup,
+        errors,
+    );
 
     const lines: PlannedSquareLine[] = [];
     const unresolved: PlannedUnresolvedLine[] = [];
@@ -212,17 +233,21 @@ export function mapSquareOrder(
         lines.push(...placement.items);
     }
 
-    if (!errors.isEmpty() || !fields) {
+    if (!errors.isEmpty() || !mapped) {
         throw new ValidationException(errors);
     }
+    const { convertedFromPickup, ...fields } = mapped;
 
     return {
         kind: 'plan',
         plan: {
             squareOrderId: order.id,
-            squareLocationId: order.locationId,
             squareVersion: String(order.version ?? 0),
             fields,
+            convertedFromPickup,
+            destinationAddress: convertedFromPickup
+                ? fields.deliveryAddress
+                : null,
             lines,
             unresolved,
             squareLineUids,
@@ -489,16 +514,36 @@ function toUnresolvedLine(
 }
 
 /**
+ * Whether a Square PICKUP with this fulfillment becomes a Petsi delivery to
+ * the pickup spot. A Square DELIVERY never converts, whatever the rule.
+ */
+export function convertsPickup(
+    fulfillment: Square.Fulfillment,
+    pickup: Pick<SquarePickupConversion, 'pickupHandling'>,
+): boolean {
+    return (
+        fulfillment.type === 'PICKUP' &&
+        pickup.pickupHandling === 'deliver_to_spot'
+    );
+}
+
+/**
  * Fields from the first pickup/delivery fulfillment. Adds `MISSING_PROPERTY`
- * errors and returns null when Square left out the recipient or due time;
- * nothing is invented.
+ * errors and returns null when Square left out the recipient or due time,
+ * or a converted pickup has no destination; nothing is invented.
+ *
+ * A converted pickup is a delivery to the destination, due at the pickup
+ * time (no lead time), still for the customer: their name and contact stay,
+ * and the pickup recipient's own address is ignored.
  */
 function mapFulfillmentFields(
     fulfillment: Square.Fulfillment,
     timezone: string | null,
+    pickup: SquarePickupConversion,
     errors: ValidationErrorMap,
-): PlannedOrderFields | null {
+): (PlannedOrderFields & { convertedFromPickup: boolean }) | null {
     const isDelivery = fulfillment.type === 'DELIVERY';
+    const converted = convertsPickup(fulfillment, pickup);
     const details = isDelivery
         ? fulfillment.deliveryDetails
         : fulfillment.pickupDetails;
@@ -513,18 +558,25 @@ function mapFulfillmentFields(
     if (!fulfillmentDate || Number.isNaN(fulfillmentDate.getTime())) {
         errors.addError('MISSING_PROPERTY', undefined, ['fulfillmentDate']);
     }
-    if (!recipientName || !fulfillmentDate) {
+    const destination = pickup.destinationAddress?.trim() || null;
+    if (converted && !destination) {
+        errors.addError('MISSING_PROPERTY', undefined, ['deliveryAddress']);
+    }
+    if (!recipientName || !fulfillmentDate || (converted && !destination)) {
         return null;
     }
 
     return {
-        fulfillmentType: isDelivery ? 'delivery' : 'pickup',
+        fulfillmentType: isDelivery || converted ? 'delivery' : 'pickup',
         fulfillmentDate,
         fulfillmentLocalDate: localDate(fulfillmentDate, timezone),
         recipient: recipientName,
         phoneNumber: recipient?.phoneNumber ?? null,
         email: recipient?.emailAddress ?? null,
-        deliveryAddress: joinAddress(recipient?.address),
+        deliveryAddress: converted
+            ? destination
+            : joinAddress(recipient?.address),
+        convertedFromPickup: converted,
     };
 }
 

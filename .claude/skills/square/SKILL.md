@@ -111,7 +111,7 @@ One row per Square `MODIFIER`: `squareModifierId`, `squareModifierListId`, `squa
 
 ### Order link
 
-`connectionId`, `squareOrderId` (unique per connection), `squareVersion`, `orderId`, `squareLocationId`, `status` (`linked | detached`), and `lineMap` (JSONB: `squareLineUid → orderMenuItemId[]`). This is the dedupe key, the stale-version check, and how updates know which Petsi lines are Square-derived. One Square line can produce several Petsi lines.
+`connectionId`, `squareOrderId` (unique per connection), `squareVersion`, `orderId`, `locationLinkId` (FK to `SquareLocationLink`, NOT NULL, `RESTRICT`: location links are deleted only by removing the connection, which the order-link block already guards), `convertedFromPickup` (boolean), `destinationAddress` (the converted pickup's delivery address, else null), `status` (`linked | detached`), and `lineMap` (JSONB: `squareLineUid → orderMenuItemId[]`). This is the dedupe key, the stale-version check, the frozen pickup decision, and how updates know which Petsi lines are Square-derived. One Square line can produce several Petsi lines.
 
 ### Needs review
 
@@ -124,7 +124,10 @@ One ingest path, fed by webhooks, the initial import and "Re-sync location". Giv
 1. **Location.** Skip (2xx, no link) unless the location link is `enabled` and has `locationId`.
 2. **Scope.** Skip (no link) unless some fulfillment is `PICKUP` or `DELIVERY`. Skip `DRAFT` (no link, no stored version).
 3. **Dedupe/version.** Ignore if the order link's `squareVersion` ≥ this version. If the link is `detached`, apply only the cancellation check (see "Cancellation and refunds").
-4. **Order fields.** `fulfillmentType` = lowercase type. Due date = `pickupDetails.pickupAt` / `deliveryDetails.deliverAt`. Recipient/phone/email from `recipient.displayName` / `phoneNumber` / `emailAddress`. `deliveryAddress` = `recipient.address` `addressLine1`, `addressLine2`, `locality`, `postalCode` joined with `, `. Category = the connection's `defaultOrderCategoryId` on create only. `locationId` = the location link's Petsi location.
+4. **Order fields.** `fulfillmentType` = lowercase type. Due date = `pickupDetails.pickupAt` / `deliveryDetails.deliverAt`. Recipient/phone/email from `recipient.displayName` / `phoneNumber` / `emailAddress`. `deliveryAddress` = `recipient.address` `addressLine1`, `addressLine2`, `locality`, `postalCode` joined with `, `. Category = the connection's `defaultOrderCategoryId` on create only. `locationId` = the location link's Petsi location (an existing order keeps its location).
+   - **Pickup conversion.** The mapper takes `pickup: { pickupHandling, destinationAddress }`. With `deliver_to_spot` and a Square PICKUP: `fulfillmentType = delivery`, `deliveryAddress` = the destination (the pickup recipient's own address is ignored), recipient/phone/email stay the customer's, due date = `pickupAt` (no lead time). A Square DELIVERY maps as above under either rule. `as_is` is unchanged (a pickup keeps the recipient's joined address).
+   - **Freezing.** On first import the input is the location link's rule and `deliveryAddressOverride ?? squareAddress`, and the order link stores `convertedFromPickup` and `destinationAddress`. Later versions pass those frozen values, not the link's current ones; recipient, contact, time and lines still sync. The decision is recomputed from the link only when Square switches the fulfillment between PICKUP and DELIVERY (the previous type comes from `convertedFromPickup`, else the linked order's `fulfillmentType`), or when the Petsi order is gone and gets re-created. Re-sync never force-remaps.
+   - **Missing destination.** A pickup that would convert with an empty destination is rejected before mapping as a `delivery_address_missing` issue at the link's location: no order, no order link, retryable.
 5. **Lines**, per Square line item:
    - No `catalogObjectId` → unresolved (ad-hoc).
    - Variation link missing or unmapped → unresolved. Link `disabled` → skipped silently.
@@ -143,7 +146,7 @@ One ingest path, fed by webhooks, the initial import and "Re-sync location". Giv
 
 ## Ownership of imported orders
 
-- **Square-owned (read-only in Petsi while `linked`):** recipient, phone, email, delivery address, fulfillment date and type, notes that came from Square, and every Square-derived `OrderMenuItem` (and its container contents). `OrderService.update` on a linked order returns a validation error for these fields. `OrderResponseDto` exposes `squareLinked` so the UI can lock them.
+- **Square-owned (read-only in Petsi while `linked`):** recipient, phone, email, delivery address, fulfillment date and type, notes that came from Square, and every Square-derived `OrderMenuItem` (and its container contents). `OrderService.update` on a linked order returns a validation error for these fields. A converted pickup stores `delivery` plus the destination, so the check compares against those stored values, and changing them needs a Detach. `OrderResponseDto` exposes `squareLinked` so the UI can lock them.
 - **Petsi-owned (editable):** category, `isFrozen`, internal notes, and lines staff add. Ingest never touches lines missing from `lineMap`.
 - **Detach** (manager at the order's location): sets the order link to `detached`, clears `lineMap`, and dismisses the order's pending unresolved lines. Later Square events are ignored except a cancellation, which records a `SquareOrderIssue` instead of cancelling.
 
@@ -163,9 +166,9 @@ A line the system can't place needs a person to step in. That covers an unmapped
 
 ## Order issues
 
-`SquareOrderIssue`: one row per Square order that needs a person at the order level. Columns: `connectionId`, `squareLocationId`, `squareOrderId` (unique per connection), `orderId` (nullable), `squareVersion`, `reason` (`validation_failed | location_unmapped | refund_received | cancelled_while_detached`), `detail` (the validation error tree or a short refund summary; **never** a raw Square body), `status` (`open | resolved | dismissed`), `lastAttemptAt`.
+`SquareOrderIssue`: one row per Square order that needs a person at the order level. Columns: `connectionId`, `squareLocationId`, `squareOrderId` (unique per connection), `orderId` (nullable), `squareVersion`, `reason` (`validation_failed | location_unmapped | delivery_address_missing | refund_received | cancelled_while_detached`), `detail` (the validation error tree or a short refund summary; **never** a raw Square body), `status` (`open | resolved | dismissed`), `lastAttemptAt`.
 
-- `validation_failed` / `location_unmapped`: no order is created and nothing is invented. Retry on the next Square update, a manual "Retry", or "Re-sync location". Success sets `resolved`.
+- `validation_failed` / `location_unmapped` / `delivery_address_missing` (a `deliver_to_spot` pickup with no override and no synced address): no order is created and nothing is invented. Retry on the next Square update, a manual "Retry", or "Re-sync location". Success sets `resolved`.
 - Issues count toward the attention endpoint.
 
 ## Cancellation and refunds
@@ -241,6 +244,7 @@ Roles alone gate every Square route (there is no feature flag). The webhook and 
 - **Ownership:** editing a Square-owned field on a linked order → validation error; editing the category → allowed and kept across a Square update; a staff-added line survives a Square update; Detach → later updates ignored.
 - **Cancellation and refunds:** `CANCELED` → Petsi order `CANCELLED` and pending lines `dismissed`; all fulfillments `CANCELED` → same; new `returns[]` → a `refund_received` issue with lines unchanged.
 - **Order issues:** an order `OrderService` rejects → an issue, a 2xx, no order; the next update that fixes it → order created, issue `resolved`.
+- **Pickup conversion:** a pickup at a `deliver_to_spot` link → a delivery to the override (else the synced address), due at the pickup time, customer as recipient, at the link's location; a delivery there stays the customer's delivery; `as_is` is unchanged; changing the rule or override, then a newer version → type and address as imported; a PICKUP ↔ DELIVERY switch → recomputed; an empty destination → `delivery_address_missing`, no order, and a retry after an address is set imports it.
 - **Initial import:** enabling a location imports future-due `OPEN` pickup orders and skips past-due ones (using the location timezone); a re-sync is idempotent.
 - **Webhook tests:** build the app with `createHttpTestApp` (with `rawBody` enabled) and sign the request yourself. The signature is `base64(HMAC-SHA256(signatureKey, notificationUrl + rawBody))` with Node's `crypto`. Test: valid signature → processed; tampered body → 403; duplicate `event_id` → no second write; stale `version` → ignored; connection not `connected` (e.g. `needs_reauth`) → 2xx, nothing written.
 - **OAuth tests:** callback with a valid `state` → connection stored, with tokens encrypted (assert the DB column ≠ plaintext), and location links created disabled; expired, tampered or replayed `state` → rejected; `error=access_denied` → no connection; a `merchantId` already connected to another business → `merchant_in_use`; a different merchant for a business that already has a connection → `business_has_other_merchant`, nothing written; the same merchant reconnecting → tokens refreshed, links kept. Seed connections with the shared `seedSquareConnection` / `SquareTestUtil.seedConnection(P, business)` (`src/modules/square/utils/square-test.util.ts`); a second connection needs a second business. Cleanup order: the spec's orders, then the connection (one delete cascades every Square row), then locations, then the business. No per-table deletes. Refresh cron: a token expiring soon is refreshed, and a failed refresh → `needs_reauth`. Fake the `oAuth` client and never hit Square.
