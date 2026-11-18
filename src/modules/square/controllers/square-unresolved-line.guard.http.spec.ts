@@ -8,6 +8,7 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
+import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
@@ -46,6 +47,8 @@ describe('square unresolved line + attention controllers (location scope + wirin
     let tenant: Tenant;
     let business: Business;
     let connection: SquareConnection;
+    let otherBusiness: Business;
+    let otherConnection: SquareConnection;
     let location: Location;
     let otherLocation: Location;
     let currentUser: TestUser | undefined;
@@ -73,6 +76,14 @@ describe('square unresolved line + attention controllers (location scope + wirin
         connection = await module
             .get(SquareTestUtil)
             .seedConnection(P, business);
+        otherBusiness = await seedBusiness(
+            tenantRepo.manager.getRepository(Business),
+            P,
+            'other-business',
+        );
+        otherConnection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, otherBusiness);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -81,10 +92,12 @@ describe('square unresolved line + attention controllers (location scope + wirin
 
     afterAll(async () => {
         // Every Square row cascades with its connection
-        await connectionRepo.delete(connection.id);
+        await connectionRepo.delete([connection.id, otherConnection.id]);
         await locationRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager.getRepository(Business).delete(business.id);
+        await tenantRepo.manager
+            .getRepository(Business)
+            .delete([business.id, otherBusiness.id]);
         await app.close();
     });
 
@@ -96,6 +109,8 @@ describe('square unresolved line + attention controllers (location scope + wirin
             await issueRepo.delete({ connectionId: connection.id });
             await modifierRepo.delete({ connectionId: connection.id });
             await variationRepo.delete({ connectionId: connection.id });
+            await issueRepo.delete({ connectionId: otherConnection.id });
+            await variationRepo.delete({ connectionId: otherConnection.id });
         });
     });
 
@@ -316,35 +331,65 @@ describe('square unresolved line + attention controllers (location scope + wirin
                 modifier('ignored', { kind: 'ignore' }),
                 modifier('deleted', { isDeleted: true, reviewedAt: null }),
             ]);
+
+            // The other business's connection: its own counts
+            await variationRepo.save(
+                variationRepo.create({
+                    connectionId: otherConnection.id,
+                    squareVariationId: `${P}-other-unmapped`,
+                    squareItemId: `${P}-other-item`,
+                    squareItemName: 'Item',
+                    squareVariationName: 'unmapped',
+                    menuItemId: null,
+                    menuItemSizeId: null,
+                    reviewedAt: new Date(),
+                }),
+            );
+            await issueRepo.save([
+                ...[1, 2].map((n) => ({
+                    connectionId: otherConnection.id,
+                    squareLocationId: `${P}-other-sq-loc`,
+                    locationId: null,
+                    squareOrderId: `${P}-other-issue-${n}`,
+                    squareVersion: '1',
+                    reason: 'location_unmapped' as const,
+                    detail: null,
+                    status: 'open' as const,
+                    lastAttemptAt: new Date(),
+                })),
+            ]);
         }
 
-        // Link counts span every connection until attention is per
-        // connection, so assert this spec's rows on top of a baseline
-        const linkCountsOf = (body: SquareAttentionDto) => ({
-            unmappedLinks: body.unmappedLinks,
-            unreviewedLinks: body.unreviewedLinks,
-        });
-        const plusOne = (baseline: SquareAttentionDto) => ({
-            unmappedLinks: {
-                variations: baseline.unmappedLinks.variations + 1,
-                modifiers: baseline.unmappedLinks.modifiers + 1,
-            },
-            unreviewedLinks: {
-                variations: baseline.unreviewedLinks.variations + 1,
-                modifiers: baseline.unreviewedLinks.modifiers + 1,
-            },
-        });
+        const connectionsOf = (body: SquareAttentionDto) =>
+            body.connections.filter((c) =>
+                [connection.id, otherConnection.id].includes(c.connectionId),
+            );
         const ownLocations = (body: SquareAttentionDto) =>
             body.locations.filter((l) =>
                 [location.id, otherLocation.id].includes(l.locationId),
             );
+        const expectedConnections = (owner: boolean) => [
+            {
+                connectionId: connection.id,
+                businessId: business.id,
+                unmappedLinks: { variations: 1, modifiers: 1 },
+                unreviewedLinks: { variations: 1, modifiers: 1 },
+                ...(owner && { unlocatedIssues: 1 }),
+            },
+            {
+                connectionId: otherConnection.id,
+                businessId: otherBusiness.id,
+                unmappedLinks: { variations: 1, modifiers: 0 },
+                unreviewedLinks: { variations: 0, modifiers: 0 },
+                ...(owner && { unlocatedIssues: 2 }),
+            },
+        ];
 
-        it('counts every location for an owner', async () => {
+        it('counts every location, and unlocated issues per connection, for an owner', async () => {
             currentUser = {
                 isOwner: true,
                 locations: [],
             };
-            const baseline = (await attention()).body as SquareAttentionDto;
             await seedAttention();
 
             const res = await attention();
@@ -359,12 +404,11 @@ describe('square unresolved line + attention controllers (location scope + wirin
                     openIssues: 0,
                 },
             ]);
-            expect(linkCountsOf(body)).toEqual(plusOne(baseline));
+            expect(connectionsOf(body)).toEqual(expectedConnections(true));
         });
 
-        it("counts only the caller's own locations for staff, with no role required", async () => {
+        it("counts only the caller's own locations for staff, with no role required and no unlocated issues", async () => {
             currentUser = at(location.id, 'staff');
-            const baseline = (await attention()).body as SquareAttentionDto;
             await seedAttention();
 
             const res = await attention();
@@ -374,7 +418,19 @@ describe('square unresolved line + attention controllers (location scope + wirin
             expect(body.locations).toEqual([
                 { locationId: location.id, pendingLines: 2, openIssues: 1 },
             ]);
-            expect(linkCountsOf(body)).toEqual(plusOne(baseline));
+            expect(connectionsOf(body)).toEqual(expectedConnections(false));
+        });
+
+        it('hides unlocated issues from a manager', async () => {
+            currentUser = at(location.id, 'manager');
+            await seedAttention();
+
+            const body = (await attention()).body as SquareAttentionDto;
+
+            expect(body.connections.length).toBeGreaterThan(0);
+            for (const c of body.connections) {
+                expect(c).not.toHaveProperty('unlocatedIssues');
+            }
         });
 
         it('rejects an unauthenticated caller with 401', async () => {

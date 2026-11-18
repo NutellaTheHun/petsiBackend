@@ -2231,7 +2231,7 @@ describe('SquareOrderIngestService', () => {
             const retried = await asStaff(() =>
                 module
                     .get(SquareOrderIssueService)
-                    .retry(location.id, issue.id),
+                    .retry({ locationId: location.id }, issue.id),
             );
 
             expect(retried.status).toBe('resolved');

@@ -371,6 +371,7 @@ export class SquareOrderIngestService {
                 squareOrderId: plan.squareOrderId,
                 squareVersion: plan.squareVersion,
                 orderId: written.orderId,
+                locationId: existingOrder?.locationId ?? locationId,
             });
             await this.flagNewReturns(manager, {
                 connectionId,
@@ -655,7 +656,9 @@ export class SquareOrderIngestService {
 
     /**
      * A successful ingest (or a cancel) resolves the order's open retryable
-     * issue.
+     * issue. A write passes the order's location, so an issue that had none
+     * (`location_unmapped`) moves onto it and leaves the owner's unlocated
+     * list.
      */
     private async resolveIssue(
         manager: EntityManager,
@@ -664,6 +667,7 @@ export class SquareOrderIngestService {
             squareOrderId: string;
             squareVersion: string;
             orderId: number | null;
+            locationId?: number;
         },
     ): Promise<void> {
         await manager.update(
@@ -678,6 +682,9 @@ export class SquareOrderIngestService {
                 status: 'resolved',
                 squareVersion: args.squareVersion,
                 orderId: args.orderId,
+                ...(args.locationId !== undefined && {
+                    locationId: args.locationId,
+                }),
                 lastAttemptAt: new Date(),
             },
         );

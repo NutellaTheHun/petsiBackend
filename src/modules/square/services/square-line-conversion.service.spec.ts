@@ -546,7 +546,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                 { menuItemId: cherryPie.id },
             );
             const retried = await asManager(() =>
-                issueService.retry(location.id, issue.id),
+                issueService.retry({ locationId: location.id }, issue.id),
             );
             expect(retried.status).toBe('resolved');
             expect((await lineOf(failing.id!, 'l-new')).status).toBe(

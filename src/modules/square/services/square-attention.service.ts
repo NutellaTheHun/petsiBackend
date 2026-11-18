@@ -4,8 +4,10 @@ import { Repository, SelectQueryBuilder } from 'typeorm';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     SquareAttentionDto,
+    SquareConnectionAttentionDto,
     SquareLocationAttentionDto,
 } from '../dto/square-attention.dto';
+import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
@@ -14,14 +16,16 @@ import { SquareVariationLink } from '../entities/square-variation-link.entity';
 /**
  * The attention queue as data (there are no notifications): per-location
  * pending lines and open issues, limited to the locations whose orders the
- * caller can read (all of them for an owner), plus counts of unmapped and
- * unreviewed links across every connection (per-connection counts come with
- * the attention-per-connection slice). Deleted and archived links are hidden
- * from the mapping view, so they aren't counted.
+ * caller can read (all of them for an owner), plus per-connection counts of
+ * unmapped and unreviewed links (anyone) and of open issues with no Petsi
+ * location (owner only). Deleted and archived links are hidden from the
+ * mapping view, so they aren't counted.
  */
 @Injectable()
 export class SquareAttentionService {
     constructor(
+        @InjectRepository(SquareConnection)
+        private readonly connectionRepo: Repository<SquareConnection>,
         @InjectRepository(SquareUnresolvedLine)
         private readonly lineRepo: Repository<SquareUnresolvedLine>,
         @InjectRepository(SquareOrderIssue)
@@ -61,52 +65,89 @@ export class SquareAttentionService {
                 openIssues: openIssues.get(locationId) ?? 0,
             }));
 
+        return {
+            locations,
+            connections: await this.connectionCounts(),
+        };
+    }
+
+    /**
+     * Link counts for every connection, plus open issues with no Petsi
+     * location for an owner (only an owner can work them).
+     */
+    private async connectionCounts(): Promise<SquareConnectionAttentionDto[]> {
+        const isOwner =
+            this.requestContextService.get<boolean>('isOwner') === true;
         const liveVariations = () =>
             this.variationRepo
-                .createQueryBuilder('link')
-                .where('link.isDeleted = false')
-                .andWhere('link.isArchived = false');
+                .createQueryBuilder('row')
+                .where('row.isDeleted = false')
+                .andWhere('row.isArchived = false');
         const liveModifiers = () =>
             this.modifierRepo
-                .createQueryBuilder('link')
-                .where('link.isDeleted = false');
+                .createQueryBuilder('row')
+                .where('row.isDeleted = false');
 
         const [
+            connections,
             unmappedVariations,
             unmappedModifiers,
             unreviewedVariations,
             unreviewedModifiers,
+            unlocatedIssues,
         ] = await Promise.all([
+            this.connectionRepo.find({
+                select: { id: true, businessId: true },
+                order: { id: 'ASC' },
+            }),
             // modifier_is_item takes its products from the modifiers
-            liveVariations()
-                .andWhere('link.enabled = true')
-                .andWhere("link.modifierMode <> 'modifier_is_item'")
-                .andWhere(
-                    '(link.menuItemId IS NULL OR link.menuItemSizeId IS NULL)',
-                )
-                .getCount(),
-            liveModifiers()
-                .andWhere('link.enabled = true')
-                .andWhere("link.kind = 'item'")
-                .andWhere(
-                    '(link.menuItemId IS NULL OR link.menuItemSizeId IS NULL)',
-                )
-                .getCount(),
-            liveVariations().andWhere('link.reviewedAt IS NULL').getCount(),
-            liveModifiers().andWhere('link.reviewedAt IS NULL').getCount(),
+            countByConnection(
+                liveVariations()
+                    .andWhere('row.enabled = true')
+                    .andWhere("row.modifierMode <> 'modifier_is_item'")
+                    .andWhere(
+                        '(row.menuItemId IS NULL OR row.menuItemSizeId IS NULL)',
+                    ),
+            ),
+            countByConnection(
+                liveModifiers()
+                    .andWhere('row.enabled = true')
+                    .andWhere("row.kind = 'item'")
+                    .andWhere(
+                        '(row.menuItemId IS NULL OR row.menuItemSizeId IS NULL)',
+                    ),
+            ),
+            countByConnection(
+                liveVariations().andWhere('row.reviewedAt IS NULL'),
+            ),
+            countByConnection(
+                liveModifiers().andWhere('row.reviewedAt IS NULL'),
+            ),
+            isOwner
+                ? countByConnection(
+                      this.issueRepo
+                          .createQueryBuilder('row')
+                          .where("row.status = 'open'")
+                          .andWhere('row.locationId IS NULL'),
+                  )
+                : null,
         ]);
 
-        return {
-            locations,
+        return connections.map(({ id, businessId }) => ({
+            connectionId: id,
+            businessId,
             unmappedLinks: {
-                variations: unmappedVariations,
-                modifiers: unmappedModifiers,
+                variations: unmappedVariations.get(id) ?? 0,
+                modifiers: unmappedModifiers.get(id) ?? 0,
             },
             unreviewedLinks: {
-                variations: unreviewedVariations,
-                modifiers: unreviewedModifiers,
+                variations: unreviewedVariations.get(id) ?? 0,
+                modifiers: unreviewedModifiers.get(id) ?? 0,
             },
-        };
+            ...(unlocatedIssues && {
+                unlocatedIssues: unlocatedIssues.get(id) ?? 0,
+            }),
+        }));
     }
 
     /** Row counts per `locationId`, within `locationIds` unless null. */
@@ -143,4 +184,18 @@ export class SquareAttentionService {
             ) ?? []
         ).map((l) => l.locationId);
     }
+}
+
+/** Row counts per `connectionId` (alias `row`). */
+async function countByConnection<T extends object>(
+    query: SelectQueryBuilder<T>,
+): Promise<Map<number, number>> {
+    const rows = await query
+        .select('row.connectionId', 'connectionId')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('row.connectionId')
+        .getRawMany<{ connectionId: number; count: string }>();
+    return new Map(
+        rows.map((row) => [Number(row.connectionId), Number(row.count)]),
+    );
 }

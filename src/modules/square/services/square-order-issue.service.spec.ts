@@ -226,7 +226,10 @@ describe('SquareOrderIssueService', () => {
             await issueRepo.update(resolved.issue.id, { status: 'resolved' });
             asManager();
 
-            const open = await issueService.findAll(location.id, 'open');
+            const open = await issueService.findAll(
+                { locationId: location.id },
+                'open',
+            );
             expect(open.map((i) => i.id)).toEqual([issue.id]);
             expect(open[0]).toMatchObject({
                 squareOrderId: issue.squareOrderId,
@@ -236,12 +239,18 @@ describe('SquareOrderIssueService', () => {
                 squareVersion: '1',
             });
             expect(
-                (await issueService.findAll(location.id, 'resolved')).map(
-                    (i) => i.id,
-                ),
+                (
+                    await issueService.findAll(
+                        { locationId: location.id },
+                        'resolved',
+                    )
+                ).map((i) => i.id),
             ).toEqual([resolved.issue.id]);
             expect(
-                await issueService.findAll(otherLocation.id, 'open'),
+                await issueService.findAll(
+                    { locationId: otherLocation.id },
+                    'open',
+                ),
             ).toEqual([]);
         });
     });
@@ -252,7 +261,10 @@ describe('SquareOrderIssueService', () => {
             const get = squareReturnsFixed(order);
             asManager();
 
-            const dto = await issueService.retry(location.id, issue.id);
+            const dto = await issueService.retry(
+                { locationId: location.id },
+                issue.id,
+            );
 
             expect(get).toHaveBeenCalledWith({ orderId: order.id });
             expect(dto).toMatchObject({
@@ -272,7 +284,10 @@ describe('SquareOrderIssueService', () => {
                 Promise.resolve({ order: { ...order, version: 2 } });
             asManager();
 
-            const dto = await issueService.retry(location.id, issue.id);
+            const dto = await issueService.retry(
+                { locationId: location.id },
+                issue.id,
+            );
 
             expect(dto).toMatchObject({ status: 'open', squareVersion: '2' });
             expect(dto.lastAttemptAt.getTime()).toBeGreaterThanOrEqual(
@@ -286,7 +301,7 @@ describe('SquareOrderIssueService', () => {
             asManager();
 
             const err: unknown = await issueService
-                .retry(location.id, issue.id)
+                .retry({ locationId: location.id }, issue.id)
                 .catch((e: unknown) => e);
 
             expect(err).toBeInstanceOf(ValidationException);
@@ -303,7 +318,10 @@ describe('SquareOrderIssueService', () => {
             const { order, issue } = await seedRejectedOrder();
             asManager();
 
-            const dto = await issueService.dismiss(location.id, issue.id);
+            const dto = await issueService.dismiss(
+                { locationId: location.id },
+                issue.id,
+            );
             expect(dto.status).toBe('dismissed');
 
             await ingestService.ingest(connection, { ...order, version: 2 });
@@ -318,7 +336,7 @@ describe('SquareOrderIssueService', () => {
             asManager();
 
             await expect(
-                issueService.dismiss(location.id, issue.id),
+                issueService.dismiss({ locationId: location.id }, issue.id),
             ).rejects.toThrow(ValidationException);
         });
     });
@@ -329,10 +347,13 @@ describe('SquareOrderIssueService', () => {
             asManager();
 
             await expect(
-                issueService.dismiss(otherLocation.id, issue.id),
+                issueService.dismiss(
+                    { locationId: otherLocation.id },
+                    issue.id,
+                ),
             ).rejects.toThrow(NotFoundException);
             await expect(
-                issueService.retry(location.id, 9_999_999),
+                issueService.retry({ locationId: location.id }, 9_999_999),
             ).rejects.toThrow(NotFoundException);
             expect(
                 (await issueRepo.findOneByOrFail({ id: issue.id })).status,

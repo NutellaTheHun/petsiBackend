@@ -156,7 +156,7 @@ A line the system can't place needs a person to step in. That covers an unmapped
 
 - **Storage: a separate `SquareUnresolvedLine` table**, not a nullable `OrderMenuItem.menuItem`. `OrderMenuItem.menuItem` stays required, so reports, validators and `OrderSnapshotV1` are unaffected. Columns: `connectionId`, `locationId`, `orderId`, `squareOrderId`, `squareLineUid`, `squareVariationId` (null for ad-hoc lines), `squareItemName`, `squareVariationName`, `squareModifiers` (JSONB snapshot of the line's modifier ids, names and quantities), `reason` (`unmapped_variation | unmapped_modifier | ad_hoc | container_invalid`), `quantity`, `note`, and `status` (`pending | resolved | dismissed`). Put `@Unique` on `['connectionId', 'squareOrderId', 'squareLineUid']`.
 - **Placeholders.** `OrderResponseDto` includes the order's pending unresolved lines plus a `hasUnresolvedSquareLines` flag, so the order UI can show placeholder rows next to the real items.
-- **Alert.** No notification system exists. The "alert" is data: an attention endpoint returning, per location, pending unresolved lines and open order issues, plus counts of enabled-but-unmapped links and links awaiting review (across every connection for now; per connection in a later slice). Don't build push or email notifications unless asked.
+- **Alert.** No notification system exists. The "alert" is data: an attention endpoint returning, per location, pending unresolved lines and open order issues, plus counts of enabled-but-unmapped links and links awaiting review (per connection; plus, for the owner only, per-connection counts of open issues with no Petsi location). Don't build push or email notifications unless asked.
 - **Resolution screen.** Pending lines grouped by `squareVariationId` (and by modifier for `unmapped_modifier`), with ad-hoc lines listed one by one.
   - **Map a variation/modifier** (or fix an item hint / size alias): update the link(s), then convert pending lines that now resolve.
   - **Map an ad-hoc line:** the tenant picks a menu item and size for that one line, and it's converted the same way.
@@ -170,6 +170,7 @@ A line the system can't place needs a person to step in. That covers an unmapped
 
 - `validation_failed` / `location_unmapped` / `delivery_address_missing` (a `deliver_to_spot` pickup with no override and no synced address): no order is created and nothing is invented. Retry on the next Square update, a manual "Retry", or "Re-sync location". Success sets `resolved`.
 - Issues count toward the attention endpoint.
+- Issues with no Petsi location (`location_unmapped`) are listed, retried and dismissed by the owner under `/square/connections/:connectionId/order-issues`. Mapping the Square location and retrying moves the issue onto that location.
 
 ## Cancellation and refunds
 
@@ -188,6 +189,7 @@ A line the system can't place needs a person to step in. That covers an unmapped
 | Connect, disconnect, remove, default category (`/square/connections`, `:id/remove`, `:id/default-category`) | Owner (`OwnerGuard`) |
 | Location links (map, enable, re-sync) under `/square/connections/:connectionId/location-links` | Owner (`OwnerGuard`) |
 | Catalog mapping (category toggles, item hints, size aliases, variation/modifier links, review) under `/square/connections/:connectionId/catalog` | `admin` or `manager` at any location, in either business (no per-business check) |
+| List, retry or dismiss a connection's unlocated issues (`/square/connections/:connectionId/order-issues`) | Owner (`OwnerGuard`) |
 | Resolve/dismiss unresolved lines, retry/dismiss issues, Detach | `manager`+ at the order's location (`@LocationScope`) |
 | Attention counts, placeholders | Anyone who can read that location's orders |
 

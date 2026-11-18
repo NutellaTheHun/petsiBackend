@@ -31,7 +31,7 @@ import {
 } from '../entities/square-order-issue.entity';
 import { SquareOrderIssueService } from '../services/square-order-issue.service';
 
-const ISSUE_STATUS_ENUM = Object.fromEntries(
+export const ISSUE_STATUS_ENUM = Object.fromEntries(
     SQUARE_ORDER_ISSUE_STATUSES.map((status) => [status, status]),
 ) as Record<SquareOrderIssueStatus, SquareOrderIssueStatus>;
 
@@ -69,7 +69,7 @@ export class SquareOrderIssueController {
         )
         status: SquareOrderIssueStatus,
     ): Promise<SquareOrderIssueDto[]> {
-        return this.issueService.findAll(locationId, status);
+        return this.issueService.findAll({ locationId }, status);
     }
 
     @Post(':id/retry')
@@ -93,7 +93,7 @@ export class SquareOrderIssueController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareOrderIssueDto> {
-        return this.issueService.retry(locationId, id);
+        return this.issueService.retry({ locationId }, id);
     }
 
     @Post(':id/dismiss')
@@ -110,6 +110,6 @@ export class SquareOrderIssueController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareOrderIssueDto> {
-        return this.issueService.dismiss(locationId, id);
+        return this.issueService.dismiss({ locationId }, id);
     }
 }

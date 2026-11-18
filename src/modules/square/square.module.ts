@@ -15,6 +15,7 @@ import { SquareCatalogController } from './controllers/square-catalog.controller
 import { SquareConnectionController } from './controllers/square-connection.controller';
 import { SquareLocationLinkController } from './controllers/square-location-link.controller';
 import { SquareOrderIssueController } from './controllers/square-order-issue.controller';
+import { SquareUnlocatedOrderIssueController } from './controllers/square-unlocated-order-issue.controller';
 import { SquareOAuthCallbackController } from './controllers/square-oauth-callback.controller';
 import { SquareWebhookController } from './controllers/square-webhook.controller';
 import { SquareAttentionController } from './controllers/square-attention.controller';
@@ -97,6 +98,7 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareCatalogController,
         SquareWebhookController,
         SquareOrderIssueController,
+        SquareUnlocatedOrderIssueController,
         SquareUnresolvedLineController,
         SquareAttentionController,
         SquareOrderController,
