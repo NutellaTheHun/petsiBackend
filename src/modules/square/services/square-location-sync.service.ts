@@ -9,8 +9,8 @@ import { SquareConnectionService } from './square-connection.service';
 
 /**
  * Pulls the seller's locations from Square into `SquareLocationLink` rows.
- * Runs without a request context (the OAuth callback is public), so the tenant
- * comes from the connection.
+ * Runs without a request context (the OAuth callback is public), so every
+ * row is keyed by the connection passed in.
  */
 @Injectable()
 export class SquareLocationSyncService {
@@ -29,17 +29,16 @@ export class SquareLocationSyncService {
      * Locations Square no longer returns keep their links.
      */
     async sync(connection: SquareConnection): Promise<void> {
-        const { tenantId } = connection;
+        const { id: connectionId, businessId } = connection;
         const { locations = [] } = await this.connectionService.callTenant(
             connection,
             (api) => api.locations.list(),
         );
 
         const existing = new Map(
-            (await this.linkRepo.find({ where: { tenantId } })).map((link) => [
-                link.squareLocationId,
-                link,
-            ]),
+            (await this.linkRepo.find({ where: { connectionId } })).map(
+                (link) => [link.squareLocationId, link],
+            ),
         );
         let petsiIdsByName: Map<string, number[]> | undefined;
 
@@ -58,7 +57,7 @@ export class SquareLocationSyncService {
                 continue;
             }
 
-            petsiIdsByName ??= await this.petsiLocationIdsByName(tenantId);
+            petsiIdsByName ??= await this.petsiLocationIdsByName(businessId);
             const candidates =
                 petsiIdsByName.get(
                     normalizeSquareName(squareFields.squareName),
@@ -68,7 +67,7 @@ export class SquareLocationSyncService {
                 .createQueryBuilder()
                 .insert()
                 .values({
-                    tenantId,
+                    connectionId,
                     squareLocationId: squareLocation.id,
                     ...squareFields,
                     enabled: false,
@@ -79,12 +78,13 @@ export class SquareLocationSyncService {
         }
     }
 
+    /** Auto-match candidates: the connection's business's locations only. */
     private async petsiLocationIdsByName(
-        tenantId: number,
+        businessId: number,
     ): Promise<Map<string, number[]>> {
         const byName = new Map<string, number[]>();
         const locations = await this.locationRepo.find({
-            where: { tenantId },
+            where: { businessId },
             select: { id: true, name: true },
         });
         for (const { id, name } of locations) {

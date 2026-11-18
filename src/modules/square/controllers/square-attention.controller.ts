@@ -26,6 +26,6 @@ export class SquareAttentionController {
     })
     @ApiOkResponse({ type: SquareAttentionDto })
     async get(): Promise<SquareAttentionDto> {
-        return this.attentionService.getForCurrentTenant();
+        return this.attentionService.get();
     }
 }

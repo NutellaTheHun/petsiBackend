@@ -8,6 +8,7 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import {
@@ -26,18 +27,22 @@ export type SquareModifierKind = (typeof SQUARE_MODIFIER_KINDS)[number];
  * (`SquareModifierPropagationService`).
  *
  * The catalog sync writes the Square-side fields (names, `squareItemIds`,
- * `isDeleted`). `kind`, the mapping and `enabled` are the tenant's after
+ * `isDeleted`). `kind`, the mapping and `enabled` are the user's after
  * insert; a `manual` row is never touched by propagation or category toggles.
  * A row with `kind = 'item'` and no menu item is unmapped.
  */
 @Entity()
-@Unique(['tenantId', 'squareModifierId'])
+@Unique(['connectionId', 'squareModifierId'])
 export class SquareModifierLink {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareModifierId: string;
@@ -93,7 +98,7 @@ export class SquareModifierLink {
     })
     mappingSource: SquareMappingSource;
 
-    /** Null until the tenant views or saves it: "needs review". */
+    /** Null until someone views or saves it: "needs review". */
     @Column({ type: 'timestamptz', nullable: true })
     reviewedAt: Date | null;
 

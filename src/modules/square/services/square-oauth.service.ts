@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -87,15 +87,9 @@ export class SquareOAuthService {
             );
             throw new ValidationException(errorMap);
         }
-        // Interim: the connection still stores the tenant for the link tables
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
         const userId = this.requestContextService.get<number>('userId') ?? null;
         const state = await this.stateService.issue({
             businessId,
-            tenantId,
             userId,
         });
         return {
@@ -142,7 +136,7 @@ export class SquareOAuthService {
         if (!query.code) {
             return 'invalid_request';
         }
-        const { businessId, tenantId } = verified;
+        const { businessId } = verified;
 
         const token = await callSquare(() =>
             this.clientFactory.forApp().oAuth.obtainToken({
@@ -182,7 +176,6 @@ export class SquareOAuthService {
             existing ??
             this.connectionRepo.create({
                 businessId,
-                tenantId,
                 merchantId: token.merchantId,
             });
         connection.accessToken = this.tokenCrypto.encrypt(token.accessToken);

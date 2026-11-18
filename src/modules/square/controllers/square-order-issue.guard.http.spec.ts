@@ -6,11 +6,14 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareOrderIssueDto } from '../dto/square-order-issue.dto';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
+import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 
 const P = `t${Date.now()}`;
@@ -25,15 +28,17 @@ describe('square order issue controller (location scope + wiring)', () => {
     let issueRepo: Repository<SquareOrderIssue>;
     let locationRepo: Repository<Location>;
     let tenantRepo: Repository<Tenant>;
+    let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
+    let connection: SquareConnection;
     let location: Location;
     let otherLocation: Location;
     let currentUser: TestUser | undefined;
 
     const at = (locationId: number, ...roles: string[]): TestUser => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId, roles }],
     });
@@ -43,11 +48,16 @@ describe('square order issue controller (location scope + wiring)', () => {
         issueRepo = module.get(getRepositoryToken(SquareOrderIssue));
         locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
         ({
             tenant,
+            business,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        connection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, business);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -55,8 +65,11 @@ describe('square order issue controller (location scope + wiring)', () => {
     });
 
     afterAll(async () => {
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
         await locationRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);
+        await tenantRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -71,7 +84,7 @@ describe('square order issue controller (location scope + wiring)', () => {
 
     async function seedIssue(): Promise<SquareOrderIssue> {
         const issue = await issueRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-sq-loc`,
             locationId: location.id,
             squareOrderId: `${P}-order`,
@@ -90,7 +103,7 @@ describe('square order issue controller (location scope + wiring)', () => {
             lastAttemptAt: new Date('2026-10-29T12:00:00Z'),
         });
         testCtx.addCleanupFunction(async () => {
-            await issueRepo.delete({ tenantId: tenant.id });
+            await issueRepo.delete({ connectionId: connection.id });
         });
         return issue;
     }
@@ -130,7 +143,6 @@ describe('square order issue controller (location scope + wiring)', () => {
         [
             'an owner',
             (): TestUser => ({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             }),

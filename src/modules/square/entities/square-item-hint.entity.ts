@@ -8,22 +8,27 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 
 /**
  * One row per Square `ITEM`: the menu item its derived variation links take.
  * The catalog sync writes the Square-side fields; `menuItemId` is auto-matched
- * on insert only and is otherwise the tenant's choice. Several hints may point
+ * on insert only and is otherwise the user's choice. Several hints may point
  * to one menu item (Square allows duplicate item names).
  */
 @Entity()
-@Unique(['tenantId', 'squareItemId'])
+@Unique(['connectionId', 'squareItemId'])
 export class SquareItemHint {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareItemId: string;

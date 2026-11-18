@@ -7,17 +7,12 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
-import { SquareCategoryLink } from '../entities/square-category-link.entity';
-import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
-import { SquareSizeAlias } from '../entities/square-size-alias.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { SquareOAuthState } from '../entities/square-oauth-state.entity';
 import { SquareOAuthStateService } from '../services/square-oauth-state.service';
@@ -38,17 +33,13 @@ describe('square OAuth connect flow (HTTP)', () => {
     let connectionRepo: Repository<SquareConnection>;
     let linkRepo: Repository<SquareLocationLink>;
     let variationRepo: Repository<SquareVariationLink>;
-    let catalogRepos: Repository<{ tenantId: number }>[];
     let stateRepo: Repository<SquareOAuthState>;
     let categoryRepo: Repository<OrderCategory>;
-    let tenantRepo: Repository<Tenant>;
     let stateService: SquareOAuthStateService;
     let tokenCrypto: SquareTokenCryptoService;
     let squareTestUtil: SquareTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let otherBusiness: Business;
     let business: Business;
     let currentUser: TestUser | undefined;
@@ -61,21 +52,12 @@ describe('square OAuth connect flow (HTTP)', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
-        catalogRepos = [
-            SquareSizeAlias,
-            SquareItemHint,
-            SquareCategoryLink,
-        ].map((entity) => module.get(getRepositoryToken(entity)));
         stateRepo = module.get(getRepositoryToken(SquareOAuthState));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         stateService = module.get(SquareOAuthStateService);
         tokenCrypto = module.get(SquareTokenCryptoService);
         squareTestUtil = module.get(SquareTestUtil);
 
-        const locationTestUtil = module.get(LocationTestUtil);
-        tenant = await locationTestUtil.seedTenant(P);
-        otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
         business = await seedBusiness(
             categoryRepo.manager.getRepository(Business),
             P,
@@ -93,7 +75,6 @@ describe('square OAuth connect flow (HTTP)', () => {
 
     afterAll(async () => {
         await stateRepo.delete({ businessId: business.id });
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
         await categoryRepo.manager
             .getRepository(Business)
             .delete([business.id, otherBusiness.id]);
@@ -104,19 +85,12 @@ describe('square OAuth connect flow (HTTP)', () => {
         testCtx = new DatabaseTestContext();
         fake.reset();
         currentUser = {
-            tenantId: tenant.id,
             isOwner: true,
             locations: [],
         };
         testCtx.addCleanupFunction(async () => {
-            await connectionRepo.delete({ tenantId: tenant.id });
-        });
-        testCtx.addCleanupFunction(async () => {
-            await linkRepo.delete({ tenantId: tenant.id });
-            await variationRepo.delete({ tenantId: tenant.id });
-            for (const repo of catalogRepos) {
-                await repo.delete({ tenantId: tenant.id });
-            }
+            // Every Square row cascades with its connection
+            await connectionRepo.delete({ businessId: business.id });
         });
     });
 
@@ -244,7 +218,6 @@ describe('square OAuth connect flow (HTTP)', () => {
         const seeded = await squareTestUtil.seedConnection(
             P,
             business,
-            tenant,
             overrides,
         );
         testCtx.addCleanupFunction(async () => {
@@ -325,7 +298,7 @@ describe('square OAuth connect flow (HTTP)', () => {
 
             expect(listLocations).toHaveBeenCalledTimes(1);
             const links = await linkRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connection: { businessId: business.id } },
                 order: { squareLocationId: 'ASC' },
             });
             expect(links).toEqual([
@@ -353,17 +326,19 @@ describe('square OAuth connect flow (HTTP)', () => {
             expectOutcome(await callback({ code: 'c', state }), 'connected');
 
             expect(searchCatalog).toHaveBeenCalledTimes(1);
-            expect(await variationRepo.findBy({ tenantId: tenant.id })).toEqual(
-                [
-                    expect.objectContaining({
-                        squareVariationId: `${P}-sq-var`,
-                        squareItemName: `${P} Pie`,
-                        squareVersion: '3',
-                        enabled: true,
-                        reviewedAt: null,
-                    }),
-                ],
-            );
+            expect(
+                await variationRepo.findBy({
+                    connection: { businessId: business.id },
+                }),
+            ).toEqual([
+                expect.objectContaining({
+                    squareVariationId: `${P}-sq-var`,
+                    squareItemName: `${P} Pie`,
+                    squareVersion: '3',
+                    enabled: true,
+                    reviewedAt: null,
+                }),
+            ]);
             expect((await findConnection())?.catalogSyncedAt).toBe(
                 '2026-10-28T00:00:00.000Z',
             );
@@ -373,7 +348,7 @@ describe('square OAuth connect flow (HTTP)', () => {
             const { obtainToken } = stubSquare();
             const state = await startState();
             expectOutcome(await callback({ code: 'c', state }), 'connected');
-            await connectionRepo.delete({ tenantId: tenant.id });
+            await connectionRepo.delete({ businessId: business.id });
 
             const replay = await callback({ code: 'c', state });
             expectOutcome(replay, 'invalid_state');
@@ -411,7 +386,7 @@ describe('square OAuth connect flow (HTTP)', () => {
         it('rejects an expired state', async () => {
             const { obtainToken } = stubSquare();
             const state = await stateService.issue(
-                { businessId: business.id, tenantId: tenant.id, userId: null },
+                { businessId: business.id, userId: null },
                 -60,
             );
 
@@ -450,7 +425,6 @@ describe('square OAuth connect flow (HTTP)', () => {
             const other = await squareTestUtil.seedConnection(
                 P,
                 otherBusiness,
-                otherTenant,
                 { merchantId },
             );
             testCtx.addCleanupFunction(async () => {
@@ -588,14 +562,14 @@ describe('square OAuth connect flow (HTTP)', () => {
             const connected = await findConnection();
             // A user choice on a synced link, which reconnecting must keep
             const [variation] = await variationRepo.findBy({
-                tenantId: tenant.id,
+                connection: { businessId: business.id },
             });
             await variationRepo.update(variation.id, {
                 enabled: false,
                 mappingSource: 'manual',
             });
             const linksBefore = await linkRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connection: { businessId: business.id } },
                 order: { id: 'ASC' },
             });
 
@@ -643,7 +617,7 @@ describe('square OAuth connect flow (HTTP)', () => {
             expect(
                 (
                     await linkRepo.find({
-                        where: { tenantId: tenant.id },
+                        where: { connection: { businessId: business.id } },
                         order: { id: 'ASC' },
                     })
                 ).map((l) => l.id),

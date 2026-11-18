@@ -30,7 +30,7 @@ export type SquareWebhookOutcome =
 
 /**
  * Handles the app-level webhook subscription. The signature is the only auth:
- * it's checked over the raw body before anything is parsed. The tenant then
+ * it's checked over the raw body before anything is parsed. The connection then
  * comes from the event's `merchant_id`. Everything after verification is
  * acknowledged (Square retries anything else), except an unexpected failure,
  * which is rethrown so Square redelivers it. Never logs bodies or keys.
@@ -79,7 +79,7 @@ export class SquareWebhookService {
             return 'dropped';
         }
 
-        if (!(await this.claim(event, connection.tenantId))) {
+        if (!(await this.claim(event, connection.id))) {
             return 'duplicate';
         }
         try {
@@ -115,7 +115,7 @@ export class SquareWebhookService {
         if (event.version != null) {
             const link = await this.orderLinkRepo.findOne({
                 where: {
-                    tenantId: connection.tenantId,
+                    connectionId: connection.id,
                     squareOrderId: event.orderId,
                 },
             });
@@ -154,14 +154,14 @@ export class SquareWebhookService {
     /** Records the event id; `false` when it was already processed. */
     private async claim(
         event: SquareWebhookEvent,
-        tenantId: number,
+        connectionId: number,
     ): Promise<boolean> {
         const result = await this.receiptRepo
             .createQueryBuilder()
             .insert()
             .values({
                 eventId: event.eventId,
-                tenantId,
+                connectionId,
                 type: event.type,
             })
             .orIgnore()

@@ -45,23 +45,6 @@ export class SquareConnectionService {
         return this.connectionRepo.findOne({ where: { merchantId } });
     }
 
-    /**
-     * Interim, for the link-table paths that only know a tenant id (location
-     * import). Ambiguous once a tenant has two connections; it prefers a
-     * `connected` one. Removed when the link tables key by connection.
-     */
-    async findByTenant(tenantId: number): Promise<SquareConnection | null> {
-        const connections = await this.connectionRepo.find({
-            where: { tenantId },
-            order: { id: 'ASC' },
-        });
-        return (
-            connections.find((c) => c.status === 'connected') ??
-            connections[0] ??
-            null
-        );
-    }
-
     /** The connection with this id, or 404. */
     async getById(id: number): Promise<SquareConnection> {
         const connection = await this.findById(id);

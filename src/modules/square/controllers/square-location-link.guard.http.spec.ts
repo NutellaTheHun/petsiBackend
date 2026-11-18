@@ -32,14 +32,20 @@ describe('square location link controller (access + wiring)', () => {
 
     let tenant: Tenant;
     let business: Business;
+    let otherBusiness: Business;
     let location: Location;
+    let connection: SquareConnection;
+    let otherConnection: SquareConnection;
     let currentUser: TestUser | undefined;
 
     const owner = (): TestUser => ({
+        // Read by the tenant-scoped GET /locations
         tenantId: tenant.id,
         isOwner: true,
         locations: [],
     });
+    const linksUrl = (path = '', connectionId = connection.id) =>
+        `/square/connections/${connectionId}/location-links${path}`;
 
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
@@ -54,7 +60,10 @@ describe('square location link controller (access + wiring)', () => {
             business,
             locations: [location],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
-        await module.get(SquareTestUtil).seedConnection(P, business, tenant);
+        otherBusiness = await businessRepo.save({ name: `${P}-other` });
+        const squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P, business);
+        otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -62,10 +71,10 @@ describe('square location link controller (access + wiring)', () => {
     });
 
     afterAll(async () => {
-        await linkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete({ tenantId: tenant.id });
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, otherConnection.id]);
         await tenantRepo.delete(tenant.id);
-        await businessRepo.delete(business.id);
+        await businessRepo.delete([business.id, otherBusiness.id]);
         await app.close();
     });
 
@@ -86,7 +95,7 @@ describe('square location link controller (access + wiring)', () => {
         overrides: Partial<SquareLocationLink> = {},
     ): Promise<SquareLocationLink> {
         const link = await linkRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-${suffix}`,
             squareName: `${P} ${suffix}`,
             squareStatus: 'ACTIVE',
@@ -101,9 +110,9 @@ describe('square location link controller (access + wiring)', () => {
 
     const server = () => request(app.getHttpServer());
 
-    it('lists links without tenant or timestamp internals', async () => {
+    it('lists links without connection or timestamp internals', async () => {
         const link = await seedLink('list');
-        const res = await server().get('/square/location-links');
+        const res = await server().get(linksUrl());
         expect(res.status).toBe(200);
         expect(res.body).toEqual([
             {
@@ -121,7 +130,7 @@ describe('square location link controller (access + wiring)', () => {
     it('rejects enabling an unmapped link with 400 VALIDATION_ERROR', async () => {
         const link = await seedLink('unmapped');
         const res = await server()
-            .patch(`/square/location-links/${link.id}/enabled`)
+            .patch(linksUrl(`/${link.id}/enabled`))
             .send({ enabled: true });
         expect(res.status).toBe(400);
         expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -130,12 +139,12 @@ describe('square location link controller (access + wiring)', () => {
     it('maps and enables a link', async () => {
         const link = await seedLink('mapped');
         const mapped = await server()
-            .patch(`/square/location-links/${link.id}/location`)
+            .patch(linksUrl(`/${link.id}/location`))
             .send({ locationId: location.id });
         expect(mapped.status).toBe(200);
 
         const enabled = await server()
-            .patch(`/square/location-links/${link.id}/enabled`)
+            .patch(linksUrl(`/${link.id}/enabled`))
             .send({ enabled: true });
         expect(enabled.status).toBe(200);
         expect(enabled.body).toMatchObject({
@@ -150,7 +159,7 @@ describe('square location link controller (access + wiring)', () => {
         expect((await server().get('/locations')).status).toBe(200);
 
         const res = await server()
-            .post(`/square/location-links/${link.id}/create-location`)
+            .post(linksUrl(`/${link.id}/create-location`))
             .send({ businessId: business.id });
         expect(res.status).toBe(201);
         const { locationId } = res.body as SquareLocationLinkDto;
@@ -166,9 +175,7 @@ describe('square location link controller (access + wiring)', () => {
             enabled: true,
             locationId: location.id,
         });
-        const res = await server().post(
-            `/square/location-links/${link.id}/resync`,
-        );
+        const res = await server().post(linksUrl(`/${link.id}/resync`));
         expect(res.status).toBe(200);
         expect(res.body).toEqual({
             found: 0,
@@ -181,44 +188,62 @@ describe('square location link controller (access + wiring)', () => {
         });
     });
 
+    it('404s for an unknown connection', async () => {
+        expect((await server().get(linksUrl('', 9_999_999))).status).toBe(404);
+    });
+
+    it('404s for a link id under another connection', async () => {
+        const link = await seedLink('wrong-connection');
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/location`, otherConnection.id))
+            .send({ locationId: location.id });
+        expect(res.status).toBe(404);
+        expect(
+            (await linkRepo.findOneByOrFail({ id: link.id })).locationId,
+        ).toBeNull();
+        expect(
+            (await server().get(linksUrl('', otherConnection.id))).body,
+        ).toEqual([]);
+    });
+
     const routes = [
         [
-            'GET /square/location-links',
-            () => server().get('/square/location-links'),
+            'GET /square/connections/:connectionId/location-links',
+            () => server().get(linksUrl()),
         ],
         [
-            'PATCH /square/location-links/:id/location',
+            'PATCH /square/connections/:connectionId/location-links/:id/location',
             () =>
                 server()
-                    .patch('/square/location-links/1/location')
+                    .patch(linksUrl('/1/location'))
                     .send({ locationId: null }),
         ],
         [
-            'POST /square/location-links/:id/create-location',
-            () => server().post('/square/location-links/1/create-location'),
+            'POST /square/connections/:connectionId/location-links/:id/create-location',
+            () => server().post(linksUrl('/1/create-location')),
         ],
         [
-            'PATCH /square/location-links/:id/enabled',
+            'PATCH /square/connections/:connectionId/location-links/:id/enabled',
             () =>
-                server()
-                    .patch('/square/location-links/1/enabled')
-                    .send({ enabled: false }),
+                server().patch(linksUrl('/1/enabled')).send({ enabled: false }),
         ],
         [
-            'POST /square/location-links/:id/resync',
-            () => server().post('/square/location-links/1/resync'),
+            'POST /square/connections/:connectionId/location-links/:id/resync',
+            () => server().post(linksUrl('/1/resync')),
         ],
     ] as const;
 
     describe.each(routes)('%s', (_route, send) => {
-        it('rejects a location admin who is not an owner with 403', async () => {
-            currentUser = {
-                tenantId: tenant.id,
-                isOwner: false,
-                locations: [{ locationId: location.id, roles: ['admin'] }],
-            };
-            expect((await send()).status).toBe(403);
-        });
+        it.each(['admin', 'manager'])(
+            'rejects a location %s who is not an owner with 403',
+            async (role) => {
+                currentUser = {
+                    isOwner: false,
+                    locations: [{ locationId: location.id, roles: [role] }],
+                };
+                expect((await send()).status).toBe(403);
+            },
+        );
 
         it('rejects an unauthenticated request with 401', async () => {
             currentUser = undefined;
@@ -236,9 +261,7 @@ describe('square location link controller (access + wiring)', () => {
         // is reached within limit + 1 calls
         const responses: request.Response[] = [];
         for (let i = 0; i <= SQUARE_RESYNC_THROTTLE.limit; i++) {
-            responses.push(
-                await server().post(`/square/location-links/${link.id}/resync`),
-            );
+            responses.push(await server().post(linksUrl(`/${link.id}/resync`)));
         }
         const statuses = responses.map((res) => res.status);
         expect(

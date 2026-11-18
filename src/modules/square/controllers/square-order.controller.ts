@@ -48,6 +48,6 @@ export class SquareOrderController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('orderId', ParseIntPipe) orderId: number,
     ): Promise<void> {
-        await this.detachService.detachForCurrentTenant(locationId, orderId);
+        await this.detachService.detach(locationId, orderId);
     }
 }

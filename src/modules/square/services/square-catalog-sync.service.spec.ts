@@ -5,13 +5,9 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareCategoryLink } from '../entities/square-category-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -115,7 +111,6 @@ describe('Square catalog sync', () => {
     let fake: FakeSquareClientFactory;
     let syncService: SquareCatalogSyncService;
     let catalogService: SquareCatalogService;
-    let requestContext: TestRequestContextService;
     let categoryRepo: Repository<SquareCategoryLink>;
     let hintRepo: Repository<SquareItemHint>;
     let aliasRepo: Repository<SquareSizeAlias>;
@@ -124,10 +119,8 @@ describe('Square catalog sync', () => {
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
     let connectionRepo: Repository<SquareConnection>;
-    let tenantRepo: Repository<Tenant>;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let connection: SquareConnection;
     let large: MenuItemSize;
@@ -142,7 +135,6 @@ describe('Square catalog sync', () => {
         fake = module.get(SquareClientFactory);
         syncService = module.get(SquareCatalogSyncService);
         catalogService = module.get(SquareCatalogService);
-        requestContext = module.get(RequestContextService);
         categoryRepo = module.get(getRepositoryToken(SquareCategoryLink));
         hintRepo = module.get(getRepositoryToken(SquareItemHint));
         aliasRepo = module.get(getRepositoryToken(SquareSizeAlias));
@@ -151,9 +143,7 @@ describe('Square catalog sync', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        tenant = await module.get(LocationTestUtil).seedTenant(P);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
@@ -203,14 +193,13 @@ describe('Square catalog sync', () => {
         ]);
         connection = await module
             .get(SquareTestUtil)
-            .seedConnection(P, business, tenant);
+            .seedConnection(P, business);
     });
 
     afterAll(async () => {
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await connectionRepo.delete(connection.id);
-        await tenantRepo.delete(tenant.id);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -218,13 +207,12 @@ describe('Square catalog sync', () => {
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
         fake.reset();
-        requestContext.setContext({ tenantId: tenant.id });
         testCtx.addCleanupFunction(async () => {
-            await modifierRepo.delete({ tenantId: tenant.id });
-            await variationRepo.delete({ tenantId: tenant.id });
-            await aliasRepo.delete({ tenantId: tenant.id });
-            await hintRepo.delete({ tenantId: tenant.id });
-            await categoryRepo.delete({ tenantId: tenant.id });
+            await modifierRepo.delete({ connectionId: connection.id });
+            await variationRepo.delete({ connectionId: connection.id });
+            await aliasRepo.delete({ connectionId: connection.id });
+            await hintRepo.delete({ connectionId: connection.id });
+            await categoryRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -268,17 +256,17 @@ describe('Square catalog sync', () => {
 
     const findVariation = (id: string) =>
         variationRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareVariationId: `${P}-${id}`,
         });
     const findHint = (id: string) =>
         hintRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareItemId: `${P}-${id}`,
         });
     const findAlias = (name: string) =>
         aliasRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareVariationName: normalizeSquareName(name),
         });
 
@@ -290,7 +278,7 @@ describe('Square catalog sync', () => {
         expect(requests[0].beginTime).toBeUndefined();
 
         expect(
-            await categoryRepo.findBy({ tenantId: tenant.id }),
+            await categoryRepo.findBy({ connectionId: connection.id }),
         ).toMatchObject([
             { squareCategoryId: `${P}-cat-pies`, squareName: `${P} Pies` },
         ]);
@@ -308,7 +296,7 @@ describe('Square catalog sync', () => {
         // One alias per distinct normalized name, auto-matched to a size
         expect(
             await aliasRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connectionId: connection.id },
                 order: { squareVariationName: 'ASC' },
             }),
         ).toMatchObject([
@@ -330,7 +318,9 @@ describe('Square catalog sync', () => {
             mappingSource: 'derived',
             reviewedAt: null,
         });
-        expect(await variationRepo.countBy({ tenantId: tenant.id })).toBe(3);
+        expect(
+            await variationRepo.countBy({ connectionId: connection.id }),
+        ).toBe(3);
 
         const stored = await connectionRepo.findOneByOrFail({
             id: connection.id,
@@ -344,6 +334,53 @@ describe('Square catalog sync', () => {
 
         expect(requests.map((r) => r.cursor)).toEqual([undefined, '1']);
         expect(await findVariation('box-6')).toBeDefined();
+    });
+
+    it("keeps two connections' rows and cursors apart for the same Square ids", async () => {
+        const businessRepo = sizeRepo.manager.getRepository(Business);
+        const otherBusiness = await seedBusiness(businessRepo, `${P}-other`);
+        const otherConnection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, otherBusiness);
+        testCtx.addCleanupFunction(async () => {
+            await businessRepo.delete(otherBusiness.id);
+        });
+        testCtx.addCleanupFunction(async () => {
+            // Cascades the other connection's Square rows
+            await connectionRepo.delete(otherConnection.id);
+        });
+
+        stubCatalog([pies(), pie(), box()]);
+        await syncService.fullSync(connection);
+        const before = await variationRepo.countBy({
+            connectionId: connection.id,
+        });
+        // The same Square ids under the other connection: new rows, no clash
+        fake.tenantApi.catalog.search = () =>
+            Promise.resolve({
+                objects: [pies(), pie(), box()],
+                latestTime: '2026-11-01T00:00:00.000Z',
+            });
+        await syncService.fullSync(otherConnection);
+
+        expect(
+            await variationRepo.countBy({ connectionId: otherConnection.id }),
+        ).toBe(before);
+        expect(
+            await hintRepo.countBy({ connectionId: otherConnection.id }),
+        ).toBe(2);
+        expect(
+            await variationRepo.countBy({ connectionId: connection.id }),
+        ).toBe(before);
+        // Syncing one connection never moves the other's cursor
+        expect(
+            (await connectionRepo.findOneByOrFail({ id: otherConnection.id }))
+                .catalogSyncedAt,
+        ).toBe('2026-11-01T00:00:00.000Z');
+        expect(
+            (await connectionRepo.findOneByOrFail({ id: connection.id }))
+                .catalogSyncedAt,
+        ).toBe('2026-10-28T12:00:00.000Z');
     });
 
     describe('derivation', () => {
@@ -407,14 +444,14 @@ describe('Square catalog sync', () => {
         });
     });
 
-    it("doesn't overwrite manual links or tenant-set fields on re-sync", async () => {
+    it("doesn't overwrite manual links or user-set fields on re-sync", async () => {
         stubCatalog([pies(), pie(), box()]);
         await syncService.fullSync(connection);
 
-        // Tenant choices
+        // User choices
         const reviewedAt = new Date('2026-10-01T00:00:00.000Z');
         await categoryRepo.update(
-            { tenantId: tenant.id, squareCategoryId: `${P}-cat-pies` },
+            { connectionId: connection.id, squareCategoryId: `${P}-cat-pies` },
             { enabled: false },
         );
         const boxLink = await findVariation('box-6');
@@ -460,7 +497,7 @@ describe('Square catalog sync', () => {
 
         expect(
             await categoryRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareCategoryId: `${P}-cat-pies`,
             }),
         ).toMatchObject({ squareName: `${P} Pies Renamed`, enabled: false });
@@ -495,7 +532,7 @@ describe('Square catalog sync', () => {
         stubCatalog([pies(), category('cat-off', `${P} Off`), pie()]);
         await syncService.fullSync(connection);
         await categoryRepo.update(
-            { tenantId: tenant.id, squareCategoryId: `${P}-cat-off` },
+            { connectionId: connection.id, squareCategoryId: `${P}-cat-off` },
             { enabled: false },
         );
 
@@ -573,7 +610,7 @@ describe('Square catalog sync', () => {
         });
 
         it('hides them by default and lists only them on request', async () => {
-            const active = await catalogService.findCatalogForCurrentTenant();
+            const active = await catalogService.findCatalog(connection.id);
             expect(active.items.map((i) => i.squareItemId)).toEqual([
                 `${P}-pie`,
             ]);
@@ -583,8 +620,10 @@ describe('Square catalog sync', () => {
                     .sort(),
             ).toEqual([`${P}-pie-box`, `${P}-pie-large`]);
 
-            const archived =
-                await catalogService.findCatalogForCurrentTenant('archived');
+            const archived = await catalogService.findCatalog(
+                connection.id,
+                'archived',
+            );
             expect(
                 archived.items.map((i) => [
                     i.squareItemId,
@@ -596,7 +635,7 @@ describe('Square catalog sync', () => {
                 [`${P}-old`, [`${P}-old-large`]],
             ]);
 
-            const all = await catalogService.findCatalogForCurrentTenant('all');
+            const all = await catalogService.findCatalog(connection.id, 'all');
             expect(all.items).toHaveLength(3);
         });
     });
@@ -611,7 +650,7 @@ describe('Square catalog sync', () => {
         expect((await findVariation('pie-big')).squareVersion).toBe(
             version.toString(),
         );
-        const catalog = await catalogService.findCatalogForCurrentTenant();
+        const catalog = await catalogService.findCatalog(connection.id);
         const json = JSON.stringify(catalog);
         expect(json).toContain(`"squareVersion":"${version.toString()}"`);
     });
@@ -644,7 +683,7 @@ describe('Square catalog sync', () => {
         ];
         const findModifier = (id: string) =>
             modifierRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareModifierId: `${P}-${id}`,
             });
 
@@ -656,7 +695,7 @@ describe('Square catalog sync', () => {
                 expect.arrayContaining(['MODIFIER_LIST', 'MODIFIER']),
             );
             const links = await modifierRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connectionId: connection.id },
                 order: { squareModifierId: 'ASC' },
             });
             expect(links).toHaveLength(6);
@@ -713,7 +752,7 @@ describe('Square catalog sync', () => {
             });
         });
 
-        it('keeps tenant choices across re-syncs while refreshing Square-side fields', async () => {
+        it('keeps user choices across re-syncs while refreshing Square-side fields', async () => {
             stubCatalog(cookieBoxFixture());
             await syncService.fullSync(connection);
             const ignored = await findModifier('slot-1-sugar');
@@ -769,7 +808,10 @@ describe('Square catalog sync', () => {
             stubCatalog([pies(), ...muffinBoxFixture()]);
             await syncService.fullSync(connection);
             await categoryRepo.update(
-                { tenantId: tenant.id, squareCategoryId: `${P}-cat-pies` },
+                {
+                    connectionId: connection.id,
+                    squareCategoryId: `${P}-cat-pies`,
+                },
                 { enabled: false },
             );
 

@@ -6,13 +6,16 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareCatalogDto } from '../dto/square-catalog.dto';
+import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
+import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 
 const P = `t${Date.now()}`;
@@ -23,17 +26,28 @@ describe('square catalog controller (access + wiring)', () => {
     let variationRepo: Repository<SquareVariationLink>;
     let modifierRepo: Repository<SquareModifierLink>;
     let tenantRepo: Repository<Tenant>;
+    let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
+    let otherBusiness: Business;
     let location: Location;
+    /** In the other business, whose connection isn't the one under test. */
+    let otherLocation: Location;
+    let connection: SquareConnection;
+    let otherConnection: SquareConnection;
     let currentUser: TestUser | undefined;
 
-    const withRoles = (...roles: string[]): TestUser => ({
-        tenantId: tenant.id,
+    const withRoles = (
+        roles: string[],
+        at: () => Location = () => location,
+    ): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: location.id, roles }],
+        locations: [{ locationId: at().id, roles }],
     });
+    const catalogUrl = (path = '', connectionId = connection.id) =>
+        `/square/connections/${connectionId}/catalog${path}`;
 
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
@@ -41,11 +55,21 @@ describe('square catalog controller (access + wiring)', () => {
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
+        const locationTestUtil = module.get(LocationTestUtil);
         ({
             tenant,
+            business,
             locations: [location],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, undefined, 1));
+        ({
+            business: otherBusiness,
+            locations: [otherLocation],
+        } = await locationTestUtil.seedLocations(`${P}-other`, tenant, 1));
+        const squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P, business);
+        otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -53,13 +77,19 @@ describe('square catalog controller (access + wiring)', () => {
     });
 
     afterAll(async () => {
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, otherConnection.id]);
+        // Locations cascade with their tenant
         await tenantRepo.delete(tenant.id);
+        await tenantRepo.manager
+            .getRepository(Business)
+            .delete([business.id, otherBusiness.id]);
         await app.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = withRoles('manager');
+        currentUser = withRoles(['manager']);
     });
 
     afterEach(async () => {
@@ -71,12 +101,12 @@ describe('square catalog controller (access + wiring)', () => {
         link: SquareVariationLink;
     }> {
         const hint = await hintRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareItemId: `${P}-item`,
             squareItemName: `${P} Pie`,
         });
         const link = await variationRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareVariationId: `${P}-var`,
             squareItemId: `${P}-item`,
             squareItemName: `${P} Pie`,
@@ -84,9 +114,9 @@ describe('square catalog controller (access + wiring)', () => {
             squareVersion: '9007199254740993',
         });
         testCtx.addCleanupFunction(async () => {
-            await modifierRepo.delete({ tenantId: tenant.id });
-            await variationRepo.delete({ tenantId: tenant.id });
-            await hintRepo.delete({ tenantId: tenant.id });
+            await modifierRepo.delete({ connectionId: connection.id });
+            await variationRepo.delete({ connectionId: connection.id });
+            await hintRepo.delete({ connectionId: connection.id });
         });
         return { hint, link };
     }
@@ -94,7 +124,7 @@ describe('square catalog controller (access + wiring)', () => {
     /** A modifier on a list attached to the seeded item. */
     const seedModifier = () =>
         modifierRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareModifierId: `${P}-mod`,
             squareModifierListId: `${P}-list`,
             squareModifierListName: 'Flavor',
@@ -103,7 +133,7 @@ describe('square catalog controller (access + wiring)', () => {
         });
 
     const getCatalog = (query: Record<string, string> = {}) =>
-        request(app.getHttpServer()).get('/square/catalog').query(query);
+        request(app.getHttpServer()).get(catalogUrl()).query(query);
 
     it('lists items with their variation mappings', async () => {
         const { hint, link } = await seedItem();
@@ -169,12 +199,19 @@ describe('square catalog controller (access + wiring)', () => {
     });
 
     it.each([
-        ['an admin at a location', () => withRoles('admin')],
-        ['a manager at a location', () => withRoles('manager')],
+        ['an admin at a location', () => withRoles(['admin'])],
+        ['a manager at a location', () => withRoles(['manager'])],
+        [
+            "an admin at the other business's location",
+            () => withRoles(['admin'], () => otherLocation),
+        ],
+        [
+            "a manager at the other business's location",
+            () => withRoles(['manager'], () => otherLocation),
+        ],
         [
             'an owner',
             (): TestUser => ({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             }),
@@ -185,14 +222,14 @@ describe('square catalog controller (access + wiring)', () => {
     });
 
     it('rejects staff with 403', async () => {
-        currentUser = withRoles('staff');
+        currentUser = withRoles(['staff']);
         expect((await getCatalog()).status).toBe(403);
     });
 
     describe('mapping routes', () => {
         const overrideVariation = (id: number, body: object) =>
             request(app.getHttpServer())
-                .patch(`/square/catalog/variations/${id}`)
+                .patch(catalogUrl(`/variations/${id}`))
                 .send(body);
 
         it.each([
@@ -201,14 +238,14 @@ describe('square catalog controller (access + wiring)', () => {
             ['staff', 'staff', 403],
         ])('%s (%s) gets %i', async (_who, role, status) => {
             const { link } = await seedItem();
-            currentUser = withRoles(role);
+            currentUser = withRoles([role]);
             expect(
                 (await overrideVariation(link.id, { enabled: false })).status,
             ).toBe(status);
             expect(
                 (
                     await request(app.getHttpServer())
-                        .post('/square/catalog/review')
+                        .post(catalogUrl('/review'))
                         .send({ variationLinkIds: [link.id] })
                 ).status,
             ).toBe(status === 200 ? 204 : status);
@@ -216,25 +253,21 @@ describe('square catalog controller (access + wiring)', () => {
             expect(
                 (
                     await request(app.getHttpServer())
-                        .patch(
-                            `/square/catalog/modifiers/${modifier.id}/mapping`,
-                        )
+                        .patch(catalogUrl(`/modifiers/${modifier.id}/mapping`))
                         .send({ kind: 'ignore' })
                 ).status,
             ).toBe(status);
             expect(
                 (
                     await request(app.getHttpServer())
-                        .patch(
-                            `/square/catalog/modifiers/${modifier.id}/enabled`,
-                        )
+                        .patch(catalogUrl(`/modifiers/${modifier.id}/enabled`))
                         .send({ enabled: false })
                 ).status,
             ).toBe(status);
             expect(
                 (
                     await request(app.getHttpServer()).get(
-                        '/square/catalog/size-alias-suggestions',
+                        catalogUrl('/size-alias-suggestions'),
                     )
                 ).status,
             ).toBe(status);
@@ -288,7 +321,7 @@ describe('square catalog controller (access + wiring)', () => {
             await seedItem();
             const modifier = await seedModifier();
             const res = await request(app.getHttpServer())
-                .patch(`/square/catalog/modifiers/${modifier.id}/mapping`)
+                .patch(catalogUrl(`/modifiers/${modifier.id}/mapping`))
                 .send({ kind: 'item', menuItemId: 9_999_999 });
             expect(res.status).toBe(400);
             expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -298,7 +331,7 @@ describe('square catalog controller (access + wiring)', () => {
             await seedItem();
             const modifier = await seedModifier();
             const res = await request(app.getHttpServer())
-                .patch(`/square/catalog/modifiers/${modifier.id}/mapping`)
+                .patch(catalogUrl(`/modifiers/${modifier.id}/mapping`))
                 .send({ kind: 'everything' });
             expect(res.status).toBe(400);
             expect(res.body).toMatchObject({ code: 'INVALID_REQUEST' });
@@ -312,6 +345,45 @@ describe('square catalog controller (access + wiring)', () => {
             expect(res.status).toBe(400);
             expect(res.body).toMatchObject({ code: 'INVALID_REQUEST' });
         });
+    });
+
+    it('404s for an unknown connection', async () => {
+        const res = await request(app.getHttpServer()).get(
+            catalogUrl('', 9_999_999),
+        );
+        expect(res.status).toBe(404);
+    });
+
+    it('404s for a link id under another connection', async () => {
+        const { hint, link } = await seedItem();
+        expect(
+            (
+                await request(app.getHttpServer())
+                    .patch(
+                        catalogUrl(
+                            `/variations/${link.id}`,
+                            otherConnection.id,
+                        ),
+                    )
+                    .send({ enabled: false })
+            ).status,
+        ).toBe(404);
+        expect(
+            (
+                await request(app.getHttpServer())
+                    .patch(
+                        catalogUrl(
+                            `/items/${hint.id}/menu-item`,
+                            otherConnection.id,
+                        ),
+                    )
+                    .send({ menuItemId: null })
+            ).status,
+        ).toBe(404);
+        // Untouched under its own connection
+        expect(
+            (await variationRepo.findOneByOrFail({ id: link.id })).enabled,
+        ).toBe(true);
     });
 
     it('rejects an unauthenticated request with 401', async () => {

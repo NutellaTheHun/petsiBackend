@@ -8,6 +8,7 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { ValidationErrorResponse } from '../../../common/validation/validation-error';
 import { Order } from '../../orders/entities/order.entity';
 
@@ -72,13 +73,17 @@ export interface SquareOrderIssueDetail {
  * `cancelled_while_detached`: staff decide, nothing retries them).
  */
 @Entity()
-@Unique(['tenantId', 'squareOrderId'])
+@Unique(['connectionId', 'squareOrderId'])
 export class SquareOrderIssue {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareLocationId: string;

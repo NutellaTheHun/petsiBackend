@@ -14,8 +14,6 @@ const STATE_AUDIENCE = 'square-oauth-state';
 
 interface StatePayload {
     bid: number;
-    /** Interim: the connection still stores a tenant id for the link tables. */
-    tid: number;
     uid: number | null;
     nonce: string;
 }
@@ -23,8 +21,6 @@ interface StatePayload {
 /** Who started the connect flow, and for which business. */
 export interface SquareOAuthStateSubject {
     businessId: number;
-    /** Interim, until the Square tables key by connection instead of tenant. */
-    tenantId: number;
     userId: number | null;
 }
 
@@ -60,7 +56,6 @@ export class SquareOAuthStateService {
         });
         const payload: StatePayload = {
             bid: subject.businessId,
-            tid: subject.tenantId,
             uid: subject.userId,
             nonce,
         };
@@ -87,8 +82,7 @@ export class SquareOAuthStateService {
         }
         if (
             typeof payload.nonce !== 'string' ||
-            !Number.isInteger(payload.bid) ||
-            !Number.isInteger(payload.tid)
+            !Number.isInteger(payload.bid)
         ) {
             return null;
         }
@@ -101,7 +95,6 @@ export class SquareOAuthStateService {
         }
         return {
             businessId: payload.bid,
-            tenantId: payload.tid,
             userId: payload.uid ?? null,
         };
     }

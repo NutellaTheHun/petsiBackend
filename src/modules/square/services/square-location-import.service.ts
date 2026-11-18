@@ -72,11 +72,11 @@ export class SquareLocationImportService {
     ) {}
 
     /**
-     * The tenant's connection, if it can make Square calls. Checked before a
+     * The link's connection, if it can make Square calls. Checked before a
      * link is enabled, so a dead connection fails the request up front.
      */
-    async requireConnection(tenantId: number): Promise<SquareConnection> {
-        const connection = await this.connectionService.findByTenant(tenantId);
+    async requireConnection(connectionId: number): Promise<SquareConnection> {
+        const connection = await this.connectionService.findById(connectionId);
         if (connection?.status === 'needs_reauth') {
             throw new SquareReauthRequiredException();
         }
@@ -96,7 +96,7 @@ export class SquareLocationImportService {
         actorUserId: number | undefined,
         now = new Date(),
     ): Promise<SquareLocationImportResultDto> {
-        const connection = await this.requireConnection(link.tenantId);
+        const connection = await this.requireConnection(link.connectionId);
         const result: SquareLocationImportResultDto = {
             found: 0,
             pastDue: 0,

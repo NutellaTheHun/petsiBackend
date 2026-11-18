@@ -69,7 +69,7 @@ export class SquareOrderIssueController {
         )
         status: SquareOrderIssueStatus,
     ): Promise<SquareOrderIssueDto[]> {
-        return this.issueService.findAllForCurrentTenant(locationId, status);
+        return this.issueService.findAll(locationId, status);
     }
 
     @Post(':id/retry')
@@ -93,7 +93,7 @@ export class SquareOrderIssueController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareOrderIssueDto> {
-        return this.issueService.retryForCurrentTenant(locationId, id);
+        return this.issueService.retry(locationId, id);
     }
 
     @Post(':id/dismiss')
@@ -110,6 +110,6 @@ export class SquareOrderIssueController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareOrderIssueDto> {
-        return this.issueService.dismissForCurrentTenant(locationId, id);
+        return this.issueService.dismiss(locationId, id);
     }
 }

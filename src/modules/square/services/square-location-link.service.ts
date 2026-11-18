@@ -12,12 +12,14 @@ import { RequestContextService } from '../../request-context/RequestContextServi
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
 import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
+import { SquareConnectionService } from './square-connection.service';
 import { SquareLocationImportService } from './square-location-import.service';
 
 /**
- * The owner's actions on location links: list, map/unmap, create a
- * Petsi location from a Square one, enable/disable. Every method scopes to the
- * caller's tenant; a link in another tenant is a 404. Rows are created only by
+ * The owner's actions on one connection's location links: list, map/unmap,
+ * create a Petsi location from a Square one, enable/disable. Every method
+ * takes the connection id from the route; an unknown connection, or a link
+ * of another connection, is a 404. Rows are created only by
  * `SquareLocationSyncService`.
  */
 @Injectable()
@@ -29,33 +31,37 @@ export class SquareLocationLinkService {
         private readonly locationRepo: Repository<Location>,
         private readonly locationService: LocationService,
         private readonly importService: SquareLocationImportService,
+        private readonly connectionService: SquareConnectionService,
         private readonly requestContextService: RequestContextService,
         // LocationsModule's cache, so a location created here shows up in
         // `GET /locations` straight away
         @Inject(CACHE_MANAGER) private readonly locationCache: Cache,
     ) {}
 
-    async findAllForCurrentTenant(): Promise<SquareLocationLinkDto[]> {
+    async findAll(connectionId: number): Promise<SquareLocationLinkDto[]> {
+        await this.connectionService.getById(connectionId);
         const links = await this.linkRepo.find({
-            where: { tenantId: this.getTenantId() },
+            where: { connectionId },
             order: { squareName: 'ASC', id: 'ASC' },
         });
         return links.map(toDto);
     }
 
     /**
-     * Maps the link to a Petsi location in the caller's tenant, or unmaps it
-     * with `null`. Unmapping also disables it, since only a mapped link can be
-     * enabled.
+     * Maps the link to a Petsi location in the connection's business, or
+     * unmaps it with `null`. Unmapping also disables it, since only a mapped
+     * link can be enabled.
      */
-    async setLocationForCurrentTenant(
+    async setLocation(
+        connectionId: number,
         id: number,
         locationId: number | null,
     ): Promise<SquareLocationLinkDto> {
-        const link = await this.findLinkOrThrow(id);
+        const connection = await this.connectionService.getById(connectionId);
+        const link = await this.findLinkOrThrow(connectionId, id);
         if (locationId != null) {
             const location = await this.locationRepo.findOne({
-                where: { id: locationId, tenantId: link.tenantId },
+                where: { id: locationId, businessId: connection.businessId },
             });
             if (!location) {
                 const errorMap = new ValidationErrorMap(link.id);
@@ -83,11 +89,12 @@ export class SquareLocationLinkService {
      * to it. The caller picks the business until the Square connection hangs
      * off a Business (brief 2).
      */
-    async createLocationForCurrentTenant(
+    async createLocation(
+        connectionId: number,
         id: number,
         businessId: number,
     ): Promise<SquareLocationLinkDto> {
-        const link = await this.findLinkOrThrow(id);
+        const link = await this.findLinkOrThrow(connectionId, id);
         const location = await this.locationService.create({
             businessId,
             name: link.squareName,
@@ -110,11 +117,12 @@ export class SquareLocationLinkService {
      * current value again does nothing. If the import itself fails, the link
      * stays enabled and "Re-sync location" retries it.
      */
-    async setEnabledForCurrentTenant(
+    async setEnabled(
+        connectionId: number,
         id: number,
         enabled: boolean,
     ): Promise<SquareLocationLinkDto> {
-        const link = await this.findLinkOrThrow(id);
+        const link = await this.findLinkOrThrow(connectionId, id);
         if (link.enabled === enabled) {
             return toDto(link);
         }
@@ -124,7 +132,7 @@ export class SquareLocationLinkService {
             throw new ValidationException(errorMap);
         }
         if (enabled) {
-            await this.importService.requireConnection(link.tenantId);
+            await this.importService.requireConnection(link.connectionId);
         }
         await this.linkRepo.update({ id: link.id }, { enabled });
         const updated = await this.linkRepo.findOneByOrFail({ id: link.id });
@@ -138,10 +146,11 @@ export class SquareLocationLinkService {
      * Re-runs the initial import for an enabled link as the caller, to
      * recover orders missed while webhooks weren't arriving.
      */
-    async resyncForCurrentTenant(
+    async resync(
+        connectionId: number,
         id: number,
     ): Promise<SquareLocationImportResultDto> {
-        const link = await this.findLinkOrThrow(id);
+        const link = await this.findLinkOrThrow(connectionId, id);
         if (!link.enabled) {
             const errorMap = new ValidationErrorMap(link.id);
             errorMap.addError('INCONSISTENT_STATE', undefined, ['enabled']);
@@ -150,23 +159,18 @@ export class SquareLocationLinkService {
         return this.importService.importLocation(link, this.getUserId());
     }
 
-    private async findLinkOrThrow(id: number): Promise<SquareLocationLink> {
+    /** 404 for an unknown link, or a link of another connection. */
+    private async findLinkOrThrow(
+        connectionId: number,
+        id: number,
+    ): Promise<SquareLocationLink> {
         const link = await this.linkRepo.findOne({
-            where: { id, tenantId: this.getTenantId() },
+            where: { id, connectionId },
         });
         if (!link) {
             throw new NotFoundException();
         }
         return link;
-    }
-
-    /** The caller's tenant, from the request context; never a client-supplied id. */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
     }
 
     private getUserId(): number | undefined {

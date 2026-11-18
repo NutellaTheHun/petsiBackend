@@ -7,6 +7,7 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Tenant } from '../../tenants/entities/tenant.entity';
@@ -15,10 +16,12 @@ import {
     SquareUnresolvedLineDto,
     SquareUnresolvedLineGroupDto,
 } from '../dto/square-unresolved-line.dto';
+import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
+import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 
 const P = `t${Date.now()}`;
@@ -37,15 +40,17 @@ describe('square unresolved line + attention controllers (location scope + wirin
     let modifierRepo: Repository<SquareModifierLink>;
     let locationRepo: Repository<Location>;
     let tenantRepo: Repository<Tenant>;
+    let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
+    let connection: SquareConnection;
     let location: Location;
     let otherLocation: Location;
     let currentUser: TestUser | undefined;
 
     const at = (locationId: number, ...roles: string[]): TestUser => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId, roles }],
     });
@@ -58,11 +63,16 @@ describe('square unresolved line + attention controllers (location scope + wirin
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
         locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
         ({
             tenant,
+            business,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        connection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, business);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -70,8 +80,11 @@ describe('square unresolved line + attention controllers (location scope + wirin
     });
 
     afterAll(async () => {
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
         await locationRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);
+        await tenantRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -79,10 +92,10 @@ describe('square unresolved line + attention controllers (location scope + wirin
         testCtx = new DatabaseTestContext();
         currentUser = at(location.id, 'manager');
         testCtx.addCleanupFunction(async () => {
-            await lineRepo.delete({ tenantId: tenant.id });
-            await issueRepo.delete({ tenantId: tenant.id });
-            await modifierRepo.delete({ tenantId: tenant.id });
-            await variationRepo.delete({ tenantId: tenant.id });
+            await lineRepo.delete({ connectionId: connection.id });
+            await issueRepo.delete({ connectionId: connection.id });
+            await modifierRepo.delete({ connectionId: connection.id });
+            await variationRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -97,7 +110,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
     ) =>
         lineRepo.save(
             lineRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 locationId,
                 orderId: null,
                 squareOrderId: `${P}-order-${++lineSeq}`,
@@ -119,7 +132,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
         status: SquareOrderIssue['status'],
     ) =>
         issueRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-sq-loc`,
             locationId,
             squareOrderId: `${P}-issue-order-${++issueSeq}`,
@@ -155,7 +168,6 @@ describe('square unresolved line + attention controllers (location scope + wirin
             [
                 'an owner',
                 (): TestUser => ({
-                    tenantId: tenant.id,
                     isOwner: true,
                     locations: [],
                 }),
@@ -264,7 +276,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
                 fields: Partial<SquareVariationLink>,
             ) =>
                 variationRepo.create({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareVariationId: `${P}-${id}`,
                     squareItemId: `${P}-item`,
                     squareItemName: 'Item',
@@ -289,7 +301,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
                 fields: Partial<SquareModifierLink>,
             ) =>
                 modifierRepo.create({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareModifierId: `${P}-${id}`,
                     squareModifierListId: `${P}-list`,
                     squareModifierListName: 'Flavor',
@@ -306,48 +318,63 @@ describe('square unresolved line + attention controllers (location scope + wirin
             ]);
         }
 
-        const linkCounts = {
-            unmappedLinks: { variations: 1, modifiers: 1 },
-            unreviewedLinks: { variations: 1, modifiers: 1 },
-        };
+        // Link counts span every connection until attention is per
+        // connection, so assert this spec's rows on top of a baseline
+        const linkCountsOf = (body: SquareAttentionDto) => ({
+            unmappedLinks: body.unmappedLinks,
+            unreviewedLinks: body.unreviewedLinks,
+        });
+        const plusOne = (baseline: SquareAttentionDto) => ({
+            unmappedLinks: {
+                variations: baseline.unmappedLinks.variations + 1,
+                modifiers: baseline.unmappedLinks.modifiers + 1,
+            },
+            unreviewedLinks: {
+                variations: baseline.unreviewedLinks.variations + 1,
+                modifiers: baseline.unreviewedLinks.modifiers + 1,
+            },
+        });
+        const ownLocations = (body: SquareAttentionDto) =>
+            body.locations.filter((l) =>
+                [location.id, otherLocation.id].includes(l.locationId),
+            );
 
         it('counts every location for an owner', async () => {
-            await seedAttention();
             currentUser = {
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             };
+            const baseline = (await attention()).body as SquareAttentionDto;
+            await seedAttention();
 
             const res = await attention();
 
             expect(res.status).toBe(200);
-            expect(res.body as SquareAttentionDto).toEqual({
-                locations: [
-                    { locationId: location.id, pendingLines: 2, openIssues: 1 },
-                    {
-                        locationId: otherLocation.id,
-                        pendingLines: 1,
-                        openIssues: 0,
-                    },
-                ],
-                ...linkCounts,
-            });
+            const body = res.body as SquareAttentionDto;
+            expect(ownLocations(body)).toEqual([
+                { locationId: location.id, pendingLines: 2, openIssues: 1 },
+                {
+                    locationId: otherLocation.id,
+                    pendingLines: 1,
+                    openIssues: 0,
+                },
+            ]);
+            expect(linkCountsOf(body)).toEqual(plusOne(baseline));
         });
 
         it("counts only the caller's own locations for staff, with no role required", async () => {
-            await seedAttention();
             currentUser = at(location.id, 'staff');
+            const baseline = (await attention()).body as SquareAttentionDto;
+            await seedAttention();
 
             const res = await attention();
 
             expect(res.status).toBe(200);
-            expect(res.body as SquareAttentionDto).toEqual({
-                locations: [
-                    { locationId: location.id, pendingLines: 2, openIssues: 1 },
-                ],
-                ...linkCounts,
-            });
+            const body = res.body as SquareAttentionDto;
+            expect(body.locations).toEqual([
+                { locationId: location.id, pendingLines: 2, openIssues: 1 },
+            ]);
+            expect(linkCountsOf(body)).toEqual(plusOne(baseline));
         });
 
         it('rejects an unauthenticated caller with 401', async () => {

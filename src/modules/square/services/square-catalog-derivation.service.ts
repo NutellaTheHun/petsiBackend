@@ -12,7 +12,7 @@ import {
 import { normalizeSquareName } from '../utils/square-name';
 
 /**
- * Recomputes every `derived` variation link of a tenant from its item hint
+ * Recomputes every `derived` variation link of a connection from its item hint
  * and size alias (`deriveVariationMapping`). `manual` links are never read or
  * written. Runs after every catalog sync, and after a hint or alias changes.
  */
@@ -33,30 +33,29 @@ export class SquareCatalogDerivationService {
      * Writes only links whose derived mapping changed, and returns the ids of
      * those that went from unmapped to mapped (for pending-line conversion).
      */
-    async deriveForTenant(
-        tenantId: number,
+    async deriveForConnection(
+        connectionId: number,
     ): Promise<{ newlyMappedLinkIds: number[] }> {
         const links = await this.variationRepo.find({
-            where: { tenantId, mappingSource: Not('manual') },
+            where: { connectionId, mappingSource: Not('manual') },
         });
         if (links.length === 0) {
             return { newlyMappedLinkIds: [] };
         }
 
         const hintMenuItemIds = new Map(
-            (await this.hintRepo.find({ where: { tenantId } })).map((h) => [
+            (await this.hintRepo.find({ where: { connectionId } })).map((h) => [
                 h.squareItemId,
                 h.menuItemId,
             ]),
         );
         const aliasSizeIds = new Map(
-            (await this.aliasRepo.find({ where: { tenantId } })).map((a) => [
-                a.squareVariationName,
-                a.menuItemSizeId,
-            ]),
+            (await this.aliasRepo.find({ where: { connectionId } })).map(
+                (a) => [a.squareVariationName, a.menuItemSizeId],
+            ),
         );
         const menuItems = await this.loadMenuItems(
-            tenantId,
+            connectionId,
             [...hintMenuItemIds.values()].filter((id) => id != null),
         );
 
@@ -89,7 +88,7 @@ export class SquareCatalogDerivationService {
     }
 
     private async loadMenuItems(
-        tenantId: number,
+        connectionId: number,
         ids: number[],
     ): Promise<Map<number, DerivationMenuItem>> {
         if (ids.length === 0) {

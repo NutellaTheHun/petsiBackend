@@ -6,8 +6,6 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
@@ -34,10 +32,8 @@ describe('SquareTokenRefreshService', () => {
     let service: SquareTokenRefreshService;
     let fake: FakeSquareClientFactory;
     let connectionRepo: Repository<SquareConnection>;
-    let tenantRepo: Repository<Tenant>;
     let tokenCrypto: SquareTokenCryptoService;
     let squareTestUtil: SquareTestUtil;
-    let tenant: Tenant;
     let businessA: Business;
     let businessB: Business;
     let testCtx: DatabaseTestContext;
@@ -47,19 +43,15 @@ describe('SquareTokenRefreshService', () => {
         service = module.get(SquareTokenRefreshService);
         fake = module.get(SquareClientFactory);
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         tokenCrypto = module.get(SquareTokenCryptoService);
         squareTestUtil = module.get(SquareTestUtil);
-        const locationTestUtil = module.get(LocationTestUtil);
-        tenant = await locationTestUtil.seedTenant(P);
-        const businessRepo = tenantRepo.manager.getRepository(Business);
+        const businessRepo = connectionRepo.manager.getRepository(Business);
         businessA = await seedBusiness(businessRepo, P, 'business-a');
         businessB = await seedBusiness(businessRepo, P, 'business-b');
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager
+        await connectionRepo.manager
             .getRepository(Business)
             .delete([businessA.id, businessB.id]);
         await module.close();
@@ -84,7 +76,6 @@ describe('SquareTokenRefreshService', () => {
         const connection = await squareTestUtil.seedConnection(
             prefix,
             business,
-            tenant,
             {
                 accessTokenExpiresAt: new Date(
                     Date.now() + expiresInDays * DAY,
@@ -248,7 +239,6 @@ describe('SquareTokenRefreshService', () => {
         const connection = await squareTestUtil.seedConnection(
             `${P}-reauth`,
             businessA,
-            tenant,
             {
                 status: 'needs_reauth',
                 accessTokenExpiresAt: new Date(Date.now() + DAY),

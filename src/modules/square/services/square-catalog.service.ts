@@ -1,7 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     SQUARE_CATALOG_VIEW,
     SquareCatalogDto,
@@ -14,10 +13,11 @@ import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareSizeAlias } from '../entities/square-size-alias.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
+import { SquareConnectionService } from './square-connection.service';
 
 /**
- * The catalog-mapping screen's reads. Scoped to the caller's tenant; rows are
- * created only by `SquareCatalogSyncService`.
+ * The catalog-mapping screen's reads, for one connection (404 when it doesn't
+ * exist). Rows are created only by `SquareCatalogSyncService`.
  */
 @Injectable()
 export class SquareCatalogService {
@@ -32,7 +32,7 @@ export class SquareCatalogService {
         private readonly variationRepo: Repository<SquareVariationLink>,
         @InjectRepository(SquareModifierLink)
         private readonly modifierRepo: Repository<SquareModifierLink>,
-        private readonly requestContextService: RequestContextService,
+        private readonly connectionService: SquareConnectionService,
     ) {}
 
     /**
@@ -41,30 +41,31 @@ export class SquareCatalogService {
      * flags): `active` returns the others, `archived` only those, plus the
      * items they belong to.
      */
-    async findCatalogForCurrentTenant(
+    async findCatalog(
+        connectionId: number,
         view: SquareCatalogView = SQUARE_CATALOG_VIEW.ACTIVE,
     ): Promise<SquareCatalogDto> {
-        const tenantId = this.getTenantId();
+        await this.connectionService.getById(connectionId);
         const [categories, aliases, hints, variations, modifiers] =
             await Promise.all([
                 this.categoryRepo.find({
-                    where: { tenantId },
+                    where: { connectionId },
                     order: { squareName: 'ASC', id: 'ASC' },
                 }),
                 this.aliasRepo.find({
-                    where: { tenantId },
+                    where: { connectionId },
                     order: { squareVariationName: 'ASC', id: 'ASC' },
                 }),
                 this.hintRepo.find({
-                    where: { tenantId },
+                    where: { connectionId },
                     order: { squareItemName: 'ASC', id: 'ASC' },
                 }),
                 this.variationRepo.find({
-                    where: { tenantId },
+                    where: { connectionId },
                     order: { squareVariationName: 'ASC', id: 'ASC' },
                 }),
                 this.modifierRepo.find({
-                    where: { tenantId },
+                    where: { connectionId },
                     order: {
                         squareModifierListName: 'ASC',
                         squareModifierName: 'ASC',
@@ -138,15 +139,6 @@ export class SquareCatalogService {
                     modifiers: modifiersByItem.get(hint.squareItemId) ?? [],
                 })),
         };
-    }
-
-    /** The caller's tenant, from the request context; never a client-supplied id. */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
     }
 }
 

@@ -84,7 +84,7 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         JwtModule.register({}),
         RequestContextModule,
         // LocationService, and the cache its controller reads (see
-        // SquareLocationLinkService.createLocationForCurrentTenant)
+        // SquareLocationLinkService.createLocation)
         LocationsModule,
         // OrderService: ingest writes orders through it as a system writer
         OrdersModule,

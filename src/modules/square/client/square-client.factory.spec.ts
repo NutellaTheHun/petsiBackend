@@ -4,8 +4,6 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { getSquareTestingModule } from '../utils/square-testing.module';
@@ -22,9 +20,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
     let module: TestingModule;
     let factory: FakeSquareClientFactory;
     let connectionRepo: Repository<SquareConnection>;
-    let tenantRepo: Repository<Tenant>;
     let squareTestUtil: SquareTestUtil;
-    let tenant: Tenant;
     let business: Business;
     let testCtx: DatabaseTestContext;
 
@@ -32,18 +28,17 @@ describe('SquareClientFactory (faked at client construction)', () => {
         module = await getSquareTestingModule();
         factory = module.get(SquareClientFactory);
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         squareTestUtil = module.get(SquareTestUtil);
-        tenant = await module.get(LocationTestUtil).seedTenant(P);
         business = await seedBusiness(
-            tenantRepo.manager.getRepository(Business),
+            connectionRepo.manager.getRepository(Business),
             P,
         );
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
-        await tenantRepo.manager.getRepository(Business).delete(business.id);
+        await connectionRepo.manager
+            .getRepository(Business)
+            .delete(business.id);
         await module.close();
     });
 
@@ -60,7 +55,6 @@ describe('SquareClientFactory (faked at client construction)', () => {
         const connection = await squareTestUtil.seedConnection(
             P,
             business,
-            tenant,
             overrides,
         );
         testCtx.addCleanupFunction(async () => {
@@ -73,7 +67,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         expect(factory).toBeInstanceOf(FakeSquareClientFactory);
     });
 
-    it('stores tokens encrypted and decrypts them to build the tenant client', async () => {
+    it('stores tokens encrypted and decrypts them to build the connection client', async () => {
         const seeded = await seed();
         const stored = await connectionRepo.findOneByOrFail({ id: seeded.id });
 

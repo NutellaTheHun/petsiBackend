@@ -35,13 +35,14 @@ export class SquareAttentionDto {
     @ApiProperty({
         type: SquareLinkCountsDto,
         description:
-            'Tenant-wide: enabled, live links that have no Petsi mapping yet',
+            'Across every connection: enabled, live links that have no Petsi mapping yet',
     })
     readonly unmappedLinks: SquareLinkCountsDto;
 
     @ApiProperty({
         type: SquareLinkCountsDto,
-        description: 'Tenant-wide: live links nobody has reviewed yet',
+        description:
+            'Across every connection: live links nobody has reviewed yet',
     })
     readonly unreviewedLinks: SquareLinkCountsDto;
 }

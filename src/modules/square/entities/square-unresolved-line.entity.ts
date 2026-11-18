@@ -8,6 +8,7 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
@@ -44,13 +45,17 @@ export interface SquareModifierSnapshot {
  * order items) or dismissed. Never forced into an `OrderMenuItem`.
  */
 @Entity()
-@Unique(['tenantId', 'squareOrderId', 'squareLineUid'])
+@Unique(['connectionId', 'squareOrderId', 'squareLineUid'])
 export class SquareUnresolvedLine {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     locationId: number;

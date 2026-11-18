@@ -7,11 +7,14 @@ import { atTenantLocations } from '../../../test/at-tenant-locations';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Order } from '../../orders/entities/order.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
+import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 
 const P = `t${Date.now()}`;
@@ -26,15 +29,17 @@ describe('square order controller (location scope + wiring)', () => {
     let orderLinkRepo: Repository<SquareOrderLink>;
     let locationRepo: Repository<Location>;
     let tenantRepo: Repository<Tenant>;
+    let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
+    let business: Business;
+    let connection: SquareConnection;
     let location: Location;
     let otherLocation: Location;
     let currentUser: TestUser | undefined;
 
     const at = (locationId: number, ...roles: string[]): TestUser => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId, roles }],
     });
@@ -45,11 +50,16 @@ describe('square order controller (location scope + wiring)', () => {
         orderLinkRepo = module.get(getRepositoryToken(SquareOrderLink));
         locationRepo = module.get(getRepositoryToken(Location));
         tenantRepo = module.get(getRepositoryToken(Tenant));
+        connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
         ({
             tenant,
+            business,
             locations: [location, otherLocation],
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        connection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, business);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -57,8 +67,11 @@ describe('square order controller (location scope + wiring)', () => {
     });
 
     afterAll(async () => {
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
         await locationRepo.delete({ tenantId: tenant.id });
         await tenantRepo.delete(tenant.id);
+        await tenantRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -84,7 +97,7 @@ describe('square order controller (location scope + wiring)', () => {
             });
         });
         await orderLinkRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareOrderId: `${P}-order`,
             squareVersion: '1',
             squareLocationId: `${P}-sq-loc`,
@@ -92,7 +105,7 @@ describe('square order controller (location scope + wiring)', () => {
             lineMap: { 'l-1': [1] },
         });
         testCtx.addCleanupFunction(async () => {
-            await orderLinkRepo.delete({ tenantId: tenant.id });
+            await orderLinkRepo.delete({ connectionId: connection.id });
         });
         return order;
     }
@@ -105,7 +118,7 @@ describe('square order controller (location scope + wiring)', () => {
     const linkStatus = async () =>
         (
             await orderLinkRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareOrderId: `${P}-order`,
             })
         ).status;
@@ -116,7 +129,6 @@ describe('square order controller (location scope + wiring)', () => {
         [
             'an owner',
             (): TestUser => ({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             }),

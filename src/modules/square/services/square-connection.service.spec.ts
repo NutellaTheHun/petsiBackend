@@ -4,11 +4,9 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square, SquareError } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
     SquareReauthRequiredException,
@@ -27,9 +25,7 @@ describe('SquareConnection', () => {
     let connectionRepo: Repository<SquareConnection>;
     let categoryRepo: Repository<OrderCategory>;
     let businessRepo: Repository<Business>;
-    let tenantRepo: Repository<Tenant>;
     let squareTestUtil: SquareTestUtil;
-    let tenant: Tenant;
     let business: Business;
     let otherBusiness: Business;
     let testCtx: DatabaseTestContext;
@@ -40,18 +36,15 @@ describe('SquareConnection', () => {
         module = await getSquareTestingModule();
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = categoryRepo.manager.getRepository(Business);
         squareTestUtil = module.get(SquareTestUtil);
         connectionService = module.get(SquareConnectionService);
         fake = module.get(SquareClientFactory);
-        tenant = await module.get(LocationTestUtil).seedTenant(P);
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
         await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
@@ -72,7 +65,6 @@ describe('SquareConnection', () => {
         const connection = await squareTestUtil.seedConnection(
             P,
             forBusiness,
-            tenant,
             overrides,
         );
         testCtx.addCleanupFunction(async () => {
@@ -104,14 +96,14 @@ describe('SquareConnection', () => {
     it('allows one connection per business', async () => {
         await seed(business);
         await expect(
-            squareTestUtil.seedConnection(`${P}-dup`, business, tenant),
+            squareTestUtil.seedConnection(`${P}-dup`, business),
         ).rejects.toThrow();
     });
 
     it('rejects a merchant already linked to another business', async () => {
         const first = await seed(business);
         await expect(
-            squareTestUtil.seedConnection(P, otherBusiness, tenant, {
+            squareTestUtil.seedConnection(P, otherBusiness, {
                 merchantId: first.merchantId,
             }),
         ).rejects.toThrow();

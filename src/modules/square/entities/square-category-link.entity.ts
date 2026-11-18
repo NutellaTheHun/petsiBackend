@@ -2,25 +2,31 @@ import {
     Column,
     CreateDateColumn,
     Entity,
+    JoinColumn,
+    ManyToOne,
     PrimaryGeneratedColumn,
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 
 /**
  * One row per Square `CATEGORY`. The catalog sync writes `squareName`;
- * `enabled` is the tenant's choice, and sets the starting `enabled` of new
+ * `enabled` is the user's choice, and sets the starting `enabled` of new
  * variation links in the category.
  */
 @Entity()
-@Unique(['tenantId', 'squareCategoryId'])
+@Unique(['connectionId', 'squareCategoryId'])
 export class SquareCategoryLink {
     @PrimaryGeneratedColumn()
     id: number;
 
-    /** Denormalized scalar column (not a relation), like `SquareConnection`. */
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareCategoryId: string;

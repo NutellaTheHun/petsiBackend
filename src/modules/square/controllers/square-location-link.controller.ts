@@ -43,7 +43,7 @@ export const SQUARE_RESYNC_THROTTLE = { limit: 3, ttl: 60_000 };
 @ApiForbiddenResponse({
     description: 'Caller is not an owner',
 })
-@Controller('square/location-links')
+@Controller('square/connections/:connectionId/location-links')
 export class SquareLocationLinkController {
     constructor(private readonly linkService: SquareLocationLinkService) {}
 
@@ -51,11 +51,14 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Lists the tenant's Square locations and their mapping (owners)",
+            "Lists a connection's Square locations and their mapping (owners)",
     })
     @ApiOkResponse({ type: [SquareLocationLinkDto] })
-    async findAll(): Promise<SquareLocationLinkDto[]> {
-        return this.linkService.findAllForCurrentTenant();
+    @ApiNotFoundResponse({ description: 'No such connection' })
+    async findAll(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
+    ): Promise<SquareLocationLinkDto[]> {
+        return this.linkService.findAll(connectionId);
     }
 
     @Patch(':id/location')
@@ -66,14 +69,18 @@ export class SquareLocationLinkController {
     })
     @ApiOkResponse({ type: SquareLocationLinkDto })
     @ApiBadRequestResponse({
-        description: 'VALIDATION_ERROR: the Petsi location does not exist',
+        description:
+            "VALIDATION_ERROR: the Petsi location does not exist in the connection's business",
     })
-    @ApiNotFoundResponse({ description: 'No such location link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such location link on it',
+    })
     async setLocation(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareLocationLinkLocationDto,
     ): Promise<SquareLocationLinkDto> {
-        return this.linkService.setLocationForCurrentTenant(id, dto.locationId);
+        return this.linkService.setLocation(connectionId, id, dto.locationId);
     }
 
     @Post(':id/create-location')
@@ -86,12 +93,16 @@ export class SquareLocationLinkController {
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the business does not exist',
     })
-    @ApiNotFoundResponse({ description: 'No such location link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such location link on it',
+    })
     async createLocation(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: CreateSquareLocationLinkLocationDto,
     ): Promise<SquareLocationLinkDto> {
-        return this.linkService.createLocationForCurrentTenant(
+        return this.linkService.createLocation(
+            connectionId,
             id,
             dto.businessId,
         );
@@ -108,15 +119,18 @@ export class SquareLocationLinkController {
         description:
             'VALIDATION_ERROR (MISSING_PROPERTY on locationId): enabling an unmapped link',
     })
-    @ApiNotFoundResponse({ description: 'No such location link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such location link on it',
+    })
     @ApiConflictResponse({
         description: 'SQUARE_NOT_CONNECTED / SQUARE_REAUTH_REQUIRED (enabling)',
     })
     async setEnabled(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareLocationLinkEnabledDto,
     ): Promise<SquareLocationLinkDto> {
-        return this.linkService.setEnabledForCurrentTenant(id, dto.enabled);
+        return this.linkService.setEnabled(connectionId, id, dto.enabled);
     }
 
     @Post(':id/resync')
@@ -131,14 +145,17 @@ export class SquareLocationLinkController {
         description:
             'VALIDATION_ERROR (INCONSISTENT_STATE on enabled): the link is disabled',
     })
-    @ApiNotFoundResponse({ description: 'No such location link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such location link on it',
+    })
     @ApiConflictResponse({
         description: 'SQUARE_NOT_CONNECTED / SQUARE_REAUTH_REQUIRED',
     })
     @ApiTooManyRequestsResponse({ description: 'Re-sync rate limit reached' })
     async resync(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareLocationImportResultDto> {
-        return this.linkService.resyncForCurrentTenant(id);
+        return this.linkService.resync(connectionId, id);
     }
 }

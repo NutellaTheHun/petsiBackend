@@ -40,13 +40,6 @@ export class SquareConnection {
     @JoinColumn({ name: 'businessId' })
     business?: Business;
 
-    /**
-     * Interim and not unique: the link tables are still keyed by tenant and
-     * read it from the connection. Dropped when they key by connection.
-     */
-    @Column()
-    tenantId: number;
-
     @Column({ unique: true })
     merchantId: string;
 

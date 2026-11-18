@@ -54,7 +54,7 @@ describe('square connection controller (access)', () => {
         } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
         connection = await module
             .get(SquareTestUtil)
-            .seedConnection(P, business, tenant);
+            .seedConnection(P, business);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,

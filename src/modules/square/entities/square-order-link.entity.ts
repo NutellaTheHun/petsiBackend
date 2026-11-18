@@ -8,6 +8,7 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { Order } from '../../orders/entities/order.entity';
 
 export const SQUARE_ORDER_LINK_STATUSES = ['linked', 'detached'] as const;
@@ -24,13 +25,17 @@ export type SquareOrderLineMap = Record<string, number[]>;
  * them. Skipped orders (out of scope, `DRAFT`, disabled location) get no row.
  */
 @Entity()
-@Unique(['tenantId', 'squareOrderId'])
+@Unique(['connectionId', 'squareOrderId'])
 export class SquareOrderLink {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareOrderId: string;

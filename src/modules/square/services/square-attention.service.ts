@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -14,8 +14,9 @@ import { SquareVariationLink } from '../entities/square-variation-link.entity';
 /**
  * The attention queue as data (there are no notifications): per-location
  * pending lines and open issues, limited to the locations whose orders the
- * caller can read (all of them for an owner), plus tenant-wide counts
- * of unmapped and unreviewed links. Deleted and archived links are hidden
+ * caller can read (all of them for an owner), plus counts of unmapped and
+ * unreviewed links across every connection (per-connection counts come with
+ * the attention-per-connection slice). Deleted and archived links are hidden
  * from the mapping view, so they aren't counted.
  */
 @Injectable()
@@ -32,23 +33,20 @@ export class SquareAttentionService {
         private readonly requestContextService: RequestContextService,
     ) {}
 
-    async getForCurrentTenant(): Promise<SquareAttentionDto> {
-        const tenantId = this.getTenantId();
+    async get(): Promise<SquareAttentionDto> {
         const locationIds = this.readableLocationIds();
 
         const [pendingLines, openIssues] = await Promise.all([
             this.countByLocation(
                 this.lineRepo
                     .createQueryBuilder('row')
-                    .where('row.tenantId = :tenantId', { tenantId })
-                    .andWhere("row.status = 'pending'"),
+                    .where("row.status = 'pending'"),
                 locationIds,
             ),
             this.countByLocation(
                 this.issueRepo
                     .createQueryBuilder('row')
-                    .where('row.tenantId = :tenantId', { tenantId })
-                    .andWhere("row.status = 'open'")
+                    .where("row.status = 'open'")
                     .andWhere('row.locationId IS NOT NULL'),
                 locationIds,
             ),
@@ -66,14 +64,12 @@ export class SquareAttentionService {
         const liveVariations = () =>
             this.variationRepo
                 .createQueryBuilder('link')
-                .where('link.tenantId = :tenantId', { tenantId })
-                .andWhere('link.isDeleted = false')
+                .where('link.isDeleted = false')
                 .andWhere('link.isArchived = false');
         const liveModifiers = () =>
             this.modifierRepo
                 .createQueryBuilder('link')
-                .where('link.tenantId = :tenantId', { tenantId })
-                .andWhere('link.isDeleted = false');
+                .where('link.isDeleted = false');
 
         const [
             unmappedVariations,
@@ -146,14 +142,5 @@ export class SquareAttentionService {
                 'locations',
             ) ?? []
         ).map((l) => l.locationId);
-    }
-
-    /** The caller's tenant, from the request context; never a client-supplied id. */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
     }
 }

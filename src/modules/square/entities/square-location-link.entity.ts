@@ -8,23 +8,27 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { Location } from '../../locations/entities/location.entity';
 
 /**
- * One row per Square location the tenant's seller has. The location sync
+ * One row per Square location the connection's seller has. The location sync
  * writes the Square-side fields (`squareName`, `squareStatus`, `timezone`);
- * `enabled` and `locationId` are the tenant's choices and a sync never
+ * `enabled` and `locationId` are the user's choices and a sync never
  * overwrites them. Several links may map to the same Petsi location.
  */
 @Entity()
-@Unique(['tenantId', 'squareLocationId'])
+@Unique(['connectionId', 'squareLocationId'])
 export class SquareLocationLink {
     @PrimaryGeneratedColumn()
     id: number;
 
-    /** Denormalized scalar column (not a relation), like `SquareConnection`. */
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareLocationId: string;

@@ -19,7 +19,7 @@ import { SquareOrderIngestService } from './square-order-ingest.service';
 /**
  * Staff actions on order issues at one Petsi location: list, retry, dismiss.
  * `RoleGuard` authorizes the caller for the route's `locationId`; every
- * method then scopes to the caller's tenant and that location, so an issue
+ * method then scopes to that location, so an issue
  * elsewhere is a 404. Issues are written only by `SquareOrderIngestService`.
  */
 @Injectable()
@@ -34,12 +34,12 @@ export class SquareOrderIssueService {
         private readonly requestContextService: RequestContextService,
     ) {}
 
-    async findAllForCurrentTenant(
+    async findAll(
         locationId: number,
         status: SquareOrderIssueStatus,
     ): Promise<SquareOrderIssueDto[]> {
         const issues = await this.issueRepo.find({
-            where: { tenantId: this.getTenantId(), locationId, status },
+            where: { locationId, status },
             order: { lastAttemptAt: 'DESC', id: 'DESC' },
         });
         return issues.map(toDto);
@@ -51,10 +51,7 @@ export class SquareOrderIssueService {
      * Success resolves the issue; another rejection keeps it open with the
      * new attempt's detail. Only open, retryable issues can be retried.
      */
-    async retryForCurrentTenant(
-        locationId: number,
-        id: number,
-    ): Promise<SquareOrderIssueDto> {
+    async retry(locationId: number, id: number): Promise<SquareOrderIssueDto> {
         const issue = await this.findIssueOrThrow(locationId, id);
         const errorMap = new ValidationErrorMap(issue.id);
         if (issue.status !== 'open') {
@@ -68,7 +65,7 @@ export class SquareOrderIssueService {
 
         // A rejected conversion of pending lines: nothing to fetch from Square
         if (issue.detail?.unresolvedLineIds && issue.orderId != null) {
-            await this.lineConversion.convertForOrders(issue.tenantId, [
+            await this.lineConversion.convertForOrders(issue.connectionId, [
                 issue.orderId,
             ]);
             return toDto(
@@ -77,7 +74,7 @@ export class SquareOrderIssueService {
         }
 
         const connection = await this.importService.requireConnection(
-            issue.tenantId,
+            issue.connectionId,
         );
         const { order } = await this.connectionService.callTenant(
             connection,
@@ -93,7 +90,7 @@ export class SquareOrderIssueService {
     }
 
     /** Staff have dealt with it outside Petsi. Dismissing twice is a no-op. */
-    async dismissForCurrentTenant(
+    async dismiss(
         locationId: number,
         id: number,
     ): Promise<SquareOrderIssueDto> {
@@ -112,21 +109,12 @@ export class SquareOrderIssueService {
         id: number,
     ): Promise<SquareOrderIssue> {
         const issue = await this.issueRepo.findOne({
-            where: { id, tenantId: this.getTenantId(), locationId },
+            where: { id, locationId },
         });
         if (!issue) {
             throw new NotFoundException();
         }
         return issue;
-    }
-
-    /** The caller's tenant, from the request context; never a client-supplied id. */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
     }
 }
 

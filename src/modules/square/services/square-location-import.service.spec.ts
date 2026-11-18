@@ -114,7 +114,7 @@ describe('SquareLocationImportService', () => {
         overrides: Partial<SquareLocationLink> = {},
     ): Promise<SquareLocationLink> {
         const link = await locationLinkRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-sq-${suffix}`,
             squareName: `${P} ${suffix}`,
             timezone: 'America/New_York',
@@ -130,7 +130,7 @@ describe('SquareLocationImportService', () => {
 
     const linkFor = (squareOrderId: string) =>
         orderLinkRepo.findOne({
-            where: { tenantId: tenant.id, squareOrderId },
+            where: { connectionId: connection.id, squareOrderId },
         });
 
     beforeAll(async () => {
@@ -173,9 +173,12 @@ describe('SquareLocationImportService', () => {
                 sizes: [large],
             }),
         );
+        connection = await module
+            .get(SquareTestUtil)
+            .seedConnection(P, business);
         await variationRepo.save([
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: VAR_PIE,
                 squareItemId: `${VAR_PIE}-item`,
                 squareItemName: 'Apple Pie',
@@ -184,22 +187,18 @@ describe('SquareLocationImportService', () => {
                 menuItemSizeId: large.id,
             }),
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: VAR_UNMAPPED,
                 squareItemId: `${VAR_UNMAPPED}-item`,
                 squareItemName: 'Mystery',
                 squareVariationName: 'Large',
             }),
         ]);
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business, tenant);
     });
 
     afterAll(async () => {
-        await variationRepo.delete({ tenantId: tenant.id });
-        await locationLinkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete({ tenantId: tenant.id });
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await locationRepo.delete({ id: location.id });
@@ -229,15 +228,14 @@ describe('SquareLocationImportService', () => {
         };
         // The owner who enables or re-syncs
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: true,
             userId: ACTOR_USER_ID,
             locations: undefined,
         });
         testCtx.addCleanupFunction(async () => {
-            await issueRepo.delete({ tenantId: tenant.id });
-            await unresolvedRepo.delete({ tenantId: tenant.id });
-            await orderLinkRepo.delete({ tenantId: tenant.id });
+            await issueRepo.delete({ connectionId: connection.id });
+            await unresolvedRepo.delete({ connectionId: connection.id });
+            await orderLinkRepo.delete({ connectionId: connection.id });
             await orderRepo.delete({
                 locationId: atTenantLocations(tenant.id),
             });
@@ -258,7 +256,7 @@ describe('SquareLocationImportService', () => {
             });
             searchPages = [[future, past]];
 
-            await linkService.setEnabledForCurrentTenant(link.id, true);
+            await linkService.setEnabled(connection.id, link.id, true);
 
             expect(searchRequests).toEqual([
                 expect.objectContaining({
@@ -298,7 +296,7 @@ describe('SquareLocationImportService', () => {
             const link = await seedLink('actor');
             searchPages = [[squareOrder(link.squareLocationId, {})]];
 
-            await linkService.setEnabledForCurrentTenant(link.id, true);
+            await linkService.setEnabled(connection.id, link.id, true);
 
             expect(appendRevision).toHaveBeenCalledTimes(1);
             expect(appendRevision.mock.calls[0][1]).toMatchObject({
@@ -316,7 +314,7 @@ describe('SquareLocationImportService', () => {
             });
             try {
                 await expect(
-                    linkService.setEnabledForCurrentTenant(link.id, true),
+                    linkService.setEnabled(connection.id, link.id, true),
                 ).rejects.toThrow(SquareReauthRequiredException);
             } finally {
                 await connectionRepo.update(connection.id, {
@@ -411,16 +409,16 @@ describe('SquareLocationImportService', () => {
                     },
                 }),
                 unresolved: await unresolvedRepo.count({
-                    where: { tenantId: tenant.id },
+                    where: { connectionId: connection.id },
                 }),
                 links: await orderLinkRepo.count({
-                    where: { tenantId: tenant.id },
+                    where: { connectionId: connection.id },
                 }),
             });
 
-            const first = await linkService.resyncForCurrentTenant(link.id);
+            const first = await linkService.resync(connection.id, link.id);
             const afterFirst = await counts();
-            const second = await linkService.resyncForCurrentTenant(link.id);
+            const second = await linkService.resync(connection.id, link.id);
 
             expect(first).toMatchObject({ created: 2, unchanged: 0 });
             expect(afterFirst).toEqual({
@@ -440,7 +438,7 @@ describe('SquareLocationImportService', () => {
                 [squareOrder(link.squareLocationId, {})],
             ];
 
-            const result = await linkService.resyncForCurrentTenant(link.id);
+            const result = await linkService.resync(connection.id, link.id);
 
             // Two OPEN pages, then the (empty) COMPLETED search
             expect(searchRequests.map((r) => r.cursor)).toEqual([
@@ -505,14 +503,14 @@ describe('SquareLocationImportService', () => {
             const good = squareOrder(link.squareLocationId, {});
             searchPages = [[noRecipient, good]];
 
-            const result = await linkService.resyncForCurrentTenant(link.id);
+            const result = await linkService.resync(connection.id, link.id);
 
             expect(result).toMatchObject({ rejected: 1, created: 1 });
             expect(await linkFor(noRecipient.id!)).toBeNull();
             expect(await linkFor(good.id!)).not.toBeNull();
             expect(
                 await issueRepo.findOneBy({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareOrderId: noRecipient.id!,
                 }),
             ).toMatchObject({ reason: 'validation_failed', status: 'open' });
@@ -527,11 +525,11 @@ describe('SquareLocationImportService', () => {
                     },
                 ],
             ];
-            const retried = await linkService.resyncForCurrentTenant(link.id);
+            const retried = await linkService.resync(connection.id, link.id);
             expect(retried).toMatchObject({ rejected: 0, created: 1 });
             expect(
                 await issueRepo.findOneBy({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareOrderId: noRecipient.id!,
                 }),
             ).toMatchObject({ status: 'resolved' });
@@ -540,7 +538,7 @@ describe('SquareLocationImportService', () => {
         it('rejects re-syncing a disabled link', async () => {
             const link = await seedLink('resync-disabled');
             const err: unknown = await linkService
-                .resyncForCurrentTenant(link.id)
+                .resync(connection.id, link.id)
                 .catch((e: unknown) => e);
             expect(err).toBeInstanceOf(ValidationException);
             expect((err as ValidationException).errors).toMatchObject({

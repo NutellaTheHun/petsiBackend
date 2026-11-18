@@ -33,6 +33,7 @@ describe('Square location links', () => {
     let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let business: Business;
+    let otherBusiness: Business;
     let syncService: SquareLocationSyncService;
     let linkService: SquareLocationLinkService;
     let importService: SquareLocationImportService;
@@ -40,8 +41,8 @@ describe('Square location links', () => {
     let testCtx: DatabaseTestContext;
 
     let tenant: Tenant;
-    let otherTenant: Tenant;
     let connection: SquareConnection;
+    let otherConnection: SquareConnection;
     // Petsi locations: one unique name, two sharing a name (ambiguous)
     let downtown: Location;
     let foreignLocation: Location;
@@ -55,6 +56,7 @@ describe('Square location links', () => {
         tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         business = await seedBusiness(businessRepo, P);
+        otherBusiness = await seedBusiness(businessRepo, `${P}-other`);
         syncService = module.get(SquareLocationSyncService);
         linkService = module.get(SquareLocationLinkService);
         importService = module.get(SquareLocationImportService);
@@ -62,7 +64,6 @@ describe('Square location links', () => {
 
         const locationTestUtil = module.get(LocationTestUtil);
         tenant = await locationTestUtil.seedTenant(P);
-        otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
         downtown = await locationRepo.save({
             tenantId: tenant.id,
             businessId: business.id,
@@ -76,23 +77,23 @@ describe('Square location links', () => {
                 name: `${P}  twin `,
             },
         ]);
-        // Same name as `downtown`, but another tenant's: never a candidate
+        // Same name as `downtown`, but another business's: never a candidate
         foreignLocation = await locationRepo.save({
-            tenantId: otherTenant.id,
-            businessId: business.id,
+            tenantId: tenant.id,
+            businessId: otherBusiness.id,
             name: `${P} Downtown`,
         });
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business, tenant);
+        const squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P, business);
+        otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);
     });
 
     afterAll(async () => {
-        await linkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete(connection.id);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, otherConnection.id]);
         // Locations cascade with their tenant
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
-        await businessRepo.delete(business.id);
+        await tenantRepo.delete(tenant.id);
+        await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
 
@@ -101,9 +102,10 @@ describe('Square location links', () => {
         fake.reset();
         // Enabling runs the initial import; these specs import nothing
         fake.tenantApi.orders.search = () => Promise.resolve({});
+        // LocationService (create-location) is still tenant-scoped
         requestContext.setContext({ tenantId: tenant.id, userId: 5 });
         testCtx.addCleanupFunction(async () => {
-            await linkRepo.delete({ tenantId: tenant.id });
+            await linkRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -129,7 +131,7 @@ describe('Square location links', () => {
 
     const findLink = (id: string) =>
         linkRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-${id}`,
         });
 
@@ -145,7 +147,7 @@ describe('Square location links', () => {
             await syncService.sync(connection);
 
             const links = await linkRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connectionId: connection.id },
             });
             expect(links).toHaveLength(2);
             expect(await findLink('b')).toMatchObject({
@@ -180,8 +182,8 @@ describe('Square location links', () => {
             stubLocations([squareLocation('a', `${P} Kiosk`)]);
             await syncService.sync(connection);
             const link = await findLink('a');
-            await linkService.setLocationForCurrentTenant(link.id, downtown.id);
-            await linkService.setEnabledForCurrentTenant(link.id, true);
+            await linkService.setLocation(connection.id, link.id, downtown.id);
+            await linkService.setEnabled(connection.id, link.id, true);
 
             // Renamed in Square to exactly another Petsi location's name
             stubLocations([
@@ -226,7 +228,7 @@ describe('Square location links', () => {
         });
     });
 
-    describe('tenant actions', () => {
+    describe('owner actions', () => {
         let linkA: SquareLocationLink;
         let linkB: SquareLocationLink;
 
@@ -240,33 +242,32 @@ describe('Square location links', () => {
             linkB = await findLink('b');
         });
 
-        it("lists only the caller tenant's links", async () => {
-            const links = await linkService.findAllForCurrentTenant();
+        it("lists only the connection's links", async () => {
+            const links = await linkService.findAll(connection.id);
             expect(links.map((link) => link.id).sort()).toEqual(
                 [linkA.id, linkB.id].sort(),
             );
+            expect(await linkService.findAll(otherConnection.id)).toEqual([]);
+        });
 
-            requestContext.setContext({ tenantId: otherTenant.id });
-            expect(await linkService.findAllForCurrentTenant()).toEqual([]);
+        it('404s on an unknown connection', async () => {
+            await expect(linkService.findAll(9_999_999)).rejects.toBeInstanceOf(
+                NotFoundException,
+            );
         });
 
         it('maps two Square locations to the same Petsi location', async () => {
-            await linkService.setLocationForCurrentTenant(
-                linkA.id,
-                downtown.id,
-            );
-            await linkService.setLocationForCurrentTenant(
-                linkB.id,
-                downtown.id,
-            );
+            await linkService.setLocation(connection.id, linkA.id, downtown.id);
+            await linkService.setLocation(connection.id, linkB.id, downtown.id);
 
             expect((await findLink('a')).locationId).toBe(downtown.id);
             expect((await findLink('b')).locationId).toBe(downtown.id);
         });
 
-        it("rejects mapping to another tenant's location", async () => {
+        it("rejects mapping to another business's location", async () => {
             await expect(
-                linkService.setLocationForCurrentTenant(
+                linkService.setLocation(
+                    connection.id,
                     linkA.id,
                     foreignLocation.id,
                 ),
@@ -274,10 +275,9 @@ describe('Square location links', () => {
             expect((await findLink('a')).locationId).toBeNull();
         });
 
-        it("404s on another tenant's link", async () => {
-            requestContext.setContext({ tenantId: otherTenant.id });
+        it('404s on a link under another connection', async () => {
             await expect(
-                linkService.setEnabledForCurrentTenant(linkA.id, false),
+                linkService.setEnabled(otherConnection.id, linkA.id, false),
             ).rejects.toBeInstanceOf(NotFoundException);
         });
 
@@ -285,7 +285,7 @@ describe('Square location links', () => {
             const importSpy = jest.spyOn(importService, 'importLocation');
             try {
                 const err: unknown = await linkService
-                    .setEnabledForCurrentTenant(linkA.id, true)
+                    .setEnabled(connection.id, linkA.id, true)
                     .catch((e: unknown) => e);
                 expect(err).toBeInstanceOf(ValidationException);
                 expect((err as ValidationException).errors).toMatchObject({
@@ -306,24 +306,26 @@ describe('Square location links', () => {
         it('enables a mapped link and runs the import hook once', async () => {
             const importSpy = jest.spyOn(importService, 'importLocation');
             try {
-                await linkService.setLocationForCurrentTenant(
+                await linkService.setLocation(
+                    connection.id,
                     linkA.id,
                     downtown.id,
                 );
-                const enabled = await linkService.setEnabledForCurrentTenant(
+                const enabled = await linkService.setEnabled(
+                    connection.id,
                     linkA.id,
                     true,
                 );
                 expect(enabled.enabled).toBe(true);
                 // Already enabled: no second import
-                await linkService.setEnabledForCurrentTenant(linkA.id, true);
+                await linkService.setEnabled(connection.id, linkA.id, true);
                 expect(importSpy).toHaveBeenCalledTimes(1);
                 expect(importSpy).toHaveBeenCalledWith(
                     expect.objectContaining({ id: linkA.id, enabled: true }),
                     5,
                 );
 
-                await linkService.setEnabledForCurrentTenant(linkA.id, false);
+                await linkService.setEnabled(connection.id, linkA.id, false);
                 expect((await findLink('a')).enabled).toBe(false);
                 expect(importSpy).toHaveBeenCalledTimes(1);
             } finally {
@@ -332,13 +334,11 @@ describe('Square location links', () => {
         });
 
         it('unmapping an enabled link also disables it', async () => {
-            await linkService.setLocationForCurrentTenant(
-                linkA.id,
-                downtown.id,
-            );
-            await linkService.setEnabledForCurrentTenant(linkA.id, true);
+            await linkService.setLocation(connection.id, linkA.id, downtown.id);
+            await linkService.setEnabled(connection.id, linkA.id, true);
 
-            const unmapped = await linkService.setLocationForCurrentTenant(
+            const unmapped = await linkService.setLocation(
+                connection.id,
                 linkA.id,
                 null,
             );
@@ -349,7 +349,8 @@ describe('Square location links', () => {
         });
 
         it('creates a Petsi location named after the Square location and maps the link', async () => {
-            const result = await linkService.createLocationForCurrentTenant(
+            const result = await linkService.createLocation(
+                connection.id,
                 linkB.id,
                 business.id,
             );
@@ -366,7 +367,8 @@ describe('Square location links', () => {
         });
 
         it('unmaps a link when its Petsi location is deleted', async () => {
-            const result = await linkService.createLocationForCurrentTenant(
+            const result = await linkService.createLocation(
+                connection.id,
                 linkB.id,
                 business.id,
             );

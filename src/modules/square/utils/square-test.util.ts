@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Business } from '../../businesses/entities/business.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareTokenCryptoService } from '../services/square-token-crypto.service';
 import { SQUARE_OAUTH_SCOPES } from './square-config';
@@ -12,22 +11,20 @@ import { SQUARE_OAUTH_SCOPES } from './square-config';
  * `connected` Square connection for `business` and returns it. Merchant id
  * `${P}-merchant-${business.id}`, encrypted tokens `${P}-access-token` /
  * `${P}-refresh-token`. A business has at most one connection, so a second
- * connection needs a second business. It registers no cleanup; the caller
- * deletes the connection before the business (the business FK restricts
- * deletes). Takes the tenant too until the Square tables key by connection.
+ * connection needs a second business. It registers no cleanup. Spec cleanup
+ * order: the spec's orders, then the connection (every Square table cascades
+ * from it), then locations, then the business (its FK restricts deletes).
  */
 export async function seedSquareConnection(
     repo: Repository<SquareConnection>,
     tokenCrypto: SquareTokenCryptoService,
     P: string,
     business: Pick<Business, 'id'>,
-    tenant: Pick<Tenant, 'id'>,
     overrides: Partial<SquareConnection> = {},
 ): Promise<SquareConnection> {
     return repo.save(
         repo.create({
             businessId: business.id,
-            tenantId: tenant.id,
             merchantId: `${P}-merchant-${business.id}`,
             businessName: `${P}-business`,
             accessToken: tokenCrypto.encrypt(`${P}-access-token`),
@@ -53,7 +50,6 @@ export class SquareTestUtil {
     async seedConnection(
         P: string,
         business: Pick<Business, 'id'>,
-        tenant: Pick<Tenant, 'id'>,
         overrides: Partial<SquareConnection> = {},
     ): Promise<SquareConnection> {
         return seedSquareConnection(
@@ -61,7 +57,6 @@ export class SquareTestUtil {
             this.tokenCrypto,
             P,
             business,
-            tenant,
             overrides,
         );
     }

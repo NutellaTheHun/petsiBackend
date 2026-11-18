@@ -49,7 +49,7 @@ export class SquareUnresolvedLineController {
     async findGroups(
         @Param('locationId', ParseIntPipe) locationId: number,
     ): Promise<SquareUnresolvedLineGroupDto[]> {
-        return this.lineService.findGroupsForCurrentTenant(locationId);
+        return this.lineService.findGroups(locationId);
     }
 
     @Post(':id/map')
@@ -69,7 +69,7 @@ export class SquareUnresolvedLineController {
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: MapSquareAdHocLineDto,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.mapAdHocForCurrentTenant(locationId, id, dto);
+        return this.lineService.mapAdHoc(locationId, id, dto);
     }
 
     @Post(':id/retry')
@@ -87,7 +87,7 @@ export class SquareUnresolvedLineController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.retryForCurrentTenant(locationId, id);
+        return this.lineService.retry(locationId, id);
     }
 
     @Post(':id/dismiss')
@@ -102,7 +102,7 @@ export class SquareUnresolvedLineController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.dismissForCurrentTenant(locationId, id);
+        return this.lineService.dismiss(locationId, id);
     }
 
     @Post(':id/disable-variation')
@@ -121,9 +121,6 @@ export class SquareUnresolvedLineController {
         @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.disableVariationForCurrentTenant(
-            locationId,
-            id,
-        );
+        return this.lineService.disableVariation(locationId, id);
     }
 }

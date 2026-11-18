@@ -118,7 +118,9 @@ export class SquareVariationLinkValidator {
     ): Promise<boolean> {
         return this.modifierRepo
             .createQueryBuilder('m')
-            .where('m.tenantId = :tenantId', { tenantId: link.tenantId })
+            .where('m.connectionId = :connectionId', {
+                connectionId: link.connectionId,
+            })
             .andWhere('m.isDeleted = false')
             .andWhere(':itemId = ANY(m.squareItemIds)', {
                 itemId: link.squareItemId,
