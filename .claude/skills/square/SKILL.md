@@ -70,13 +70,15 @@ FKs from link tables to Petsi entities (`locationId`, `menuItemId`, `menuItemSiz
 
 ### Location link
 
-`squareLocationId`, `squareName`, `squareStatus`, `timezone`, `enabled` (**default `false`**), `locationId` (nullable FK to Petsi `Location`, **not unique**: many-to-one).
+`squareLocationId`, `squareName`, `squareStatus`, `timezone`, `squareAddress`, `enabled` (**default `false`**), `locationId` (nullable FK to Petsi `Location`, **not unique**: many-to-one), `pickupHandling`, `deliveryAddressOverride`.
 
 - A sync calls `locations.list()` and upserts by `squareLocationId`.
 - Auto-match `locationId` by exact name as above.
 - "Create a new Petsi location from this Square location" is an explicit tenant action in the UI. It must go through `LocationService` and its validator, never the sync. Locations carry user assignments and permissions.
 - Keep `timezone`. Square timestamps are UTC, and the location's timezone decides the local fulfillment day.
 - Enabling a location runs the initial import for it (see below). Enabling requires `locationId` to be set.
+- **Pickup rule** (for a Square location that is really another business's pickup spot, such as "Chill on Park"). `squareAddress` is Square-side: the sync writes it from the Square location's `address`, joined with the mapper's `joinAddress`. `pickupHandling` (`as_is` | `deliver_to_spot`, default `as_is`) and `deliveryAddressOverride` (nullable text) are the owner's choices, and a sync never touches them. `as_is` keeps today's import. `deliver_to_spot` turns a Square PICKUP into a Petsi delivery to the destination `deliveryAddressOverride ?? squareAddress`, due at the pickup time and made at the linked Petsi location. A Square DELIVERY is mapped as usual under either rule. Only two values exist; a lead time, if one is ever needed, becomes a nullable minutes column, not a third value.
+- The owner sets both fields through `PATCH :id/pickup-rule`, which takes one or both, with a blank override stored as null. `SquareLocationLinkValidator`, not the DTO, requires a non-empty destination under `deliver_to_spot` (`MISSING_PROPERTY` on `deliveryAddressOverride`), both when choosing the rule and when clearing the override. Enabling doesn't check the rule. If the link is enabled and the rule or the effective destination changes, the response carries `warnings: ['pickup_rule_new_orders_only']`; the write still succeeds. Rule changes apply only to orders first imported afterwards.
 
 ### Catalog: category link
 

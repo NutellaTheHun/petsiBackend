@@ -24,8 +24,12 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
-import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
+import {
+    SquareLocationLinkDto,
+    SquareLocationLinkPickupRuleResultDto,
+} from '../dto/square-location-link.dto';
 import { UpdateSquareLocationLinkEnabledDto } from '../dto/update-square-location-link-enabled.dto';
+import { UpdateSquareLocationLinkPickupRuleDto } from '../dto/update-square-location-link-pickup-rule.dto';
 import { UpdateSquareLocationLinkLocationDto } from '../dto/update-square-location-link-location.dto';
 import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { SquareLocationLinkService } from '../services/square-location-link.service';
@@ -126,6 +130,32 @@ export class SquareLocationLinkController {
         @Body() dto: UpdateSquareLocationLinkEnabledDto,
     ): Promise<SquareLocationLinkDto> {
         return this.linkService.setEnabled(connectionId, id, dto.enabled);
+    }
+
+    @Patch(':id/pickup-rule')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary:
+            "Sets how a Square location's pickups are imported (as is, or as deliveries to the location) and the delivery address override (owners)",
+    })
+    @ApiOkResponse({
+        type: SquareLocationLinkPickupRuleResultDto,
+        description:
+            'warnings has pickup_rule_new_orders_only when the link is enabled and the rule or destination changed: already imported orders are unaffected',
+    })
+    @ApiBadRequestResponse({
+        description:
+            'VALIDATION_ERROR (MISSING_PROPERTY on deliveryAddressOverride): deliver_to_spot with no override and no synced Square address',
+    })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such location link on it',
+    })
+    async setPickupRule(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: UpdateSquareLocationLinkPickupRuleDto,
+    ): Promise<SquareLocationLinkPickupRuleResultDto> {
+        return this.linkService.setPickupRule(connectionId, id, dto);
     }
 
     @Post(':id/resync')

@@ -10,14 +10,24 @@ import { Location } from '../../locations/entities/location.entity';
 import { LocationService } from '../../locations/services/location.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
-import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
+import {
+    SquareLocationLinkDto,
+    SquareLocationLinkPickupRuleResultDto,
+} from '../dto/square-location-link.dto';
+import { UpdateSquareLocationLinkPickupRuleDto } from '../dto/update-square-location-link-pickup-rule.dto';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
+import {
+    pickupDestinationAddress,
+    SquareLocationLinkValidator,
+    SquarePickupRule,
+} from '../validators/square-location-link.validator';
 import { SquareConnectionService } from './square-connection.service';
 import { SquareLocationImportService } from './square-location-import.service';
 
 /**
  * The owner's actions on one connection's location links: list, map/unmap,
- * create a Petsi location from a Square one, enable/disable. Every method
+ * create a Petsi location from a Square one, enable/disable, set the pickup
+ * rule. Every method
  * takes the connection id from the route; an unknown connection, or a link
  * of another connection, is a 404. Rows are created only by
  * `SquareLocationSyncService`.
@@ -32,6 +42,7 @@ export class SquareLocationLinkService {
         private readonly locationService: LocationService,
         private readonly importService: SquareLocationImportService,
         private readonly connectionService: SquareConnectionService,
+        private readonly linkValidator: SquareLocationLinkValidator,
         private readonly requestContextService: RequestContextService,
         // LocationsModule's cache, so a location created here shows up in
         // `GET /locations` straight away
@@ -142,6 +153,48 @@ export class SquareLocationLinkService {
     }
 
     /**
+     * Sets the pickup rule and/or the delivery address override (omitted
+     * fields keep their value; a blank override is stored as null). The
+     * merged rule goes through `SquareLocationLinkValidator`. When the link is
+     * enabled and the rule or the effective destination changes, the result
+     * carries `pickup_rule_new_orders_only`: orders already imported keep
+     * what they were imported as.
+     */
+    async setPickupRule(
+        connectionId: number,
+        id: number,
+        dto: UpdateSquareLocationLinkPickupRuleDto,
+    ): Promise<SquareLocationLinkPickupRuleResultDto> {
+        const link = await this.findLinkOrThrow(connectionId, id);
+        const rule: SquarePickupRule = {
+            pickupHandling: dto.pickupHandling ?? link.pickupHandling,
+            deliveryAddressOverride:
+                dto.deliveryAddressOverride === undefined
+                    ? link.deliveryAddressOverride
+                    : dto.deliveryAddressOverride?.trim() || null,
+        };
+        const errorMap = this.linkValidator.validatePickupRule(link, rule);
+        if (errorMap) {
+            throw new ValidationException(errorMap);
+        }
+
+        const changesImports =
+            rule.pickupHandling !== link.pickupHandling ||
+            (rule.pickupHandling === 'deliver_to_spot' &&
+                pickupDestinationAddress(link, rule) !==
+                    pickupDestinationAddress(link, link));
+        await this.linkRepo.update({ id: link.id }, rule);
+        const updated = await this.linkRepo.findOneByOrFail({ id: link.id });
+        return {
+            link: toDto(updated),
+            warnings:
+                link.enabled && changesImports
+                    ? ['pickup_rule_new_orders_only']
+                    : [],
+        };
+    }
+
+    /**
      * Re-runs the initial import for an enabled link as the caller, to
      * recover orders missed while webhooks weren't arriving.
      */
@@ -184,6 +237,9 @@ function toDto(link: SquareLocationLink): SquareLocationLinkDto {
         squareName: link.squareName,
         squareStatus: link.squareStatus,
         timezone: link.timezone,
+        squareAddress: link.squareAddress,
+        pickupHandling: link.pickupHandling,
+        deliveryAddressOverride: link.deliveryAddressOverride,
         enabled: link.enabled,
         locationId: link.locationId,
     };

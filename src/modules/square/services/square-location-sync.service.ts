@@ -5,6 +5,7 @@ import { Location } from '../../locations/entities/location.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { normalizeSquareName } from '../utils/square-name';
+import { joinAddress } from '../utils/square-order-mapper';
 import { SquareConnectionService } from './square-connection.service';
 
 /**
@@ -24,7 +25,8 @@ export class SquareLocationSyncService {
 
     /**
      * Upserts one link per Square location. Existing links get only their
-     * Square-side fields refreshed; `enabled` and `locationId` are never
+     * Square-side fields refreshed (including `squareAddress`); `enabled`,
+     * `locationId`, `pickupHandling` and `deliveryAddressOverride` are never
      * touched. New links start disabled and are auto-matched by name.
      * Locations Square no longer returns keep their links.
      */
@@ -50,6 +52,7 @@ export class SquareLocationSyncService {
                 squareName: squareLocation.name ?? '',
                 squareStatus: squareLocation.status ?? null,
                 timezone: squareLocation.timezone ?? null,
+                squareAddress: joinAddress(squareLocation.address),
             };
             const link = existing.get(squareLocation.id);
             if (link) {

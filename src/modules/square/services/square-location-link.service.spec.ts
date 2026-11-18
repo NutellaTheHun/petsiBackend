@@ -204,6 +204,48 @@ describe('Square location links', () => {
             });
         });
 
+        it('writes squareAddress and leaves the pickup rule, override, mapping and enabled alone', async () => {
+            stubLocations([
+                squareLocation('a', `${P} Chill`, {
+                    address: {
+                        addressLine1: ' 1 Park St ',
+                        locality: 'Somerville',
+                        postalCode: '02143',
+                    },
+                }),
+                squareLocation('b', `${P} No Address`),
+            ]);
+            await syncService.sync(connection);
+            const link = await findLink('a');
+            expect(link).toMatchObject({
+                squareAddress: '1 Park St, Somerville, 02143',
+                pickupHandling: 'as_is',
+                deliveryAddressOverride: null,
+            });
+            expect((await findLink('b')).squareAddress).toBeNull();
+
+            await linkService.setLocation(connection.id, link.id, downtown.id);
+            await linkService.setEnabled(connection.id, link.id, true);
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: 'Back door, 1 Park St',
+            });
+
+            stubLocations([
+                squareLocation('a', `${P} Chill`, {
+                    address: { addressLine1: '2 Elm St' },
+                }),
+            ]);
+            await syncService.sync(connection);
+            expect(await findLink('a')).toMatchObject({
+                squareAddress: '2 Elm St',
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: 'Back door, 1 Park St',
+                locationId: downtown.id,
+                enabled: true,
+            });
+        });
+
         it('does not auto-match an existing unmapped link on re-sync', async () => {
             stubLocations([squareLocation('a', `${P} Kiosk`)]);
             await syncService.sync(connection);
@@ -401,6 +443,184 @@ describe('Square location links', () => {
             );
             await locationRepo.delete(result.locationId!);
             expect((await findLink('b')).locationId).toBeNull();
+        });
+    });
+
+    describe('pickup rule', () => {
+        const ADDRESS = { addressLine1: '1 Park St', locality: 'Somerville' };
+
+        async function syncLink(
+            id: string,
+            address?: Square.Address,
+        ): Promise<SquareLocationLink> {
+            stubLocations([squareLocation(id, `${P} ${id}`, { address })]);
+            await syncService.sync(connection);
+            return findLink(id);
+        }
+
+        async function expectMissingAddress(promise: Promise<unknown>) {
+            const err: unknown = await promise.catch((e: unknown) => e);
+            expect(err).toBeInstanceOf(ValidationException);
+            expect((err as ValidationException).errors).toMatchObject({
+                errorPayload: [
+                    {
+                        errorCode: 'MISSING_PROPERTY',
+                        fields: ['deliveryAddressOverride'],
+                    },
+                ],
+            });
+        }
+
+        it('rejects deliver_to_spot with no override and no synced address', async () => {
+            const link = await syncLink('no-address');
+            await expectMissingAddress(
+                linkService.setPickupRule(connection.id, link.id, {
+                    pickupHandling: 'deliver_to_spot',
+                }),
+            );
+            // A blank override counts as none
+            await expectMissingAddress(
+                linkService.setPickupRule(connection.id, link.id, {
+                    pickupHandling: 'deliver_to_spot',
+                    deliveryAddressOverride: '   ',
+                }),
+            );
+            expect((await findLink('no-address')).pickupHandling).toBe('as_is');
+        });
+
+        it('rejects clearing the override under deliver_to_spot with no synced address', async () => {
+            const link = await syncLink('clear-override');
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+            await expectMissingAddress(
+                linkService.setPickupRule(connection.id, link.id, {
+                    deliveryAddressOverride: null,
+                }),
+            );
+            expect(await findLink('clear-override')).toMatchObject({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+        });
+
+        it('accepts deliver_to_spot with an override', async () => {
+            const link = await syncLink('override');
+            const result = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                {
+                    pickupHandling: 'deliver_to_spot',
+                    deliveryAddressOverride: ' 9 Spot Rd ',
+                },
+            );
+            expect(result.link).toMatchObject({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+        });
+
+        it('accepts deliver_to_spot with a synced address, and clearing the override then', async () => {
+            const link = await syncLink('synced', ADDRESS);
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+            });
+            await linkService.setPickupRule(connection.id, link.id, {
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+            const cleared = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { deliveryAddressOverride: null },
+            );
+            expect(cleared.link).toMatchObject({
+                squareAddress: '1 Park St, Somerville',
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: null,
+            });
+        });
+
+        it('allows clearing the override under as_is with no address', async () => {
+            const link = await syncLink('as-is');
+            await linkService.setPickupRule(connection.id, link.id, {
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+            const result = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { deliveryAddressOverride: null },
+            );
+            expect(result.link.deliveryAddressOverride).toBeNull();
+        });
+
+        it('enabling does not check the rule', async () => {
+            const link = await syncLink('enable', ADDRESS);
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+            });
+            // The synced address goes away; the rule stays and enabling works
+            stubLocations([squareLocation('enable', `${P} enable`)]);
+            await syncService.sync(connection);
+            await linkService.setLocation(connection.id, link.id, downtown.id);
+            const enabled = await linkService.setEnabled(
+                connection.id,
+                link.id,
+                true,
+            );
+            expect(enabled).toMatchObject({
+                enabled: true,
+                pickupHandling: 'deliver_to_spot',
+                squareAddress: null,
+            });
+        });
+
+        it('warns when the rule changes on an enabled link, not on a disabled one', async () => {
+            const link = await syncLink('warn', ADDRESS);
+            const disabled = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { pickupHandling: 'deliver_to_spot' },
+            );
+            expect(disabled.warnings).toEqual([]);
+
+            await linkService.setLocation(connection.id, link.id, downtown.id);
+            await linkService.setEnabled(connection.id, link.id, true);
+            const changed = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { pickupHandling: 'as_is' },
+            );
+            expect(changed.warnings).toEqual(['pickup_rule_new_orders_only']);
+            expect((await findLink('warn')).pickupHandling).toBe('as_is');
+
+            // Same value again: nothing changes, no warning
+            const same = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { pickupHandling: 'as_is' },
+            );
+            expect(same.warnings).toEqual([]);
+
+            // A new destination under deliver_to_spot also only affects new orders
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+            });
+            const moved = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { deliveryAddressOverride: '9 Spot Rd' },
+            );
+            expect(moved.warnings).toEqual(['pickup_rule_new_orders_only']);
+        });
+
+        it('404s on a link under another connection', async () => {
+            const link = await syncLink('wrong-connection');
+            await expect(
+                linkService.setPickupRule(otherConnection.id, link.id, {
+                    pickupHandling: 'as_is',
+                }),
+            ).rejects.toBeInstanceOf(NotFoundException);
         });
     });
 });

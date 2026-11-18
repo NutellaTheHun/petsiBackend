@@ -123,10 +123,54 @@ describe('square location link controller (access + wiring)', () => {
                 squareName: `${P} list`,
                 squareStatus: 'ACTIVE',
                 timezone: 'America/New_York',
+                squareAddress: null,
+                pickupHandling: 'as_is',
+                deliveryAddressOverride: null,
                 enabled: false,
                 locationId: null,
             },
         ]);
+    });
+
+    it('lets the owner set the pickup rule, warning on an enabled link', async () => {
+        const link = await seedLink('pickup-rule', {
+            enabled: true,
+            locationId: location.id,
+            squareAddress: '1 Park St',
+        });
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/pickup-rule`))
+            .send({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({
+            link: {
+                id: link.id,
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            },
+            warnings: ['pickup_rule_new_orders_only'],
+        });
+    });
+
+    it('rejects deliver_to_spot without an address with 400 VALIDATION_ERROR', async () => {
+        const link = await seedLink('pickup-no-address');
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/pickup-rule`))
+            .send({ pickupHandling: 'deliver_to_spot' });
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+
+    it('rejects an unknown pickup rule with 400 INVALID_REQUEST', async () => {
+        const link = await seedLink('pickup-bad-value');
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/pickup-rule`))
+            .send({ pickupHandling: 'teleport' });
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'INVALID_REQUEST' });
     });
 
     it('rejects enabling an unmapped link with 400 VALIDATION_ERROR', async () => {
@@ -232,6 +276,13 @@ describe('square location link controller (access + wiring)', () => {
             'PATCH /square/connections/:connectionId/location-links/:id/enabled',
             () =>
                 server().patch(linksUrl('/1/enabled')).send({ enabled: false }),
+        ],
+        [
+            'PATCH /square/connections/:connectionId/location-links/:id/pickup-rule',
+            () =>
+                server()
+                    .patch(linksUrl('/1/pickup-rule'))
+                    .send({ pickupHandling: 'as_is' }),
         ],
         [
             'POST /square/connections/:connectionId/location-links/:id/resync',

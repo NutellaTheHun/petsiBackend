@@ -55,6 +55,7 @@ import { SquareAttentionService } from './services/square-attention.service';
 import { SquareUnresolvedLineService } from './services/square-unresolved-line.service';
 import { SquareOrderDetachService } from './services/square-order-detach.service';
 import { SquareTestUtil } from './utils/square-test.util';
+import { SquareLocationLinkValidator } from './validators/square-location-link.validator';
 import { SquareModifierLinkValidator } from './validators/square-modifier-link.validator';
 import { SquareVariationLinkValidator } from './validators/square-variation-link.validator';
 
@@ -118,6 +119,7 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareLineConversionService,
         SquareVariationLinkValidator,
         SquareModifierLinkValidator,
+        SquareLocationLinkValidator,
         SquareModifierPropagationService,
         SquareOrderIngestService,
         SquareOrderIssueService,
