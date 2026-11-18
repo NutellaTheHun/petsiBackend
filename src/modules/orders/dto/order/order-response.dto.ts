@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { OrderCategory } from '../../entities/order-category.entity';
 import { OrderMenuItem } from '../../entities/order-menu-item.entity';
 import { ORDER_STATUSES } from '../../utils/order-statuses';
+import { OrderSquareSourceDto } from './order-square-source.dto';
 import { OrderSquareUnresolvedLineDto } from './order-square-unresolved-line.dto';
 import { RecurringOrderScheduleResponseDto } from '../recurring-order-schedule/recurring-order-schedule-response.dto';
 
@@ -165,6 +166,14 @@ export class OrderResponseDto {
         type: 'boolean',
     })
     readonly squareLinked: boolean;
+
+    @ApiProperty({
+        description:
+            'Where the order came from in Square, for linked and detached orders; null for an order that never came from Square.',
+        type: () => OrderSquareSourceDto,
+        nullable: true,
+    })
+    readonly squareSource: OrderSquareSourceDto | null;
 
     @ApiProperty({
         description: 'True when the order has pending Square lines.',

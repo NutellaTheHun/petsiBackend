@@ -6,15 +6,19 @@ import { SquareUnresolvedLine } from '../../square/entities/square-unresolved-li
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { OrderSquareSourceDto } from '../dto/order/order-square-source.dto';
 import { OrderSquareUnresolvedLineDto } from '../dto/order/order-square-unresolved-line.dto';
 
 export interface OrderSquareStatus {
     squareLinked: boolean;
+    /** Null for an order that never came from Square. */
+    squareSource: OrderSquareSourceDto | null;
     unresolvedSquareLines: OrderSquareUnresolvedLineDto[];
 }
 
 export const NO_SQUARE_STATUS: OrderSquareStatus = {
     squareLinked: false,
+    squareSource: null,
     unresolvedSquareLines: [],
 };
 
@@ -43,9 +47,17 @@ export class OrderSquareStatusService {
             return result;
         }
         const [links, lines] = await Promise.all([
+            // Linked and detached: a detached order still came from Square
             this.orderLinkRepo.find({
-                where: { orderId: In(orderIds), status: 'linked' },
-                select: { id: true, orderId: true },
+                where: { orderId: In(orderIds) },
+                relations: { locationLink: true },
+                select: {
+                    id: true,
+                    orderId: true,
+                    status: true,
+                    convertedFromPickup: true,
+                    locationLink: { id: true, squareName: true },
+                },
             }),
             this.unresolvedLineRepo.find({
                 where: { orderId: In(orderIds), status: 'pending' },
@@ -55,14 +67,24 @@ export class OrderSquareStatusService {
         const get = (orderId: number) => {
             let status = result.get(orderId);
             if (!status) {
-                status = { squareLinked: false, unresolvedSquareLines: [] };
+                status = {
+                    squareLinked: false,
+                    squareSource: null,
+                    unresolvedSquareLines: [],
+                };
                 result.set(orderId, status);
             }
             return status;
         };
         for (const link of links) {
             if (link.orderId == null) continue;
-            get(link.orderId).squareLinked = true;
+            const status = get(link.orderId);
+            status.squareLinked = link.status === 'linked';
+            // The flag frozen at first import, not the link's current rule
+            status.squareSource = {
+                squareLocationName: link.locationLink!.squareName,
+                convertedFromPickup: link.convertedFromPickup,
+            };
         }
         for (const line of lines) {
             if (line.orderId == null) continue;

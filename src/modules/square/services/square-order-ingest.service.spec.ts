@@ -946,6 +946,19 @@ describe('SquareOrderIngestService', () => {
                 ]),
             ).toEqual([['l-new', 'dismissed']]);
 
+            // Still shown as from Square, but unlocked
+            expect(
+                await asStaff(() =>
+                    orderController.findOneOrderResponse(orderId),
+                ),
+            ).toMatchObject({
+                squareLinked: false,
+                squareSource: {
+                    squareLocationName: `${P} Main`,
+                    convertedFromPickup: false,
+                },
+            });
+
             // Square-owned fields and lines are now editable
             const before = await loadOrder(orderId);
             const pie = pieItemOf(before);
@@ -1392,6 +1405,10 @@ describe('SquareOrderIngestService', () => {
             );
             expect(response).toMatchObject({
                 squareLinked: true,
+                squareSource: {
+                    squareLocationName: `${P} Main`,
+                    convertedFromPickup: false,
+                },
                 hasUnresolvedSquareLines: true,
                 unresolvedSquareLines: [
                     {
@@ -1419,11 +1436,12 @@ describe('SquareOrderIngestService', () => {
                 list.items.find((item) => item.id === result.orderId),
             ).toMatchObject({
                 squareLinked: true,
+                squareSource: { squareLocationName: `${P} Main` },
                 hasUnresolvedSquareLines: true,
             });
         });
 
-        it('are false and empty for an order not from Square', async () => {
+        it('are false, empty and without a source for an order not from Square', async () => {
             const created = await asStaff(() =>
                 orderService.create({
                     recipient: `${P} walk-in`,
@@ -1440,6 +1458,7 @@ describe('SquareOrderIngestService', () => {
             );
             expect(response).toMatchObject({
                 squareLinked: false,
+                squareSource: null,
                 hasUnresolvedSquareLines: false,
                 unresolvedSquareLines: [],
             });
@@ -2125,6 +2144,25 @@ describe('SquareOrderIngestService', () => {
             expect(await linkFor(order.id!)).toMatchObject({
                 convertedFromPickup: true,
                 destinationAddress: OVERRIDE,
+            });
+        });
+
+        it('shows a converted order as from the Square location, frozen against later rule changes', async () => {
+            const petsiOrder = await created(spotOrder());
+            const source = () =>
+                asStaff(() =>
+                    orderController.findOneOrderResponse(petsiOrder.id),
+                ).then((response) => response.squareSource);
+
+            expect(await source()).toEqual({
+                squareLocationName: `${P} Chill on Park`,
+                convertedFromPickup: true,
+            });
+
+            await setRule({ pickupHandling: 'as_is' });
+            expect(await source()).toEqual({
+                squareLocationName: `${P} Chill on Park`,
+                convertedFromPickup: true,
             });
         });
 

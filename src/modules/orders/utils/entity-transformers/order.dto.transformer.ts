@@ -60,6 +60,7 @@ export function orderToResponseDto(
     return plainToInstance(OrderResponseDto, {
         ...order,
         squareLinked: square.squareLinked,
+        squareSource: square.squareSource,
         hasUnresolvedSquareLines: square.unresolvedSquareLines.length > 0,
         unresolvedSquareLines: square.unresolvedSquareLines,
         recurrenceSchedule: order.recurrenceSchedule
