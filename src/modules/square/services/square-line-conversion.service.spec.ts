@@ -5,6 +5,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
 import { atTenantLocations } from '../../../test/at-tenant-locations';
+import { expectValidationErrorPayload } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -632,6 +633,56 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                     }),
                 ),
             ).rejects.toThrow(ValidationException);
+            expect((await lineOf(order.id!, 'l-adhoc')).status).toBe('pending');
+        });
+
+        it("rejects an ad-hoc mapping to the other business's menu item", async () => {
+            const businessRepo = sizeRepo.manager.getRepository(Business);
+            const otherBusiness = await seedBusiness(
+                businessRepo,
+                `${P}-adhoc-other`,
+            );
+            const foreignSize = await sizeRepo.save({
+                businessId: otherBusiness.id,
+                name: `${P} Large`,
+            });
+            const foreignPie = await menuItemRepo.save(
+                menuItemRepo.create({
+                    businessId: otherBusiness.id,
+                    name: `${P} Cherry Pie`,
+                    type: MENU_ITEM_TYPES.SINGLE,
+                    sizes: [foreignSize],
+                }),
+            );
+            testCtx.addCleanupFunction(async () => {
+                await menuItemRepo.delete(foreignPie.id);
+                await sizeRepo.delete(foreignSize.id);
+                await businessRepo.delete(otherBusiness.id);
+            });
+            const order = squareOrder([line('l-adhoc', undefined)]);
+            await imported(order);
+            const pending = await lineOf(order.id!, 'l-adhoc');
+
+            const err = await asManager(() =>
+                lineService.mapAdHoc(location.id, pending.id, {
+                    menuItemId: foreignPie.id,
+                    menuItemSizeId: foreignSize.id,
+                }),
+            ).then(
+                () => undefined,
+                (e: unknown) => e,
+            );
+
+            expect(err).toBeInstanceOf(ValidationException);
+            expectValidationErrorPayload(
+                (err as ValidationException).errors,
+                [],
+                {
+                    errorCode: 'REFERENCE_NOT_FOUND',
+                    ids: undefined,
+                    fields: ['menuItemId'],
+                },
+            );
             expect((await lineOf(order.id!, 'l-adhoc')).status).toBe('pending');
         });
 

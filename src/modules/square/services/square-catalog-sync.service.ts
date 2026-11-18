@@ -203,13 +203,16 @@ export class SquareCatalogSyncService {
      * also say which modifier lists they carry, so modifiers come last.
      */
     async apply(connectionId: number, batch: CatalogBatch): Promise<void> {
+        // Auto-match only ever looks at the connection's own business
+        const businessId =
+            await this.connectionService.getBusinessId(connectionId);
         await this.applyCategories(connectionId, batch.categories);
-        await this.applyItems(connectionId, batch.items);
-        await this.applyAliases(connectionId, batch.variations);
+        await this.applyItems(connectionId, businessId, batch.items);
+        await this.applyAliases(connectionId, businessId, batch.variations);
         await this.applyVariations(connectionId, batch.variations);
         const newModifierIds = await this.applyModifiers(connectionId, batch);
         await this.modifierPropagation.fillUnmappedFromSiblings(connectionId);
-        await this.autoMatchModifiers(connectionId, newModifierIds);
+        await this.autoMatchModifiers(connectionId, businessId, newModifierIds);
     }
 
     private async applyCategories(
@@ -246,6 +249,7 @@ export class SquareCatalogSyncService {
 
     private async applyItems(
         connectionId: number,
+        businessId: number,
         items: CatalogBatch['items'],
     ): Promise<void> {
         const existing = keyBy(
@@ -271,11 +275,8 @@ export class SquareCatalogSyncService {
                 await this.updateIfChanged(this.hintRepo, hint, squareFields);
             } else {
                 menuItemIdsByName ??= idsByName(
-                    // Menu items belong to a business, not a tenant, and
-                    // Square isn't on Business yet (brief 2), so names match
-                    // across every business; a name in more than one stays
-                    // unmatched.
                     await this.menuItemRepo.find({
+                        where: { businessId },
                         select: { id: true, name: true },
                         loadEagerRelations: false,
                     }),
@@ -308,6 +309,7 @@ export class SquareCatalogSyncService {
 
     private async applyAliases(
         connectionId: number,
+        businessId: number,
         variations: CatalogBatch['variations'],
     ): Promise<void> {
         const existing = keyBy(
@@ -324,11 +326,9 @@ export class SquareCatalogSyncService {
         if (newNames.size === 0) {
             return;
         }
-        // Menu sizes belong to a business, not a tenant, and Square isn't on
-        // Business yet (brief 2), so names match across every business; a
-        // name that exists in more than one stays unmatched.
         const sizeIdsByName = idsByName(
             await this.sizeRepo.find({
+                where: { businessId },
                 select: { id: true, name: true },
             }),
         );
@@ -556,6 +556,7 @@ export class SquareCatalogSyncService {
      */
     private async autoMatchModifiers(
         connectionId: number,
+        businessId: number,
         newModifierIds: string[],
     ): Promise<void> {
         if (newModifierIds.length === 0) {
@@ -574,9 +575,7 @@ export class SquareCatalogSyncService {
             return;
         }
         const singles = await this.menuItemRepo.find({
-            // Across every business until Square moves onto Business
-            // (brief 2); see applyItems.
-            where: { type: MENU_ITEM_TYPES.SINGLE },
+            where: { type: MENU_ITEM_TYPES.SINGLE, businessId },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

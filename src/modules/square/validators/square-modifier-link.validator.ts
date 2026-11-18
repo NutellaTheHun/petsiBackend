@@ -19,10 +19,14 @@ export class SquareModifierLinkValidator {
         private readonly menuItemRepo: Repository<MenuItem>,
     ) {}
 
-    /** Null when the mapping can be saved. */
+    /**
+     * Null when the mapping can be saved. `businessId` is the connection's
+     * business: a menu item of another business is `REFERENCE_NOT_FOUND`.
+     */
     async validate(
         link: SquareModifierLink,
         mapping: ModifierMapping,
+        businessId: number,
     ): Promise<ValidationErrorMap | null> {
         const errorMap = new ValidationErrorMap(link.id);
 
@@ -47,8 +51,7 @@ export class SquareModifierLinkValidator {
         }
 
         const menuItem = await this.menuItemRepo.findOne({
-            // Any business until Square moves onto Business (brief 2).
-            where: { id: mapping.menuItemId },
+            where: { id: mapping.menuItemId, businessId },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

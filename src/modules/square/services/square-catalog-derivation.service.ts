@@ -10,6 +10,7 @@ import {
     deriveVariationMapping,
 } from '../utils/square-catalog-derivation';
 import { normalizeSquareName } from '../utils/square-name';
+import { SquareConnectionService } from './square-connection.service';
 
 /**
  * Recomputes every `derived` variation link of a connection from its item hint
@@ -27,6 +28,7 @@ export class SquareCatalogDerivationService {
         private readonly aliasRepo: Repository<SquareSizeAlias>,
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
+        private readonly connectionService: SquareConnectionService,
     ) {}
 
     /**
@@ -95,9 +97,12 @@ export class SquareCatalogDerivationService {
             return new Map();
         }
         const items = await this.menuItemRepo.find({
-            // Menu items belong to a business, not a tenant; until Square
-            // moves onto Business (brief 2) any existing item is loaded.
-            where: { id: In([...new Set(ids)]) },
+            // A hint pointing at another business's item derives nothing
+            where: {
+                id: In([...new Set(ids)]),
+                businessId:
+                    await this.connectionService.getBusinessId(connectionId),
+            },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

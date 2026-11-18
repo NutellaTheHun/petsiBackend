@@ -13,6 +13,7 @@ import {
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
+import { SquareConnectionService } from './square-connection.service';
 import { SquareLineConversionService } from './square-line-conversion.service';
 
 /**
@@ -35,6 +36,7 @@ export class SquareUnresolvedLineService {
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
         private readonly lineConversion: SquareLineConversionService,
+        private readonly connectionService: SquareConnectionService,
     ) {}
 
     /**
@@ -155,8 +157,13 @@ export class SquareUnresolvedLineService {
             errorMap.addError('INCONSISTENT_STATE', undefined, ['reason']);
         }
         const menuItem = await this.menuItemRepo.findOne({
-            // Any business until Square moves onto Business (brief 2).
-            where: { id: dto.menuItemId },
+            // Another business's item looks missing
+            where: {
+                id: dto.menuItemId,
+                businessId: await this.connectionService.getBusinessId(
+                    line.connectionId,
+                ),
+            },
             relations: { sizes: true },
         });
         if (!menuItem) {

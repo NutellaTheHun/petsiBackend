@@ -58,6 +58,21 @@ export class SquareConnectionService {
     }
 
     /**
+     * The business a connection belongs to, or 404. Every catalog mapping
+     * target and auto-match is limited to this business.
+     */
+    async getBusinessId(id: number): Promise<number> {
+        const connection = await this.connectionRepo.findOne({
+            where: { id },
+            select: { id: true, businessId: true },
+        });
+        if (!connection) {
+            throw new NotFoundException();
+        }
+        return connection.businessId;
+    }
+
+    /**
      * Runs one tenant Square call through the error boundary. Every tenant
      * call goes through here, so a Square 401 marks the connection
      * `needs_reauth` before the `SquareReauthRequiredException` is rethrown.
@@ -170,8 +185,8 @@ export class SquareConnectionService {
     }
 
     /**
-     * `null` clears it. Until catalog mapping is scoped by business, any
-     * existing order category is accepted.
+     * `null` clears it. A category of another business is `REFERENCE_NOT_FOUND`,
+     * like a missing one.
      */
     async setDefaultOrderCategory(
         id: number,
@@ -180,7 +195,10 @@ export class SquareConnectionService {
         const connection = await this.getById(id);
         if (orderCategoryId != null) {
             const category = await this.categoryRepo.findOne({
-                where: { id: orderCategoryId },
+                where: {
+                    id: orderCategoryId,
+                    businessId: connection.businessId,
+                },
             });
             if (!category) {
                 const errorMap = new ValidationErrorMap(connection.id);

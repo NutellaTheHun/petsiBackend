@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import * as request from 'supertest';
 import { Repository } from 'typeorm';
+import { ValidationErrorResponse } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
@@ -526,6 +527,38 @@ describe('square OAuth connect flow (HTTP)', () => {
             );
         });
 
+        it('pre-selects the business\'s own "Square" category when the other business has one too', async () => {
+            const [own, foreign] = await categoryRepo.save([
+                { businessId: business.id, name: 'Square' },
+                { businessId: otherBusiness.id, name: 'Square' },
+            ]);
+            testCtx.addCleanupFunction(async () => {
+                await categoryRepo.delete([own.id, foreign.id]);
+            });
+            stubSquare();
+            const state = await startState();
+
+            expectOutcome(await callback({ code: 'c', state }), 'connected');
+            expect((await findConnection())?.defaultOrderCategoryId).toBe(
+                own.id,
+            );
+        });
+
+        it('does not pre-select the other business\'s "Square" category', async () => {
+            const foreign = await categoryRepo.save({
+                businessId: otherBusiness.id,
+                name: 'Square',
+            });
+            testCtx.addCleanupFunction(async () => {
+                await categoryRepo.delete(foreign.id);
+            });
+            stubSquare();
+            const state = await startState();
+
+            expectOutcome(await callback({ code: 'c', state }), 'connected');
+            expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
+        });
+
         it('leaves it empty when no "Square" category exists, and creates none', async () => {
             stubSquare();
             const state = await startState();
@@ -570,6 +603,30 @@ describe('square OAuth connect flow (HTTP)', () => {
                 .send({ orderCategoryId: 9_999_999 });
             expect(res.status).toBe(400);
             expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+            expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
+        });
+
+        it("rejects the other business's category as REFERENCE_NOT_FOUND", async () => {
+            const own = await seedOwn();
+            const foreign = await categoryRepo.save({
+                businessId: otherBusiness.id,
+                name: `${P}-foreign`,
+            });
+            testCtx.addCleanupFunction(async () => {
+                await categoryRepo.delete(foreign.id);
+            });
+
+            const res = await request(app.getHttpServer())
+                .patch(`/square/connections/${own.id}/default-category`)
+                .send({ orderCategoryId: foreign.id });
+            expect(res.status).toBe(400);
+            const body = res.body as {
+                details: { validationErrors: ValidationErrorResponse };
+            };
+            expect(body.details.validationErrors.errorPayload).toContainEqual({
+                errorCode: 'REFERENCE_NOT_FOUND',
+                fields: ['orderCategoryId'],
+            });
             expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
         });
     });

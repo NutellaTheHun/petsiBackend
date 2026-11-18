@@ -20,6 +20,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
 import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareConnectionService } from './square-connection.service';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import {
@@ -195,6 +196,7 @@ export class SquareOrderIngestService {
         private readonly unresolvedLineRepo: Repository<SquareUnresolvedLine>,
         private readonly orderService: OrderService,
         private readonly requestContext: RequestContextService,
+        private readonly connectionService: SquareConnectionService,
     ) {}
 
     /**
@@ -686,10 +688,12 @@ export class SquareOrderIngestService {
             return new Map();
         }
         const containers = await this.menuItemRepo.find({
-            // Menu items belong to a business, not a tenant; until Square
-            // moves onto Business (brief 2) any existing container is loaded.
+            // Only the connection's business; another business's item is
+            // rejected by OrderService anyway
             where: {
                 id: In(ids),
+                businessId:
+                    await this.connectionService.getBusinessId(connectionId),
                 type: MENU_ITEM_TYPES.CONTAINER,
             },
             relations: {
