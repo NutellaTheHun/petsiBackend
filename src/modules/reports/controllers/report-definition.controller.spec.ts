@@ -107,7 +107,6 @@ describe('ReportDefinitionController (role enforcement)', () => {
         return jwtService.sign(
             {
                 sub: 1,
-                tenantId: 1,
                 isOwner: false,
                 locations: [{ locationId: 1, roles }],
             },

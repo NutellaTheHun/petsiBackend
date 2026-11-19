@@ -23,19 +23,16 @@ describe('business controller (HTTP)', () => {
     let currentUser: TestUser | undefined;
 
     const owner = (): TestUser => ({
-        tenantId: 1,
         isOwner: true,
         locations: [],
     });
     // An admin at a location is still not the owner.
     const locationAdmin = (): TestUser => ({
-        tenantId: 1,
         isOwner: false,
         locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
     });
     // No roles anywhere: authenticated only.
     const plainUser = (): TestUser => ({
-        tenantId: 1,
         isOwner: false,
         locations: [],
     });

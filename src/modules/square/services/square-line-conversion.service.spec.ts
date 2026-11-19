@@ -240,7 +240,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, undefined, 1, business));
+        } = await locationUtil.seedLocations(P, 1, business));
         [large, each, boxSize] = await sizeRepo.save(
             ['Large', 'Each', 'Box'].map((name) => ({
                 businessId: business.id,

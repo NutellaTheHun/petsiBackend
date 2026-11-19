@@ -10,8 +10,6 @@ import { Location } from '../../locations/entities/location.entity';
 import { LocationsModule } from '../../locations/locations.module';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { SettingsController } from '../controllers/settings.controller';
 import { Setting } from '../entities/setting.entity';
 import { SettingsModule } from '../settings.module';
@@ -25,10 +23,9 @@ export async function getSettingsTestingModule(opts?: {
     return await Test.createTestingModule({
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
-            TypeORMPostgresTestingModule([Setting, Business, Tenant, Location]),
-            TypeOrmModule.forFeature([Setting, Business, Tenant, Location]),
+            TypeORMPostgresTestingModule([Setting, Business, Location]),
+            TypeOrmModule.forFeature([Setting, Business, Location]),
             SettingsModule,
-            TenantsModule,
             LocationsModule,
             RequestContextModule,
             CacheModule.register(),

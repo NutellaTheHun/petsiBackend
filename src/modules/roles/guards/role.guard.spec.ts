@@ -50,7 +50,7 @@ describe('RoleGuard', () => {
         expect(guard.canActivate(context)).toBe(false);
     });
 
-    it('tenant-wide check passes when the required role is held at any location', () => {
+    it('any-location check passes when the required role is held at any location', () => {
         mockMetadata(['manager']);
         const context = buildContext({
             isOwner: false,
@@ -62,7 +62,7 @@ describe('RoleGuard', () => {
         expect(guard.canActivate(context)).toBe(true);
     });
 
-    it('tenant-wide check fails when the required role is held at no location', () => {
+    it('any-location check fails when the required role is held at no location', () => {
         mockMetadata(['admin']);
         const context = buildContext({
             isOwner: false,

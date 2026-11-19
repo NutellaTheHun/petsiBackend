@@ -51,7 +51,7 @@ describe('user location validator', () => {
 
         ({
             locations: [location, otherLocation],
-        } = await locationTestUtil.seedLocations(P, undefined, 2));
+        } = await locationTestUtil.seedLocations(P, 2));
         userLocationRepo = module.get(getRepositoryToken(UserLocation));
         ({ users } = await userTestUtil.seedUsers(P));
         ({ roles } = await roleTestUtil.seedRoles(P));

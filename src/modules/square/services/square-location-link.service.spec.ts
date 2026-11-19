@@ -43,9 +43,9 @@ describe('Square location links', () => {
     // Petsi locations: one unique name, two sharing a name (ambiguous)
     let downtown: Location;
     let foreignLocation: Location;
-    // Seeded only to give the other locations their (interim) scope
+    // Seeded through the util so its cleanup finds the business's other
+    // `${P}…` locations, including ones a test creates
     let anchor: Location;
-    let scope: ReturnType<LocationTestUtil['locationScopeOf']>;
     let locationTestUtil: LocationTestUtil;
 
     beforeAll(async () => {
@@ -65,24 +65,20 @@ describe('Square location links', () => {
         locationTestUtil = module.get(LocationTestUtil);
         ({
             locations: [anchor],
-        } = await locationTestUtil.seedLocations(P, undefined, 1, business));
-        scope = locationTestUtil.locationScopeOf(anchor);
+        } = await locationTestUtil.seedLocations(P, 1, business));
         downtown = await locationRepo.save({
-            ...scope,
             businessId: business.id,
             name: `${P} Downtown`,
         });
         await locationRepo.save([
-            { ...scope, businessId: business.id, name: `${P} Twin` },
+            { businessId: business.id, name: `${P} Twin` },
             {
-                ...scope,
                 businessId: business.id,
                 name: `${P}  twin `,
             },
         ]);
         // Same name as `downtown`, but another business's: never a candidate
         foreignLocation = await locationRepo.save({
-            ...scope,
             businessId: otherBusiness.id,
             name: `${P} Downtown`,
         });
@@ -94,7 +90,7 @@ describe('Square location links', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await locationTestUtil.deleteLocations(P, [anchor]);
+        await locationTestUtil.deleteLocations(P, [anchor, foreignLocation]);
         await businessRepo.delete([business.id, otherBusiness.id]);
         await module.close();
     });
@@ -104,8 +100,7 @@ describe('Square location links', () => {
         fake.reset();
         // Enabling runs the initial import; these specs import nothing
         fake.sellerApi.orders.search = () => Promise.resolve({});
-        // LocationService (create-location) still needs the interim scope
-        requestContext.setContext({ ...scope, userId: 5 });
+        requestContext.setContext({ userId: 5 });
         testCtx.addCleanupFunction(async () => {
             await linkRepo.delete({ connectionId: connection.id });
         });
@@ -407,7 +402,6 @@ describe('Square location links', () => {
                 id: result.locationId!,
             });
             expect(created).toMatchObject({
-                ...scope,
                 businessId: business.id,
                 name: `${P} Truck`,
             });

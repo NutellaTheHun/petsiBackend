@@ -11,7 +11,6 @@ import { InventoryItemVendor } from '../../inventory-items/entities/inventory-it
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
 import { Location } from '../../locations/entities/location.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { InventoryAreaCountBuilder } from '../builders/inventory-area-count.builder';
 import { InventoryAreaItemBuilder } from '../builders/inventory-area-item.builder';
 import { InventoryAreaBuilder } from '../builders/inventory-area.builder';
@@ -48,56 +47,32 @@ export class InventoryAreaTestUtil {
 
         @InjectRepository(Location)
         private readonly locationRepo: Repository<Location>,
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
     ) {}
 
     /**
      * InventoryArea requires a locationId (NOT NULL). Most inventory-areas
      * fixtures don't care about location scoping themselves — they only need
      * a valid id to satisfy the column — so this lazily provisions (or reuses,
-     * by fixed name, across the whole test run) one shared fixture Location
-     * (under a fixture Tenant, which Location still requires until tenancy is
-     * removed). Tests that actually exercise location scoping
+     * by fixed name, across the whole test run) one shared fixture Location.
+     * Tests that actually exercise location scoping
      * (inventory-area.*.spec.ts) seed and pass their own location.
      */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'inventory-area-test-util-fixture-tenant';
     private defaultLocation?: Location;
     public async getDefaultLocation(): Promise<Location> {
         if (!this.defaultLocation) {
-            let tenant = await this.tenantRepo.findOne({
-                where: {
-                    subdomain: InventoryAreaTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                },
-            });
-            if (!tenant) {
-                tenant = await this.tenantRepo.save({
-                    name: 'Inventory Area Test Util Fixture Tenant',
-                    subdomain: InventoryAreaTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                });
-            }
-
             // A counted item must be in the business of its count's location,
             // so the fixture location shares the inventory item fixture
             // business that seedInventoryItems uses.
             const businessId =
                 await this.inventoryItemTestUtil.getDefaultBusinessId();
             let location = await this.locationRepo.findOne({
-                where: {
-                    tenant: { id: tenant.id },
-                    businessId,
-                    name: 'fixture-location',
-                },
-                relations: ['tenant'],
+                where: { businessId, name: 'fixture-location' },
             });
             if (!location) {
                 location = await this.locationRepo.save({
-                    tenant,
                     businessId,
                     name: 'fixture-location',
                 });
-                location.tenant = tenant;
             }
             this.defaultLocation = location;
         }

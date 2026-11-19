@@ -4,10 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { Business } from '../../businesses/entities/business.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { Location } from '../entities/location.entity';
 import { LocationTestUtil } from '../utils/location-test.util';
@@ -21,9 +18,7 @@ describe('LocationController', () => {
     let testCtx: DatabaseTestContext;
     let controller: LocationController;
     let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
 
-    let tenant: Tenant;
     let business: Business;
     let locations: Location[];
 
@@ -32,17 +27,12 @@ describe('LocationController', () => {
         testingUtil = module.get<LocationTestUtil>(LocationTestUtil);
         controller = module.get(LocationController);
         locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        ({ tenant, business, locations } = await testingUtil.seedLocations(P));
-        module
-            .get<TestRequestContextService>(RequestContextService)
-            .setContext({ tenantId: tenant.id });
+        ({ business, locations } = await testingUtil.seedLocations(P));
     });
 
     afterAll(async () => {
         await locationRepo.delete(locations.map((l) => l.id));
-        await tenantRepo.delete(tenant.id);
         await locationRepo.manager.getRepository(Business).delete(business.id);
     });
 

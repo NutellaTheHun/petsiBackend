@@ -34,4 +34,4 @@ Key relationships:
 - **Builders (`LabelBuilder`, `LabelTypeBuilder`) exist and are registered in `labels.module.ts` but are dead code from the services' perspective** — the services build/mutate entities directly, never via the builders. Don't assume builder methods are exercised by the live create/update path.
 
 ## Gotchas
-- 2026-11-16 — The first test run after `Label`'s `@Unique` dropped `tenantId` logged `QueryFailedError: constraint "UQ_…" of relation "label" does not exist` from `synchronize` (with an "Unable to connect … Retrying" line) — this is TypeORM failing to drop the old composite unique once; the retry succeeds and every spec passes. It isn't a test failure and needs no manual schema fix.
+- 2026-11-16 — The first test run after `Label`'s composite `@Unique` lost a column logged `QueryFailedError: constraint "UQ_…" of relation "label" does not exist` from `synchronize` (with an "Unable to connect … Retrying" line) — this is TypeORM failing to drop the old composite unique once; the retry succeeds and every spec passes. It isn't a test failure and needs no manual schema fix.

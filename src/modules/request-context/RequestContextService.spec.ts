@@ -1,35 +1,56 @@
-import { TestingModule } from '@nestjs/testing';
-import { getTenantsTestingModule } from '../tenants/utils/tenants-testing.module';
 import { RequestContextService } from './RequestContextService';
 
-describe('RequestContextService (via TenantsModule testing wiring)', () => {
-    let contextService: RequestContextService;
+describe('RequestContextService', () => {
+    const contextService = new RequestContextService();
 
-    beforeAll(async () => {
-        const module: TestingModule = await getTenantsTestingModule();
-        contextService = module.get(RequestContextService);
+    it('sets and reads back userId, isOwner, and locations inside run', () => {
+        const locations = [{ locationId: 1, roles: ['manager'] }];
+        let seen: unknown[] = [];
+
+        contextService.run(
+            () => {
+                seen = [
+                    contextService.get<number>('userId'),
+                    contextService.get<boolean>('isOwner'),
+                    contextService.get<typeof locations>('locations'),
+                ];
+            },
+            { userId: 42, isOwner: true, locations },
+        );
+
+        expect(seen).toEqual([42, true, locations]);
     });
 
-    it('sets and reads back tenantId, isOwner, and locations', () => {
-        const locations = [{ locationId: 1, roles: ['manager'] }];
+    it('runWithContext layers values over the outer context', async () => {
+        let inner: unknown[] = [];
 
-        contextService.run(() => {}, {
-            tenantId: 5,
-            isOwner: true,
-            locations,
+        await new Promise<void>((resolve, reject) => {
+            contextService.run(
+                () => {
+                    contextService
+                        .runWithContext(
+                            { isOwner: true, locations: undefined },
+                            () => {
+                                inner = [
+                                    contextService.get<number>('userId'),
+                                    contextService.get<boolean>('isOwner'),
+                                    contextService.get('locations'),
+                                ];
+                                return Promise.resolve();
+                            },
+                        )
+                        .then(() => resolve())
+                        .catch(reject);
+                },
+                {
+                    userId: 7,
+                    isOwner: false,
+                    locations: [{ locationId: 3, roles: ['staff'] }],
+                },
+            );
         });
 
-        expect(contextService.get<number>('tenantId')).toEqual(5);
-        expect(contextService.get<boolean>('isOwner')).toEqual(true);
-        expect(contextService.get<typeof locations>('locations')).toEqual(
-            locations,
-        );
-    });
-
-    it('does not disturb existing userId/roles keys', () => {
-        contextService.run(() => {}, { userId: 42, roles: ['admin'] });
-
-        expect(contextService.get<number>('userId')).toEqual(42);
-        expect(contextService.get<string[]>('roles')).toEqual(['admin']);
+        // Unset keys show through; a key set to undefined hides the outer value.
+        expect(inner).toEqual([7, true, undefined]);
     });
 });

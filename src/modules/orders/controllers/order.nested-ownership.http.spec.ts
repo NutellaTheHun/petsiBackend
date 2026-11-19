@@ -20,7 +20,6 @@ import { Location } from '../../locations/entities/location.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
@@ -53,10 +52,7 @@ describe('order nested id ownership (HTTP)', () => {
     let categoryRepo: Repository<OrderCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let menuItemRepo: Repository<MenuItem>;
-    let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
-    /** Location still needs a tenant until tenancy is removed; orders don't. */
-    let otherTenant: Tenant;
     let otherBusiness: Business;
 
     let home: Fixture;
@@ -172,7 +168,6 @@ describe('order nested id ownership (HTTP)', () => {
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
 
         // An order's category and items must be in its location's business,
@@ -182,10 +177,7 @@ describe('order nested id ownership (HTTP)', () => {
             await testingUtil.getDefaultBusinessId(),
             'home',
         );
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
+
         otherBusiness = await seedBusiness(
             locationRepo.manager.getRepository(Business),
             P,
@@ -193,7 +185,6 @@ describe('order nested id ownership (HTTP)', () => {
         );
         const otherLocation = await locationRepo.save({
             businessId: otherBusiness.id,
-            tenant: { id: otherTenant.id } as Tenant,
             name: `${P}-other-location`,
         });
         other = await seedFixture(otherLocation.id, otherBusiness.id, 'other');
@@ -212,7 +203,6 @@ describe('order nested id ownership (HTTP)', () => {
             await categoryRepo.delete(f.category.id);
         }
         await locationRepo.delete(other.locationId);
-        await tenantRepo.delete(otherTenant.id);
         await locationRepo.manager
             .getRepository(Business)
             .delete(otherBusiness.id);

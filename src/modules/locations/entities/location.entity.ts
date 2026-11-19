@@ -9,9 +9,7 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { tenantExample } from '../../../common/swagger/examples/tenants/tenant.example';
 import { Business } from '../../businesses/entities/business.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
 
@@ -24,8 +22,7 @@ export type LocationEntity = EntityBase<
 /**
  * A physical site belonging to exactly one {@link Business}, permanently.
  * Operational data (orders, inventory counts, etc.) is scoped to a specific
- * Location and takes its business from it. Still carries its {@link Tenant}
- * until tenancy is removed.
+ * Location and takes its business from it.
  */
 @Entity()
 export class Location {
@@ -35,28 +32,6 @@ export class Location {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this Location belongs to.
-     */
-    @ApiProperty({
-        example: tenantExample(new Set<string>(), true),
-        description: 'The Tenant this location belongs to',
-        type: () => Tenant,
-    })
-    @ManyToOne(() => Tenant, { onDelete: 'CASCADE', nullable: false })
-    @JoinColumn({ name: 'tenantId' })
-    tenant: Tenant;
-
-    /**
-     * Scalar FK for `tenant`, read by `TenantScopedServiceBase` scoping.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The Business this Location belongs to. Set on create and never changed.

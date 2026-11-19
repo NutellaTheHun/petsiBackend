@@ -10,7 +10,6 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { Location } from '../../locations/entities/location.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderCategory } from '../entities/order-category.entity';
@@ -44,41 +43,12 @@ export class OrderTestingUtil {
 
         private readonly menuItemTestUtil: MenuItemTestingUtil,
 
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
-
         @InjectRepository(Location)
         private readonly locationRepo: Repository<Location>,
     ) {
         this.orderTypeInit = false;
         this.orderInit = false;
         this.orderMenuItemInit = false;
-    }
-
-    /**
-     * Location still requires a tenant until tenancy is removed, so the
-     * shared fixture Location (see `getDefaultLocationId`) sits under one
-     * shared fixture Tenant, lazily provisioned (or reused, by fixed
-     * subdomain, across the whole test run). Orders themselves carry no
-     * tenant.
-     */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'order-testing-util-fixture-tenant';
-    private defaultTenantId?: number;
-    private async getDefaultTenantId(): Promise<number> {
-        if (this.defaultTenantId === undefined) {
-            const existing = await this.tenantRepo.findOne({
-                where: { subdomain: OrderTestingUtil.DEFAULT_TENANT_SUBDOMAIN },
-            });
-            const tenant =
-                existing ??
-                (await this.tenantRepo.save({
-                    name: 'Order Testing Util Fixture Tenant',
-                    subdomain: OrderTestingUtil.DEFAULT_TENANT_SUBDOMAIN,
-                }));
-            this.defaultTenantId = tenant.id;
-        }
-        return this.defaultTenantId;
     }
 
     /**
@@ -101,20 +71,13 @@ export class OrderTestingUtil {
     private defaultLocationId?: number;
     public async getDefaultLocationId(): Promise<number> {
         if (this.defaultLocationId === undefined) {
-            const tenantId = await this.getDefaultTenantId();
             const businessId = await this.getDefaultBusinessId();
             const existing = await this.locationRepo.findOne({
-                where: {
-                    tenant: { id: tenantId },
-                    businessId,
-                    name: 'fixture-location',
-                },
-                relations: ['tenant'],
+                where: { businessId, name: 'fixture-location' },
             });
             const location =
                 existing ??
                 (await this.locationRepo.save({
-                    tenant: { id: tenantId } as Tenant,
                     businessId,
                     name: 'fixture-location',
                 }));

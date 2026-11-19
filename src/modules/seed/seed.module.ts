@@ -14,8 +14,6 @@ import { OrdersModule } from '../orders/orders.module';
 import { RecipesModule } from '../recipes/recipes.module';
 import { Role } from '../roles/entities/role.entity';
 import { RoleModule } from '../roles/role.module';
-import { Tenant } from '../tenants/entities/tenant.entity';
-import { TenantsModule } from '../tenants/tenants.module';
 import { TemplatesModule } from '../templates/templates.module';
 import { User } from '../users/entities/user.entities';
 import { SeedService } from './seed.service';
@@ -25,7 +23,6 @@ import { SeedService } from './seed.service';
         TypeOrmModule.forFeature([
             User,
             Role,
-            Tenant,
             Business,
             Location,
             UserLocation,
@@ -33,7 +30,6 @@ import { SeedService } from './seed.service';
         UserModule,
         RequestContextModule,
         RoleModule,
-        TenantsModule,
         LocationsModule,
         InventoryAreasModule,
         InventoryItemsModule,

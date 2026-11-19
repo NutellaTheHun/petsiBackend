@@ -5,8 +5,6 @@ import { Business } from '../businesses/entities/business.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { Role } from '../roles/entities/role.entity';
 import { RoleModule } from '../roles/role.module';
-import { Tenant } from '../tenants/entities/tenant.entity';
-import { TenantsModule } from '../tenants/tenants.module';
 import { User } from '../users/entities/user.entities';
 import { UserModule } from '../users/user.module';
 import { LocationBuilder } from './builders/location.builder';
@@ -28,12 +26,10 @@ import { UserLocationValidator } from './validators/user-location.validator';
         TypeOrmModule.forFeature([
             Location,
             Business,
-            Tenant,
             UserLocation,
             User,
             Role,
         ]),
-        TenantsModule,
         UserModule,
         RoleModule,
         CacheModule.register(),

@@ -157,10 +157,10 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         const query = this.entityRepo.createQueryBuilder('entity');
 
         // Unconditional (unlike applyFilters/applySearch/applyDate below, which only
-        // run when the caller supplied the relevant option): tenant/location scoping
+        // run when the caller supplied the relevant option): location scoping
         // must never depend on the caller passing anything. See
-        // TenantScopedServiceBase/LocationScopedServiceBase. The optional business
-        // filter (options.businessId) is applied here too.
+        // LocationScopedServiceBase. The optional business filter
+        // (options.businessId) is applied here too.
         this.applyScope(query, options);
 
         if (options.relations && options.relations.length > 0) {
@@ -382,8 +382,8 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
      * Always runs on `findAll`, regardless of what the caller passed in
      * `options` — a domain subclass overriding `applyFilters` for its own
      * filters never affects this, since it's a distinct hook. Overrides
-     * (`TenantScopedServiceBase`/`LocationScopedServiceBase`, which add the
-     * caller's tenant and location scoping) must call `super.applyScope`.
+     * (`LocationScopedServiceBase`, which adds the caller's location
+     * scoping) must call `super.applyScope`.
      *
      * The base applies the optional business filter: with
      * `options.businessId`, only rows whose `businessId` column equals it.
@@ -416,12 +416,11 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
     /**
      * Default: no scoping (a constant, so every caller shares one cache entry
      * per set of `findAll` options; the business filter is one of those
-     * options and so already part of the key). Overridden by `TenantScopedServiceBase`/
+     * options and so already part of the key). Overridden by
      * `LocationScopedServiceBase` so that `ControllerBase`'s cache keys fold in
-     * whatever part of the caller's identity affects query results (tenant,
-     * and for location-scoped entities, the caller's authorized locations) —
-     * otherwise a cached response for one tenant/location could be served to a
-     * different tenant/location within the cache TTL. Public (unlike
+     * the caller's authorized locations, which affect its query results —
+     * otherwise a cached response for one caller's locations could be served
+     * to a caller with different locations within the cache TTL. Public (unlike
      * `applyScope`) because `ControllerBase` — a sibling class, not a
      * subclass — needs to call it when building cache keys.
      */
@@ -434,8 +433,7 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
      * cache entries on create/update/remove. Defaults to `getCacheScope()`.
      * `LocationScopedServiceBase` overrides this to drop the location
      * component so a single write invalidates every location-view variant of
-     * the `findAll` cache within the affected tenant, not just the writer's
-     * own location scope.
+     * the `findAll` cache, not just the writer's own location scope.
      */
     public getCacheInvalidationScope(): string {
         return this.getCacheScope();

@@ -52,7 +52,7 @@ describe('square order controller (location scope + wiring)', () => {
         ({
             business,
             locations: [location, otherLocation],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        } = await module.get(LocationTestUtil).seedLocations(P, 2));
         connection = await module
             .get(SquareTestUtil)
             .seedConnection(P, business);

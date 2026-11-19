@@ -9,7 +9,6 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { seedLocation } from '../../locations/utils/location-test.util';
 import { ROLE_ADMIN, ROLE_STAFF } from '../../roles/utils/constants';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { ReportDefinition } from '../entities/report-definition.entity';
 import { getReportsExecutionTestingModule } from '../reports-testing.module';
 
@@ -23,12 +22,9 @@ const P = `t${Date.now()}`;
  */
 describe('report execution (HTTP scope authorization)', () => {
     let app: INestApplication;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let locationRepo: Repository<Location>;
     let definitionRepo: Repository<ReportDefinition>;
-
-    let tenant: Tenant;
     let businessA: Business;
     let businessB: Business;
     let locA: Location;
@@ -43,19 +39,14 @@ describe('report execution (HTTP scope authorization)', () => {
 
     beforeAll(async () => {
         const module = await getReportsExecutionTestingModule();
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         locationRepo = module.get(getRepositoryToken(Location));
         definitionRepo = module.get(getRepositoryToken(ReportDefinition));
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
         businessA = await seedBusiness(businessRepo, P, 'business-a');
         businessB = await seedBusiness(businessRepo, P, 'business-b');
-        locA = await seedLocation(locationRepo, P, businessA, tenant, 'a');
-        locB = await seedLocation(locationRepo, P, businessB, tenant, 'b');
+        locA = await seedLocation(locationRepo, P, businessA, 'a');
+        locB = await seedLocation(locationRepo, P, businessB, 'b');
         definition = await definitionRepo.save({
             name: `${P}-staff-report`,
             visibility: 'staff',
@@ -73,7 +64,6 @@ describe('report execution (HTTP scope authorization)', () => {
         await definitionRepo.delete(definition.id);
         await locationRepo.delete([locA.id, locB.id]);
         await businessRepo.delete([businessA.id, businessB.id]);
-        await tenantRepo.delete(tenant.id);
         await app.close();
     });
 

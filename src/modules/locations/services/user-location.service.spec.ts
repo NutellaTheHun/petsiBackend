@@ -8,7 +8,6 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { RoleTestUtil } from '../../roles/utils/role-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User } from '../../users/entities/user.entities';
 import { UserTestUtil } from '../../users/utils/user-test.util';
 import { CreateUserLocationDto } from '../dto/create-user-location.dto';
@@ -45,15 +44,9 @@ describe('user location service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let userLocationRepo: Repository<UserLocation>;
-    let tenantRepo: Repository<Tenant>;
     let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let locationA: Location;
     let locationB: Location;
-    // Location is still tenant-scoped, so each seeded location set brings
-    // its own tenant; only the cleanup touches it.
-    let otherTenant: Tenant;
     let otherBusinessLocation: Location;
 
     let users: User[];
@@ -78,19 +71,16 @@ describe('user location service', () => {
         service = module.get<TestableUserLocationService>(UserLocationService);
         dataSource = module.get(DataSource);
         userLocationRepo = module.get(getRepositoryToken(UserLocation));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
         ({
-            tenant,
             locations: [locationA, locationB],
-        } = await locationTestUtil.seedLocations(P, undefined, 2));
+        } = await locationTestUtil.seedLocations(P, 2));
         ({
-            tenant: otherTenant,
             locations: [otherBusinessLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
+        } = await locationTestUtil.seedLocations(`${P}-other`, 1));
 
         ({ users } = await userTestUtil.seedUsers(P));
         ({ roles } = await roleTestUtil.seedRoles(P));
@@ -122,7 +112,11 @@ describe('user location service', () => {
         ]);
         await userTestUtil.deleteUsers(users);
         await roleTestUtil.deleteRoles(roles);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await locationTestUtil.deleteLocations(P, [
+            locationA,
+            locationB,
+            otherBusinessLocation,
+        ]);
     });
 
     beforeEach(() => {

@@ -46,7 +46,7 @@ describe('UserLocationController', () => {
 
         ({
             locations: [location],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, 1));
         ({ users } = await userTestUtil.seedUsers(P));
         ({ roles } = await roleTestUtil.seedRoles(P));
 

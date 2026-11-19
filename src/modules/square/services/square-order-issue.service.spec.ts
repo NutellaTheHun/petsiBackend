@@ -135,9 +135,7 @@ describe('SquareOrderIssueService', () => {
         );
         ({
             locations: [location, otherLocation],
-        } = await module
-            .get(LocationTestUtil)
-            .seedLocations(P, undefined, 2, business));
+        } = await module.get(LocationTestUtil).seedLocations(P, 2, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,

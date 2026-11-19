@@ -49,7 +49,7 @@ describe('square connection controller (access)', () => {
         ({
             business,
             locations: [location],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, 1));
         squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P, business);
 

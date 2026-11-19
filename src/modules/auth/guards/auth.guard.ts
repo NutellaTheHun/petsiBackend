@@ -46,12 +46,6 @@ export class AuthGuard implements CanActivate {
                 if (Number.isFinite(userId)) {
                     ns.set('userId', userId);
                 }
-                if (payload?.tenantId != null) {
-                    const tenantId = Number(payload.tenantId);
-                    if (Number.isFinite(tenantId)) {
-                        ns.set('tenantId', tenantId);
-                    }
-                }
                 if (typeof payload?.isOwner === 'boolean') {
                     ns.set('isOwner', payload.isOwner);
                 }

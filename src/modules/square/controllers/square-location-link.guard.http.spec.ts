@@ -39,8 +39,6 @@ describe('square location link controller (access + wiring)', () => {
     let locationTestUtil: LocationTestUtil;
 
     const owner = (): TestUser => ({
-        // Read by GET /locations and create-location (interim scope)
-        ...locationTestUtil.locationScopeOf(location),
         isOwner: true,
         locations: [],
     });
@@ -59,7 +57,7 @@ describe('square location link controller (access + wiring)', () => {
         ({
             business,
             locations: [location],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, 1));
         otherBusiness = await businessRepo.save({ name: `${P}-other` });
         const squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P, business);

@@ -16,7 +16,6 @@ import { Business } from '../../businesses/entities/business.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
 import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
 import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
@@ -60,12 +59,8 @@ describe('Inventory area count service', () => {
     let packageRepo: Repository<InventoryItemPackage>;
     let itemRepo: Repository<InventoryItem>;
     let sizeRepo: Repository<InventoryItemSize>;
-    let tenantRepo: Repository<Tenant>;
     let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let location: Location;
-    let otherTenant: Tenant;
     let otherLocation: Location;
     let areas: InventoryArea[];
     let categories: InventoryItemCategory[];
@@ -130,7 +125,6 @@ describe('Inventory area count service', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
@@ -147,18 +141,11 @@ describe('Inventory area count service', () => {
                     .getDefaultBusinessId(),
             });
         ({
-            tenant,
             locations: [location],
-        } = await locationTestUtil.seedLocations(
-            P,
-            undefined,
-            1,
-            stockBusiness,
-        ));
+        } = await locationTestUtil.seedLocations(P, 1, stockBusiness));
         ({
-            tenant: otherTenant,
             locations: [otherLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
+        } = await locationTestUtil.seedLocations(`${P}-other`, 1));
         setAdminContext();
 
         ({ areas } = await testingUtil.seedAreas(P, location.id));
@@ -173,7 +160,7 @@ describe('Inventory area count service', () => {
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
         await areaRepo.delete(areas.map((a) => a.id));
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
     });
 
     beforeEach(() => {

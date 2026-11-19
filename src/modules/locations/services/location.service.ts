@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
@@ -11,7 +11,7 @@ import { LocationChangeDetector } from '../utils/change-detectors/location.chang
 import { LocationValidator } from '../validators/location.validator';
 
 @Injectable()
-export class LocationService extends TenantScopedServiceBase<LocationEntity> {
+export class LocationService extends ServiceBase<LocationEntity> {
     constructor(
         @InjectRepository(Location)
         repo: Repository<Location>,
@@ -27,7 +27,6 @@ export class LocationService extends TenantScopedServiceBase<LocationEntity> {
         manager: EntityManager,
     ): Promise<Location> {
         const result = manager.create(Location, {
-            tenantId: this.getTenantId(),
             businessId: dto.businessId,
             name: dto.name,
             address: dto.address ?? null,

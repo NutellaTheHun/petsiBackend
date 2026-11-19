@@ -62,9 +62,7 @@ describe('SquareConnection', () => {
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
         ({
             locations: [location],
-        } = await module
-            .get(LocationTestUtil)
-            .seedLocations(P, undefined, 1, business));
+        } = await module.get(LocationTestUtil).seedLocations(P, 1, business));
     });
 
     afterAll(async () => {

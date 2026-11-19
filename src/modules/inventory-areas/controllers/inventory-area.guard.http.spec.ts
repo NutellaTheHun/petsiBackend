@@ -8,7 +8,6 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestUser } from '../../../test/test-user-guard';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
 import { ErrorResponseDto } from '../../../common/exceptions/error-response.dto';
@@ -18,10 +17,8 @@ const P = `t${Date.now()}`;
 describe('inventory area controller (location scope enforcement)', () => {
     let app: INestApplication;
     let areaRepo: Repository<InventoryArea>;
-    let tenantRepo: Repository<Tenant>;
     let testCtx: DatabaseTestContext;
-
-    let tenant: Tenant;
+    let locationTestUtil: LocationTestUtil;
     let locationA: Location;
     let locationB: Location;
     let currentUser: TestUser;
@@ -34,12 +31,11 @@ describe('inventory area controller (location scope enforcement)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getInventoryAreasTestingModule();
         areaRepo = module.get(getRepositoryToken(InventoryArea));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
+        locationTestUtil = module.get(LocationTestUtil);
         ({
-            tenant,
             locations: [locationA, locationB],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        } = await locationTestUtil.seedLocations(P, 2));
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -47,7 +43,7 @@ describe('inventory area controller (location scope enforcement)', () => {
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [locationA, locationB]);
         await app.close();
     });
 

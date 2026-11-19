@@ -24,12 +24,6 @@ import { TestRequestContextService } from '../../test/mocks/test-request-context
 
 const P = `t${Date.now()}`;
 
-/**
- * The filter only echoes request-context values into its logs, so the tenant
- * id here (like the user ids below) is a placeholder with no row behind it.
- */
-const TENANT_ID = 4141;
-
 const bodyOf = (res: request.Response) => res.body as ErrorResponseDto;
 const validationErrorsOf = (res: request.Response) =>
     (res.body as { details: { validationErrors: ValidationErrorResponse } })
@@ -41,11 +35,6 @@ describe('error envelope + request id (HTTP)', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule();
-        const requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        requestContext.setContext({ tenantId: TENANT_ID });
 
         // Exercises the error envelope, not access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
@@ -146,7 +135,7 @@ describe('database and server error mapping (HTTP)', () => {
             RequestContextService,
         );
 
-        requestContext.setContext({ tenantId: TENANT_ID, userId });
+        requestContext.setContext({ userId });
         business = await seedBusiness(
             categoryRepo.manager.getRepository(Business),
             P,
@@ -197,7 +186,6 @@ describe('database and server error mapping (HTTP)', () => {
                 method: 'POST',
                 route: '/menu-item-categories',
                 userId,
-                tenantId: TENANT_ID,
                 constraint: expect.any(String),
             }),
         );
@@ -277,7 +265,6 @@ describe('database and server error mapping (HTTP)', () => {
                 method: 'GET',
                 route: '/menu-item-categories/:id',
                 userId,
-                tenantId: TENANT_ID,
                 err: expect.objectContaining<Record<string, unknown>>({
                     message: 'secret internal failure',
                     stack: expect.stringContaining('secret internal failure'),
@@ -386,7 +373,7 @@ describe('business validation logging (HTTP)', () => {
             RequestContextService,
         );
 
-        requestContext.setContext({ tenantId: TENANT_ID, userId });
+        requestContext.setContext({ userId });
         business = await seedBusiness(
             categoryRepo.manager.getRepository(Business),
             P,
@@ -468,7 +455,6 @@ describe('business validation logging (HTTP)', () => {
                 method: 'POST',
                 route: '/menu-items',
                 userId,
-                tenantId: TENANT_ID,
                 errors: [
                     {
                         path: '',

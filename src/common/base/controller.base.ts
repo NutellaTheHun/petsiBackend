@@ -94,9 +94,9 @@ export class ControllerBase<TEntity extends EntityBase<any, any, any>> {
               ? [filters]
               : [];
 
-        // Build cache key — scoped by the caller's tenant (and, for
-        // location-scoped entities, authorized locations) so a cached
-        // response for one tenant/location can never be served to another.
+        // Build cache key — for location-scoped entities, scoped by the
+        // caller's authorized locations so a cached response for one set of
+        // locations can never be served to another.
         // The business filter is part of the serialized options, so a list
         // for one business is never served for another.
         const cacheScope = this.entityService.getCacheScope();
@@ -174,8 +174,8 @@ export class ControllerBase<TEntity extends EntityBase<any, any, any>> {
             );
         }
 
-        // Build cache key — scoped by the caller's tenant (and, for
-        // location-scoped entities, authorized locations); see findAll above.
+        // Build cache key — for location-scoped entities, scoped by the
+        // caller's authorized locations; see findAll above.
         const cacheKey = `${this.entityService.servicePrefix}-findOne-${this.entityService.getCacheScope()}-${id}`;
 
         // Check cache

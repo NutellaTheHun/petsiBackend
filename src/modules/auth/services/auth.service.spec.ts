@@ -12,7 +12,6 @@ import { UserLocation } from '../../locations/entities/user-location.entity';
 import { UserLocationService } from '../../locations/services/user-location.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User } from '../../users/entities/user.entities';
 import { UserService } from '../../users/services/user.service';
 import { getAuthTestingModule } from '../utils/auth-testing-module';
@@ -25,7 +24,6 @@ describe('AuthService', () => {
     let service: AuthService;
     let userService: UserService;
     let userLocationService: UserLocationService;
-    let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
     let businessRepo: Repository<Business>;
     let roleRepo: Repository<Role>;
@@ -35,7 +33,6 @@ describe('AuthService', () => {
     let jwtService: JwtService;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
     let business: Business;
     let otherBusiness: Business;
     let location: Location;
@@ -81,7 +78,6 @@ describe('AuthService', () => {
         userService = module.get<UserService>(UserService);
         userLocationService = module.get(UserLocationService);
         service = module.get<AuthService>(AuthService);
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
         businessRepo = locationRepo.manager.getRepository(Business);
         roleRepo = module.get(getRepositoryToken(Role));
@@ -92,22 +88,15 @@ describe('AuthService', () => {
         );
         jwtService = module.get(JwtService);
 
-        // Location is still tenant-scoped until tenancy goes.
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, `${P}-other`);
         location = await locationRepo.save({
             name: `${P}-location`,
             businessId: business.id,
-            tenant,
         } as Location);
         otherLocation = await locationRepo.save({
             name: `${P}-other-location`,
             businessId: otherBusiness.id,
-            tenant,
         } as Location);
         role = await roleRepo.save({ name: `${P}-role` } as Role);
 
@@ -123,7 +112,6 @@ describe('AuthService', () => {
         await roleRepo.delete(role.id);
         await locationRepo.delete([location.id, otherLocation.id]);
         await businessRepo.delete([business.id, otherBusiness.id]);
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -136,31 +124,33 @@ describe('AuthService', () => {
     });
 
     it('signs in by username alone and issues a JWT', async () => {
-        const result = await service.signIn(
-            loginName,
-            loginPassword,
-            tenant.id,
-        );
+        const result = await service.signIn(loginName, loginPassword);
 
         expect(result.access_token).not.toBeNull();
         const payload = decode(result.access_token) as Record<string, unknown>;
         expect(payload.sub).toBe(loginUser.id);
-        expect(payload.tenantId).toBe(tenant.id);
         expect(payload.isOwner).toBe(false);
         expect(payload.locations).toEqual([]);
-        expect(payload.roles).toBeUndefined();
-        expect(payload.features).toBeUndefined();
+        // Only user id, owner flag and location roles (plus the JWT's own
+        // iat/exp), and nothing else.
+        expect(Object.keys(payload).sort()).toEqual([
+            'exp',
+            'iat',
+            'isOwner',
+            'locations',
+            'sub',
+        ]);
     });
 
     it('should fail sign in (incorrect password)', async () => {
         await expect(
-            service.signIn(loginName, 'wrongPassword', tenant.id),
+            service.signIn(loginName, 'wrongPassword'),
         ).rejects.toThrow(UnauthorizedException);
     });
 
     it('should fail sign in (no user)', async () => {
         await expect(
-            service.signIn(`${P}-nonExistingUser`, 'wrongPassword', tenant.id),
+            service.signIn(`${P}-nonExistingUser`, 'wrongPassword'),
         ).rejects.toThrow(UnauthorizedException);
     });
 
@@ -168,11 +158,7 @@ describe('AuthService', () => {
         const user = await createUser(`${P}-roleUser`, 'rolePassword');
         await assign(user, location, [role]);
 
-        const result = await service.signIn(
-            user.name,
-            'rolePassword',
-            tenant.id,
-        );
+        const result = await service.signIn(user.name, 'rolePassword');
         const payload = decode(result.access_token) as Record<string, unknown>;
 
         expect(payload.locations).toEqual([
@@ -188,11 +174,7 @@ describe('AuthService', () => {
         const here = await assign(user, location, [role]);
         const there = await assign(user, otherLocation, [role]);
 
-        const result = await service.signIn(
-            user.name,
-            'twoBizPassword',
-            tenant.id,
-        );
+        const result = await service.signIn(user.name, 'twoBizPassword');
         const payload = decode(result.access_token);
 
         expect(

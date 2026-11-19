@@ -111,9 +111,7 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
         );
         ({
             locations: [location],
-        } = await module
-            .get(LocationTestUtil)
-            .seedLocations(P, undefined, 1, business));
+        } = await module.get(LocationTestUtil).seedLocations(P, 1, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,

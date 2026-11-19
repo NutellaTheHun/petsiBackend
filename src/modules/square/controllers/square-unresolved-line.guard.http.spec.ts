@@ -67,7 +67,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
         ({
             business,
             locations: [location, otherLocation],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
+        } = await module.get(LocationTestUtil).seedLocations(P, 2));
         connection = await module
             .get(SquareTestUtil)
             .seedConnection(P, business);

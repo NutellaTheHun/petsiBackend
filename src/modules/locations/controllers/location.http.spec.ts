@@ -8,7 +8,6 @@ import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { Location } from '../entities/location.entity';
 import { LocationTestUtil } from '../utils/location-test.util';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
@@ -18,22 +17,18 @@ const P = `t${Date.now()}`;
 describe('location controller (HTTP)', () => {
     let app: INestApplication;
     let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
     let business: Business;
     let locations: Location[];
     let currentUser: TestUser | undefined;
 
     const owner = (): TestUser => ({
-        tenantId: tenant.id,
         isOwner: true,
         locations: [],
     });
     // Admin at a location of the same business, but not the owner.
     const locationAdmin = (): TestUser => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId: locations[0].id, roles: [ROLE_ADMIN] }],
     });
@@ -41,12 +36,11 @@ describe('location controller (HTTP)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getLocationsTestingModule();
         locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
 
-        ({ tenant, business, locations } = await module
+        ({ business, locations } = await module
             .get(LocationTestUtil)
-            .seedLocations(P, undefined, 1));
+            .seedLocations(P, 1));
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -54,8 +48,9 @@ describe('location controller (HTTP)', () => {
     });
 
     afterAll(async () => {
-        // Locations cascade with their tenant; the business goes last
-        await tenantRepo.delete(tenant.id);
+        // Every location in the business (including ones a test created),
+        // then the business (restrict FK)
+        await locationRepo.delete({ businessId: business.id });
         await businessRepo.delete(business.id);
         await app.close();
     });

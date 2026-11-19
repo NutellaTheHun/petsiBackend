@@ -14,7 +14,6 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
@@ -29,10 +28,7 @@ describe('inventory area controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: InventoryAreaController;
     let areaRepo: Repository<InventoryArea>;
-    let tenantRepo: Repository<Tenant>;
     let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let location: Location;
     let otherLocation: Location;
     let areas: InventoryArea[];
@@ -51,15 +47,13 @@ describe('inventory area controller', () => {
             InventoryAreaController,
         );
         areaRepo = module.get(getRepositoryToken(InventoryArea));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
         ({
-            tenant,
             locations: [location, otherLocation],
-        } = await locationTestUtil.seedLocations(P, undefined, 2));
+        } = await locationTestUtil.seedLocations(P, 2));
         requestContext.setContext(staffAtLocationContext());
 
         ({ areas } = await testingUtil.seedAreas(P, location.id));
@@ -74,7 +68,7 @@ describe('inventory area controller', () => {
             ...areas.map((a) => a.id),
             ...otherLocationAreas.map((a) => a.id),
         ]);
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
     });
 
     beforeEach(() => {

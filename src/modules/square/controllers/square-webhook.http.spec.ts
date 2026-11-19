@@ -218,7 +218,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, undefined, 1, business));
+        } = await locationUtil.seedLocations(P, 1, business));
 
         large = await sizeRepo.save({
             businessId: business.id,

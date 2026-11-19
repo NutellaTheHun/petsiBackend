@@ -16,7 +16,6 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateSettingDto } from '../dto/create-setting.dto';
 import { UpdateSettingDto } from '../dto/update-setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
@@ -52,11 +51,8 @@ describe('SettingsService', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let settingRepo: Repository<Setting>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let businessA: Business;
     let businessB: Business;
     let locationA: Location;
@@ -98,7 +94,6 @@ describe('SettingsService', () => {
         service = module.get<TestableSettingsService>(SettingsService);
         dataSource = module.get(DataSource);
         settingRepo = module.get(getRepositoryToken(Setting));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
@@ -110,23 +105,19 @@ describe('SettingsService', () => {
         businessA = await seedBusiness(businessRepo, P, 'business-a');
         businessB = await seedBusiness(businessRepo, P, 'business-b');
         ({
-            tenant,
             locations: [locationA],
-        } = await locationTestUtil.seedLocations(P, undefined, 1, businessA));
+        } = await locationTestUtil.seedLocations(P, 1, businessA));
         ({
             locations: [locationB],
-        } = await locationTestUtil.seedLocations(
-            `${P}-b`,
-            tenant,
-            1,
-            businessB,
-        ));
+        } = await locationTestUtil.seedLocations(`${P}-b`, 1, businessB));
     });
 
     afterAll(async () => {
         await settingRepo.delete({ businessId: businessA.id });
         await settingRepo.delete({ businessId: businessB.id });
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.manager
+            .getRepository(Location)
+            .delete([locationA.id, locationB.id]);
         await businessRepo.delete([businessA.id, businessB.id]);
     });
 

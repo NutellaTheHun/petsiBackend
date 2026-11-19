@@ -12,8 +12,6 @@ import { RequestContextModule } from '../../request-context/request-context.modu
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { RoleModule } from '../../roles/role.module';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { User } from '../../users/entities/user.entities';
 import { UserModule } from '../../users/user.module';
 import { AuthModule } from '../auth.module';
@@ -25,20 +23,8 @@ export async function getAuthTestingModule(): Promise<TestingModule> {
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
 
-            TypeORMPostgresTestingModule([
-                User,
-                Role,
-                UserLocation,
-                Location,
-                Tenant,
-            ]),
-            TypeOrmModule.forFeature([
-                User,
-                Role,
-                UserLocation,
-                Location,
-                Tenant,
-            ]),
+            TypeORMPostgresTestingModule([User, Role, UserLocation, Location]),
+            TypeOrmModule.forFeature([User, Role, UserLocation, Location]),
 
             JwtModule.registerAsync({
                 imports: [ConfigModule],
@@ -62,7 +48,6 @@ export async function getAuthTestingModule(): Promise<TestingModule> {
             UserModule,
             RoleModule,
             LocationsModule,
-            TenantsModule,
         ],
 
         controllers: [AuthController],

@@ -10,7 +10,6 @@ import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { EffectiveSettingDto } from '../dto/effective-setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
 import { SettingTestUtil } from '../utils/setting-test.util';
@@ -21,12 +20,9 @@ const P = `t${Date.now()}`;
 describe('settings controller (owner guard and location scope)', () => {
     let app: INestApplication;
     let settingRepo: Repository<Setting>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let testingUtil: SettingTestUtil;
     let testCtx: DatabaseTestContext;
-
-    let tenant: Tenant;
     let business: Business;
     let locationA: Location;
     let locationB: Location;
@@ -43,17 +39,13 @@ describe('settings controller (owner guard and location scope)', () => {
     beforeAll(async () => {
         const module: TestingModule = await getSettingsTestingModule();
         settingRepo = module.get(getRepositoryToken(Setting));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         testingUtil = module.get(SettingTestUtil);
 
         business = await seedBusiness(businessRepo, P);
         ({
-            tenant,
             locations: [locationA, locationB],
-        } = await module
-            .get(LocationTestUtil)
-            .seedLocations(P, undefined, 2, business));
+        } = await module.get(LocationTestUtil).seedLocations(P, 2, business));
 
         // app.init() runs SettingsService.onApplicationBootstrap, which
         // inserts any missing global defaults.
@@ -64,7 +56,9 @@ describe('settings controller (owner guard and location scope)', () => {
 
     afterAll(async () => {
         await settingRepo.delete({ businessId: business.id });
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.manager
+            .getRepository(Location)
+            .delete([locationA.id, locationB.id]);
         await businessRepo.delete(business.id);
         await app.close();
     });

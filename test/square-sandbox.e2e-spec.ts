@@ -6,7 +6,6 @@ import { Location } from '../src/modules/locations/entities/location.entity';
 import { LocationTestUtil } from '../src/modules/locations/utils/location-test.util';
 import { Order } from '../src/modules/orders/entities/order.entity';
 import { Business } from '../src/modules/businesses/entities/business.entity';
-import { Tenant } from '../src/modules/tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../src/modules/square/client/square-client.factory';
 import { SquareConnection } from '../src/modules/square/entities/square-connection.entity';
 import { SquareLocationLink } from '../src/modules/square/entities/square-location-link.entity';
@@ -74,10 +73,8 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
     let orderLinkRepo: Repository<SquareOrderLink>;
     let orderRepo: Repository<Order>;
     let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
     let business: Business;
     let location: Location;
     let connection: SquareConnection;
@@ -100,18 +97,16 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
         orderLinkRepo = module.get(getRepositoryToken(SquareOrderLink));
         orderRepo = module.get(getRepositoryToken(Order));
         locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
 
         const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
         ({
             business,
             locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
+        } = await locationUtil.seedLocations(P, 1));
 
         // The merchant id is a placeholder: it's unique, the real one may
-        // already be connected to a dev tenant, and calls only use the token
+        // already be connected to a dev business, and calls only use the token
         connection = await module
             .get(SquareTestUtil)
             .seedConnection(P, business, {
@@ -122,14 +117,14 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
     });
 
     afterAll(async () => {
-        if (tenant) {
+        if (business) {
             await orderRepo.delete({ locationId: location.id });
             // Every Square row cascades with its connection
             if (connection) {
                 await connectionRepo.delete(connection.id);
             }
-            await locationRepo.delete({ id: location.id });
-            await tenantRepo.delete(tenant.id);
+            // The seeded location and any the import created
+            await locationRepo.delete({ businessId: business.id });
             await businessRepo.delete(business.id);
         }
         await module?.close();

@@ -10,8 +10,6 @@ import { UserLocation } from '../../locations/entities/user-location.entity';
 import { LocationsModule } from '../../locations/locations.module';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { User } from '../../users/entities/user.entities';
 import { UserModule } from '../../users/user.module';
 import { RoleController } from '../controllers/role.controller';
@@ -27,24 +25,11 @@ export async function getRoleTestingModule(opts?: {
     return await Test.createTestingModule({
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
-            TypeORMPostgresTestingModule([
-                User,
-                Role,
-                UserLocation,
-                Location,
-                Tenant,
-            ]),
-            TypeOrmModule.forFeature([
-                User,
-                Role,
-                UserLocation,
-                Location,
-                Tenant,
-            ]),
+            TypeORMPostgresTestingModule([User, Role, UserLocation, Location]),
+            TypeOrmModule.forFeature([User, Role, UserLocation, Location]),
             UserModule,
             RoleModule,
             LocationsModule,
-            TenantsModule,
             RequestContextModule,
             CacheModule.register(),
             LoggerModule.forRoot({

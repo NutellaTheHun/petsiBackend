@@ -1,5 +1,5 @@
 import { CacheModule } from '@nestjs/cache-manager';
-import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
+import { MiddlewareConsumer, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -11,7 +11,6 @@ import { globalGuardProviders, throttlerOptions } from './app.setup';
 import { ExceptionsModule } from './common/exceptions/exceptions.module';
 import { pinoHttpRequestIdOptions } from './common/middleware/request-id';
 import { RequestIdMiddleware } from './common/middleware/RequestIdMiddleware';
-import { TenantResolutionMiddleware } from './common/middleware/TenantResolutionMiddleware';
 import { selectTypeOrmModule } from './infrastructure/database/typeorm/typeorm.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BusinessesModule } from './modules/businesses/businesses.module';
@@ -29,11 +28,7 @@ import { RoleModule } from './modules/roles/role.module';
 import { SeedModule } from './modules/seed/seed.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SquareModule } from './modules/square/square.module';
-import { SQUARE_OAUTH_CALLBACK_PATH } from './modules/square/controllers/square-oauth-callback.controller';
-import { SQUARE_WEBHOOK_PATH } from './modules/square/controllers/square-webhook.controller';
 import { TemplatesModule } from './modules/templates/templates.module';
-import { TenantProvisioningModule } from './modules/tenant-provisioning/tenant-provisioning.module';
-import { TenantsModule } from './modules/tenants/tenants.module';
 import { UserModule } from './modules/users/user.module';
 
 @Module({
@@ -88,10 +83,8 @@ import { UserModule } from './modules/users/user.module';
         RoleModule,
         DynamicPropertiesModule,
         ReportsModule,
-        TenantsModule,
         BusinessesModule,
         LocationsModule,
-        TenantProvisioningModule,
         SettingsModule,
         SquareModule,
     ],
@@ -103,16 +96,6 @@ import { UserModule } from './modules/users/user.module';
 export class AppModule {
     configure(consumer: MiddlewareConsumer) {
         consumer.apply(RequestIdMiddleware).forRoutes('*');
-        consumer
-            .apply(TenantResolutionMiddleware)
-            // App-level Square URLs, shared by every tenant: the webhook takes
-            // the tenant from the event's merchant id, the OAuth callback from
-            // its signed state, never from the host.
-            .exclude(
-                { path: SQUARE_WEBHOOK_PATH, method: RequestMethod.POST },
-                { path: SQUARE_OAUTH_CALLBACK_PATH, method: RequestMethod.GET },
-            )
-            .forRoutes('*');
     }
     constructor(private dataSource: DataSource) {}
 }

@@ -16,7 +16,6 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
 import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
 import { CreateOrderMenuItemDto } from '../dto/order-menu-item/create-order-menu-item.dto';
@@ -55,7 +54,6 @@ describe('order same-business edges', () => {
     let containerItemValidator: OrderContainerItemValidator;
 
     let businessRepo: Repository<Business>;
-    let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
     let categoryRepo: Repository<OrderCategory>;
     let sizeRepo: Repository<MenuItemSize>;
@@ -66,7 +64,6 @@ describe('order same-business edges', () => {
 
     let cakeShop: Business;
     let petsi: Business;
-    let tenant: Tenant;
     let cakeLocation: Location;
     let cake: CatalogFixture;
     let foreign: CatalogFixture;
@@ -159,7 +156,6 @@ describe('order same-business edges', () => {
         containerItemValidator = module.get(OrderContainerItemValidator);
 
         businessRepo = module.get(getRepositoryToken(Business));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
@@ -170,15 +166,11 @@ describe('order same-business edges', () => {
 
         cakeShop = await seedBusiness(businessRepo, P, 'cake-shop');
         petsi = await seedBusiness(businessRepo, P, 'petsi');
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
+
         cakeLocation = await seedLocation(
             locationRepo,
             P,
             cakeShop,
-            tenant,
             'cake-location',
         );
         cake = await seedCatalog(cakeShop.id, 'cake');
@@ -189,7 +181,6 @@ describe('order same-business edges', () => {
         await deleteCatalog(foreign);
         await deleteCatalog(cake);
         await locationRepo.delete(cakeLocation.id);
-        await tenantRepo.delete(tenant.id);
         await businessRepo.delete([petsi.id, cakeShop.id]);
     });
 

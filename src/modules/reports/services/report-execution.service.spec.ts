@@ -21,7 +21,6 @@ import {
     ROLE_MANAGER,
     ROLE_STAFF,
 } from '../../roles/utils/constants';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import {
     ReportDefinition,
     ReportVisibility,
@@ -85,9 +84,6 @@ describe('ReportExecutionService', () => {
     let menuItemCategoryRepo: Repository<MenuItemCategory>;
     let testContextService: TestRequestContextService;
     let testCtx: DatabaseTestContext;
-    let tenantRepo: Repository<Tenant>;
-
-    let tenant: Tenant;
     let business: Business;
     let menuItem: MenuItem;
     let menuItem2: MenuItem;
@@ -109,15 +105,10 @@ describe('ReportExecutionService', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         testContextService = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
         // Order/OrderMenuItem/OrderContainerItem are location-bound (NOT
         // NULL locationId) but ReportExecutionService queries them
         // unscoped (see reports/CLAUDE.md) — no real Location row is
@@ -212,7 +203,6 @@ describe('ReportExecutionService', () => {
         await menuItemRepo.delete([menuItem.id, menuItem2.id]);
         await menuItemSizeRepo.delete(menuItemSize.id);
         await menuItemCategoryRepo.delete(menuItemCategory.id);
-        await tenantRepo.delete(tenant.id);
         await menuItemSizeRepo.manager
             .getRepository(Business)
             .delete(business.id);
@@ -723,15 +713,9 @@ describe('ReportExecutionService', () => {
             locationRepo = orderRepo.manager.getRepository(Location);
             const businessRepo = orderRepo.manager.getRepository(Business);
             businessB = await seedBusiness(businessRepo, P, 'business-b');
-            locA1 = await seedLocation(locationRepo, P, business, tenant, 'a1');
-            locA2 = await seedLocation(locationRepo, P, business, tenant, 'a2');
-            locB1 = await seedLocation(
-                locationRepo,
-                P,
-                businessB,
-                tenant,
-                'b1',
-            );
+            locA1 = await seedLocation(locationRepo, P, business, 'a1');
+            locA2 = await seedLocation(locationRepo, P, business, 'a2');
+            locB1 = await seedLocation(locationRepo, P, businessB, 'b1');
             menuItemB = await menuItemRepo.save({
                 name: `${P}-b-cake`,
                 businessId: businessB.id,

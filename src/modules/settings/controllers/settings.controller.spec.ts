@@ -15,7 +15,6 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateSettingDto } from '../dto/create-setting.dto';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 import { SettingsController } from './settings.controller';
@@ -24,11 +23,8 @@ const P = `t${Date.now()}`;
 
 describe('settings controller', () => {
     let controller: SettingsController;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
     let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let business: Business;
     let locationA: Location;
     let locationB: Location;
@@ -36,7 +32,6 @@ describe('settings controller', () => {
     beforeAll(async () => {
         const module: TestingModule = await getSettingsTestingModule();
         controller = module.get<SettingsController>(SettingsController);
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
@@ -44,15 +39,14 @@ describe('settings controller', () => {
 
         business = await seedBusiness(businessRepo, P);
         ({
-            tenant,
             locations: [locationA, locationB],
-        } = await module
-            .get(LocationTestUtil)
-            .seedLocations(P, undefined, 2, business));
+        } = await module.get(LocationTestUtil).seedLocations(P, 2, business));
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
+        await businessRepo.manager
+            .getRepository(Location)
+            .delete([locationA.id, locationB.id]);
         await businessRepo.delete(business.id);
     });
 

@@ -6,6 +6,7 @@ import { Repository } from 'typeorm';
 import { UserLocation } from '../../locations/entities/user-location.entity';
 import { User } from '../../users/entities/user.entities';
 import { isPassHashMatch } from '../utils/hash';
+import { JwtPayload } from '../utils/jwt-payload';
 
 @Injectable()
 export class AuthService {
@@ -21,12 +22,8 @@ export class AuthService {
     async signIn(
         username: string,
         rawPass: string,
-        tenantId: number,
     ): Promise<{ access_token: string; roles: string[] }> {
-        // Usernames are global, so the name alone finds the user. `tenantId`
-        // (the request's subdomain tenant) only feeds the token claim that
-        // the still tenant-scoped `LocationService` reads; both go with
-        // tenancy.
+        // Usernames are globally unique, so the name alone finds the user.
         const user = await this.userRepo.findOne({
             where: { name: username },
         });
@@ -51,10 +48,8 @@ export class AuthService {
         }));
         const roleNames = [...new Set(locations.flatMap((l) => l.roles))];
 
-        const payload = {
+        const payload: JwtPayload = {
             sub: user.id,
-            username: user.name,
-            tenantId,
             isOwner: user.isOwner,
             locations,
         };

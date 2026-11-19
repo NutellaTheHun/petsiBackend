@@ -27,7 +27,7 @@ export type ExceptionFilterLogger = Pick<
     'debug' | 'info' | 'warn' | 'error'
 >;
 
-/** The subset of `RequestContextService` the filter reads user/tenant ids from. */
+/** The subset of `RequestContextService` the filter reads the user id from. */
 export type ExceptionFilterRequestContext = Pick<RequestContextService, 'get'>;
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -267,7 +267,6 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
                 (request.route as { path?: string } | undefined)?.path ??
                 request.path,
             userId: this.requestContext.get<number>('userId'),
-            tenantId: this.requestContext.get<number>('tenantId'),
         };
     }
 }

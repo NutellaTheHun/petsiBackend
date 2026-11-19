@@ -19,7 +19,6 @@ export function runAsSquareSystemWriter<T>(
             isOwner: true,
             userId: opts.actorUserId,
             locations: undefined,
-            roles: undefined,
             revisionActorType:
                 opts.actorUserId == null ? 'square_webhook' : undefined,
             squareSystemWriter: true,

@@ -9,7 +9,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
 import { Location } from '../entities/location.entity';
@@ -24,10 +23,8 @@ describe('location validator', () => {
 
     let validator: LocationValidator;
     let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
     let business: Business;
     let otherBusiness: Business;
     let locations: Location[];
@@ -37,16 +34,14 @@ describe('location validator', () => {
         testingUtil = module.get<LocationTestUtil>(LocationTestUtil);
         validator = module.get<LocationValidator>(LocationValidator);
         locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
 
-        ({ tenant, business, locations } = await testingUtil.seedLocations(P));
+        ({ business, locations } = await testingUtil.seedLocations(P));
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
     });
 
     afterAll(async () => {
         await locationRepo.delete(locations.map((l) => l.id));
-        await tenantRepo.delete(tenant.id);
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
 

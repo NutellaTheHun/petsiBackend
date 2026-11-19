@@ -38,6 +38,6 @@ Both keys stay in `runtimeParams`, so a definition's param filter can also refer
 
 **Aggregate column labels become raw row keys.** Aggregate results are mapped from `__agg_N` keys to the `agg.label` string. If two aggregates share the same label, the second overwrites the first. Ensure labels are unique within a section's `aggregates` array.
 
-**Report definitions are global.** `ReportDefinition` has no tenant or business column: every definition is visible app-wide (subject only to `visibility`), and which rows a run reads is decided by the run's scope, not the definition. `ReportDefinitionService` predates the `ServiceBase` hierarchy (bespoke CRUD, no validator/builder/cache) and isn't on it; `findOne` and `ReportExecutionService.execute` 404 only on a missing id.
+**Report definitions are global.** `ReportDefinition` has no business column: every definition is visible app-wide (subject only to `visibility`), and which rows a run reads is decided by the run's scope, not the definition. `ReportDefinitionService` predates the `ServiceBase` hierarchy (bespoke CRUD, no validator/builder/cache) and isn't on it; `findOne` and `ReportExecutionService.execute` 404 only on a missing id.
 
 ## Gotchas

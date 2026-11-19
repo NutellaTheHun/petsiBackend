@@ -190,7 +190,7 @@ describe('SquareOrderIngestService', () => {
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, undefined, 1, business));
+        } = await locationUtil.seedLocations(P, 1, business));
         [squareCategory, otherCategory] = await categoryRepo.save([
             { businessId: business.id, name: `${P} Square` },
             { businessId: business.id, name: `${P} Catering` },
@@ -498,7 +498,7 @@ describe('SquareOrderIngestService', () => {
                 locations: [otherLocation],
             } = await module
                 .get(LocationTestUtil)
-                .seedLocations(`${P}-other`, undefined, 1, otherBusiness);
+                .seedLocations(`${P}-other`, 1, otherBusiness);
             const otherSize = await sizeRepo.save({
                 businessId: otherBusiness.id,
                 name: `${P} Other Large`,

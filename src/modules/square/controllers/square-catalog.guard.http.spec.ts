@@ -58,11 +58,11 @@ describe('square catalog controller (access + wiring)', () => {
         ({
             business,
             locations: [location],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
+        } = await locationTestUtil.seedLocations(P, 1));
         ({
             business: otherBusiness,
             locations: [otherLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
+        } = await locationTestUtil.seedLocations(`${P}-other`, 1));
         const squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P, business);
         otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);

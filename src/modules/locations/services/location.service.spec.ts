@@ -4,10 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { Business } from '../../businesses/entities/business.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
 import { Location } from '../entities/location.entity';
@@ -41,15 +38,12 @@ describe('Location Service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let businessRepo: Repository<Business>;
 
-    let tenant: Tenant;
     let business: Business;
     let otherBusiness: Business;
     let locations: Location[];
-    let otherTenant: Tenant;
-    let otherTenantLocations: Location[];
+    let otherBusinessLocations: Location[];
 
     beforeAll(async () => {
         const module: TestingModule = await getLocationsTestingModule({
@@ -59,26 +53,17 @@ describe('Location Service', () => {
         locationService = module.get<TestableLocationService>(LocationService);
         dataSource = module.get(DataSource);
         locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         businessRepo = module.get(getRepositoryToken(Business));
 
-        ({ tenant, business, locations } =
-            await locationTestUtil.seedLocations(P));
-        ({
-            tenant: otherTenant,
-            business: otherBusiness,
-            locations: otherTenantLocations,
-        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
-        module
-            .get<TestRequestContextService>(RequestContextService)
-            .setContext({ tenantId: tenant.id });
+        ({ business, locations } = await locationTestUtil.seedLocations(P));
+        ({ business: otherBusiness, locations: otherBusinessLocations } =
+            await locationTestUtil.seedLocations(`${P}-other`, 1));
     });
 
     afterAll(async () => {
         await locationRepo.delete(
-            [...locations, ...otherTenantLocations].map((l) => l.id),
+            [...locations, ...otherBusinessLocations].map((l) => l.id),
         );
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
@@ -145,38 +130,54 @@ describe('Location Service', () => {
     });
 
     it('should find seeded location in findAll results', async () => {
-        const result = await locationService.findAll();
+        const result = await locationService.findAll({
+            businessId: business.id,
+        });
         const found = result.items.find((l) => l.id === locations[0].id);
         expect(found).toBeDefined();
     });
 
     it('should find one location with relations', async () => {
         const result = await locationService.findOne(locations[0].id, [
-            'tenant',
+            'business',
         ]);
         expect(result.id).toEqual(locations[0].id);
-        expect(result.tenant.id).toEqual(tenant.id);
+        expect(result.business?.id).toEqual(business.id);
     });
 
-    describe('tenant scoping', () => {
-        it("findAll excludes another tenant's locations", async () => {
+    describe('locations are global', () => {
+        it("findAll lists every business's locations", async () => {
             const result = await locationService.findAll({ limit: 1000 });
+            const ids = result.items.map((l) => l.id);
+            expect(ids).toEqual(
+                expect.arrayContaining(
+                    [...locations, ...otherBusinessLocations].map((l) => l.id),
+                ),
+            );
+        });
+
+        it('findAll with a business filter lists only that business', async () => {
+            const result = await locationService.findAll({
+                limit: 1000,
+                businessId: business.id,
+            });
             const ids = result.items.map((l) => l.id);
             expect(ids).toEqual(
                 expect.arrayContaining(locations.map((l) => l.id)),
             );
-            expect(ids).not.toContain(otherTenantLocations[0].id);
+            expect(ids).not.toContain(otherBusinessLocations[0].id);
         });
 
-        it("findOne throws NotFoundException for another tenant's location", async () => {
-            await expect(
-                locationService.findOne(otherTenantLocations[0].id),
-            ).rejects.toThrow(NotFoundException);
+        it("findOne finds another business's location", async () => {
+            const result = await locationService.findOne(
+                otherBusinessLocations[0].id,
+            );
+            expect(result.businessId).toBe(otherBusiness.id);
         });
 
-        it("createEntity stamps the caller's tenant", async () => {
+        it('createEntity saves the business from the DTO', async () => {
             const dto = plainToInstance(CreateLocationDto, {
-                name: `${P}-location-stamped`,
+                name: `${P}-location-created`,
                 businessId: business.id,
             });
             let created!: Location;
@@ -189,7 +190,7 @@ describe('Location Service', () => {
             testCtx.addCleanupFunction(async () => {
                 await locationRepo.delete(created.id);
             });
-            expect(created.tenantId).toBe(tenant.id);
+            expect(created.businessId).toBe(business.id);
         });
     });
 
@@ -211,18 +212,14 @@ describe('Location Service', () => {
         });
 
         it('skips updateEntity when nothing changed', async () => {
-            const location = await locationService.findOne(locations[0].id, [
-                'tenant',
-            ]);
+            const location = await locationService.findOne(locations[0].id);
             const dto = locationToUpdateDto(location);
             await locationService.update(location.id, dto);
             expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {
-            const location = await locationService.findOne(locations[1].id, [
-                'tenant',
-            ]);
+            const location = await locationService.findOne(locations[1].id);
             const dto = locationToUpdateDto(location, {
                 name: `${P}-location-renamed`,
             });

@@ -32,7 +32,7 @@ export class UserLocationTestUtil {
     }> {
         const {
             locations: [location, otherLocation],
-        } = await this.locationTestUtil.seedLocations(P, undefined, 2);
+        } = await this.locationTestUtil.seedLocations(P, 2);
         const { users } = await this.userTestUtil.seedUsers(P);
         const { roles } = await this.roleTestUtil.seedRoles(P);
 

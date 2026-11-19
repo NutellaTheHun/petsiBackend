@@ -8,7 +8,7 @@ describe('LocationChangeDetector', () => {
     const baseEntity = (): Location =>
         ({
             id: 1,
-            tenant: { id: 10 },
+            businessId: 10,
             name: 'Downtown',
             address: '1 Main St',
             phoneNumber: '555-000-0000',

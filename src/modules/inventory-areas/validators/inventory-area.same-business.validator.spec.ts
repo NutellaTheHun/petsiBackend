@@ -14,7 +14,6 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { seedLocation } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
 import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
 import { CreateInventoryAreaItemDto } from '../dto/inventory-area-item/create-inventory-area-item.dto';
@@ -44,7 +43,6 @@ describe('inventory area same-business edge', () => {
     let itemValidator: InventoryAreaItemValidator;
 
     let businessRepo: Repository<Business>;
-    let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
     let areaRepo: Repository<InventoryArea>;
     let countRepo: Repository<InventoryAreaCount>;
@@ -54,7 +52,6 @@ describe('inventory area same-business edge', () => {
 
     let cakeShop: Business;
     let petsi: Business;
-    let tenant: Tenant;
     let cakeLocation: Location;
     let cakeArea: InventoryArea;
     let cakeCount: InventoryAreaCount;
@@ -102,7 +99,6 @@ describe('inventory area same-business edge', () => {
         itemValidator = module.get(InventoryAreaItemValidator);
 
         businessRepo = module.get(getRepositoryToken(Business));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
         areaRepo = module.get(getRepositoryToken(InventoryArea));
         countRepo = module.get(getRepositoryToken(InventoryAreaCount));
@@ -112,15 +108,11 @@ describe('inventory area same-business edge', () => {
 
         cakeShop = await seedBusiness(businessRepo, P, 'cake-shop');
         petsi = await seedBusiness(businessRepo, P, 'petsi');
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
+
         cakeLocation = await seedLocation(
             locationRepo,
             P,
             cakeShop,
-            tenant,
             'cake-location',
         );
         cakeArea = await areaRepo.save({
@@ -141,7 +133,6 @@ describe('inventory area same-business edge', () => {
         await countRepo.delete(cakeCount.id);
         await areaRepo.delete(cakeArea.id);
         await locationRepo.delete(cakeLocation.id);
-        await tenantRepo.delete(tenant.id);
         await businessRepo.delete([petsi.id, cakeShop.id]);
     });
 

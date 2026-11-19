@@ -5,7 +5,7 @@ last_reviewed: 2026-11-16
 
 ## Overview
 
-One entity, `Setting`: a named configuration value. A row with `businessId: null` is the **global default** for its `name`. A row with a `businessId` is that business's **override** (nullable FK to `Business`, `onDelete: 'RESTRICT'`). There is no location layer and no tenant. The keys and their value types live in `SETTING_KEY_REGISTRY` (`utils/setting-key.registry.ts`): `defaultTimezone`, `taxRate`, `orderNumberPrefix`. `value` is always stored as text and goes through `serializeSettingValue`/`deserializeSettingValue` only.
+One entity, `Setting`: a named configuration value. A row with `businessId: null` is the **global default** for its `name`. A row with a `businessId` is that business's **override** (nullable FK to `Business`, `onDelete: 'RESTRICT'`). There is no location layer. The keys and their value types live in `SETTING_KEY_REGISTRY` (`utils/setting-key.registry.ts`): `defaultTimezone`, `taxRate`, `orderNumberPrefix`. `value` is always stored as text and goes through `serializeSettingValue`/`deserializeSettingValue` only.
 
 `SettingsService` extends plain `ServiceBase`: rows aren't scoped to the caller and the cache scope is the default constant. Effective values resolve **location → its business → that business's override, else the global default**:
 - `getEffectiveSettings(locationId?)` powers `GET /settings/effective?locationId=`. It returns the global defaults with the location's business overrides merged in (`isOverridden: true` where an override applies). It checks the caller's location scope itself (owner, or `locationId` in the request context's `locations`, else `ForbiddenException`). With no `locationId` it returns just the global defaults.
@@ -22,4 +22,4 @@ Routes (`/settings`): `POST`, `PUT :id` and `DELETE :id` are owner-only (`@UseGu
 
 ## Gotchas
 
-- 2026-11-16 — Rows left over from the tenant model (one tenant default per tenant per name) make the `UQ_setting_global_name` index impossible to create, so the test DB's schema sync fails. The test DB's old `setting` rows were deleted once. Production has no `synchronize` and no migrations, so it needs the same cleanup before this schema goes live.
+- 2026-11-16 — Rows left over from the pre-business model (one default per name per old partition) make the `UQ_setting_global_name` index impossible to create, so the test DB's schema sync fails. The test DB's old `setting` rows were deleted once. Production has no `synchronize` and no migrations, so it needs the same cleanup before this schema goes live.

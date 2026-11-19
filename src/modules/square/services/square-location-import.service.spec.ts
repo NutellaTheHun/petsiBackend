@@ -155,7 +155,7 @@ describe('SquareLocationImportService', () => {
         );
         ({
             locations: [location],
-        } = await locationUtil.seedLocations(P, undefined, 1, business));
+        } = await locationUtil.seedLocations(P, 1, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,

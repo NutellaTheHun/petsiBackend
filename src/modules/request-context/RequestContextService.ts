@@ -14,8 +14,6 @@ export const REQUEST_NAMESPACE = 'request';
 export interface RequestContextValues {
     requestId?: string;
     userId?: number;
-    roles?: string[];
-    tenantId?: number;
     isOwner?: boolean;
     locations?: { locationId: number; roles: string[] }[];
     /**

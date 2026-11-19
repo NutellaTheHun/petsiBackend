@@ -8,7 +8,6 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
 import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -41,10 +40,7 @@ describe('Inventory area service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let areaRepo: Repository<InventoryArea>;
-    let tenantRepo: Repository<Tenant>;
     let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let locationA: Location;
     let locationB: Location;
 
@@ -67,15 +63,13 @@ describe('Inventory area service', () => {
             module.get<TestableInventoryAreaService>(InventoryAreaService);
         dataSource = module.get(DataSource);
         areaRepo = module.get(getRepositoryToken(InventoryArea));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
         ({
-            tenant,
             locations: [locationA, locationB],
-        } = await locationTestUtil.seedLocations(P, undefined, 2));
+        } = await locationTestUtil.seedLocations(P, 2));
 
         setNormalContext();
 
@@ -91,7 +85,7 @@ describe('Inventory area service', () => {
             ...areas.map((a) => a.id),
             otherLocationArea.id,
         ]);
-        await tenantRepo.delete(tenant.id);
+        await locationTestUtil.deleteLocations(P, [locationA, locationB]);
     });
 
     beforeEach(() => {

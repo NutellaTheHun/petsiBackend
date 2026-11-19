@@ -14,7 +14,6 @@ import { MenuItemTestingUtil } from '../menu-items/utils/menu-item-testing.util'
 import { OrderTestingUtil } from '../orders/utils/order-testing.util';
 import { RecipeTestUtil } from '../recipes/utils/recipe-test.util';
 import { Role } from '../roles/entities/role.entity';
-import { Tenant } from '../tenants/entities/tenant.entity';
 import { TemplateTestingUtil } from '../templates/utils/template-testing.util';
 import { User } from '../users/entities/user.entities';
 import { UserService } from '../users/services/user.service';
@@ -22,7 +21,6 @@ import { bootstrapOwner } from '../users/utils/bootstrap-owner';
 import { RequestContextService } from '../request-context/RequestContextService';
 
 export interface SeedFixture {
-    tenant: Tenant;
     /** The Petsi Pies location; manager/staff roles are granted here. */
     location: Location;
     /** Petsi Pies, then Cake Shop. */
@@ -40,8 +38,6 @@ export class SeedService {
         private readonly userRepo: Repository<User>,
         @InjectRepository(Role)
         private readonly roleRepo: Repository<Role>,
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
         @InjectRepository(Location)
@@ -61,13 +57,10 @@ export class SeedService {
     ) {}
 
     /**
-     * The two businesses the owner runs and one location in each, all under
-     * one fixture tenant (until tenancy goes). Idempotent: rows are found by
+     * The two businesses the owner runs and one location in each. Idempotent: rows are found by
      * fixed name, so re-running the seed reuses them. `location` is the
      * Petsi Pies one, where the manager and staff accounts get their roles.
      */
-    private static readonly SEED_TENANT_SUBDOMAIN =
-        'seed-service-fixture-tenant';
     public static readonly SEED_BUSINESSES = {
         petsiPies: { business: 'Petsi Pies', location: 'Petsi Pies Downtown' },
         cakeShop: { business: 'Cake Shop', location: 'Cake Shop Main' },
@@ -75,29 +68,16 @@ export class SeedService {
     private seedFixtureLocation?: SeedFixture;
     public async getSeedFixtureLocation(): Promise<SeedFixture> {
         if (!this.seedFixtureLocation) {
-            let tenant = await this.tenantRepo.findOne({
-                where: { subdomain: SeedService.SEED_TENANT_SUBDOMAIN },
-            });
-            if (!tenant) {
-                tenant = await this.tenantRepo.save({
-                    name: 'Seed Service Fixture Tenant',
-                    subdomain: SeedService.SEED_TENANT_SUBDOMAIN,
-                });
-            }
-
             const { petsiPies, cakeShop } = SeedService.SEED_BUSINESSES;
             const petsi = await this.ensureBusinessLocation(
-                tenant,
                 petsiPies.business,
                 petsiPies.location,
             );
             const cake = await this.ensureBusinessLocation(
-                tenant,
                 cakeShop.business,
                 cakeShop.location,
             );
             this.seedFixtureLocation = {
-                tenant,
                 location: petsi.location,
                 businesses: [petsi.business, cake.business],
                 locations: [petsi.location, cake.location],
@@ -107,7 +87,6 @@ export class SeedService {
     }
 
     private async ensureBusinessLocation(
-        tenant: Tenant,
         businessName: string,
         locationName: string,
     ): Promise<{ business: Business; location: Location }> {
@@ -117,7 +96,6 @@ export class SeedService {
                 where: { businessId: business.id, name: locationName },
             })) ??
             (await this.locationRepo.save({
-                tenantId: tenant.id,
                 businessId: business.id,
                 name: locationName,
             }));

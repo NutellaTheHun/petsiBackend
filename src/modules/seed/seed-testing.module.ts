@@ -40,8 +40,6 @@ import { RequestContextModule } from '../request-context/request-context.module'
 import { RequestContextService } from '../request-context/RequestContextService';
 import { Role } from '../roles/entities/role.entity';
 import { RoleModule } from '../roles/role.module';
-import { Tenant } from '../tenants/entities/tenant.entity';
-import { TenantsModule } from '../tenants/tenants.module';
 import { TemplateMenuItem } from '../templates/entities/template-menu-item.entity';
 import { Template } from '../templates/entities/template.entity';
 import { TemplatesModule } from '../templates/templates.module';
@@ -87,7 +85,6 @@ export async function getSeedTestingModule(): Promise<TestingModule> {
 
                 User,
                 Role,
-                Tenant,
                 Location,
                 UserLocation,
             ]),
@@ -125,14 +122,12 @@ export async function getSeedTestingModule(): Promise<TestingModule> {
 
                 User,
                 Role,
-                Tenant,
                 Location,
                 UserLocation,
             ]),
             SeedModule,
             UserModule,
             RoleModule,
-            TenantsModule,
             LocationsModule,
             InventoryAreasModule,
             InventoryItemsModule,

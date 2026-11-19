@@ -1,5 +1,4 @@
 import { Request } from 'express';
-import type { Tenant } from '../../tenants/entities/tenant.entity';
 
 export interface LocationClaim {
     locationId: number;
@@ -13,14 +12,12 @@ export interface LocationClaim {
  */
 export interface JwtPayload {
     sub?: number;
-    username?: string;
-    tenantId?: number;
     isOwner?: boolean;
     locations?: LocationClaim[];
 }
 
 /**
- * An Express request after `TenantResolutionMiddleware` (which sets `tenant`
- * or rejects the request) and `AuthGuard` (which sets `user` on non-public routes) have run.
+ * An Express request after `AuthGuard` has run (it sets `user` on
+ * non-public routes).
  */
-export type AppRequest = Request & { user?: JwtPayload; tenant: Tenant };
+export type AppRequest = Request & { user?: JwtPayload };

@@ -7,18 +7,16 @@ describe('TestRequestContextService', () => {
         service = new TestRequestContextService();
     });
 
-    it('sets and reads back userId/roles via run', () => {
-        service.run(() => {}, { userId: 1, roles: ['admin'] });
+    it('sets and reads back userId via run', () => {
+        service.run(() => {}, { userId: 1 });
         expect(service.get<number>('userId')).toEqual(1);
-        expect(service.get<string[]>('roles')).toEqual(['admin']);
     });
 
-    it('sets and reads back tenantId, isOwner, and locations via setContext', () => {
+    it('sets and reads back isOwner and locations via setContext', () => {
         const locations = [{ locationId: 2, roles: ['manager'] }];
 
-        service.setContext({ tenantId: 5, isOwner: true, locations });
+        service.setContext({ isOwner: true, locations });
 
-        expect(service.get<number>('tenantId')).toEqual(5);
         expect(service.get<boolean>('isOwner')).toEqual(true);
         expect(service.get<typeof locations>('locations')).toEqual(locations);
     });
