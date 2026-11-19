@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { hashPassword } from '../../auth/utils/hash';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -13,7 +13,7 @@ import { UserChangeDetector } from '../utils/change-detectors/user.change-detect
 import { UserValidator } from '../validators/user.validator';
 
 @Injectable()
-export class UserService extends TenantScopedServiceBase<UserEntity> {
+export class UserService extends ServiceBase<UserEntity> {
     constructor(
         @InjectRepository(User)
         userRepo: Repository<User>,
@@ -38,13 +38,13 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
     }
 
     /**
-     * The caller's tenant's user with exactly this name, or null. Unlike
+     * The user with exactly this name, or null. Unlike
      * `findAll({ search })` this is an exact match, for callers that need one
      * specific account (the owner bootstrap). The password is stripped.
      */
     async findByName(name: string): Promise<User | null> {
         const user = await this.entityRepo.findOne({
-            where: { name, tenantId: this.getTenantId() },
+            where: { name },
         });
         if (user) {
             (user as { password?: string }).password = undefined;
@@ -59,7 +59,6 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
         const password = await hashPassword(dto.password);
 
         const result = manager.create(User, {
-            tenantId: this.getTenantId(),
             name: dto.name,
             email: dto.email,
             isOwner: dto.isOwner ?? false,
@@ -69,7 +68,6 @@ export class UserService extends TenantScopedServiceBase<UserEntity> {
 
         return {
             id: result.id,
-            tenantId: result.tenantId,
             name: result.name,
             email: result.email,
             isOwner: result.isOwner,

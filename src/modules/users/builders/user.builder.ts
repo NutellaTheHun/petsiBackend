@@ -63,8 +63,4 @@ export class UserBuilder extends BuilderBase<User> {
     public isOwner(isOwner: boolean): this {
         return this.setPropByVal('isOwner', isOwner);
     }
-
-    public tenantId(tenantId: number): this {
-        return this.setPropByVal('tenantId', tenantId);
-    }
 }

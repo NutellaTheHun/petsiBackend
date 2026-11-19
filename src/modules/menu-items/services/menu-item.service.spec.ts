@@ -49,12 +49,6 @@ class TestableMenuItemService extends MenuItemService {
 
 const P = `t${Date.now()}`;
 
-/**
- * `DynamicPropertyConfig.tenantId` is a bare column (no FK) until configs
- * become global, so the configs here use a placeholder id.
- */
-const CONFIG_TENANT_ID = 1;
-
 describe('menu item service', () => {
     let testingUtil: MenuItemTestingUtil;
     let service: TestableMenuItemService;
@@ -320,7 +314,6 @@ describe('menu item service', () => {
                     holderEntityType: HolderEntityType.MenuItem,
                     propertyName: `${P}-service-spec-filepath`,
                     valueType: ValueType.Filepath,
-                    tenantId: CONFIG_TENANT_ID,
                 }),
             );
             testEntityRefConfig = await configRepo.save(
@@ -329,7 +322,6 @@ describe('menu item service', () => {
                     propertyName: `${P}-service-spec-entity-ref`,
                     valueType: ValueType.EntityReference,
                     valueEntityType: 'menuItem',
-                    tenantId: CONFIG_TENANT_ID,
                 }),
             );
         });
@@ -629,7 +621,6 @@ describe('menu item service – revision history snapshots', () => {
                     holderEntityType: HolderEntityType.MenuItem,
                     propertyName: `${PR}-rev-spec-filepath`,
                     valueType: ValueType.Filepath,
-                    tenantId: CONFIG_TENANT_ID,
                 }),
             );
         });

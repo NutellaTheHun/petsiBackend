@@ -24,7 +24,6 @@ export class UserLocationTestUtil {
     // These do not register cleanup — callers are responsible for deleting by ID.
 
     public async seedUserLocations(P: string = ''): Promise<{
-        tenant: { id: number };
         location: Location;
         otherLocation: Location;
         users: User[];
@@ -32,16 +31,14 @@ export class UserLocationTestUtil {
         userLocations: UserLocation[];
     }> {
         const {
-            tenant,
             locations: [location, otherLocation],
         } = await this.locationTestUtil.seedLocations(P, undefined, 2);
-        const { users } = await this.userTestUtil.seedUsers(P, tenant.id);
-        const { roles } = await this.roleTestUtil.seedRoles(P, tenant.id);
+        const { users } = await this.userTestUtil.seedUsers(P);
+        const { roles } = await this.roleTestUtil.seedRoles(P);
 
         const userLocations: UserLocation[] = [];
         for (let i = 0; i < users.length; i++) {
             const entity = this.userLocationRepo.create({
-                tenantId: tenant.id,
                 locationId: location.id,
                 user: users[i],
                 roles: [roles[i % roles.length]],
@@ -49,6 +46,6 @@ export class UserLocationTestUtil {
             userLocations.push(await this.userLocationRepo.save(entity));
         }
 
-        return { tenant, location, otherLocation, users, roles, userLocations };
+        return { location, otherLocation, users, roles, userLocations };
     }
 }

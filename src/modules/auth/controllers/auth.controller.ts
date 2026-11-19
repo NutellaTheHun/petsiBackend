@@ -39,7 +39,8 @@ export class AuthController {
         @Req() req: AppRequest,
     ): Promise<AuthResponseDto> {
         // Resolved by TenantResolutionMiddleware before this handler runs,
-        // for every route including this @Public() one.
+        // for every route including this @Public() one. Not used to find the
+        // user (usernames are global), only stamped into the token.
         const tenantId = req.tenant.id;
 
         const result = await this.authService.signIn(

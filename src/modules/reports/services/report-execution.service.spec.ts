@@ -123,7 +123,6 @@ describe('ReportExecutionService', () => {
         // unscoped (see reports/CLAUDE.md) — no real Location row is
         // needed here, locationId has no FK constraint.
         testContextService.setContext({
-            tenantId: tenant.id,
             isOwner: true,
             locations: [],
         });
@@ -237,7 +236,6 @@ describe('ReportExecutionService', () => {
             showHeader: true,
             params: [],
             sections,
-            tenantId: tenant.id,
         });
         testCtx.addCleanupFunction(async () => {
             await definitionRepo.delete(defn.id);

@@ -1,18 +1,15 @@
 import { NestFactory } from '@nestjs/core';
-import { DataSource } from 'typeorm';
 import { AppModule } from '../../app.module';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
-import { Tenant } from '../../modules/tenants/entities/tenant.entity';
 import { UserService } from '../../modules/users/services/user.service';
 import { bootstrapOwner } from '../../modules/users/utils/bootstrap-owner';
 
 /**
  * Creates or promotes a user to owner. Safe to re-run.
  *
- *   npm run bootstrapOwner -- --username <name> [--password <pw>] --subdomain <tenant subdomain>
+ *   npm run bootstrapOwner -- --username <name> [--password <pw>]
  *
- * `--password` is needed only when the user doesn't exist yet. `--subdomain`
- * picks the tenant and goes away with tenancy.
+ * `--password` is needed only when the user doesn't exist yet.
  */
 function parseArgs(argv: string[]): Record<string, string> {
     const args: Record<string, string> = {};
@@ -37,22 +34,13 @@ function requireArg(args: Record<string, string>, key: string): string {
 async function runBootstrapOwner() {
     const args = parseArgs(process.argv.slice(2));
     const username = requireArg(args, 'username');
-    const subdomain = requireArg(args, 'subdomain');
 
     const app = await NestFactory.createApplicationContext(AppModule);
     try {
-        const tenant = await app
-            .get(DataSource)
-            .getRepository(Tenant)
-            .findOne({ where: { subdomain } });
-        if (!tenant) {
-            throw new Error(`No tenant with subdomain "${subdomain}".`);
-        }
-
         const { user, outcome } = await bootstrapOwner(
             app.get(UserService),
             app.get(RequestContextService),
-            { username, password: args.password, tenantId: tenant.id },
+            { username, password: args.password },
         );
 
         console.log(`Owner "${user.name}" (id=${user.id}): ${outcome}.`);

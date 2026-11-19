@@ -7,8 +7,6 @@ import { TypeORMPostgresTestingModule } from '../../../infrastructure/database/t
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { UserController } from '../controllers/user.controller';
 import { User } from '../entities/user.entities';
 import { UserService } from '../services/user.service';
@@ -22,10 +20,9 @@ export async function getUserTestingModule(opts?: {
     return await Test.createTestingModule({
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
-            TypeORMPostgresTestingModule([User, Tenant]),
-            TypeOrmModule.forFeature([User, Tenant]),
+            TypeORMPostgresTestingModule([User]),
+            TypeOrmModule.forFeature([User]),
             UserModule,
-            TenantsModule,
             RequestContextModule,
             CacheModule.register(),
             LoggerModule.forRoot({

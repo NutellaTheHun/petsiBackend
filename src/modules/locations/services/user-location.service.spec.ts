@@ -51,19 +51,19 @@ describe('user location service', () => {
     let tenant: Tenant;
     let locationA: Location;
     let locationB: Location;
+    // Location is still tenant-scoped, so each seeded location set brings
+    // its own tenant; only the cleanup touches it.
     let otherTenant: Tenant;
-    let otherTenantLocation: Location;
+    let otherBusinessLocation: Location;
 
     let users: User[];
     let roles: Role[];
 
     let assignments: UserLocation[];
     let otherLocationAssignment: UserLocation;
-    let otherTenantAssignment: UserLocation;
 
     const setNormalContext = () =>
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: false,
             locations: [{ locationId: locationA.id, roles: ['staff'] }],
         });
@@ -89,11 +89,11 @@ describe('user location service', () => {
         } = await locationTestUtil.seedLocations(P, undefined, 2));
         ({
             tenant: otherTenant,
-            locations: [otherTenantLocation],
+            locations: [otherBusinessLocation],
         } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
 
-        ({ users } = await userTestUtil.seedUsers(P, tenant.id));
-        ({ roles } = await roleTestUtil.seedRoles(P, tenant.id));
+        ({ users } = await userTestUtil.seedUsers(P));
+        ({ roles } = await roleTestUtil.seedRoles(P));
 
         setNormalContext();
 
@@ -101,7 +101,6 @@ describe('user location service', () => {
         for (let i = 0; i < 3; i++) {
             assignments.push(
                 await userLocationRepo.save({
-                    tenantId: tenant.id,
                     locationId: locationA.id,
                     user: users[i],
                     roles: [roles[i % roles.length]],
@@ -110,25 +109,9 @@ describe('user location service', () => {
         }
 
         otherLocationAssignment = await userLocationRepo.save({
-            tenantId: tenant.id,
             locationId: locationB.id,
             user: users[3],
             roles: [roles[0]],
-        } as UserLocation);
-
-        const { users: otherTenantUsers } = await userTestUtil.seedUsers(
-            `${P}-other`,
-            otherTenant.id,
-        );
-        const { roles: otherTenantRoles } = await roleTestUtil.seedRoles(
-            `${P}-other`,
-            otherTenant.id,
-        );
-        otherTenantAssignment = await userLocationRepo.save({
-            tenantId: otherTenant.id,
-            locationId: otherTenantLocation.id,
-            user: otherTenantUsers[0],
-            roles: [otherTenantRoles[0]],
         } as UserLocation);
     });
 
@@ -136,8 +119,9 @@ describe('user location service', () => {
         await userLocationRepo.delete([
             ...assignments.map((a) => a.id),
             otherLocationAssignment.id,
-            otherTenantAssignment.id,
         ]);
+        await userTestUtil.deleteUsers(users);
+        await roleTestUtil.deleteRoles(roles);
         await tenantRepo.delete([tenant.id, otherTenant.id]);
     });
 
@@ -163,7 +147,6 @@ describe('user location service', () => {
                 assignment = await service.createEntityForTest(dto, manager);
             });
             expect(assignment.id).toBeDefined();
-            expect(assignment.tenantId).toBe(tenant.id);
             expect(assignment.locationId).toBe(locationA.id);
         });
 
@@ -228,19 +211,16 @@ describe('user location service', () => {
     describe('a user can hold different roles at different locations', () => {
         it('reflects distinct role sets per location for the same user', async () => {
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             });
 
             const atLocationA = await userLocationRepo.save({
-                tenantId: tenant.id,
                 locationId: locationA.id,
                 user: users[0],
                 roles: [roles[0]],
             } as UserLocation);
             const atLocationB = await userLocationRepo.save({
-                tenantId: tenant.id,
                 locationId: locationB.id,
                 user: users[0],
                 roles: [roles[1]],
@@ -271,34 +251,48 @@ describe('user location service', () => {
         });
     });
 
-    describe('tenant/location scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await service.create(
+    describe('global users and roles', () => {
+        it('assigns the same user and role at a location in another business', async () => {
+            requestContext.setContext({ isOwner: true, locations: [] });
+
+            const here = await service.create(
                 plainToInstance(CreateUserLocationDto, {
-                    userId: users[0].id,
+                    userId: users[4].id,
                     locationId: locationA.id,
                     roleIds: [roles[0].id],
                 }),
             );
-            expect(created.tenantId).toBe(tenant.id);
-            await userLocationRepo.delete(created.id);
-        });
+            const there = await service.create(
+                plainToInstance(CreateUserLocationDto, {
+                    userId: users[4].id,
+                    locationId: otherBusinessLocation.id,
+                    roleIds: [roles[0].id],
+                }),
+            );
+            testCtx.addCleanupFunction(async () => {
+                await userLocationRepo.delete([here.id, there.id]);
+            });
 
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                service.findOne(otherTenantAssignment.id),
-            ).rejects.toThrow(NotFoundException);
+            const rows = await userLocationRepo.find({
+                where: { user: { id: users[4].id } },
+                relations: ['roles'],
+            });
+            expect(rows.map((a) => a.locationId).sort()).toEqual(
+                [locationA.id, otherBusinessLocation.id].sort(),
+            );
+            expect(rows.every((a) => a.roles[0].id === roles[0].id)).toBe(true);
         });
+    });
 
+    describe('location scoping', () => {
         it('findOne throws NotFoundException for an id at a location the caller is not assigned to', async () => {
             await expect(
                 service.findOne(otherLocationAssignment.id),
             ).rejects.toThrow(NotFoundException);
         });
 
-        it('isOwner bypasses location authorization within the same tenant', async () => {
+        it('isOwner bypasses location authorization', async () => {
             requestContext.setContext({
-                tenantId: tenant.id,
                 isOwner: true,
                 locations: [],
             });

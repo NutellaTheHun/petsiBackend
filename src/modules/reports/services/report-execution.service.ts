@@ -83,10 +83,7 @@ export class ReportExecutionService {
         const definition = await this.definitionRepo.findOne({
             where: { id: definitionId },
         });
-        // A lookup for an id belonging to a different tenant behaves like the
-        // id doesn't exist at all — never confirm another tenant's data exists.
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (!definition || definition.tenantId !== tenantId) {
+        if (!definition) {
             throw new NotFoundException(
                 `ReportDefinition #${definitionId} not found`,
             );

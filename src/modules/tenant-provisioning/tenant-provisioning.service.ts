@@ -30,13 +30,11 @@ export interface ProvisionTenantResult {
 
 /**
  * Provisions a brand-new tenant end-to-end: the `Tenant` row, its first
- * `Location`, its own `admin`/`manager`/`staff` `Role` rows, and a first
- * owner `User`. Writes go straight through the repositories rather
- * than the domain `ServiceBase`s, the same way `SeedService`
- * (`src/modules/seed/seed.service.ts`) seeds roles/users — `RoleService`/
- * `UserService` extend `TenantScopedServiceBase`, which stamps `tenantId`
- * from `RequestContextService`, and there is no request/CLS context to read
- * that from when this runs out-of-band via `NestFactory.createApplicationContext`.
+ * `Location`, the global `admin`/`manager`/`staff` `Role` rows (found or
+ * created, since roles are global and unique by name), and a first owner
+ * `User` (usernames are global). Writes go straight through the repositories
+ * rather than the domain `ServiceBase`s, the same way `SeedService`
+ * (`src/modules/seed/seed.service.ts`) seeds roles/users.
  *
  * The provisioned admin user is `isOwner: true` and deliberately gets
  * no `UserLocation` row: per `LocationScopedServiceBase.isLocationAuthorized`,
@@ -93,15 +91,12 @@ export class TenantProvisioningService {
         const roles: Role[] = [];
         for (const roleName of [ROLE_ADMIN, ROLE_MANAGER, ROLE_STAFF]) {
             roles.push(
-                await this.roleRepo.save({
-                    tenantId: tenant.id,
-                    name: roleName,
-                }),
+                (await this.roleRepo.findOne({ where: { name: roleName } })) ??
+                    (await this.roleRepo.save({ name: roleName })),
             );
         }
 
         const adminUser = await this.userRepo.save({
-            tenantId: tenant.id,
             name: input.adminName,
             password: await hashPassword(input.adminPassword),
             email: input.adminEmail ?? null,

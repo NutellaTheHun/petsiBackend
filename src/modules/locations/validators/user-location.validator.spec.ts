@@ -12,7 +12,6 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { RoleTestUtil } from '../../roles/utils/role-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User } from '../../users/entities/user.entities';
 import { UserTestUtil } from '../../users/utils/user-test.util';
 import { CreateUserLocationDto } from '../dto/create-user-location.dto';
@@ -34,7 +33,6 @@ describe('user location validator', () => {
 
     let validator: UserLocationValidator;
 
-    let tenant: Tenant;
     let location: Location;
     let otherLocation: Location;
     let userLocationRepo: Repository<UserLocation>;
@@ -52,15 +50,13 @@ describe('user location validator', () => {
         );
 
         ({
-            tenant,
             locations: [location, otherLocation],
         } = await locationTestUtil.seedLocations(P, undefined, 2));
         userLocationRepo = module.get(getRepositoryToken(UserLocation));
-        ({ users } = await userTestUtil.seedUsers(P, tenant.id));
-        ({ roles } = await roleTestUtil.seedRoles(P, tenant.id));
+        ({ users } = await userTestUtil.seedUsers(P));
+        ({ roles } = await roleTestUtil.seedRoles(P));
 
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: false,
             locations: [{ locationId: location.id, roles: ['staff'] }],
         });
@@ -127,7 +123,6 @@ describe('user location validator', () => {
         beforeEach(async () => {
             assignment = await userLocationRepo.save(
                 userLocationRepo.create({
-                    tenantId: tenant.id,
                     locationId: location.id,
                     user: { id: users[0].id },
                     roles: [],

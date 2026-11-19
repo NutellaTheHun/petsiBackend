@@ -8,7 +8,6 @@ describe('UserLocationChangeDetector', () => {
     const baseEntity = (): UserLocation =>
         ({
             id: 1,
-            tenantId: 1,
             locationId: 10,
             roles: [{ id: 100 } as Role, { id: 200 } as Role],
         }) as UserLocation;

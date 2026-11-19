@@ -26,6 +26,8 @@ export type UserLocationEntity = EntityBase<
  * they hold specifically at that location — a user's roles at one location
  * are independent of their roles at another. The owner (`User.isOwner`)
  * has access to every location without needing an assignment row here.
+ * Users and roles are global, so one user can hold assignments at locations
+ * in either business.
  */
 @Entity()
 export class UserLocation {
@@ -37,19 +39,8 @@ export class UserLocation {
     id: number;
 
     /**
-     * The Tenant this assignment belongs to. Denormalized scalar column (not
-     * a relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this assignment grants access to. Denormalized scalar
-     * column, same reasoning as tenantId.
+     * The Location this assignment grants access to. A scalar column (not a
+     * relation) so location filtering never needs a join.
      */
     @ApiProperty({
         example: 1,

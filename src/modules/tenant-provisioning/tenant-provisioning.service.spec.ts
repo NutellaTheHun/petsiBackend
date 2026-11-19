@@ -6,7 +6,6 @@ import { AuthService } from '../auth/services/auth.service';
 import { Business } from '../businesses/entities/business.entity';
 import { Location } from '../locations/entities/location.entity';
 import { UserLocation } from '../locations/entities/user-location.entity';
-import { Role } from '../roles/entities/role.entity';
 import { ROLE_ADMIN, ROLE_MANAGER, ROLE_STAFF } from '../roles/utils/constants';
 import { Tenant } from '../tenants/entities/tenant.entity';
 import { User } from '../users/entities/user.entities';
@@ -25,11 +24,11 @@ describe('TenantProvisioningService', () => {
 
     let tenantRepo: Repository<Tenant>;
     let locationRepo: Repository<Location>;
-    let roleRepo: Repository<Role>;
     let userRepo: Repository<User>;
     let userLocationRepo: Repository<UserLocation>;
 
     const provisionedTenantIds: number[] = [];
+    const provisionedUserIds: number[] = [];
 
     beforeAll(async () => {
         const module: TestingModule =
@@ -43,16 +42,18 @@ describe('TenantProvisioningService', () => {
 
         tenantRepo = module.get(getRepositoryToken(Tenant));
         locationRepo = module.get(getRepositoryToken(Location));
-        roleRepo = module.get(getRepositoryToken(Role));
         userRepo = module.get(getRepositoryToken(User));
         userLocationRepo = module.get(getRepositoryToken(UserLocation));
     });
 
     afterAll(async () => {
-        // FK-safe LIFO order: users -> roles -> locations -> tenants
+        // FK-safe LIFO order: users -> locations -> tenants. Roles are global
+        // (admin/manager/staff, shared with the seed and other specs), so they
+        // stay.
+        if (provisionedUserIds.length > 0) {
+            await userRepo.delete(provisionedUserIds);
+        }
         for (const tenantId of provisionedTenantIds) {
-            await userRepo.delete({ tenantId });
-            await roleRepo.delete({ tenantId });
             await locationRepo.delete({ tenant: { id: tenantId } });
             await tenantRepo.delete(tenantId);
         }
@@ -74,6 +75,7 @@ describe('TenantProvisioningService', () => {
                 adminPassword: 'ownerPass123',
             });
             provisionedTenantIds.push(result.tenant.id);
+            provisionedUserIds.push(result.adminUser.id);
 
             expect(result.tenant.id).toBeDefined();
             expect(result.location.id).toBeDefined();
@@ -120,27 +122,25 @@ describe('TenantProvisioningService', () => {
             ).rejects.toThrow();
         });
 
-        it('produces a fully isolated second tenant when run again with different details', async () => {
+        it('reuses the global roles when run again with different details', async () => {
             const second = await service.provisionTenant({
                 tenantName: `${P}-tenant-b`,
                 subdomain: `${P}-subdomain-b`,
                 locationName: `${P}-location-b`,
-                // Same admin username as the first tenant, on purpose: name uniqueness
-                // is per-tenant, so this must not collide.
-                adminName: `${P}-owner`,
+                // Usernames are global, so the second owner needs its own name.
+                adminName: `${P}-owner-b`,
                 adminPassword: 'ownerPass456',
             });
             provisionedTenantIds.push(second.tenant.id);
+            provisionedUserIds.push(second.adminUser.id);
 
             expect(second.tenant.id).not.toBe(result.tenant.id);
-
-            const firstRoleIds = new Set(result.roles.map((r) => r.id));
-            for (const role of second.roles) {
-                expect(firstRoleIds.has(role.id)).toBe(false);
-            }
+            expect(second.roles.map((r) => r.id).sort()).toEqual(
+                result.roles.map((r) => r.id).sort(),
+            );
 
             const secondLogin = await authService.signIn(
-                `${P}-owner`,
+                `${P}-owner-b`,
                 'ownerPass456',
                 second.tenant.id,
             );

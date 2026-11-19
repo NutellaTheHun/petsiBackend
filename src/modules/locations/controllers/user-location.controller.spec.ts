@@ -12,7 +12,6 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { RoleTestUtil } from '../../roles/utils/role-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User } from '../../users/entities/user.entities';
 import { UserTestUtil } from '../../users/utils/user-test.util';
 import { CreateUserLocationDto } from '../dto/create-user-location.dto';
@@ -31,7 +30,6 @@ describe('UserLocationController', () => {
     let requestContext: TestRequestContextService;
     let controller: UserLocationController;
 
-    let tenant: Tenant;
     let location: Location;
     let users: User[];
     let roles: Role[];
@@ -47,14 +45,12 @@ describe('UserLocationController', () => {
         );
 
         ({
-            tenant,
             locations: [location],
         } = await locationTestUtil.seedLocations(P, undefined, 1));
-        ({ users } = await userTestUtil.seedUsers(P, tenant.id));
-        ({ roles } = await roleTestUtil.seedRoles(P, tenant.id));
+        ({ users } = await userTestUtil.seedUsers(P));
+        ({ roles } = await roleTestUtil.seedRoles(P));
 
         requestContext.setContext({
-            tenantId: tenant.id,
             isOwner: false,
             locations: [{ locationId: location.id, roles: ['staff'] }],
         });

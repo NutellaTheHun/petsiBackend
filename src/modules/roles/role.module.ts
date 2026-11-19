@@ -2,8 +2,6 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { Tenant } from '../tenants/entities/tenant.entity';
-import { TenantsModule } from '../tenants/tenants.module';
 import { RoleBuilder } from './builders/role.builder';
 import { RoleController } from './controllers/role.controller';
 import { Role } from './entities/role.entity';
@@ -14,8 +12,7 @@ import { RoleValidator } from './validators/role.validator';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([Role, Tenant]),
-        TenantsModule,
+        TypeOrmModule.forFeature([Role]),
         CacheModule.register(),
         RequestContextModule,
     ],

@@ -23,8 +23,12 @@ export class AuthService {
         rawPass: string,
         tenantId: number,
     ): Promise<{ access_token: string; roles: string[] }> {
+        // Usernames are global, so the name alone finds the user. `tenantId`
+        // (the request's subdomain tenant) only feeds the token claim that
+        // the still tenant-scoped `LocationService` reads; both go with
+        // tenancy.
         const user = await this.userRepo.findOne({
-            where: { tenantId, name: username },
+            where: { name: username },
         });
         if (!user) {
             throw new UnauthorizedException('Invalid username or password');
@@ -50,7 +54,7 @@ export class AuthService {
         const payload = {
             sub: user.id,
             username: user.name,
-            tenantId: user.tenantId,
+            tenantId,
             isOwner: user.isOwner,
             locations,
         };

@@ -32,12 +32,6 @@ import { MenuItemValidator } from './menu-item.validator';
 
 const P = `t${Date.now()}`;
 
-/**
- * `DynamicPropertyConfig.tenantId` is a bare column (no FK) until configs
- * become global, so the configs here use a placeholder id.
- */
-const CONFIG_TENANT_ID = 1;
-
 describe('menu item validator', () => {
     let testingUtil: MenuItemTestingUtil;
     let testCtx: DatabaseTestContext;
@@ -650,7 +644,6 @@ describe('menu item validator', () => {
             valueType: ValueType.Filepath,
             valueEntityType: null,
             valueEntityCategory: null,
-            tenantId: CONFIG_TENANT_ID,
         });
         testCtx.addCleanupFunction(async () => {
             await configRepo.delete(config.id);
@@ -703,7 +696,6 @@ describe('menu item validator', () => {
             valueType: ValueType.Filepath,
             valueEntityType: null,
             valueEntityCategory: null,
-            tenantId: CONFIG_TENANT_ID,
         });
         testCtx.addCleanupFunction(async () => {
             await configRepo.delete(config.id);
@@ -744,7 +736,6 @@ describe('menu item validator', () => {
             valueType: ValueType.EntityReference,
             valueEntityType: 'menuItem',
             valueEntityCategory: catA,
-            tenantId: CONFIG_TENANT_ID,
         });
         testCtx.addCleanupFunction(async () => {
             await configRepo.delete(config.id);
@@ -787,7 +778,6 @@ describe('menu item validator', () => {
             valueType: ValueType.Filepath,
             valueEntityType: null,
             valueEntityCategory: null,
-            tenantId: CONFIG_TENANT_ID,
         });
         testCtx.addCleanupFunction(async () => {
             await configRepo.delete(config.id);

@@ -36,7 +36,6 @@ export async function getReportsTestingModule(opts?: {
             TypeORMPostgresTestingModule([ReportDefinition]),
             TypeOrmModule.forFeature([ReportDefinition]),
             RequestContextModule,
-            TenantsModule,
             LoggerModule.forRoot({
                 pinoHttp: {
                     level: 'warn',

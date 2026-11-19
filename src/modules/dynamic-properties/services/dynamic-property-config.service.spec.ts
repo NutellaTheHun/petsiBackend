@@ -2,16 +2,18 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import {
+    DataSource,
+    EntityManager,
+    QueryFailedError,
+    Repository,
+} from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { MenuItemDynamicPropertyValue } from '../../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
 import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
 import {
@@ -46,13 +48,9 @@ describe('DynamicPropertyConfigService', () => {
     let configRepo: Repository<DynamicPropertyConfig>;
     let menuItemRepo: Repository<MenuItem>;
     let dynPropValueRepo: Repository<MenuItemDynamicPropertyValue>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let business: Business;
     let lockTestMenuItem: MenuItem;
 
@@ -70,21 +68,7 @@ describe('DynamicPropertyConfigService', () => {
         dynPropValueRepo = module.get(
             getRepositoryToken(MenuItemDynamicPropertyValue),
         );
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
         dataSource = module.get(DataSource);
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
 
         business = await seedBusiness(
             menuItemRepo.manager.getRepository(Business),
@@ -98,7 +82,6 @@ describe('DynamicPropertyConfigService', () => {
 
     afterAll(async () => {
         await menuItemRepo.delete(lockTestMenuItem.id);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
         await menuItemRepo.manager.getRepository(Business).delete(business.id);
     });
 
@@ -338,37 +321,22 @@ describe('DynamicPropertyConfigService', () => {
         expect(updated.valueType).toEqual(ValueType.EntityReference);
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await service.create(
-                plainToInstance(CreateDynamicPropertyConfigDto, {
-                    holderEntityType: HolderEntityType.MenuItem,
-                    propertyName: `${P}-tenant-stamped-prop`,
-                    valueType: ValueType.Filepath,
-                    valueEntityType: null,
-                }),
-            );
-            testCtx.addCleanupFunction(async () => {
-                await configRepo.delete(created.id);
-            });
-            expect(created.tenantId).toBe(tenant.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            const otherTenantConfig = await configRepo.save({
+    describe('global configs', () => {
+        it('the database enforces one config per (holder type, property name)', async () => {
+            const row = {
                 holderEntityType: HolderEntityType.MenuItem,
-                propertyName: `${P}-other-tenant-prop`,
+                propertyName: `${P}-db-unique-prop`,
                 valueType: ValueType.Filepath,
                 valueEntityType: null,
-                tenantId: otherTenant.id,
-            } as DynamicPropertyConfig);
+            } as DynamicPropertyConfig;
+            const first = await configRepo.save(configRepo.create(row));
             testCtx.addCleanupFunction(async () => {
-                await configRepo.delete(otherTenantConfig.id);
+                await configRepo.delete(first.id);
             });
 
-            await expect(service.findOne(otherTenantConfig.id)).rejects.toThrow(
-                NotFoundException,
-            );
+            await expect(
+                configRepo.insert(configRepo.create(row)),
+            ).rejects.toThrow(QueryFailedError);
         });
     });
 });

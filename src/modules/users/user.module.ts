@@ -3,8 +3,6 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TypeORMPostgresTestingModule } from '../../infrastructure/database/typeorm/configs/TypeORMPostgresTesting';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { Tenant } from '../tenants/entities/tenant.entity';
-import { TenantsModule } from '../tenants/tenants.module';
 import { UserBuilder } from './builders/user.builder';
 import { UserController } from './controllers/user.controller';
 import { User } from './entities/user.entities';
@@ -16,8 +14,7 @@ import { UserValidator } from './validators/user.validator';
 @Module({
     imports: [
         TypeORMPostgresTestingModule([]),
-        TypeOrmModule.forFeature([User, Tenant]),
-        TenantsModule,
+        TypeOrmModule.forFeature([User]),
         CacheModule.register(),
         RequestContextModule,
     ],

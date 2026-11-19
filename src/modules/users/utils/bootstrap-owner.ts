@@ -6,11 +6,6 @@ export interface BootstrapOwnerInput {
     username: string;
     /** Needed only when the user doesn't exist yet. Ignored on promotion. */
     password?: string;
-    /**
-     * The tenant the user lives in. Goes away with tenancy (stage 7), after
-     * which a username alone identifies the user.
-     */
-    tenantId: number;
 }
 
 export type BootstrapOwnerOutcome = 'created' | 'promoted' | 'unchanged';
@@ -35,35 +30,32 @@ export async function bootstrapOwner(
     requestContext: RequestContextService,
     input: BootstrapOwnerInput,
 ): Promise<BootstrapOwnerResult> {
-    return requestContext.runWithContext(
-        { tenantId: input.tenantId, isOwner: true },
-        async () => {
-            const existing = await userService.findByName(input.username);
+    return requestContext.runWithContext({ isOwner: true }, async () => {
+        const existing = await userService.findByName(input.username);
 
-            if (!existing) {
-                if (!input.password) {
-                    throw new Error(
-                        `User "${input.username}" doesn't exist, so a password is required to create it.`,
-                    );
-                }
-                const user = await userService.create({
-                    name: input.username,
-                    password: input.password,
-                    isOwner: true,
-                });
-                return { user, outcome: 'created' };
+        if (!existing) {
+            if (!input.password) {
+                throw new Error(
+                    `User "${input.username}" doesn't exist, so a password is required to create it.`,
+                );
             }
-
-            if (existing.isOwner) {
-                return { user: existing, outcome: 'unchanged' };
-            }
-
-            const user = await userService.update(existing.id, {
-                name: existing.name,
-                email: existing.email,
+            const user = await userService.create({
+                name: input.username,
+                password: input.password,
                 isOwner: true,
             });
-            return { user, outcome: 'promoted' };
-        },
-    );
+            return { user, outcome: 'created' };
+        }
+
+        if (existing.isOwner) {
+            return { user: existing, outcome: 'unchanged' };
+        }
+
+        const user = await userService.update(existing.id, {
+            name: existing.name,
+            email: existing.email,
+            isOwner: true,
+        });
+        return { user, outcome: 'promoted' };
+    });
 }

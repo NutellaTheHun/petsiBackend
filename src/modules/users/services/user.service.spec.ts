@@ -7,7 +7,6 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { User } from '../entities/user.entities';
@@ -40,13 +39,9 @@ describe('User Service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let userRepo: Repository<User>;
-    let tenantRepo: Repository<Tenant>;
     let requestContext: TestRequestContextService;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let users: User[];
-    let otherTenantUser: User;
 
     beforeAll(async () => {
         const module: TestingModule = await getUserTestingModule({
@@ -56,35 +51,20 @@ describe('User Service', () => {
         usersService = module.get<TestableUserService>(UserService);
         userTestingUtil = module.get<UserTestUtil>(UserTestUtil);
         userRepo = module.get(getRepositoryToken(User));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ users } = await userTestingUtil.seedUsers(P, tenant.id));
-        otherTenantUser = (
-            await userTestingUtil.seedUsers(`${P}-other`, otherTenant.id)
-        ).users[0];
+        ({ users } = await userTestingUtil.seedUsers(P));
     });
 
     afterAll(async () => {
-        await userRepo.delete([...users.map((u) => u.id), otherTenantUser.id]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await userRepo.delete(users.map((u) => u.id));
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        requestContext.setContext({ tenantId: tenant.id, isOwner: false });
+        requestContext.setContext({ isOwner: false });
     });
 
     afterEach(async () => {
@@ -106,7 +86,6 @@ describe('User Service', () => {
             });
             expect(user.id).toBeDefined();
             expect(user.email).toEqual(dto.email);
-            expect(user.tenantId).toEqual(tenant.id);
             expect((user as { password?: unknown }).password).toBeUndefined();
         });
 
@@ -203,34 +182,33 @@ describe('User Service', () => {
         });
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await usersService.create(
-                plainToInstance(CreateUserDto, {
-                    name: `${P}-tenant-stamped`,
-                    password: 'secret123',
-                    email: `${P}-tenant-stamped@example.com`,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            await userRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
+    describe('global users', () => {
+        it('rejects a duplicate username', async () => {
             await expect(
-                usersService.findOne(otherTenantUser.id),
-            ).rejects.toThrow(NotFoundException);
-        });
-
-        it("findAll excludes another tenant's users", async () => {
-            const result = await usersService.findAll({ limit: 100 });
-            expect(
-                result.items.find((u) => u.id === otherTenantUser.id),
-            ).toBeUndefined();
+                usersService.create(
+                    plainToInstance(CreateUserDto, {
+                        name: users[0].name,
+                        password: 'secret123',
+                        email: null,
+                    }),
+                ),
+            ).rejects.toThrow(ValidationException);
         });
     });
 
     describe('remove (last owner)', () => {
+        let restoreOwners: () => Promise<void>;
+
+        beforeAll(async () => {
+            restoreOwners = await userTestingUtil.suspendOtherOwners(
+                users.map((u) => u.id),
+            );
+        });
+
+        afterAll(async () => {
+            await restoreOwners();
+        });
+
         afterEach(async () => {
             await userRepo.update(
                 users.map((u) => u.id),

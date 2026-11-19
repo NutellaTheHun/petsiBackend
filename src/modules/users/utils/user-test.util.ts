@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { In, Not, Repository } from 'typeorm';
 import { UserBuilder } from '../builders/user.builder';
 import { User } from '../entities/user.entities';
 
@@ -11,48 +10,13 @@ export class UserTestUtil {
         @InjectRepository(User)
         private readonly userRepo: Repository<User>,
         private readonly userBuilder: UserBuilder,
-
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
     ) {}
-
-    /**
-     * `User` now requires a tenantId (NOT NULL). Most user fixtures don't
-     * care about tenant scoping themselves — they only need a valid tenantId
-     * to satisfy the column — so this lazily provisions (or reuses, by fixed
-     * subdomain, across the whole test run) one shared fixture Tenant rather
-     * than requiring every seed method's callers to plumb a tenantId
-     * through. Tests that actually exercise tenant scoping seed and pass
-     * their own explicit tenantId.
-     */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'user-test-util-fixture-tenant';
-    private defaultTenantId?: number;
-    public async getDefaultTenantId(): Promise<number> {
-        if (this.defaultTenantId === undefined) {
-            const existing = await this.tenantRepo.findOne({
-                where: { subdomain: UserTestUtil.DEFAULT_TENANT_SUBDOMAIN },
-            });
-            const tenant =
-                existing ??
-                (await this.tenantRepo.save({
-                    name: 'User Test Util Fixture Tenant',
-                    subdomain: UserTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                }));
-            this.defaultTenantId = tenant.id;
-        }
-        return this.defaultTenantId;
-    }
 
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
     // These do not register cleanup — callers are responsible for deleting by ID.
+    // Usernames are globally unique, so always pass a unique prefix.
 
-    public async seedUsers(
-        P: string = '',
-        tenantId?: number,
-    ): Promise<{ tenantId: number; users: User[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
-
+    public async seedUsers(P: string = ''): Promise<{ users: User[] }> {
         const names = ['user-a', 'user-b', 'user-c', 'user-d', 'user-e'];
         const users: User[] = [];
         for (let i = 0; i < names.length; i++) {
@@ -62,10 +26,40 @@ export class UserTestUtil {
                 .email(`${entityName}@example.com`)
                 .password(`password${i}`)
                 .name(entityName)
-                .tenantId(effectiveTenantId)
                 .build();
             users.push(await this.userRepo.save(entity));
         }
-        return { tenantId: effectiveTenantId, users };
+        return { users };
+    }
+
+    public async deleteUsers(users: Pick<User, 'id'>[]): Promise<void> {
+        if (users.length > 0) {
+            await this.userRepo.delete(users.map((u) => u.id));
+        }
+    }
+
+    /**
+     * "Last owner" counts owners across the whole app, and the shared test DB
+     * holds owners from the seed and other specs. This clears `isOwner` on
+     * every owner outside `keepIds` and returns a function that restores
+     * them; call it in `afterAll`/`afterEach` so the outside owners come
+     * back even when a test fails.
+     */
+    public async suspendOtherOwners(
+        keepIds: number[],
+    ): Promise<() => Promise<void>> {
+        const others = await this.userRepo.find({
+            where: { isOwner: true, id: Not(In(keepIds)) },
+            select: { id: true },
+        });
+        const ids = others.map((u) => u.id);
+        if (ids.length > 0) {
+            await this.userRepo.update(ids, { isOwner: false });
+        }
+        return async () => {
+            if (ids.length > 0) {
+                await this.userRepo.update(ids, { isOwner: true });
+            }
+        };
     }
 }

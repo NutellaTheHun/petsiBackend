@@ -125,22 +125,21 @@ export class SeedService {
     }
 
     private async ensureUserLocation(
-        tenantId: number,
         locationId: number,
         user: User,
         roleNames: string[],
     ): Promise<void> {
         const existing = await this.userLocationRepo.findOne({
-            where: { tenantId, locationId, user: { id: user.id } },
+            where: { locationId, user: { id: user.id } },
         });
         if (existing) {
             return;
         }
 
         const roles = await this.roleRepo.find({
-            where: { tenantId, name: In(roleNames) },
+            where: { name: In(roleNames) },
         });
-        await this.userLocationRepo.save({ tenantId, locationId, user, roles });
+        await this.userLocationRepo.save({ locationId, user, roles });
     }
 
     async seedTestDb(inputCtx?: DatabaseTestContext) {
@@ -329,14 +328,13 @@ export class SeedService {
     }
 
     private async seedRoleTestDb(_ctx: DatabaseTestContext) {
-        const { tenant } = await this.getSeedFixtureLocation();
         const roles = ['admin', 'manager', 'staff'];
         for (const role of roles) {
             const roleExists = await this.roleRepo.findOne({
-                where: { name: role, tenantId: tenant.id },
+                where: { name: role },
             });
             if (!roleExists) {
-                await this.roleRepo.save({ name: role, tenantId: tenant.id });
+                await this.roleRepo.save({ name: role });
             }
         }
     }
@@ -354,7 +352,7 @@ export class SeedService {
      */
     private async seedUserTestDb(ctx: DatabaseTestContext) {
         await this.seedRoleTestDb(ctx);
-        const { tenant, location } = await this.getSeedFixtureLocation();
+        const { location } = await this.getSeedFixtureLocation();
 
         // Owner account: through the owner bootstrap (creates or promotes,
         // safe to re-run). The owner reaches every location of both
@@ -363,37 +361,30 @@ export class SeedService {
             username: 'admin',
             password:
                 this.configService.get<string>('seed_admin_pwrd') || 'error',
-            tenantId: tenant.id,
         });
 
         //Seed Manager account
         let managerUser = await this.userRepo.findOne({
-            where: { name: 'manager', tenantId: tenant.id },
+            where: { name: 'manager' },
         });
         if (!managerUser) {
             managerUser = await this.userRepo.save({
                 name: 'manager',
                 password: 'manager',
-                tenantId: tenant.id,
             });
         }
-        await this.ensureUserLocation(tenant.id, location.id, managerUser, [
-            'manager',
-        ]);
+        await this.ensureUserLocation(location.id, managerUser, ['manager']);
 
         //Seed Staff account
         let staffUser = await this.userRepo.findOne({
-            where: { name: 'staff', tenantId: tenant.id },
+            where: { name: 'staff' },
         });
         if (!staffUser) {
             staffUser = await this.userRepo.save({
                 name: 'staff',
                 password: 'staff',
-                tenantId: tenant.id,
             });
         }
-        await this.ensureUserLocation(tenant.id, location.id, staffUser, [
-            'staff',
-        ]);
+        await this.ensureUserLocation(location.id, staffUser, ['staff']);
     }
 }

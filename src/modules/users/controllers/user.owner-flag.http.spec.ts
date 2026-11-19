@@ -8,7 +8,6 @@ import { ValidationErrorResponse } from '../../../common/validation/validation-e
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User } from '../entities/user.entities';
 import { UserTestUtil } from '../utils/user-test.util';
 import { getUserTestingModule } from '../utils/user-testing-module';
@@ -29,23 +28,23 @@ const validationErrorsOf = (res: request.Response) =>
 describe('user controller (owner flag)', () => {
     let app: INestApplication;
     let userRepo: Repository<User>;
-    let tenantRepo: Repository<Tenant>;
-    let tenant: Tenant;
+    let users: User[];
     let target: User;
+    let restoreOwners: () => Promise<void>;
     let currentUser: TestUser;
 
     beforeAll(async () => {
         const module: TestingModule = await getUserTestingModule();
         userRepo = module.get(getRepositoryToken(User));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
+        const testUtil = module.get(UserTestUtil);
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-user-owner-flag`,
-        });
-        ({
-            users: [target],
-        } = await module.get(UserTestUtil).seedUsers(P, tenant.id));
+        ({ users } = await testUtil.seedUsers(P));
+        [target] = users;
+        // "Last owner" is global: clear every other owner in the shared test
+        // DB for the duration, so the last-owner case below is deterministic.
+        restoreOwners = await testUtil.suspendOtherOwners(
+            users.map((u) => u.id),
+        );
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -53,18 +52,16 @@ describe('user controller (owner flag)', () => {
     });
 
     afterAll(async () => {
-        await userRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
+        await restoreOwners();
+        await userRepo.delete(users.map((u) => u.id));
         await app.close();
     });
 
     const locationAdmin = (): TestUser => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
     });
     const owner = (): TestUser => ({
-        tenantId: tenant.id,
         isOwner: true,
         locations: [],
     });
@@ -122,7 +119,7 @@ describe('user controller (owner flag)', () => {
         expect(row.isOwner).toBe(true);
     });
 
-    // Depends on the previous test: target is now the tenant's only owner.
+    // Depends on the previous test: target is now the only owner.
     it('refuses to delete the last owner with a validation error', async () => {
         currentUser = owner();
         const res = await request(app.getHttpServer()).delete(

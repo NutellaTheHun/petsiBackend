@@ -20,9 +20,12 @@ export type RoleEntity = EntityBase<Role, CreateRoleDto, UpdateRoleDto>;
  * Per buisness logic, "staff" only need to access order management information,
  *
  * While "Management" can access Order-Management as well as recipe costing and inventory management.
+ *
+ * Roles are global: the name is unique across the whole app, and the same role row is assigned at locations in
+ * either business.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class Role {
     @ApiProperty({
         example: 1,
@@ -30,17 +33,6 @@ export class Role {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this role belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ example: 'Staff', description: 'Name of the role' })
     @Column()

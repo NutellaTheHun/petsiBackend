@@ -273,13 +273,8 @@ describe('Seed Service', () => {
         const templateItems = await templateMenuItemService.findAll();
         expect(templateItems.items.length).toBeGreaterThan(0);
 
-        // RoleService/UserService are tenant-scoped (TenantScopedServiceBase) —
-        // read as the SeedService fixture owner so findAll sees the
-        // seeded admin/manager/staff roles and accounts.
-        const { tenant: seedFixtureTenant } =
-            await seedService.getSeedFixtureLocation();
+        // Users and roles are global; read as the owner.
         requestContext.setContext({
-            tenantId: seedFixtureTenant.id,
             isOwner: true,
             locations: [],
         });

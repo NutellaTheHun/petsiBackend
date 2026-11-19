@@ -8,7 +8,6 @@ describe('UserChangeDetector', () => {
     const baseEntity = (): User =>
         ({
             id: 1,
-            tenantId: 1,
             name: 'Alice',
             email: 'a@example.com',
             password: 'hashed',

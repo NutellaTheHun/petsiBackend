@@ -5,9 +5,10 @@ import { ServiceBase } from './service.base';
 
 /**
  * Sits between `ServiceBase` and a domain's concrete service for
- * location-bound (operational) entities: orders and their line items,
- * recurring schedules, inventory areas, counts and area items. Their business
- * comes from their location; they carry no business or tenant column.
+ * location-bound entities: orders and their line items, recurring schedules,
+ * inventory areas, counts and area items, and user-location role assignments.
+ * Their business comes from their location; they carry no business or tenant
+ * column.
  *
  * Deliberate exception to the "domain services only touch lifecycle hooks"
  * rule (see src/common/base/CLAUDE.md): this class overrides the concrete

@@ -10,8 +10,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { User } from '../entities/user.entities';
 import { UserTestUtil } from '../utils/user-test.util';
@@ -23,11 +21,9 @@ const P = `t${Date.now()}`;
 describe('UserController', () => {
     let testingUtil: UserTestUtil;
     let testCtx: DatabaseTestContext;
-    let requestContext: TestRequestContextService;
     let controller: UserController;
     let userRepo: Repository<User>;
 
-    let tenantId: number;
     let users: User[];
 
     beforeAll(async () => {
@@ -35,12 +31,7 @@ describe('UserController', () => {
         testingUtil = module.get<UserTestUtil>(UserTestUtil);
         controller = module.get(UserController);
         userRepo = module.get(getRepositoryToken(User));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        ({ tenantId, users } = await testingUtil.seedUsers(P));
-        requestContext.setContext({ tenantId });
+        ({ users } = await testingUtil.seedUsers(P));
     });
 
     afterAll(async () => {

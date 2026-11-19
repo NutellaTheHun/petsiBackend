@@ -17,10 +17,11 @@ export type UserEntity = EntityBase<User, CreateUserDto, UpdateUserDto>;
  * A set of credentials to control access to features such as order management, recipe costing, and inventory management.
  *
  * Roles are attached per-location via {@link UserLocation}, not directly on the user — a user's roles at one
- * location can differ from their roles at another.
+ * location can differ from their roles at another. Users are global: the username is unique across the
+ * whole app, and one login reaches every assigned location in either business.
  */
 @Entity({ name: 'app_users' })
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class User {
     @ApiProperty({
         example: 1,
@@ -28,17 +29,6 @@ export class User {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this user belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({
         example: false,

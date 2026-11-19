@@ -48,10 +48,6 @@ export class UserValidator extends ValidatorBase<
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
             );
         }
 
@@ -67,7 +63,7 @@ export class UserValidator extends ValidatorBase<
      * one (`false` on create, the stored value on update) is accepted from
      * anyone, so forms can echo the field back. A real change by a non-owner
      * is `IMMUTABLE_FIELD`: the UI never offers the toggle to anyone else.
-     * Clearing the flag on the last owner of the tenant is
+     * Clearing the flag on the last owner in the app is
      * `CONFLICTING_VALUES`, which the owner resolves by promoting someone else
      * first. This is a validator check only, not a DB constraint.
      */
@@ -114,22 +110,18 @@ export class UserValidator extends ValidatorBase<
 
     private async isStoredOwner(id: number): Promise<boolean> {
         const target = await this.repo.findOne({
-            where: { id, tenantId: this.getTenantId() },
+            where: { id },
             select: { id: true, isOwner: true },
         });
         return target?.isOwner === true;
     }
 
-    /** Whether no owner other than `id` exists in the tenant. */
+    /** Whether no owner other than `id` exists anywhere in the app. */
     private async isLastOwner(id: number): Promise<boolean> {
         const otherOwners = await this.repo.count({
-            where: { tenantId: this.getTenantId(), isOwner: true, id: Not(id) },
+            where: { isOwner: true, id: Not(id) },
         });
         return otherOwners === 0;
-    }
-
-    private getTenantId(): number | undefined {
-        return this.requestContextService.get<number>('tenantId');
     }
 
     public async resolveIdentity(

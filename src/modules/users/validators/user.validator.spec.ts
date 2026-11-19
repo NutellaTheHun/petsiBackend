@@ -10,7 +10,6 @@ import {
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { User } from '../entities/user.entities';
@@ -27,10 +26,6 @@ describe('user validator', () => {
 
     let validator: UserValidator;
     let userRepo: Repository<User>;
-    let tenantRepo: Repository<Tenant>;
-
-    // Own tenant, so the "last owner" count isn't affected by other specs' users.
-    let tenant: Tenant;
     let users: User[];
 
     beforeAll(async () => {
@@ -38,25 +33,19 @@ describe('user validator', () => {
         testingUtil = module.get<UserTestUtil>(UserTestUtil);
         validator = module.get<UserValidator>(UserValidator);
         userRepo = module.get(getRepositoryToken(User));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-user-validator`,
-        });
-        ({ users } = await testingUtil.seedUsers(P, tenant.id));
+        ({ users } = await testingUtil.seedUsers(P));
     });
 
     afterAll(async () => {
         await userRepo.delete(users.map((u) => u.id));
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
-        requestContext.setContext({ tenantId: tenant.id, isOwner: false });
+        requestContext.setContext({ isOwner: false });
     });
 
     beforeEach(() => {
@@ -129,6 +118,20 @@ describe('user validator', () => {
     });
 
     describe('owner flag', () => {
+        // "Last owner" is global, so owners elsewhere in the shared test DB
+        // are cleared for the duration and restored afterwards.
+        let restoreOwners: () => Promise<void>;
+
+        beforeAll(async () => {
+            restoreOwners = await testingUtil.suspendOtherOwners(
+                users.map((u) => u.id),
+            );
+        });
+
+        afterAll(async () => {
+            await restoreOwners();
+        });
+
         const createDto = (isOwner: boolean) =>
             plainToInstance(CreateUserDto, {
                 name: `${P}-owner-flag-new`,

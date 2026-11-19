@@ -35,10 +35,6 @@ export class RoleValidator extends ValidatorBase<
                 'name',
                 errorMap,
                 id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
             );
         }
 

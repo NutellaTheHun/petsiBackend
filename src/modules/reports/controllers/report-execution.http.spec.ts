@@ -37,7 +37,6 @@ describe('report execution (HTTP scope authorization)', () => {
     let currentUser: TestUser | undefined;
 
     const userAt = (locationId: number, roles: string[]): TestUser => ({
-        tenantId: tenant.id,
         isOwner: false,
         locations: [{ locationId, roles }],
     });
@@ -63,7 +62,6 @@ describe('report execution (HTTP scope authorization)', () => {
             showHeader: true,
             params: [],
             sections: [{ type: 'text', order: 1, title: 'T', content: 'c' }],
-            tenantId: tenant.id,
         });
 
         ({ app } = await createHttpTestApp(module, {
@@ -110,7 +108,7 @@ describe('report execution (HTTP scope authorization)', () => {
     });
 
     it('runs an unscoped report for the owner', async () => {
-        currentUser = { tenantId: tenant.id, isOwner: true, locations: [] };
+        currentUser = { isOwner: true, locations: [] };
         expect((await run({})).status).toBe(200);
     });
 });
