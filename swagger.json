@@ -338,304 +338,6 @@
         ]
       }
     },
-    "/tenants": {
-      "post": {
-        "operationId": "TenantController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateTenantDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Tenant successfully created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Tenant"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Creates a Tenant",
-        "tags": [
-          "Tenant"
-        ]
-      },
-      "get": {
-        "operationId": "TenantController_findAll",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Field to sort by. Available options:\n\n                - name\n\n                - subdomain",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "description": "Sort order: ASC or DESC",
-            "schema": {
-              "enum": [
-                "ASC",
-                "DESC"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "filters",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "name": "dateBy",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "relations",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Tenant"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": "string",
-                      "example": "2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves an array of Tenants",
-        "tags": [
-          "Tenant"
-        ]
-      }
-    },
-    "/tenants/{id}": {
-      "put": {
-        "operationId": "TenantController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateTenantDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Tenant successfully updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Tenant"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "404": {
-            "description": "Tenant to update not found."
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Updates a Tenant",
-        "tags": [
-          "Tenant"
-        ]
-      },
-      "delete": {
-        "operationId": "TenantController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Tenant successfully removed"
-          },
-          "404": {
-            "description": "Tenant not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Tenant",
-        "tags": [
-          "Tenant"
-        ]
-      },
-      "get": {
-        "operationId": "TenantController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Tenant found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Tenant"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Tenant not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Tenant",
-        "tags": [
-          "Tenant"
-        ]
-      }
-    },
     "/roles": {
       "post": {
         "operationId": "RoleController_create",
@@ -11191,11 +10893,6 @@
             "example": 1,
             "description": "The unique identifier of the user"
           },
-          "tenantId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Tenant this entity belongs to"
-          },
           "isOwner": {
             "type": "boolean",
             "example": false,
@@ -11233,7 +10930,6 @@
         },
         "required": [
           "id",
-          "tenantId",
           "isOwner",
           "createdAt",
           "updatedAt",
@@ -11303,83 +10999,6 @@
           "email"
         ]
       },
-      "Tenant": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number",
-            "example": 1,
-            "description": "The unique identifier of the entity"
-          },
-          "name": {
-            "type": "string",
-            "example": "Petsi Pies",
-            "description": "Name of the tenant"
-          },
-          "subdomain": {
-            "type": "string",
-            "description": "Unique subdomain the tenant is resolved from (e.g. tenant1.app.com).",
-            "example": "petsi"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2025-06-06T19:22:07.102Z",
-            "description": "Date the tenant was created"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2025-06-06T19:22:07.102Z",
-            "description": "Date the tenant was last modified"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "subdomain",
-          "createdAt",
-          "updatedAt"
-        ]
-      },
-      "CreateTenantDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the Tenant entity.",
-            "example": "Petsi Pies"
-          },
-          "subdomain": {
-            "type": "string",
-            "description": "Unique subdomain the Tenant is resolved from (e.g. tenant1.app.com).",
-            "example": "petsi"
-          }
-        },
-        "required": [
-          "name",
-          "subdomain"
-        ]
-      },
-      "UpdateTenantDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the Tenant entity.",
-            "example": "Petsi Pies"
-          },
-          "subdomain": {
-            "type": "string",
-            "description": "Unique subdomain the Tenant is resolved from (e.g. tenant1.app.com).",
-            "example": "petsi"
-          }
-        },
-        "required": [
-          "name",
-          "subdomain"
-        ]
-      },
       "Role": {
         "type": "object",
         "properties": {
@@ -11387,11 +11006,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "tenantId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Tenant this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -11418,7 +11032,6 @@
         },
         "required": [
           "id",
-          "tenantId",
           "name",
           "userLocations"
         ]
@@ -11431,11 +11044,6 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "tenantId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Tenant this entity belongs to"
-          },
           "locationId": {
             "type": "number",
             "example": 1,
@@ -11444,8 +11052,8 @@
           "user": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:27.716Z",
-              "updatedAt": "2026-11-18T05:52:27.716Z",
+              "createdAt": "2026-11-19T05:41:57.562Z",
+              "updatedAt": "2026-11-19T05:41:57.562Z",
               "name": "jim",
               "email": "jim@email.com"
             },
@@ -11475,7 +11083,6 @@
         },
         "required": [
           "id",
-          "tenantId",
           "locationId",
           "user",
           "roles"
@@ -11514,24 +11121,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "tenant": {
-            "example": {
-              "id": 1,
-              "name": "Petsi Pies",
-              "subdomain": "petsi"
-            },
-            "description": "The Tenant this location belongs to",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Tenant"
-              }
-            ]
-          },
-          "tenantId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Tenant this entity belongs to"
           },
           "businessId": {
             "type": "number",
@@ -11577,8 +11166,6 @@
         },
         "required": [
           "id",
-          "tenant",
-          "tenantId",
           "businessId",
           "name",
           "createdAt",
@@ -11731,7 +11318,7 @@
           "inventoryCounts": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-18T05:52:27.956Z",
+              "countDate": "2026-11-19T05:41:57.827Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -12064,7 +11651,7 @@
           "parentInventoryCount": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-18T05:52:27.955Z",
+              "countDate": "2026-11-19T05:41:57.826Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -12805,8 +12392,8 @@
             "example": [
               {
                 "id": 1,
-                "createdAt": "2026-11-18T05:52:27.869Z",
-                "updatedAt": "2026-11-18T05:52:27.869Z",
+                "createdAt": "2026-11-19T05:41:57.735Z",
+                "updatedAt": "2026-11-19T05:41:57.735Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -12992,8 +12579,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:28.026Z",
-              "updatedAt": "2026-11-18T05:52:28.026Z",
+              "createdAt": "2026-11-19T05:41:57.892Z",
+              "updatedAt": "2026-11-19T05:41:57.892Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13684,8 +13271,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:27.868Z",
-              "updatedAt": "2026-11-18T05:52:27.868Z",
+              "createdAt": "2026-11-19T05:41:57.734Z",
+              "updatedAt": "2026-11-19T05:41:57.734Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13727,8 +13314,8 @@
           "parentMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:27.868Z",
-              "updatedAt": "2026-11-18T05:52:27.868Z",
+              "createdAt": "2026-11-19T05:41:57.734Z",
+              "updatedAt": "2026-11-19T05:41:57.734Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13841,11 +13428,6 @@
             "type": "number",
             "example": 1
           },
-          "tenantId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Tenant this entity belongs to"
-          },
           "holderEntityType": {
             "type": "string",
             "enum": [
@@ -13892,7 +13474,6 @@
         },
         "required": [
           "id",
-          "tenantId",
           "holderEntityType",
           "holderCategory",
           "propertyName",
@@ -13989,8 +13570,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:27.982Z",
-              "updatedAt": "2026-11-18T05:52:27.982Z",
+              "createdAt": "2026-11-19T05:41:57.853Z",
+              "updatedAt": "2026-11-19T05:41:57.853Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -14035,8 +13616,8 @@
               "parentOrder": {},
               "menuItem": {
                 "id": 1,
-                "createdAt": "2026-11-18T05:52:27.982Z",
-                "updatedAt": "2026-11-18T05:52:27.982Z",
+                "createdAt": "2026-11-19T05:41:57.853Z",
+                "updatedAt": "2026-11-19T05:41:57.853Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -14093,8 +13674,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:27.982Z",
-              "updatedAt": "2026-11-18T05:52:27.982Z",
+              "createdAt": "2026-11-19T05:41:57.853Z",
+              "updatedAt": "2026-11-19T05:41:57.853Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -14140,8 +13721,8 @@
                 "parentOrderMenuItem": {},
                 "containedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-18T05:52:27.983Z",
-                  "updatedAt": "2026-11-18T05:52:27.983Z",
+                  "createdAt": "2026-11-19T05:41:57.853Z",
+                  "updatedAt": "2026-11-19T05:41:57.853Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14174,9 +13755,9 @@
               "id": 1,
               "category": {},
               "recipient": "alberto",
-              "createdAt": "2026-11-18T05:52:27.983Z",
-              "updatedAt": "2026-11-18T05:52:27.983Z",
-              "fulfillmentDate": "2026-11-18T05:52:27.983Z",
+              "createdAt": "2026-11-19T05:41:57.854Z",
+              "updatedAt": "2026-11-19T05:41:57.854Z",
+              "fulfillmentDate": "2026-11-19T05:41:57.854Z",
               "fulfilllmentType": "delivery",
               "fulfillmentContactName": "not alberto",
               "deliveryAddress": "123 main st",
@@ -14365,8 +13946,8 @@
                 "parentOrder": {},
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-18T05:52:27.984Z",
-                  "updatedAt": "2026-11-18T05:52:27.984Z",
+                  "createdAt": "2026-11-19T05:41:57.855Z",
+                  "updatedAt": "2026-11-19T05:41:57.855Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14392,8 +13973,8 @@
                     "parentOrderMenuItem": {},
                     "containedMenuItem": {
                       "id": 1,
-                      "createdAt": "2026-11-18T05:52:27.984Z",
-                      "updatedAt": "2026-11-18T05:52:27.984Z",
+                      "createdAt": "2026-11-19T05:41:57.855Z",
+                      "updatedAt": "2026-11-19T05:41:57.855Z",
                       "type": "container",
                       "name": "Classic Apple",
                       "category": {},
@@ -14428,8 +14009,8 @@
               "id": 1,
               "order": {},
               "rrule": "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR",
-              "startDate": "2026-11-18T05:52:27.984Z",
-              "endDate": "2026-11-18T05:52:27.984Z"
+              "startDate": "2026-11-19T05:41:57.855Z",
+              "endDate": "2026-11-19T05:41:57.855Z"
             },
             "description": "The schedule of the recurring order",
             "nullable": true,
@@ -14508,9 +14089,9 @@
                 "id": 1,
                 "category": {},
                 "recipient": "alberto",
-                "createdAt": "2026-11-18T05:52:27.985Z",
-                "updatedAt": "2026-11-18T05:52:27.985Z",
-                "fulfillmentDate": "2026-11-18T05:52:27.985Z",
+                "createdAt": "2026-11-19T05:41:57.855Z",
+                "updatedAt": "2026-11-19T05:41:57.855Z",
+                "fulfillmentDate": "2026-11-19T05:41:57.855Z",
                 "fulfilllmentType": "delivery",
                 "fulfillmentContactName": "not alberto",
                 "deliveryAddress": "123 main st",
@@ -15805,8 +15386,8 @@
               "name": "Classic Apple Pie",
               "producedMenuItem": {
                 "id": 1,
-                "createdAt": "2026-11-18T05:52:28.102Z",
-                "updatedAt": "2026-11-18T05:52:28.102Z",
+                "createdAt": "2026-11-19T05:41:57.981Z",
+                "updatedAt": "2026-11-19T05:41:57.981Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -15871,8 +15452,8 @@
           "producedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:28.102Z",
-              "updatedAt": "2026-11-18T05:52:28.102Z",
+              "createdAt": "2026-11-19T05:41:57.981Z",
+              "updatedAt": "2026-11-19T05:41:57.981Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -16036,8 +15617,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-18T05:52:28.103Z",
-                  "updatedAt": "2026-11-18T05:52:28.103Z",
+                  "createdAt": "2026-11-19T05:41:57.982Z",
+                  "updatedAt": "2026-11-19T05:41:57.982Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -16140,8 +15721,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-18T05:52:28.103Z",
-                  "updatedAt": "2026-11-18T05:52:28.103Z",
+                  "createdAt": "2026-11-19T05:41:57.983Z",
+                  "updatedAt": "2026-11-19T05:41:57.983Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -16692,8 +16273,8 @@
                 "displayName": "CLAPPLE",
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-18T05:52:28.135Z",
-                  "updatedAt": "2026-11-18T05:52:28.135Z",
+                  "createdAt": "2026-11-19T05:41:58.021Z",
+                  "updatedAt": "2026-11-19T05:41:58.021Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -16747,8 +16328,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-18T05:52:28.135Z",
-              "updatedAt": "2026-11-18T05:52:28.135Z",
+              "createdAt": "2026-11-19T05:41:58.021Z",
+              "updatedAt": "2026-11-19T05:41:58.021Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},

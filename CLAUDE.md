@@ -13,6 +13,7 @@ npm run test:watch    # unit tests in watch mode
 npm run test:e2e      # e2e tests (test/jest-e2e.json)
 npm run seedTestDb    # seed the test PostgreSQL database
 npm run clearTestDb   # wipe the test PostgreSQL database
+npm run bootstrapOwner -- --username <u> [--password <p>]  # create or promote a user to owner (idempotent)
 npm run generate:types  # generate OpenAPI types into ../petsi-frontend/src/api-types.ts
 ```
 
@@ -36,6 +37,18 @@ NestJS + TypeORM + PostgreSQL backend for a restaurant/food-ordering app.
 - `src/infrastructure/database/typeorm/` — two TypeORM configs: prod and testing
 - `src/modules/<domain>/` — one NestJS module per domain (orders, menu-items, recipes, etc.)
 - `src/modules/revision-history/` — generic change-history table used across domains
+
+### Business model
+
+There is no tenancy. One owner runs several **businesses** (`src/modules/businesses/`), each with one or more **locations**. A location's `businessId` is set on create and never changes.
+
+- **Catalog data is partitioned by business.** Menu items and their categories and sizes, recipes and their categories and sub-categories, inventory items and their categories, vendors, packages and sizes, templates, label types and order categories each carry a non-null `businessId` (FK `RESTRICT`), unique on `(businessId, name)`. Nothing is shared. `businessId` is required on create and immutable (absent from update DTOs, `IMMUTABLE_FIELD` from the validator). Child rows (container items, labels, recipe ingredients, template items) have no business column and take their parent's business.
+- **Operational data is location-scoped** (orders, recurring schedules, inventory areas and counts) through `LocationScopedServiceBase`. Its business is its location's business.
+- **Visibility is a filter, integrity is enforced.** `findAll` takes an optional `businessId` query param, and omitting it means every business. A row may only reference rows of the same business, checked by `ValidatorHelper.enforceSameBusiness` (`REFERENCE_NOT_FOUND`).
+- **Global:** users, roles, dynamic-property configs and report definitions. Settings are a global default plus an optional per-business override (`src/modules/settings/CLAUDE.md`). Reports run scoped to a location, a business or everything (owner only) (`src/modules/reports/CLAUDE.md`).
+- There are no feature flags. Roles and `OwnerGuard` alone gate routes.
+
+Patterns for partitioned and location-scoped services: `src/common/base/CLAUDE.md`. Same-business and immutability helpers: `src/common/validation/CLAUDE.md`.
 
 ### Base class hierarchy and lifecycle hooks
 
@@ -148,6 +161,9 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Change detector short-circuit — assert `updateEntity` is not called when DTO matches entity (use `jest.spyOn`, lives in service spec)
 - Validation exception propagation — one test per controller verifying the validator is wired correctly end-to-end
 - `findOne` throws `NotFoundException` for a non-existent ID — one per service spec, use sentinel `9_999_999`
+- Same-business edges — one rejection test per edge (a reference to a row in a second `seedBusiness` business), in the validator spec
+- `businessId` immutability — one `IMMUTABLE_FIELD` test per business-partitioned entity on update
+- `OwnerGuard` — an HTTP spec per owner-only route: 403 for a non-owner, success for the owner
 
 **Never write:**
 - `it('should be defined')` — if DI fails every other test fails with a clearer error
@@ -161,7 +177,7 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 ### Auth and roles
 
 - Global guards (`AuthGuard` (JWT), `RoleGuard`, `ThrottlerGuard`) are listed once in `GLOBAL_GUARDS` (`src/app.setup.ts`) and registered as `APP_GUARD`s in `AppModule`.
-- Use `@PublicLogin()` on routes that should skip JWT verification.
+- Use `@Public()` (`src/common/decorators/PublicLogin.ts`) on routes that should skip JWT verification.
 - Use `@Roles(...roles)` on routes/controllers that require specific roles.
 - `@Roles(ROLE_ADMIN)` passes an admin at *any* location. For owner-only routes use `@UseGuards(OwnerGuard)` (`src/common/guards/owner.guard.ts`, checks `isOwner === true`). The owner (`User.isOwner`, carried as the `isOwner` JWT claim) also passes every `@Roles` check and bypasses location filtering, with no per-location assignment rows. The per-location admin role is separate. Owner-only routes today: Square connection/location-link routes, `POST`/`PUT /businesses`, `POST /locations`, and `POST`/`PUT`/`DELETE /settings`.
 
