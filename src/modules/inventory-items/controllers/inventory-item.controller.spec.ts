@@ -12,7 +12,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
+import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
@@ -116,8 +116,7 @@ describe('Inventory Item Controller', () => {
                 categoryId: categories[3].id,
                 vendorId: vendors[0].id,
                 sizes: [
-                    plainToInstance(NestedCreateInventoryItemSizeDto, {
-                        createId: 'cRm',
+                    plainToInstance(InventoryItemSizeRowDto, {
                         packageId: packages[0].id,
                         unit: 'lb',
                         measureAmount: 1,

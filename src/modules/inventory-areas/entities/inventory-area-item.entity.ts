@@ -86,9 +86,11 @@ export class InventoryAreaItem {
         description: 'The size of the inventory item recorded',
         type: InventoryItemSize,
     })
+    // Restrict: a counted size can't be deleted, so count history is kept.
+    // `InventoryItemValidator` reports a removal as `IN_USE` first.
     @ManyToOne(() => InventoryItemSize, {
         cascade: true,
-        onDelete: 'CASCADE',
+        onDelete: 'RESTRICT',
     })
     countedItemSize: InventoryItemSize;
 

@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { AppUnit, UNITS } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
@@ -9,7 +8,6 @@ import { InventoryItemPackageBuilder } from '../builders/inventory-item-package.
 import { InventoryItemSizeBuilder } from '../builders/inventory-item-size.builder';
 import { InventoryItemVendorBuilder } from '../builders/inventory-item-vendor.builder';
 import { InventoryItemBuilder } from '../builders/inventory-item.builder';
-import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
@@ -578,49 +576,5 @@ export class InventoryItemTestingUtil {
         }
 
         return { categories, vendors, packages, items, sizes };
-    }
-
-    /**
-     * - Create's inventoryItemSize dtos for create method of an inventory item with an uneven distribution of properties.
-     * - Distribution of units is normal
-     * - Distribution of packages is not equal with the use of a second iterator
-     * - Distribution of costs is not equal with the use of a second iterator
-     */
-    public createNestedInventoryItemSizeDtos(
-        resultAmount: number,
-        packageIds: number[],
-        units: AppUnit[],
-        costs: number[],
-    ): NestedCreateInventoryItemSizeDto[] {
-        const results: NestedCreateInventoryItemSizeDto[] = [];
-
-        let packageIdx = 0;
-        let costIdx = 0;
-        let unitIdx = 0;
-
-        let packageIter = 0;
-        let costIter = 0;
-        let createId = 1;
-
-        for (let i = 0; i < resultAmount; i++) {
-            results.push(
-                plainToInstance(NestedCreateInventoryItemSizeDto, {
-                    createId: `c${createId++}`,
-                    unit: units[unitIdx++ % units.length],
-                    packageId: packageIds[packageIdx++],
-                    cost: costs[costIter++],
-                    measureAmount: 1,
-                }),
-            );
-            if (packageIdx === packageIds.length) {
-                packageIter++;
-                packageIdx = packageIter;
-            }
-            if (costIdx === costs.length) {
-                costIter++;
-                costIdx = costIter;
-            }
-        }
-        return results;
     }
 }

@@ -1,25 +1,23 @@
 import { plainToInstance } from 'class-transformer';
 import { UpdateInventoryItemDto } from '../../dto/inventory-item/update-inventory-item.dto';
 import { InventoryItem } from '../../entities/inventory-item.entity';
-import { inventoryItemSizeToNestedUpdateDto } from './inventory-item-size.dto.transformer';
+import { inventoryItemSizeToRowDto } from './inventory-item-size.dto.transformer';
 
+/**
+ * An update DTO echoing the item, with every current size as a row (`sizes`
+ * and `sizes.package` must be loaded). `merge` replaces fields, `sizes` included.
+ */
 export function inventoryItemToUpdateDto(
     inventoryItem: InventoryItem,
     merge: Partial<UpdateInventoryItemDto> = {},
 ): UpdateInventoryItemDto {
-    const existingSizes =
-        inventoryItem.sizes.map((size) =>
-            inventoryItemSizeToNestedUpdateDto(size),
-        ) ?? [];
-    const mergedSizes = merge.sizes
-        ? [...merge.sizes, ...existingSizes]
-        : existingSizes;
-
     return plainToInstance(UpdateInventoryItemDto, {
         name: inventoryItem.name,
         categoryId: inventoryItem.category?.id ?? null,
         vendorId: inventoryItem.vendor?.id ?? null,
+        sizes: inventoryItem.sizes.map((size) =>
+            inventoryItemSizeToRowDto(size),
+        ),
         ...merge,
-        sizes: mergedSizes,
     });
 }

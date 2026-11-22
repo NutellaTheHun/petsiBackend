@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
@@ -8,22 +8,32 @@ import { RequestContextService } from '../../request-context/RequestContextServi
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
+import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import {
     InventoryItem,
     InventoryItemEntity,
 } from '../entities/inventory-item.entity';
-import { InventoryItemSizeValidatorIdentity } from './identities/inventory-item-size.validator.identity.interface';
+import {
+    inventoryItemSizeKey,
+    validateInventoryItemSizeRow,
+} from '../utils/inventory-item-size-row';
 import { InventoryItemValidatorIdentity } from './identities/inventory-item.validator.identity.interface';
-import { InventoryItemSizeValidator } from './inventory-item-size.validator';
 
 /**
  * An inventory item belongs to one business, permanently
  * (`helper.enforceBusinessScope`), and its name is unique within that
  * business. Its category and vendor must be in the same business
  * (`helper.enforceSameBusiness`), and so must each size's package (checked by
- * `InventoryItemSizeValidator`, which gets the item's business).
+ * the shared size row validator, which gets the item's business).
+ *
+ * `sizes` is the full set (see `InventoryItemSizeRowDto`). Each row is
+ * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current size of this item is `INVALID_REFERENCE`, and rows
+ * colliding on package, unit and measure amount are `DUPLICATE_ITEMS` with
+ * their `indexes`. Removing a size that an inventory count references is
+ * `IN_USE` on `sizes`, with the size ids.
  */
 @Injectable()
 export class InventoryItemValidator extends ValidatorBase<
@@ -34,9 +44,6 @@ export class InventoryItemValidator extends ValidatorBase<
         @InjectRepository(InventoryItem)
         private readonly repo: Repository<InventoryItem>,
 
-        @Inject(forwardRef(() => InventoryItemSizeValidator))
-        private readonly itemSizeValidator: InventoryItemSizeValidator,
-
         @InjectRepository(InventoryItemCategory)
         private readonly categoryRepo: Repository<InventoryItemCategory>,
 
@@ -45,6 +52,9 @@ export class InventoryItemValidator extends ValidatorBase<
 
         @InjectRepository(InventoryItemSize)
         private readonly sizeRepo: Repository<InventoryItemSize>,
+
+        @InjectRepository(InventoryItemPackage)
+        private readonly packageRepo: Repository<InventoryItemPackage>,
 
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
@@ -94,48 +104,103 @@ export class InventoryItemValidator extends ValidatorBase<
             errorMap,
         );
 
-        if (identity.sizes && identity.sizes?.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.sizes,
-                id,
-                this.sizeRepo,
-                'inventoryItem',
-                'sizes',
-                errorMap,
-            );
-
-            for (const size of identity.sizes) {
-                await this.itemSizeValidator.validateNestedIdentity(
-                    'sizes',
-                    { ...size, businessId },
-                    errorMap,
-                );
-            }
+        if (identity.sizes !== undefined) {
+            await this.validateSizes(identity, businessId, errorMap);
         }
 
         return errorMap;
+    }
+
+    private async validateSizes(
+        identity: InventoryItemValidatorIdentity,
+        businessId: number | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const rows = identity.sizes ?? [];
+        const current = identity.currentSizes ?? [];
+        const currentById = new Map(current.map((s) => [s.id, s]));
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const match = row.id != null ? currentById.get(row.id) : undefined;
+            if (row.id != null && !match) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    identity.isCreate
+                        ? 'INCONSISTENT_STATE'
+                        : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('sizes', rowErrors);
+            }
+
+            await validateInventoryItemSizeRow({
+                field: 'sizes',
+                index,
+                row,
+                current: match,
+                businessId,
+                packageRepo: this.packageRepo,
+                errorMap,
+            });
+        }
+
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            inventoryItemSizeKey,
+            'sizes',
+            errorMap,
+        );
+
+        const keptIds = new Set(rows.map((r) => r.id));
+        const removedIds = current
+            .map((s) => s.id)
+            .filter((sizeId) => !keptIds.has(sizeId));
+        const inUse = await this.findCountedSizeIds(removedIds);
+        if (inUse.length) {
+            errorMap.addError('IN_USE', inUse, ['sizes']);
+        }
+    }
+
+    /**
+     * The given size ids that an inventory count item references, in one
+     * query. Reads the inventory-areas table by name so this module doesn't
+     * register that module's entities.
+     */
+    private async findCountedSizeIds(sizeIds: number[]): Promise<number[]> {
+        if (!sizeIds.length) return [];
+        const rows = await this.sizeRepo.manager
+            .createQueryBuilder()
+            .select('DISTINCT ai."countedItemSizeId"', 'sizeId')
+            .from('inventory_area_items', 'ai')
+            .where('ai."countedItemSizeId" IN (:...sizeIds)', { sizeIds })
+            .getRawMany<{ sizeId: number }>();
+        return rows.map((r) => Number(r.sizeId)).sort((a, b) => a - b);
     }
 
     public async resolveIdentity(
         dto: CreateInventoryItemDto | UpdateInventoryItemDto,
         id: number | string,
     ): Promise<InventoryItemValidatorIdentity> {
-        const sizeIdentities: InventoryItemSizeValidatorIdentity[] = [];
-        if (dto.sizes && dto.sizes.length) {
-            for (const size of dto.sizes) {
-                const sizeId = 'id' in size ? size.id : size.createId;
-                sizeIdentities.push(
-                    await this.itemSizeValidator.resolveIdentity(size, sizeId),
-                );
-            }
-        }
+        const scope = await this.resolveBusinessScope(dto, id);
+        const currentSizes =
+            dto.sizes !== undefined && typeof id === 'number'
+                ? await this.sizeRepo.find({
+                      where: { inventoryItem: { id } },
+                      select: { id: true },
+                      loadEagerRelations: false,
+                  })
+                : [];
 
         return {
-            ...(await this.resolveBusinessScope(dto, id)),
+            ...scope,
             name: dto.name,
             categoryId: dto.categoryId ?? undefined,
             vendorId: dto.vendorId ?? undefined,
-            sizes: sizeIdentities,
+            sizes: dto.sizes,
+            currentSizes,
         };
     }
 }

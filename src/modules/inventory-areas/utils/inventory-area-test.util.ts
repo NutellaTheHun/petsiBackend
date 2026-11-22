@@ -260,13 +260,16 @@ export class InventoryAreaTestUtil {
         }
         this.initItems = true;
 
+        // Resolving the entities initializes (and registers cleanup for) the
+        // inventory items and sizes first, so this cleanup is registered after
+        // them and runs before them (LIFO): count rows restrict size deletes.
+        const entities =
+            await this.getTestInventoryAreaItemCountEntities(testContext);
         testContext.addCleanupFunction(() =>
             this.cleanupInventoryAreaItemCountTestDatabase(),
         );
 
-        await this.areaItemRepo.insert(
-            await this.getTestInventoryAreaItemCountEntities(testContext),
-        );
+        await this.areaItemRepo.insert(entities);
     }
 
     /**

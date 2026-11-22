@@ -14,7 +14,10 @@ import { EntityId } from '../../../../common/types';
 import { Business } from '../../../businesses/entities/business.entity';
 import { InventoryItemCategory } from '../../entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../entities/inventory-item-vendor.entity';
-import { NestedCreateInventoryItemSizeDto } from '../inventory-item-size/nested-create-inventory-item-size.dto';
+import {
+    INVENTORY_ITEM_SIZES_DESCRIPTION,
+    InventoryItemSizeRowDto,
+} from '../inventory-item-size/inventory-item-size-row.dto';
 
 export class CreateInventoryItemDto {
     @ApiProperty({
@@ -56,13 +59,11 @@ export class CreateInventoryItemDto {
     @IsOptional()
     readonly vendorId?: EntityId<InventoryItemVendor> | null;
 
-    @ApiPropertyOptional({
-        description:
-            'Child dtos are used when creating/updating an entity through a parent (InventoryItem).',
-        type: [NestedCreateInventoryItemSizeDto],
+    @ApiProperty({
+        description: `${INVENTORY_ITEM_SIZES_DESCRIPTION} On create, rows have no \`id\`.`,
+        type: [InventoryItemSizeRowDto],
         example: [
             {
-                createId: 'c1',
                 unit: 'lb',
                 measureAmount: 2,
                 packageId: 3,
@@ -73,6 +74,6 @@ export class CreateInventoryItemDto {
     @IsNotEmpty()
     @IsArray()
     @ValidateNested({ each: true })
-    @Type(() => NestedCreateInventoryItemSizeDto)
-    readonly sizes: NestedCreateInventoryItemSizeDto[];
+    @Type(() => InventoryItemSizeRowDto)
+    readonly sizes: InventoryItemSizeRowDto[];
 }

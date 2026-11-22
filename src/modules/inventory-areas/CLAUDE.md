@@ -13,7 +13,7 @@ Key relationships:
 - `InventoryArea 1—* InventoryAreaCount 1—* InventoryAreaItem` (two levels of nested composition, cascaded from their parent, mirroring the `orders` module's `Order → OrderMenuItem` pattern).
 - `InventoryAreaItem *—1 InventoryItem` and `InventoryAreaItem *—1 InventoryItemSize`, both from `inventory-items` (cross-module dependency; `InventoryAreasModule` imports `InventoryItemsModule`).
 - `InventoryAreaCount *—1 InventoryArea`, both `onDelete: 'CASCADE'` with `orphanedRowAction: 'delete'` — deleting an `InventoryArea` deletes every `InventoryAreaCount` (and transitively every `InventoryAreaItem`) ever recorded for it; there is no soft-delete or archival here.
-- `InventoryAreaItem.countedInventoryItem`/`countedItemSize` are also `onDelete: 'CASCADE'` — deleting an `InventoryItem` or `InventoryItemSize` cascades to delete every historical `InventoryAreaItem` row that referenced it, silently erasing count history for that item/size.
+- `InventoryAreaItem.countedInventoryItem` is `onDelete: 'CASCADE'` (deleting an `InventoryItem` deletes every `InventoryAreaItem` row that counted it), but `countedItemSize` is `onDelete: 'RESTRICT'`: a counted size can't be deleted, and removing one from its item is `IN_USE` (see `src/modules/inventory-items/CLAUDE.md`).
 - `InventoryArea.name` is unique per location (`@Unique(['locationId', 'name'])`), enforced in code via `InventoryAreaValidator.validateIdentity` calling `enforceUnique` scoped to `{ locationId }`, not just the DB constraint.
 
 ## Enforced Patterns
@@ -35,3 +35,5 @@ Key relationships:
 ## Gotchas
 
 2026-10-17 — `InventoryAreaItemComposer`'s nested `countedItemSize` `id` path was assumed to load any size; HTTP can't reach it (the DTO is create-only), and it now only updates the item's current `countedItemSize` — to switch sizes, use `countedItemSizeId`.
+
+2026-11-22 — `initInventoryAreaItemCountTestDatabase` registered its cleanup before seeding its dependencies, so LIFO cleanup deleted sizes before count rows; it only worked while the size FK cascaded — a test-util `init*` must register its own cleanup after initializing its dependencies.

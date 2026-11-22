@@ -57,7 +57,8 @@ export class InventoryItemSize {
     })
     @ManyToOne(() => InventoryItem, (item) => item.sizes, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        // Removed sizes are deleted explicitly by the parent's child sync.
+        orphanedRowAction: 'disable',
     })
     inventoryItem: InventoryItem;
 

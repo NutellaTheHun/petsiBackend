@@ -41,9 +41,6 @@ export class InventoryItemBuilder extends BuilderBase<InventoryItem> {
         if (dto.name !== undefined) {
             this.name(dto.name);
         }
-        if (dto.sizes !== undefined) {
-            this.sizesByBuilder(dto.sizes);
-        }
         if (dto.vendorId !== undefined) {
             this.vendorById(dto.vendorId);
         }
@@ -55,9 +52,6 @@ export class InventoryItemBuilder extends BuilderBase<InventoryItem> {
         }
         if (dto.name !== undefined) {
             this.name(dto.name);
-        }
-        if (dto.sizes !== undefined) {
-            this.sizesByBuilder(dto.sizes);
         }
         if (dto.vendorId !== undefined) {
             this.vendorById(dto.vendorId);

@@ -25,9 +25,7 @@ import { InventoryItemVendorService } from '../services/inventory-item-vendor.se
 import { InventoryItemService } from '../services/inventory-item.service';
 import { InventoryItemCategoryChangeDetector } from './change-detectors/inventory-item-category.change-detector';
 import { InventoryItemPackageChangeDetector } from './change-detectors/inventory-item-package.change-detector';
-import { InventoryItemSizeChangeDetector } from './change-detectors/inventory-item-size.change-detector';
 import { InventoryItemVendorChangeDetector } from './change-detectors/inventory-item-vendor.change-detector';
-import { InventoryItemChangeDetector } from './change-detectors/inventory-item.change-detector';
 
 export async function getInventoryItemTestingModule(opts?: {
     inventoryItemCategoryServiceClass?: new (
@@ -43,18 +41,12 @@ export async function getInventoryItemTestingModule(opts?: {
         ...args: any[]
     ) => InventoryItemVendorService;
     inventoryItemServiceClass?: new (...args: any[]) => InventoryItemService;
-    inventoryItemChangeDetectorClass?: new (
-        ...args: any[]
-    ) => InventoryItemChangeDetector;
     inventoryItemCategoryChangeDetectorClass?: new (
         ...args: any[]
     ) => InventoryItemCategoryChangeDetector;
     inventoryItemPackageChangeDetectorClass?: new (
         ...args: any[]
     ) => InventoryItemPackageChangeDetector;
-    inventoryItemSizeChangeDetectorClass?: new (
-        ...args: any[]
-    ) => InventoryItemSizeChangeDetector;
     inventoryItemVendorChangeDetectorClass?: new (
         ...args: any[]
     ) => InventoryItemVendorChangeDetector;
@@ -119,11 +111,6 @@ export async function getInventoryItemTestingModule(opts?: {
         )
         .overrideProvider(InventoryItemService)
         .useClass(opts?.inventoryItemServiceClass ?? InventoryItemService)
-        .overrideProvider(InventoryItemChangeDetector)
-        .useClass(
-            opts?.inventoryItemChangeDetectorClass ??
-                InventoryItemChangeDetector,
-        )
         .overrideProvider(InventoryItemCategoryChangeDetector)
         .useClass(
             opts?.inventoryItemCategoryChangeDetectorClass ??
@@ -133,11 +120,6 @@ export async function getInventoryItemTestingModule(opts?: {
         .useClass(
             opts?.inventoryItemPackageChangeDetectorClass ??
                 InventoryItemPackageChangeDetector,
-        )
-        .overrideProvider(InventoryItemSizeChangeDetector)
-        .useClass(
-            opts?.inventoryItemSizeChangeDetectorClass ??
-                InventoryItemSizeChangeDetector,
         )
         .overrideProvider(InventoryItemVendorChangeDetector)
         .useClass(

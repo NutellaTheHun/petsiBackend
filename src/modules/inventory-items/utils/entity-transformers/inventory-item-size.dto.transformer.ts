@@ -1,28 +1,13 @@
 import { plainToInstance } from 'class-transformer';
-import { NestedUpdateInventoryItemSizeDto } from '../../dto/inventory-item-size/nested-update-inventory-item-size.dto';
-import { UpdateInventoryItemSizeDto } from '../../dto/inventory-item-size/update-inventory-item-size.dto';
+import { InventoryItemSizeRowDto } from '../../dto/inventory-item-size/inventory-item-size-row.dto';
 import { InventoryItemSize } from '../../entities/inventory-item-size.entity';
 
-export function inventoryItemSizeToUpdateDto(
+/** An existing size as the row that echoes it (`package` must be loaded). */
+export function inventoryItemSizeToRowDto(
     inventoryItemSize: InventoryItemSize,
-    merge: Partial<UpdateInventoryItemSizeDto> = {},
-): UpdateInventoryItemSizeDto {
-    return plainToInstance(UpdateInventoryItemSizeDto, {
-        packageId: inventoryItemSize.package.id,
-        unit: inventoryItemSize.unit,
-        measureAmount: inventoryItemSize.measureAmount,
-        cost: inventoryItemSize.cost
-            ? parseFloat(inventoryItemSize.cost)
-            : null,
-        ...merge,
-    });
-}
-
-export function inventoryItemSizeToNestedUpdateDto(
-    inventoryItemSize: InventoryItemSize,
-    merge: Partial<NestedUpdateInventoryItemSizeDto> = {},
-): NestedUpdateInventoryItemSizeDto {
-    return plainToInstance(NestedUpdateInventoryItemSizeDto, {
+    merge: Partial<InventoryItemSizeRowDto> = {},
+): InventoryItemSizeRowDto {
+    return plainToInstance(InventoryItemSizeRowDto, {
         id: inventoryItemSize.id,
         packageId: inventoryItemSize.package.id,
         unit: inventoryItemSize.unit,
