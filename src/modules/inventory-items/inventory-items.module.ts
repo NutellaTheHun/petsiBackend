@@ -26,11 +26,9 @@ import { InventoryItemService } from './services/inventory-item.service';
 import { InventoryItemCategoryChangeDetector } from './utils/change-detectors/inventory-item-category.change-detector';
 import { InventoryItemPackageChangeDetector } from './utils/change-detectors/inventory-item-package.change-detector';
 import { InventoryItemVendorChangeDetector } from './utils/change-detectors/inventory-item-vendor.change-detector';
-import { InventoryItemSizeComposer } from './utils/composers/inventory-item-size.composer';
 import { InventoryItemTestingUtil } from './utils/inventory-item-testing.util';
 import { InventoryItemCategoryValidator } from './validators/inventory-item-category.validator';
 import { InventoryItemPackageValidator } from './validators/inventory-item-package.validator';
-import { InventoryItemSizeValidator } from './validators/inventory-item-size.validator';
 import { InventoryItemVendorValidator } from './validators/inventory-item-vendor.validator';
 import { InventoryItemValidator } from './validators/inventory-item.validator';
 
@@ -73,10 +71,8 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
         InventoryItemValidator,
         InventoryItemCategoryValidator,
         InventoryItemPackageValidator,
-        InventoryItemSizeValidator,
         InventoryItemVendorValidator,
 
-        InventoryItemSizeComposer,
         InventoryItemCategoryChangeDetector,
         InventoryItemPackageChangeDetector,
         InventoryItemVendorChangeDetector,
@@ -92,10 +88,6 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
         InventoryItemVendorService,
 
         InventoryItemSizeBuilder,
-        InventoryItemSizeComposer,
-
-        InventoryItemSizeValidator,
-
         InventoryItemTestingUtil,
     ],
 })

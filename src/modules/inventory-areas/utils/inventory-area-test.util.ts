@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { NestedCreateInventoryItemSizeDto } from '../../inventory-items/dto/inventory-item-size/nested-create-inventory-item-size.dto';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
@@ -14,7 +12,6 @@ import { Location } from '../../locations/entities/location.entity';
 import { InventoryAreaCountBuilder } from '../builders/inventory-area-count.builder';
 import { InventoryAreaItemBuilder } from '../builders/inventory-area-item.builder';
 import { InventoryAreaBuilder } from '../builders/inventory-area.builder';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -294,43 +291,6 @@ export class InventoryAreaTestUtil {
     public async cleanupInventoryAreaItemCountTestDatabase(): Promise<void> {
         this.initItems = false;
         await this.areaItemRepo.deleteAll();
-    }
-
-    public createNestedInventoryAreaItemDtos(
-        itemConfigs: {
-            itemId: number;
-            itemSizeId?: number;
-            sizeDto?: NestedCreateInventoryItemSizeDto;
-        }[],
-    ) {
-        let unitAmount = 1;
-        let createId = 0;
-        const results: NestedCreateInventoryAreaItemDto[] = [];
-
-        for (const item of itemConfigs) {
-            if (item.sizeDto) {
-                results.push(
-                    plainToInstance(NestedCreateInventoryAreaItemDto, {
-                        createId: `c${createId++}`,
-                        amount: unitAmount++,
-                        countedInventoryItemId: item.itemId,
-                        //countedItemSizeId: item.itemSizeId,
-                        countedItemSize: item.sizeDto,
-                    }),
-                );
-            } else {
-                results.push(
-                    plainToInstance(NestedCreateInventoryAreaItemDto, {
-                        createId: `c${createId++}`,
-                        amount: unitAmount++,
-                        countedInventoryItemId: item.itemId,
-                        countedItemSizeId: item.itemSizeId,
-                        //countedItemSize: item.sizeDto
-                    }),
-                );
-            }
-        }
-        return results;
     }
 
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────

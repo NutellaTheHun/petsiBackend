@@ -64,7 +64,8 @@ export type LoggedValidationError = {
     /**
      * Nested segments joined by `.`; empty for errors on the root entity. An index-keyed
      * entry reads `prop[index]`, plus `(id=<db id>)` when the row has one
-     * (`orderedItems[1](id=5012)`). An id-keyed (transitional) entry reads `prop[id]`.
+     * (`orderedItems[1](id=5012)`). An id-keyed (transitional) entry reads `prop[id]`, and an
+     * entry with neither (a single nested object, e.g. a count row's `newItemSize`) reads `prop`.
      */
     path: string;
     code: ValidationErrorCode;
@@ -291,6 +292,10 @@ export class ValidationErrorMap {
     }
 
     private pathSegment(field: string): string {
+        // a single nested object (not an array row) is just its field
+        if (this.index === undefined && this.id === undefined) {
+            return field;
+        }
         if (this.index === undefined) {
             return `${field}[${this.id}]`;
         }

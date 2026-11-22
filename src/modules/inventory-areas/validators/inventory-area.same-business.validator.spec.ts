@@ -16,13 +16,11 @@ import { Location } from '../../locations/entities/location.entity';
 import { seedLocation } from '../../locations/utils/location-test.util';
 import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
 import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
-import { CreateInventoryAreaItemDto } from '../dto/inventory-area-item/create-inventory-area-item.dto';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
+import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
 import { InventoryAreaCountValidator } from './inventory-area-count.validator';
-import { InventoryAreaItemValidator } from './inventory-area-item.validator';
 
 const P = `t${Date.now()}`;
 
@@ -40,7 +38,6 @@ interface StockFixture {
  */
 describe('inventory area same-business edge', () => {
     let countValidator: InventoryAreaCountValidator;
-    let itemValidator: InventoryAreaItemValidator;
 
     let businessRepo: Repository<Business>;
     let locationRepo: Repository<Location>;
@@ -85,9 +82,8 @@ describe('inventory area same-business edge', () => {
         await packageRepo.delete(f.pkg.id);
     }
 
-    const countedLine = (f: StockFixture, createId = 'c1') =>
-        plainToInstance(NestedCreateInventoryAreaItemDto, {
-            createId,
+    const countedLine = (f: StockFixture) =>
+        plainToInstance(InventoryAreaItemRowDto, {
             countedInventoryItemId: f.item.id,
             countedItemSizeId: f.size.id,
             amount: 1,
@@ -96,7 +92,6 @@ describe('inventory area same-business edge', () => {
     beforeAll(async () => {
         const module: TestingModule = await getInventoryAreasTestingModule();
         countValidator = module.get(InventoryAreaCountValidator);
-        itemValidator = module.get(InventoryAreaItemValidator);
 
         businessRepo = module.get(getRepositoryToken(Business));
         locationRepo = module.get(getRepositoryToken(Location));
@@ -154,7 +149,7 @@ describe('inventory area same-business edge', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'countedInventoryItems', id: 'c1' }],
+            [{ prop: 'countedInventoryItems', index: 0 }],
             createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                 'countedInventoryItem',
             ]),
@@ -164,37 +159,45 @@ describe('inventory area same-business edge', () => {
     it('inventory area item → inventory item: rejects an item of another business on update', async () => {
         const dto = plainToInstance(UpdateInventoryAreaCountDto, {
             inventoryAreaId: cakeArea.id,
-            countedInventoryItems: [
-                countedLine(cake),
-                countedLine(foreign, 'c2'),
-            ],
+            countedInventoryItems: [countedLine(cake), countedLine(foreign)],
         });
         const errors = await countValidator.validateDto(dto, cakeCount.id);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'countedInventoryItems', id: 'c2' }],
+            [{ prop: 'countedInventoryItems', index: 1 }],
             createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                 'countedInventoryItem',
             ]),
         );
     });
 
-    it('inventory area item → inventory item (standalone create): compares against the parent count location', async () => {
-        const dto = plainToInstance(CreateInventoryAreaItemDto, {
-            parentInventoryCountId: cakeCount.id,
-            countedInventoryItemId: foreign.item.id,
-            countedItemSizeId: foreign.size.id,
-            amount: 1,
-            locationId: cakeLocation.id,
+    it('count row new size → package: rejects a package of another business', async () => {
+        const dto = plainToInstance(CreateInventoryAreaCountDto, {
+            inventoryAreaId: cakeArea.id,
+            countedInventoryItems: [
+                plainToInstance(InventoryAreaItemRowDto, {
+                    countedInventoryItemId: cake.item.id,
+                    amount: 1,
+                    newItemSize: {
+                        packageId: foreign.pkg.id,
+                        unit: 'oz',
+                        measureAmount: 3,
+                        cost: null,
+                    },
+                }),
+            ],
         });
-        const errors = await itemValidator.validateDto(dto, 'root');
+        const errors = await countValidator.validateDto(dto, 'root');
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [],
+            [
+                { prop: 'countedInventoryItems', index: 0 },
+                { prop: 'newItemSize' },
+            ],
             createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                'countedInventoryItem',
+                'package',
             ]),
         );
     });

@@ -77,37 +77,64 @@ export interface ValidateInventoryItemSizeRowArgs {
     errorMap: ValidationErrorMap;
 }
 
+export interface ValidateInventoryItemSizeFieldsArgs {
+    row: InventoryItemSizeFields;
+    /**
+     * The item's business, which the package must be in. With none known only
+     * the package's existence is checked.
+     */
+    businessId?: number | null;
+    packageRepo: Repository<InventoryItemPackage>;
+    /** The map the failures are added to (a row entry, or a nested size entry). */
+    errors: ValidationErrorMap;
+}
+
 /**
- * Validates one size row's own fields (package, measure amount, cost), and
- * reports failures on the row's index under `field`. Ownership of a row `id`
- * and in-array duplicates are the parent's checks.
+ * Validates a size's own fields (package, measure amount, cost) into
+ * `errors`. Shared by item size rows and a count row's `newItemSize`, so both
+ * follow the same rules.
  */
-export async function validateInventoryItemSizeRow(
-    args: ValidateInventoryItemSizeRowArgs,
+export async function validateInventoryItemSizeFields(
+    args: ValidateInventoryItemSizeFieldsArgs,
 ): Promise<void> {
-    const { row } = args;
-    const rowErrors = ValidationErrorMap.forRow(args.index, args.current?.id);
+    const { row, errors } = args;
 
     if (args.businessId != null) {
         await helper.enforceSameBusiness(
             args.businessId,
             [{ field: 'package', repo: args.packageRepo, id: row.packageId }],
-            rowErrors,
+            errors,
         );
     } else {
         await helper.enforceExists(
             row.packageId,
             args.packageRepo,
             'package',
-            rowErrors,
+            errors,
         );
     }
 
-    helper.enforcePositive(row.measureAmount, 'measureAmount', rowErrors);
+    helper.enforcePositive(row.measureAmount, 'measureAmount', errors);
     if (row.cost !== null) {
-        helper.enforcePositive(row.cost, 'cost', rowErrors);
+        helper.enforcePositive(row.cost, 'cost', errors);
     }
+}
 
+/**
+ * Validates one size row's own fields (`validateInventoryItemSizeFields`), and
+ * reports failures on the row's index under `field`. Ownership of a row `id`
+ * and in-array duplicates are the parent's checks.
+ */
+export async function validateInventoryItemSizeRow(
+    args: ValidateInventoryItemSizeRowArgs,
+): Promise<void> {
+    const rowErrors = ValidationErrorMap.forRow(args.index, args.current?.id);
+    await validateInventoryItemSizeFields({
+        row: args.row,
+        businessId: args.businessId,
+        packageRepo: args.packageRepo,
+        errors: rowErrors,
+    });
     if (!rowErrors.isEmpty()) {
         args.errorMap.addChild(args.field, rowErrors);
     }

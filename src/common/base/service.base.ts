@@ -56,6 +56,7 @@ export abstract class ServiceBase<
                 }
             },
         );
+        await this.afterCreateCommitted(created);
 
         if (created && 'password' in created) {
             (created as { password?: unknown }).password = undefined;
@@ -210,6 +211,17 @@ export abstract class ServiceBase<
      */
     protected async afterCreateInTransaction(
         _manager: EntityManager,
+        _entity: TEntity['__Entity'],
+    ): Promise<void> {
+        return;
+    }
+
+    /**
+     * Optional hook after the create transaction has committed, for side
+     * effects that must only happen once the write is durable (e.g. dropping
+     * another module's cache).
+     */
+    protected async afterCreateCommitted(
         _entity: TEntity['__Entity'],
     ): Promise<void> {
         return;

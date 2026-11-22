@@ -1,29 +1,24 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { inventoryAreaCountExample } from '../../../common/swagger/examples/inventory-areas/inventory-area-count.example';
 import { inventoryItemSizeExample } from '../../../common/swagger/examples/inventory-items/inventory-item-size.example';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { CreateInventoryAreaItemDto } from '../dto/inventory-area-item/create-inventory-area-item.dto';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
-import { NestedUpdateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-update-inventory-area-item.dto';
-import { UpdateInventoryAreaItemDto } from '../dto/inventory-area-item/update-inventory-area-item.dto';
 import { InventoryAreaCount } from './inventory-area-count.entity';
 
-export type InventoryAreaItemEntity = NestedEntityBase<
+/** Read-only on its own routes: written only as a row of its count. */
+export type InventoryAreaItemEntity = EntityBase<
     InventoryAreaItem,
-    CreateInventoryAreaItemDto,
-    UpdateInventoryAreaItemDto,
-    NestedCreateInventoryAreaItemDto,
-    NestedUpdateInventoryAreaItemDto
+    never,
+    never
 >;
 /**
  * A single item within the process of an {@link InventoryAreaCount},
  * representing an {@link InventoryItem}, its quantity, and the {@link InventoryItemSize} of the item (its {@link InventoryItemPackage} and unit symbol)
  *
- * Is created along as a child to the creation of an Inventory Count, or updated as a child.
+ * Written only through its parent count (`countedInventoryItems`, full set).
  */
 @Entity('inventory_area_items')
 export class InventoryAreaItem {
@@ -102,9 +97,10 @@ export class InventoryAreaItem {
         description: 'The inventory count this item was recorded',
         type: () => InventoryAreaCount,
     })
+    // 'disable': only the count's full-set sync (syncChildren) deletes rows.
     @ManyToOne(() => InventoryAreaCount, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        orphanedRowAction: 'disable',
     })
     parentInventoryCount: InventoryAreaCount;
 }

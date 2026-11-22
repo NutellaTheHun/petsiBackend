@@ -17,7 +17,7 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
+import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
@@ -92,8 +92,7 @@ describe('inventory area count controller', () => {
         const dto = plainToInstance(CreateInventoryAreaCountDto, {
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
-                plainToInstance(NestedCreateInventoryAreaItemDto, {
-                    createId: 'c1',
+                plainToInstance(InventoryAreaItemRowDto, {
                     countedInventoryItemId: items[0].id,
                     amount: 0,
                     countedItemSizeId: sizes[0].id,
@@ -110,7 +109,7 @@ describe('inventory area count controller', () => {
             expectValidationErrorSize(err.errors, 1);
             expectValidationErrorPayload(
                 err.errors,
-                [{ prop: 'countedInventoryItems', id: 'c1' }],
+                [{ prop: 'countedInventoryItems', index: 0 }],
                 createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                     'amount',
                 ]),
@@ -122,8 +121,7 @@ describe('inventory area count controller', () => {
         const createDto = plainToInstance(CreateInventoryAreaCountDto, {
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
-                plainToInstance(NestedCreateInventoryAreaItemDto, {
-                    createId: 'cRm',
+                plainToInstance(InventoryAreaItemRowDto, {
                     countedInventoryItemId: items[0].id,
                     amount: 1,
                     countedItemSizeId: sizes[0].id,

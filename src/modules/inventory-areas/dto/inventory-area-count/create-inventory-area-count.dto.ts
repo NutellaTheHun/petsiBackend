@@ -3,7 +3,10 @@ import { Type } from 'class-transformer';
 import { IsArray, IsNotEmpty, IsNumber, ValidateNested } from 'class-validator';
 import { EntityId } from '../../../../common/types';
 import { InventoryArea } from '../../entities/inventory-area.entity';
-import { NestedCreateInventoryAreaItemDto } from '../inventory-area-item/nested-create-inventory-area-item.dto';
+import {
+    COUNTED_INVENTORY_ITEMS_DESCRIPTION,
+    InventoryAreaItemRowDto,
+} from '../inventory-area-item/inventory-area-item-row.dto';
 
 export class CreateInventoryAreaCountDto {
     @ApiProperty({
@@ -15,20 +18,17 @@ export class CreateInventoryAreaCountDto {
     readonly inventoryAreaId: EntityId<InventoryArea>;
 
     @ApiProperty({
-        description: 'Counted InventoryItems for the InventoryAreaCount.',
-        type: [NestedCreateInventoryAreaItemDto],
+        description: COUNTED_INVENTORY_ITEMS_DESCRIPTION,
+        type: [InventoryAreaItemRowDto],
         example: [
+            { countedInventoryItemId: 1, amount: 2, countedItemSizeId: 3 },
             {
-                createId: 'c132',
-                countedInventoryItemId: 1,
-                amount: 2,
-                parentInventoryCountId: 3,
-                countedItemSizeDto: {
-                    createId: 'c5325',
-                    inventoryItemId: 4,
+                countedInventoryItemId: 4,
+                amount: 1,
+                newItemSize: {
+                    packageId: 7,
                     unit: 'lb',
                     measureAmount: 6,
-                    packageId: 7,
                     cost: 8.99,
                 },
             },
@@ -36,7 +36,7 @@ export class CreateInventoryAreaCountDto {
     })
     @IsNotEmpty()
     @IsArray()
-    @Type(() => NestedCreateInventoryAreaItemDto)
+    @Type(() => InventoryAreaItemRowDto)
     @ValidateNested({ each: true })
-    readonly countedInventoryItems: NestedCreateInventoryAreaItemDto[];
+    readonly countedInventoryItems: InventoryAreaItemRowDto[];
 }

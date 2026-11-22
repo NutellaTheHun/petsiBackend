@@ -5,22 +5,37 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
+import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import { syncChildren } from '../../../common/base/child-sync';
 import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
+import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
+import { InventoryItemService } from '../../inventory-items/services/inventory-item.service';
+import {
+    buildInventoryItemSize,
+    inventoryItemSizeKey,
+} from '../../inventory-items/utils/inventory-item-size-row';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
 import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import {
     InventoryAreaCount,
     InventoryAreaCountEntity,
 } from '../entities/inventory-area-count.entity';
-import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
-import { InventoryAreaItemComposer } from '../utils/composers/inventory-area-item.composer';
-import { InventoryAreaCountChangeDetector } from '../utils/change-detectors/inventory-area-count.change-detector';
+import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaCountValidator } from '../validators/inventory-area-count.validator';
 
+/**
+ * A count's `countedInventoryItems` is a full set of `InventoryAreaItemRowDto`
+ * rows, synced with `syncChildren`. A row's size is an existing size id or a
+ * `newItemSize`, created on the counted item in the same transaction. Within
+ * one write, new sizes with the same item,
+ * package, unit and measure amount share one size, and one matching an
+ * existing size of the item reuses it. When a write creates a size, the
+ * inventory-item list cache is dropped after commit.
+ */
 @Injectable()
 export class InventoryAreaCountService extends LocationScopedServiceBase<InventoryAreaCountEntity> {
     constructor(
@@ -30,8 +45,7 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
         @Inject(forwardRef(() => InventoryAreaCountValidator))
         validator: InventoryAreaCountValidator,
 
-        private readonly areaItemResolver: InventoryAreaItemComposer,
-        private readonly areaCountChangeDetector: InventoryAreaCountChangeDetector,
+        private readonly inventoryItemService: InventoryItemService,
     ) {
         super(
             repo,
@@ -63,23 +77,16 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
             locationId: area.locationId,
         });
 
+        // Saved first: count items built against an unsaved count (which also
+        // lists them) make TypeORM issue an empty UPDATE.
         const savedEntity = await manager.save(entity);
-
-        if (dto.countedInventoryItems?.length) {
-            savedEntity.countedInventoryItems =
-                await this.areaItemResolver.composeManyNestedEntity(
-                    dto.countedInventoryItems,
-                    manager,
-                    [],
-                    {
-                        parentInventoryCountId: savedEntity.id,
-                        locationId: savedEntity.locationId,
-                    },
-                );
-            await manager.save(savedEntity);
-        }
-
-        return savedEntity;
+        await this.syncCountedItems(
+            manager,
+            savedEntity,
+            [],
+            dto.countedInventoryItems ?? [],
+        );
+        return await manager.save(savedEntity);
     }
 
     protected async updateEntity(
@@ -106,38 +113,126 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
             entity.locationId = area.locationId;
         }
 
+        // A present array is the full set; omitted leaves the items alone.
         if (dto.countedInventoryItems !== undefined) {
-            const existingItems = entity.countedInventoryItems ?? [];
-            const incomingIds = dto.countedInventoryItems
-                .map((i) => ('id' in i ? i.id : undefined))
-                .filter((id): id is number => typeof id === 'number');
-
-            const idsToRemove = existingItems
-                .map((i) => i.id)
-                .filter((id) => !incomingIds.includes(id));
-
-            if (idsToRemove.length) {
-                await manager.delete(InventoryAreaItem, {
-                    id: In(idsToRemove),
-                });
-                entity.countedInventoryItems = existingItems.filter(
-                    (i) => !idsToRemove.includes(i.id),
-                );
-            }
-
-            entity.countedInventoryItems =
-                await this.areaItemResolver.composeManyNestedEntity(
-                    dto.countedInventoryItems,
-                    manager,
-                    entity.countedInventoryItems ?? [],
-                    {
-                        parentInventoryCountId: entity.id,
-                        locationId: entity.locationId,
-                    },
-                );
+            await this.syncCountedItems(
+                manager,
+                entity,
+                entity.countedInventoryItems ?? [],
+                dto.countedInventoryItems,
+            );
         }
+    }
 
-        await manager.save(entity);
+    /** Counts whose current write created a size (drops the item list cache after commit). */
+    private readonly createdSizes = new WeakSet<InventoryAreaCount>();
+
+    private async syncCountedItems(
+        manager: EntityManager,
+        count: InventoryAreaCount,
+        current: InventoryAreaItem[],
+        rows: InventoryAreaItemRowDto[],
+    ): Promise<void> {
+        const resolveSize = this.sizeResolver(manager, count);
+        await syncChildren(manager, {
+            childClass: InventoryAreaItem,
+            parent: count,
+            relation: 'countedInventoryItems',
+            current,
+            rows,
+            create: async (row) =>
+                manager.create(InventoryAreaItem, {
+                    parentInventoryCount: { id: count.id },
+                    locationId: count.locationId,
+                    countedInventoryItem: { id: row.countedInventoryItemId },
+                    amount: row.amount,
+                    countedItemSize: await resolveSize(row),
+                }),
+            update: async (item, row) => {
+                item.locationId = count.locationId;
+                item.countedInventoryItem = manager.create(InventoryItem, {
+                    id: row.countedInventoryItemId,
+                });
+                item.amount = row.amount;
+                item.countedItemSize = await resolveSize(row);
+            },
+        });
+    }
+
+    /**
+     * Resolves each row's size for one write: an existing size by id, or the
+     * row's `newItemSize`, deduped within the write and reused when it
+     * matches an existing size of the item. A new size is saved once, in the
+     * write's transaction, and shared by every row that names it.
+     */
+    private sizeResolver(
+        manager: EntityManager,
+        count: InventoryAreaCount,
+    ): (row: InventoryAreaItemRowDto) => Promise<InventoryItemSize> {
+        const byKey = new Map<string, InventoryItemSize>();
+        return async (row) => {
+            if (row.countedItemSizeId != null) {
+                return manager.create(InventoryItemSize, {
+                    id: row.countedItemSizeId,
+                });
+            }
+            const fields = row.newItemSize;
+            if (!fields) {
+                // the validator reports neither as INCONSISTENT_STATE first
+                throw new Error('A count row needs a size id or a new size');
+            }
+            const itemId = row.countedInventoryItemId;
+            const key = `${itemId}|${inventoryItemSizeKey(fields)}`;
+            let size = byKey.get(key);
+            if (!size) {
+                const existing = await manager.findOne(InventoryItemSize, {
+                    where: {
+                        inventoryItem: { id: itemId },
+                        package: { id: fields.packageId },
+                        unit: fields.unit,
+                        measureAmount: fields.measureAmount,
+                    },
+                    select: { id: true },
+                    order: { id: 'ASC' },
+                    loadEagerRelations: false,
+                });
+                if (existing) {
+                    size = manager.create(InventoryItemSize, {
+                        id: existing.id,
+                    });
+                } else {
+                    // Saved here rather than through the count item's
+                    // `countedItemSize` cascade: TypeORM's cascade inserts
+                    // one unsaved size once per count item that references
+                    // it, which would undo the dedupe.
+                    size = await manager.save(
+                        buildInventoryItemSize(manager, { id: itemId }, fields),
+                    );
+                    this.createdSizes.add(count);
+                }
+                byKey.set(key, size);
+            }
+            return size;
+        };
+    }
+
+    protected async afterCreateCommitted(
+        entity: InventoryAreaCount,
+    ): Promise<void> {
+        await this.invalidateItemListIfSizesCreated(entity);
+    }
+
+    protected async afterUpdateCommitted(
+        entity: InventoryAreaCount,
+    ): Promise<void> {
+        await this.invalidateItemListIfSizesCreated(entity);
+    }
+
+    private async invalidateItemListIfSizesCreated(
+        count: InventoryAreaCount,
+    ): Promise<void> {
+        if (!this.createdSizes.delete(count)) return;
+        await this.inventoryItemService.invalidateListCache();
     }
 
     protected applySearch(
@@ -196,18 +291,7 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
         }
     }
 
-    protected getChangeDetector():
-        | ChangeDetectorBase<InventoryAreaCount, UpdateInventoryAreaCountDto>
-        | undefined {
-        return this.areaCountChangeDetector;
-    }
-
     protected getUpdateDiffRelations(): string[] {
-        return [
-            'inventoryArea',
-            'countedInventoryItems',
-            'countedInventoryItems.countedInventoryItem',
-            'countedInventoryItems.countedItemSize',
-        ];
+        return ['inventoryArea', 'countedInventoryItems'];
     }
 }
