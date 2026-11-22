@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -11,12 +11,15 @@ import {
 } from 'class-validator';
 import { EntityId } from '../../../../common/types';
 import { Business } from '../../../businesses/entities/business.entity';
-import { NestedCreateRecipeSubCategoryDto } from '../recipe-sub-category/nested-create-recipe-sub-category.dto';
+import {
+    RECIPE_SUB_CATEGORIES_DESCRIPTION,
+    RecipeSubCategoryRowDto,
+} from '../recipe-sub-category/recipe-sub-category-row.dto';
 
 export class CreateRecipeCategoryDto {
     @ApiProperty({
         description:
-            'Id of the Business the category belongs to. Set once on create; it never changes business. Nested sub-categories take the same business.',
+            'Id of the Business the category belongs to. Set once on create; it never changes business. Its sub-categories take the same business.',
         example: 1,
     })
     @IsInt()
@@ -31,25 +34,14 @@ export class CreateRecipeCategoryDto {
     @IsNotEmpty()
     readonly name: string;
 
-    @ApiProperty({
-        description:
-            'Array of CreateChildRecipeSubCategoryDtos, child dtos are used when creating the parent RecipeCategory with child RecipeSubCategory entities.',
-        type: [NestedCreateRecipeSubCategoryDto],
-        example: [
-            {
-                createId: 'c1',
-                name: 'savory pies',
-            },
-            {
-                createId: 'c2',
-                name: 'sweet pies',
-            },
-        ],
-        required: false,
+    @ApiPropertyOptional({
+        description: RECIPE_SUB_CATEGORIES_DESCRIPTION,
+        type: [RecipeSubCategoryRowDto],
+        example: [{ name: 'savory pies' }, { name: 'sweet pies' }],
     })
     @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
-    @Type(() => NestedCreateRecipeSubCategoryDto)
-    readonly subCategories?: NestedCreateRecipeSubCategoryDto[];
+    @Type(() => RecipeSubCategoryRowDto)
+    readonly subCategories?: RecipeSubCategoryRowDto[];
 }

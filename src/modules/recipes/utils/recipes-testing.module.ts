@@ -18,8 +18,6 @@ import { RecipeCategoryService } from '../services/recipe-category.service';
 import { RecipeIngredientService } from '../services/recipe-ingredient.service';
 import { RecipeSubCategoryService } from '../services/recipe-sub-category.service';
 import { RecipeService } from '../services/recipe.service';
-import { RecipeCategoryChangeDetector } from './change-detectors/recipe-category.change-detector';
-import { RecipeSubCategoryChangeDetector } from './change-detectors/recipe-sub-category.change-detector';
 
 export async function getRecipeTestingModule(opts?: {
     recipeServiceClass?: new (...args: any[]) => RecipeService;
@@ -30,12 +28,6 @@ export async function getRecipeTestingModule(opts?: {
     recipeSubCategoryServiceClass?: new (
         ...args: any[]
     ) => RecipeSubCategoryService;
-    recipeCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => RecipeCategoryChangeDetector;
-    recipeSubCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => RecipeSubCategoryChangeDetector;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
@@ -78,16 +70,6 @@ export async function getRecipeTestingModule(opts?: {
         .overrideProvider(RecipeSubCategoryService)
         .useClass(
             opts?.recipeSubCategoryServiceClass || RecipeSubCategoryService,
-        )
-        .overrideProvider(RecipeCategoryChangeDetector)
-        .useClass(
-            opts?.recipeCategoryChangeDetectorClass ||
-                RecipeCategoryChangeDetector,
-        )
-        .overrideProvider(RecipeSubCategoryChangeDetector)
-        .useClass(
-            opts?.recipeSubCategoryChangeDetectorClass ||
-                RecipeSubCategoryChangeDetector,
         )
         .compile();
 }

@@ -1,19 +1,30 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
+import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
 import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
+import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import {
     RecipeCategory,
     RecipeCategoryEntity,
 } from '../entities/recipe-category.entity';
-import { RecipeSubCategoryComposer } from '../utils/composers/recipe-sub-category.composer';
-import { RecipeCategoryChangeDetector } from '../utils/change-detectors/recipe-category.change-detector';
+import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
+import {
+    applyRecipeSubCategoryFields,
+    buildRecipeSubCategory,
+} from '../utils/recipe-sub-category-row';
 import { RecipeCategoryValidator } from '../validators/recipe-category.validator';
 
+/**
+ * A category's `subCategories` is a full set of `RecipeSubCategoryRowDto`
+ * rows, synced with `syncChildren`: rows without `id` are created (with the
+ * category's business), rows with `id` update that sub-category, and
+ * sub-categories left out are deleted. Their recipes stay, with no
+ * sub-category (the recipe FK is `SET NULL`).
+ */
 @Injectable()
 export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
     constructor(
@@ -21,9 +32,6 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
         repo: Repository<RecipeCategory>,
         requestContextService: RequestContextService,
         validator: RecipeCategoryValidator,
-
-        private readonly subCategoryComposer: RecipeSubCategoryComposer,
-        private readonly recipeCategoryChangeDetector: RecipeCategoryChangeDetector,
     ) {
         super(repo, 'RecipeCategoryService', requestContextService, validator);
     }
@@ -37,24 +45,15 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
             businessId: dto.businessId,
         });
 
+        // Saved first: sub-categories need the category's id.
         const savedEntity = await manager.save(result);
-
-        if (dto.subCategories?.length) {
-            savedEntity.subCategories =
-                await this.subCategoryComposer.composeManyNestedEntity(
-                    dto.subCategories,
-                    manager,
-                    [],
-                    {
-                        parentCategoryId: savedEntity.id,
-                        businessId: savedEntity.businessId,
-                    },
-                );
-
-            await manager.save(savedEntity);
-        }
-
-        return savedEntity;
+        await this.syncSubCategories(
+            manager,
+            savedEntity,
+            [],
+            dto.subCategories ?? [],
+        );
+        return await manager.save(savedEntity);
     }
 
     protected async updateEntity(
@@ -66,20 +65,35 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
             entity.name = dto.name;
         }
 
-        if (dto.subCategories) {
-            entity.subCategories =
-                await this.subCategoryComposer.composeManyNestedEntity(
-                    dto.subCategories,
-                    manager,
-                    entity.subCategories ?? [],
-                    {
-                        parentCategoryId: entity.id,
-                        businessId: entity.businessId,
-                    },
-                );
+        // A present array is the full set; omitted leaves the sub-categories alone.
+        if (dto.subCategories !== undefined) {
+            await this.syncSubCategories(
+                manager,
+                entity,
+                entity.subCategories ?? [],
+                dto.subCategories,
+            );
         }
 
         await manager.save(entity);
+    }
+
+    private async syncSubCategories(
+        manager: EntityManager,
+        category: RecipeCategory,
+        current: RecipeSubCategory[],
+        rows: RecipeSubCategoryRowDto[],
+    ): Promise<void> {
+        await syncChildren(manager, {
+            childClass: RecipeSubCategory,
+            parent: category,
+            relation: 'subCategories',
+            current,
+            rows,
+            create: (row) => buildRecipeSubCategory(manager, category, row),
+            update: (subCategory, row) =>
+                applyRecipeSubCategoryFields(subCategory, row),
+        });
     }
 
     protected applySortBy(
@@ -92,12 +106,7 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
         }
     }
 
-    protected getChangeDetector():
-        | ChangeDetectorBase<RecipeCategory, UpdateRecipeCategoryDto>
-        | undefined {
-        return this.recipeCategoryChangeDetector;
-    }
-
+    /** `subCategories` is the current set `syncChildren` diffs the rows against. */
     protected getUpdateDiffRelations(): string[] {
         return ['subCategories'];
     }

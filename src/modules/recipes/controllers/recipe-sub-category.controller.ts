@@ -1,8 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
-    Body,
     Controller,
-    Delete,
     Get,
     HttpCode,
     HttpStatus,
@@ -14,7 +12,6 @@ import {
 import {
     ApiBearerAuth,
     ApiExtraModels,
-    ApiNoContentResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
@@ -23,13 +20,10 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { ControllerBase } from '../../../common/base/controller.base';
-import { PaginatedResult } from '../../../common/dto/paginated-result';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { PinoLogger } from 'nestjs-pino';
+import { ReadControllerBase } from '../../../common/base/read-controller.base';
+import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
-import { UpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/update-recipe-sub-category.dto';
 import {
     RecipeSubCategory,
     RecipeSubCategoryEntity,
@@ -40,7 +34,11 @@ import { RecipeSubCategoryService } from '../services/recipe-sub-category.servic
 @ApiBearerAuth('access-token')
 @Controller('recipe-sub-categories')
 @ApiExtraModels(RecipeSubCategory)
-export class RecipeSubCategoryController extends ControllerBase<RecipeSubCategoryEntity> {
+/**
+ * Read-only: sub-categories are written only through their category's
+ * `subCategories` array, so there are no create, update or delete routes.
+ */
+export class RecipeSubCategoryController extends ReadControllerBase<RecipeSubCategoryEntity> {
     constructor(
         subCategoryService: RecipeSubCategoryService,
         @Inject(CACHE_MANAGER) cacheManager: Cache,
@@ -56,65 +54,9 @@ export class RecipeSubCategoryController extends ControllerBase<RecipeSubCategor
         );
     }
 
-    /*@Post()
-    @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({ summary: 'Creates a Recipe Sub Category' })
-    @ApiCreatedResponse({
-        description: 'Recipe Sub Category successfully created',
-        type: RecipeSubCategory,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateRecipeSubCategoryDto })*/
-    async create(
-        @Body() _dto: CreateRecipeSubCategoryDto,
-    ): Promise<RecipeSubCategory> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.create(dto);
-
-        await invalidateFindAllCache('RecipeCategoryService', this.cacheManager);
-
-        return result;*/
-    }
-
-    /*@Put(':id')
-    @ApiOperation({ summary: 'Updates a Recipe Sub Category' })
-    @ApiOkResponse({
-        description: 'Recipe Sub Category successfully updated',
-        type: RecipeSubCategory,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiNotFoundResponse({
-        description: 'Recipe Sub Category to update not found.',
-    })
-    @ApiBody({ type: UpdateRecipeSubCategoryDto })*/
-    async update(
-        @Param('id', ParseIntPipe) _id: number,
-        @Body() _dto: UpdateRecipeSubCategoryDto,
-    ): Promise<RecipeSubCategory> {
-        throw new Error('Endpoint not available');
-        /*const result = super.update(id, dto);
-
-        await invalidateFindAllCache('RecipeCategoryService', this.cacheManager);
-
-        return result;*/
-    }
-
-    @Delete(':id')
-    @HttpCode(HttpStatus.NO_CONTENT)
-    @ApiOperation({ summary: 'Removes a Recipe Sub Category' })
-    @ApiNoContentResponse({
-        description: 'Recipe Sub Category successfully removed',
-    })
-    @ApiNotFoundResponse({ description: 'Recipe Sub Category not found' })
-    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-        const result = await super.remove(id);
-
-        await invalidateFindAllCache(
-            'RecipeCategoryService',
-            this.cacheManager,
-        );
-
-        return result;
+    /** Sub-categories change whenever their category is written, so reads aren't cached. */
+    protected cachesReads(): boolean {
+        return false;
     }
 
     @Get()
@@ -148,7 +90,7 @@ export class RecipeSubCategoryController extends ControllerBase<RecipeSubCategor
         required: false,
         type: String,
         description: `Field to sort by. Available options:\n
-            - subCategoryName \n`,
+            - name \n`,
     })
     @ApiQuery({
         name: 'sortOrder',
@@ -173,7 +115,7 @@ export class RecipeSubCategoryController extends ControllerBase<RecipeSubCategor
     })
     async findAll(
         // Undecorated `_` params are positional placeholders for
-        // ControllerBase.findAll; Nest passes them undefined.
+        // ReadControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,

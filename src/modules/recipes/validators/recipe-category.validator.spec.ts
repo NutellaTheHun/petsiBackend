@@ -7,14 +7,14 @@ import {
     expectValidationErrorPayload,
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
 import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
-import { NestedCreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-create-recipe-sub-category.dto';
+import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
+import { recipeSubCategoryToRowDto } from '../utils/entity-transformers/recipe-sub-category.dto.transformer';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
 import { getRecipeTestingModule } from '../utils/recipes-testing.module';
 import { RecipeCategoryValidator } from './recipe-category.validator';
@@ -23,7 +23,6 @@ const P = `t${Date.now()}`;
 
 describe('recipe category validator', () => {
     let testingUtil: RecipeTestUtil;
-    let testCtx: DatabaseTestContext;
 
     let validator: RecipeCategoryValidator;
     let categoryRepo: Repository<RecipeCategory>;
@@ -59,46 +58,33 @@ describe('recipe category validator', () => {
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
-    beforeEach(() => {
-        testCtx = new DatabaseTestContext();
-    });
+    const row = (fields: { id?: number; name: string }) =>
+        plainToInstance(RecipeSubCategoryRowDto, fields);
 
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
-    });
+    /** Category A's current sub-categories (sub1, sub2), as echo rows. */
+    const echoA = () =>
+        subCategories.slice(0, 2).map((s) => recipeSubCategoryToRowDto(s));
 
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
-        const dto: CreateRecipeCategoryDto = plainToInstance(
-            CreateRecipeCategoryDto,
-            {
-                businessId: business.id,
-                name: `${P}-new-category`,
-                subCategories: [
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c1',
-                        name: `${P}-new-sub-1`,
-                    }),
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c2',
-                        name: `${P}-new-sub-2`,
-                    }),
-                ],
-            },
-        );
+        const dto = plainToInstance(CreateRecipeCategoryDto, {
+            businessId: business.id,
+            name: `${P}-new-category`,
+            subCategories: [
+                row({ name: `${P}-new-sub-1` }),
+                row({ name: `${P}-new-sub-2` }),
+            ],
+        });
 
         const errors = await validator.validateDto(dto, 'root');
         expect(errors).toBeNull();
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto: CreateRecipeCategoryDto = plainToInstance(
-            CreateRecipeCategoryDto,
-            {
-                businessId: business.id,
-                name: categories[0].name,
-            },
-        );
+        const dto = plainToInstance(CreateRecipeCategoryDto, {
+            businessId: business.id,
+            name: categories[0].name,
+        });
 
         const errors = await validator.validateDto(dto, 'root');
         expectValidationErrorSize(errors, 1);
@@ -149,24 +135,37 @@ describe('recipe category validator', () => {
         );
     });
 
-    it('fail validate create: duplicate sub categories', async () => {
-        const dto: CreateRecipeCategoryDto = plainToInstance(
-            CreateRecipeCategoryDto,
-            {
-                businessId: business.id,
-                name: `${P}-new-category-2`,
-                subCategories: [
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c1',
-                        name: 'Duplicate Name',
-                    }),
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c2',
-                        name: 'Duplicate Name',
-                    }),
-                ],
-            },
+    it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
+        const dto = plainToInstance(CreateRecipeCategoryDto, {
+            businessId: business.id,
+            name: `${P}-create-with-id`,
+            subCategories: [
+                row({ name: `${P}-fresh` }),
+                row({ id: subCategories[0].id, name: `${P}-stolen` }),
+            ],
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'subCategories', index: 1 }],
+            createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                'id',
+            ]),
         );
+    });
+
+    it('fail validate create: duplicate names are DUPLICATE_ITEMS with indexes', async () => {
+        const dto = plainToInstance(CreateRecipeCategoryDto, {
+            businessId: business.id,
+            name: `${P}-new-category-2`,
+            subCategories: [
+                row({ name: 'Duplicate Name' }),
+                row({ name: `${P}-unique` }),
+                row({ name: 'Duplicate Name' }),
+            ],
+        });
 
         const errors = await validator.validateDto(dto, 'root');
         expectValidationErrorSize(errors, 1);
@@ -175,73 +174,73 @@ describe('recipe category validator', () => {
             [],
             createValidationErrorPayload(
                 'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
+                undefined,
                 ['subCategories'],
+                [0, 2],
             ),
         );
     });
 
-    it('successfully validate create: subCategory name may match other categories', async () => {
-        const existingCategory = await categoryRepo.findOneOrFail({
-            where: { id: categories[0].id },
-            relations: ['subCategories'],
+    it('fail validate create: a row named like the category is CONFLICTING_VALUES at its index', async () => {
+        const dto = plainToInstance(CreateRecipeCategoryDto, {
+            businessId: business.id,
+            name: `${P}-same-name`,
+            subCategories: [
+                row({ name: `${P}-other` }),
+                row({ name: `${P}-same-name` }),
+            ],
         });
 
-        const dto: CreateRecipeCategoryDto = plainToInstance(
-            CreateRecipeCategoryDto,
-            {
-                businessId: business.id,
-                name: `${P}-new-category-3`,
-                subCategories: [
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c1',
-                        name: existingCategory.subCategories[0].name,
-                    }),
-                ],
-            },
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'subCategories', index: 1 }],
+            createValidationErrorPayload('CONFLICTING_VALUES', undefined, [
+                'name',
+            ]),
         );
+    });
+
+    it('successfully validate create: subCategory name may match other categories', async () => {
+        const dto = plainToInstance(CreateRecipeCategoryDto, {
+            businessId: business.id,
+            name: `${P}-new-category-3`,
+            subCategories: [row({ name: subCategories[0].name })],
+        });
 
         const errors = await validator.validateDto(dto, 'root');
         expect(errors).toBeNull();
     });
 
     // Update Validation Tests
-    it('successfully validate update: no validation errors', async () => {
-        const categoryToUpdate = await categoryRepo.findOneOrFail({
-            where: { id: categories[0].id },
-            relations: ['subCategories'],
+    it('successfully validate update: echoed rows plus a new row', async () => {
+        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+            name: `${P}-updated-category`,
+            subCategories: [...echoA(), row({ name: `${P}-updated-new-sub` })],
         });
 
-        const dto: UpdateRecipeCategoryDto = plainToInstance(
-            UpdateRecipeCategoryDto,
-            {
-                name: `${P}-updated-category`,
-                subCategories: [
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c1',
-                        name: `${P}-updated-new-sub`,
-                    }),
-                ],
-            },
-        );
+        const errors = await validator.validateDto(dto, categories[0].id);
+        expect(errors).toBeNull();
+    });
 
-        const errors = await validator.validateDto(dto, categoryToUpdate.id);
+    it('successfully validate update: a new row may take the name of a sub-category it removes', async () => {
+        const [, second] = echoA();
+        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+            subCategories: [second, row({ name: subCategories[0].name })],
+        });
+
+        const errors = await validator.validateDto(dto, categories[0].id);
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const categoryToUpdate = categories[0];
-        const existingCategory = categories[1];
+        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+            name: categories[1].name,
+            subCategories: [],
+        });
 
-        const dto: UpdateRecipeCategoryDto = plainToInstance(
-            UpdateRecipeCategoryDto,
-            {
-                name: existingCategory.name,
-                subCategories: [],
-            },
-        );
-
-        const errors = await validator.validateDto(dto, categoryToUpdate.id);
+        const errors = await validator.validateDto(dto, categories[0].id);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -265,61 +264,66 @@ describe('recipe category validator', () => {
         );
     });
 
-    it('fail validate update: duplicate sub categories', async () => {
-        const categoryToUpdate = categories[0];
+    it("fail validate update: another category's sub-category id is INVALID_REFERENCE at its index", async () => {
+        const echoed = echoA();
+        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+            subCategories: [
+                ...echoed,
+                // sub3 belongs to category B
+                recipeSubCategoryToRowDto(subCategories[2]),
+            ],
+        });
 
-        const dto: UpdateRecipeCategoryDto = plainToInstance(
-            UpdateRecipeCategoryDto,
-            {
-                name: categoryToUpdate.name,
-                subCategories: [
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c1',
-                        name: 'Duplicate Update Name',
-                    }),
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c2',
-                        name: 'Duplicate Update Name',
-                    }),
-                ],
-            },
+        const errors = await validator.validateDto(dto, categories[0].id);
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'subCategories', index: echoed.length }],
+            createValidationErrorPayload('INVALID_REFERENCE', undefined, [
+                'id',
+            ]),
         );
+    });
 
-        const errors = await validator.validateDto(dto, categoryToUpdate.id);
+    it('fail validate update: duplicate names across existing and new rows report their indexes', async () => {
+        const [first, second] = echoA();
+        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+            subCategories: [first, second, row({ name: first.name })],
+        });
+
+        const errors = await validator.validateDto(dto, categories[0].id);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
             [],
             createValidationErrorPayload(
                 'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
+                undefined,
                 ['subCategories'],
+                [0, 2],
             ),
         );
     });
 
-    it('fail validate update: nested subCategories validator errors: name already exists', async () => {
-        const categoryToUpdate = await categoryRepo.findOneOrFail({
-            where: { id: categories[0].id },
-            relations: ['subCategories'],
+    it("fail validate update: an existing row renamed to the category's stored name is CONFLICTING_VALUES at its index", async () => {
+        const [first] = echoA();
+        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+            subCategories: [
+                first,
+                recipeSubCategoryToRowDto(subCategories[1], {
+                    name: categories[0].name,
+                }),
+            ],
         });
-        const existingSubCategory = categoryToUpdate.subCategories[0];
 
-        const dto: UpdateRecipeCategoryDto = plainToInstance(
-            UpdateRecipeCategoryDto,
-            {
-                name: categoryToUpdate.name,
-                subCategories: [
-                    plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                        createId: 'c1',
-                        name: existingSubCategory.name,
-                    }),
-                ],
-            },
-        );
-
-        const errors = await validator.validateDto(dto, categoryToUpdate.id);
+        const errors = await validator.validateDto(dto, categories[0].id);
         expectValidationErrorSize(errors, 1);
-        expect(errors).not.toBeNull();
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'subCategories', index: 1 }],
+            createValidationErrorPayload('CONFLICTING_VALUES', undefined, [
+                'name',
+            ]),
+        );
     });
 });

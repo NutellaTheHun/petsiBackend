@@ -23,12 +23,8 @@ import { RecipeCategoryService } from './services/recipe-category.service';
 import { RecipeIngredientService } from './services/recipe-ingredient.service';
 import { RecipeSubCategoryService } from './services/recipe-sub-category.service';
 import { RecipeService } from './services/recipe.service';
-import { RecipeCategoryChangeDetector } from './utils/change-detectors/recipe-category.change-detector';
-import { RecipeSubCategoryChangeDetector } from './utils/change-detectors/recipe-sub-category.change-detector';
-import { RecipeSubCategoryComposer } from './utils/composers/recipe-sub-category.composer';
 import { RecipeTestUtil } from './utils/recipe-test.util';
 import { RecipeCategoryValidator } from './validators/recipe-category.validator';
-import { RecipeSubCategoryValidator } from './validators/recipe-sub-category.validator';
 import { RecipeValidator } from './validators/recipe.valdiator';
 
 @Module({
@@ -66,11 +62,6 @@ import { RecipeValidator } from './validators/recipe.valdiator';
 
         RecipeValidator,
         RecipeCategoryValidator,
-        RecipeSubCategoryValidator,
-
-        RecipeSubCategoryComposer,
-        RecipeSubCategoryChangeDetector,
-        RecipeCategoryChangeDetector,
 
         RecipeTestUtil,
     ],

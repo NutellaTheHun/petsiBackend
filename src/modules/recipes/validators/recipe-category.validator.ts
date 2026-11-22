@@ -7,20 +7,27 @@ import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
 import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
-import { NestedCreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-create-recipe-sub-category.dto';
 import {
     RecipeCategory,
     RecipeCategoryEntity,
 } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
+import {
+    recipeSubCategoryKey,
+    validateRecipeSubCategoryRow,
+} from '../utils/recipe-sub-category-row';
 import { RecipeCategoryValidatorIdentity } from './identities/recipe-category.validator.identity.interface';
-import { RecipeSubCategoryValidatorIdentity } from './identities/recipe-sub-category.validator.identity.interface';
-import { RecipeSubCategoryValidator } from './recipe-sub-category.validator';
 
 /**
  * A recipe category belongs to one business, permanently
  * (`helper.enforceBusinessScope`), and its name is unique within that
- * business. Nested sub-categories take the category's business.
+ * business. Its sub-categories take the category's business.
+ *
+ * `subCategories` is the full set (see `RecipeSubCategoryRowDto`). Each row is
+ * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current sub-category of this category is `INVALID_REFERENCE`,
+ * a row's own field errors come from `validateRecipeSubCategoryRow`, and rows
+ * with the same name are `DUPLICATE_ITEMS` with their `indexes`.
  */
 @Injectable()
 export class RecipeCategoryValidator extends ValidatorBase<
@@ -30,8 +37,6 @@ export class RecipeCategoryValidator extends ValidatorBase<
     constructor(
         @InjectRepository(RecipeCategory)
         private readonly repo: Repository<RecipeCategory>,
-
-        private readonly subCategoryValidator: RecipeSubCategoryValidator,
 
         @InjectRepository(RecipeSubCategory)
         private readonly subCategoryRepo: Repository<RecipeSubCategory>,
@@ -67,71 +72,84 @@ export class RecipeCategoryValidator extends ValidatorBase<
             );
         }
 
-        if (identity.subCategories && identity.subCategories.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.subCategories,
-                id,
-                this.subCategoryRepo,
-                'parentCategory',
-                'subCategories',
-                errorMap,
-            );
-
-            this.helper.enforceNoDuplicateElements(
-                identity.subCategories,
-                (item) => ({
-                    id: item.id ?? item.createId,
-                    identity: item.name ?? '',
-                }),
-                'subCategories',
-                errorMap,
-            );
-
-            for (const subCategory of identity.subCategories) {
-                await this.subCategoryValidator.validateNestedIdentity(
-                    'subCategories',
-                    subCategory,
-                    errorMap,
-                );
-            }
+        if (identity.subCategories !== undefined) {
+            this.validateSubCategories(identity, errorMap);
         }
 
         return errorMap;
+    }
+
+    private validateSubCategories(
+        identity: RecipeCategoryValidatorIdentity,
+        errorMap: ValidationErrorMap,
+    ): void {
+        const rows = identity.subCategories ?? [];
+        const currentIds = new Set(identity.currentSubCategoryIds);
+        const categoryName = identity.name ?? identity.currentName;
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const owned = row.id != null && currentIds.has(row.id);
+            if (row.id != null && !owned) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    identity.isCreate
+                        ? 'INCONSISTENT_STATE'
+                        : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('subCategories', rowErrors);
+            }
+
+            validateRecipeSubCategoryRow({
+                field: 'subCategories',
+                index,
+                row,
+                current: owned ? { id: row.id } : undefined,
+                categoryName,
+                errorMap,
+            });
+        }
+
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            recipeSubCategoryKey,
+            'subCategories',
+            errorMap,
+        );
     }
 
     public async resolveIdentity(
         dto: CreateRecipeCategoryDto | UpdateRecipeCategoryDto,
         id: number | string,
     ): Promise<RecipeCategoryValidatorIdentity> {
-        const subCategories: RecipeSubCategoryValidatorIdentity[] = [];
-        if (dto.subCategories && dto.subCategories.length) {
-            for (const subCategory of dto.subCategories) {
-                const subCategoryId =
-                    subCategory instanceof NestedCreateRecipeSubCategoryDto
-                        ? subCategory.createId
-                        : subCategory.id;
-                const resolved =
-                    await this.subCategoryValidator.resolveIdentity(
-                        subCategory,
-                        subCategoryId,
-                    );
-                if (
-                    dto instanceof UpdateRecipeCategoryDto &&
-                    subCategory instanceof NestedCreateRecipeSubCategoryDto
-                ) {
-                    subCategories.push({
-                        ...resolved,
-                        parentCategoryId: id as number,
-                    });
-                    continue;
-                }
-                subCategories.push(resolved);
-            }
-        }
+        const isUpdate = typeof id === 'number';
+        const current =
+            isUpdate && dto.subCategories !== undefined
+                ? await this.repo.findOne({
+                      where: { id },
+                      select: { id: true, name: true },
+                      loadEagerRelations: false,
+                  })
+                : null;
+        const currentSubCategoryIds = current
+            ? (
+                  await this.subCategoryRepo.find({
+                      where: { parentCategory: { id: current.id } },
+                      select: { id: true },
+                      loadEagerRelations: false,
+                  })
+              ).map((s) => s.id)
+            : [];
+
         return {
             ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
-            subCategories: subCategories,
+            currentName: current?.name,
+            subCategories: dto.subCategories,
+            currentSubCategoryIds,
         };
     }
 }
