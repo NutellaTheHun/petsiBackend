@@ -1,6 +1,6 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SelectQueryBuilder } from 'typeorm';
 import { EntityBase } from './entity.base';
+import { LocationScope } from './location-scope';
 import { ServiceBase } from './service.base';
 
 /**
@@ -36,16 +36,21 @@ import { ServiceBase } from './service.base';
 export abstract class LocationScopedServiceBase<
     TEntity extends EntityBase<any, any, any>,
 > extends ServiceBase<TEntity> {
+    // Lazily built: this class adds no constructor, so subclasses keep
+    // calling `super(repo, prefix, requestContext, validator?)` unchanged.
+    private _locationScope?: LocationScope;
+    private get locationScope(): LocationScope {
+        return (this._locationScope ??= new LocationScope(
+            this.requestContextService,
+        ));
+    }
+
     protected isOwner(): boolean {
-        return this.requestContextService.get<boolean>('isOwner') === true;
+        return this.locationScope.isOwner();
     }
 
     protected getAuthorizedLocationIds(): number[] {
-        const locations =
-            this.requestContextService.get<
-                { locationId: number; roles: string[] }[]
-            >('locations') ?? [];
-        return locations.map((l) => l.locationId);
+        return this.locationScope.getAuthorizedLocationIds();
     }
 
     /**
@@ -53,31 +58,20 @@ export abstract class LocationScopedServiceBase<
      * without a per-location `UserLocation` assignment row.
      */
     protected isLocationAuthorized(locationId: number): boolean {
-        return (
-            this.isOwner() ||
-            this.getAuthorizedLocationIds().includes(locationId)
-        );
+        return this.locationScope.isLocationAuthorized(locationId);
     }
 
     protected assertLocationAuthorized(locationId: number): void {
-        if (!this.isLocationAuthorized(locationId)) {
-            throw new ForbiddenException();
-        }
+        this.locationScope.assertLocationAuthorized(locationId);
     }
 
     async findOne(
         id: number,
         relations?: string[],
     ): Promise<TEntity['__Entity']> {
-        const entity = await super.findOne(id, relations);
-        if (
-            !this.isLocationAuthorized(
-                (entity as { locationId: number }).locationId,
-            )
-        ) {
-            throw new NotFoundException();
-        }
-        return entity;
+        return this.locationScope.assertVisible(
+            await super.findOne(id, relations),
+        );
     }
 
     async remove(id: number): Promise<boolean> {
@@ -93,43 +87,16 @@ export abstract class LocationScopedServiceBase<
         options?: { locationId?: number; businessId?: number },
     ): void {
         super.applyScope(query, options);
-
-        if (options?.locationId != null) {
-            this.assertLocationAuthorized(options.locationId);
-            query.andWhere('entity.locationId = :locationId', {
-                locationId: options.locationId,
-            });
-            return;
-        }
-
-        if (!this.isOwner()) {
-            const locationIds = this.getAuthorizedLocationIds();
-            if (locationIds.length === 0) {
-                query.andWhere('1 = 0');
-            } else {
-                query.andWhere('entity.locationId IN (:...locationIds)', {
-                    locationIds,
-                });
-            }
-        }
+        this.locationScope.applyToQuery(query, options);
     }
 
     /**
      * Results vary by which locations the caller is authorized for (an
      * unscoped `findAll` implicitly filters to the caller's location set — see
-     * `applyScope` above), so the cache key folds that in, or two callers with
-     * different location assignments could be served each other's cached
-     * results.
+     * `applyScope` above), so the cache key folds that in.
      */
     public getCacheScope(): string {
-        const baseScope = super.getCacheScope();
-        if (this.isOwner()) {
-            return `${baseScope}|owner`;
-        }
-        const locationIds = [...this.getAuthorizedLocationIds()].sort(
-            (a, b) => a - b,
-        );
-        return `${baseScope}|locations:${locationIds.join(',')}`;
+        return this.locationScope.cacheScope(super.getCacheScope());
     }
 
     /**

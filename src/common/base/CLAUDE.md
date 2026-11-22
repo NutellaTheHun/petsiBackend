@@ -1,6 +1,6 @@
 ---
 module: src/common/base
-last_reviewed: 2026-11-19
+last_reviewed: 2026-11-22
 ---
 
 ## Overview
@@ -11,8 +11,12 @@ Every domain entity is rooted in a phantom-type carrier:
 
 ```
 EntityBase<TEntity, CDto, UDto>   — phantom carrier; never instantiated
-  └── ServiceBase<TEntity>        — CRUD + cursor pagination + lifecycle hooks
-  └── ControllerBase<TEntity>     — REST endpoints + in-memory cache (60 s)
+  └── ReadServiceBase<TEntity>    — findOne/findAll + filters, search, sort, cursor pagination, scope hooks
+        ├── LocationScopedReadServiceBase<TEntity> — read-only location scoping
+        └── ServiceBase<TEntity>    — + create/update/remove + lifecycle hooks
+              └── LocationScopedServiceBase<TEntity>
+  └── ReadControllerBase<TEntity> — GET / and GET :id + in-memory cache (60 s, opt-out)
+        └── ControllerBase<TEntity> — + POST / PUT :id / DELETE :id
   └── BuilderBase<T>              — queue-based DTO→entity construction
   └── ValidatorBase<T, I>         — business rule validation (pre-DB)
   └── ChangeDetectorBase<T, UDto> — field-level diff on update
@@ -23,8 +27,10 @@ EntityBase<TEntity, CDto, UDto>   — phantom carrier; never instantiated
 
 Each concrete base class in the hierarchy:
 
-- **`ServiceBase<TEntity>`** (`service.base.ts`) — owns `create`/`update`/`findAll`/`findOne`/`remove` against `TEntity['__Entity']`, wraps create/update/remove in a transaction, runs the optional `ValidatorBase` before persisting, and runs the optional `ChangeDetectorBase` before `update`. Its `applyScope` hook (always run by `findAll`) applies the optional business filter; `LocationScopedServiceBase` layers location scoping on top (see Enforced Patterns).
-- **`ControllerBase<TEntity>`** (`controller.base.ts`) — the default REST surface (`POST`/`GET`/`GET :id`/`PUT :id`/`DELETE :id`) wrapping a `ServiceBase`, with a 60s in-memory cache (cache hit/store/invalidate events logged at `debug` through an injected nestjs-pino `PinoLogger`, the controller's last constructor argument) (see Caching in the root `CLAUDE.md`).
+- **`ReadServiceBase<TEntity>`** (`read-service.base.ts`) — every read: `findOne`, `findAll` (`FindAllOptions`: relations, filters, search, sort, date range, cursor pagination, business filter), `findEntitiesById`, `getQueryBuilder`, the `apply*` hooks (including `applyScope`) and `getCacheScope`/`getCacheInvalidationScope`. Constructor `(repo, servicePrefix, requestContextService)`; no validator, no write path. `LocationScopedReadServiceBase` (`location-scoped-read-service.base.ts`) is its location-scoped form, for a location-bound child written only through its parent.
+- **`ServiceBase<TEntity>`** (`service.base.ts`) — extends `ReadServiceBase` and owns `create`/`update`/`remove` against `TEntity['__Entity']`, wraps create/update/remove in a transaction, runs the optional `ValidatorBase` before persisting, and runs the optional `ChangeDetectorBase` before `update`. Its `applyScope` hook (always run by `findAll`) applies the optional business filter; `LocationScopedServiceBase` layers location scoping on top (see Enforced Patterns).
+- **`ReadControllerBase<TEntity>`** (`read-controller.base.ts`) — the read-only REST surface (`GET`/`GET :id`) wrapping a `ReadServiceBase`, with the same constructor as `ControllerBase`. Reads are cached by default; override `protected cachesReads()` to return `false` to skip the cache entirely (no get, set or key tracking).
+- **`ControllerBase<TEntity>`** (`controller.base.ts`) — extends `ReadControllerBase` with `POST`/`PUT :id`/`DELETE :id`: the default REST surface wrapping a `ServiceBase`, with a 60s in-memory cache (cache hit/store/invalidate events logged at `debug` through an injected nestjs-pino `PinoLogger`, the controller's last constructor argument) (see Caching in the root `CLAUDE.md`).
 - **`BuilderBase<T>`** (`builder.base.ts`) — queues async property-setting steps (`setPropById`, `setPropByName`, `setPropByFn`, `setPropByBuilder`, `setPropByVal`) onto a fresh entity instance, then drains the queue in `build()`. Used to translate a DTO's foreign-key-style fields (e.g. `categoryId`) into loaded entity references before persisting.
 - **`ValidatorBase<T, I>`** (`validator.base.ts`) — resolves a DTO + id into an identity `I` (`{ id?, createId? }`, `ValidatorIdentityBaseInterface`), then validates that identity via the abstract `validateIdentity`. `NestedValidatorBase` (`nested-validator.base.ts`) extends this for validators invoked as children of a parent DTO's `validateNestedIdentity` call.
 - **`ChangeDetectorBase<TEntity, TUpdateDto>`** (`change-detector.base.ts`) — see "Change detection" below.
@@ -53,8 +59,9 @@ Each concrete base class in the hierarchy:
 - **`LocationScopedServiceBase` scopes data; `RoleGuard` authorizes requests.** The base class makes rows at locations the caller isn't assigned to invisible (`findOne`/`update`/`remove` 404, `findAll` filtered) but does not 403 a client-chosen target `locationId` — that's `@LocationScope('body', 'locationId')` on the create route, enforced by `RoleGuard` (see `src/modules/roles/CLAUDE.md`). A location the guard can't see — a nested child stamped from an already-authorized parent (`OrderMenuItem`, `OrderContainerItem`, `RecurringOrderSchedule`), or one derived from a referenced entity (`InventoryAreaCount` via `inventoryAreaId`) — must be authorized inside `createEntity` with the inherited `assertLocationAuthorized`; omitting this silently skips authorization. See `InventoryAreaCountService.createEntity`/`updateEntity`. A location-scoped entity's `locationId` never changes after create: the domain validator rejects a different value with `IMMUTABLE_FIELD` (`helper.enforceUnchanged`), and `updateEntity` doesn't copy it.
 - **`LocationScopedServiceBase` extends `ServiceBase` directly** and is the base for operational entities: orders, order lines and container items, recurring schedules, inventory areas, counts and area items, and user-location role assignments. These carry a scalar `locationId` and no business column; their business is their location's business. The owner (`isOwner` in the request context) bypasses every location check: `findOne`/`remove` succeed, `findAll` is unfiltered, `assertLocationAuthorized` passes. `getCacheScope()` is `|owner` or `|locations:<sorted ids>`; `getCacheInvalidationScope()` drops the location part so a write at one location clears every location view. Nested composers receive `locationId` through `ResolverContext` from the saved parent, never from the request context.
 - **Global entities** (users, roles, locations, dynamic-property configs) extend plain `ServiceBase` with no business column (a location has a `businessId`, but it's a plain filterable column, not a partition) and the default constant `getCacheScope()`; their names are unique app-wide. `SettingsService` also extends plain `ServiceBase` (see `src/modules/settings/CLAUDE.md`).
-- `ServiceBase` and `LocationScopedServiceBase` are the only service bases.
+- **Service bases:** `ServiceBase`/`LocationScopedServiceBase` for anything written through its own routes; `ReadServiceBase`/`LocationScopedReadServiceBase` for a child written only through its parent. Pair a read-only service with a `ReadControllerBase` that opts out of caching (`cachesReads() { return false; }`): a parent write never invalidates the child's cache keys, so cached child reads would go stale. Both location-scoped bases delegate to one `LocationScope` (`location-scope.ts`) so the rules (owner bypass, `findOne` 404, `findAll` filter, `assertLocationAuthorized`, cache scope) can't drift; domain code extends a base and never uses `LocationScope` directly.
 - **System writers that call a `LocationScopedServiceBase` service outside a request** use `RequestContextService.runWithContext(values, fn)` with `isOwner: true` (or the target `locations`), so the location checks pass, plus `userId` for the revision actor. Set any outer key you need hidden (e.g. `locations`) to `undefined`.
+- **A `ReadControllerBase` subclass has no write routes** (`POST`/`PUT`/`DELETE` return 404), so it doesn't need the override trick below.
 - **`ControllerBase` contributes routed `POST`/`GET`/`GET :id`/`PUT :id`/`DELETE :id` to every subclass.** To drop one (e.g. no delete for `BusinessController`), override the method without a route decorator. Nest reads route metadata from the most-derived method, so the base route goes away. Assert the 404 in an HTTP spec.
 
 ## Gotchas
