@@ -1,5 +1,5 @@
-import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
-import { plainToInstance, Transform } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
     IsArray,
     IsNotEmpty,
@@ -7,13 +7,11 @@ import {
     IsString,
     ValidateNested,
 } from 'class-validator';
-import { NestedCreateTemplateMenuItemDto } from '../template-menu-item/nested-create-template-menu-item.dto';
-import { NestedUpdateTemplateMenuItemDto } from '../template-menu-item/nested-update-template-menu-item.dto';
+import {
+    TEMPLATE_MENU_ITEMS_DESCRIPTION,
+    TemplateMenuItemRowDto,
+} from '../template-menu-item/template-menu-item-row.dto';
 
-@ApiExtraModels(
-    NestedCreateTemplateMenuItemDto,
-    NestedUpdateTemplateMenuItemDto,
-)
 export class UpdateTemplateDto {
     @ApiProperty({
         description: 'Name of the Template entity.',
@@ -23,41 +21,17 @@ export class UpdateTemplateDto {
     @IsNotEmpty()
     readonly name: string;
 
-    @ApiProperty({
-        description: 'TODO',
-        type: 'array',
-        oneOf: [
-            { $ref: getSchemaPath(NestedCreateTemplateMenuItemDto) },
-            { $ref: getSchemaPath(NestedUpdateTemplateMenuItemDto) },
-        ],
+    @ApiPropertyOptional({
+        description: TEMPLATE_MENU_ITEMS_DESCRIPTION,
+        type: [TemplateMenuItemRowDto],
         example: [
-            {
-                createId: 'c1',
-                displayName: 'CLAPPLE',
-                menuItemId: 2,
-                tablePosIndex: 0,
-            },
-            {
-                id: 3,
-                displayName: 'MIX',
-                menuItemId: 4,
-                tablePosIndex: 1,
-            },
+            { id: 3, displayName: 'MIX', menuItemId: 4, tablePosIndex: 1 },
+            { displayName: 'CLAPPLE', menuItemId: 2, tablePosIndex: 2 },
         ],
     })
-    @IsArray()
     @IsOptional()
+    @IsArray()
     @ValidateNested({ each: true })
-    @Transform(({ value }: { value: unknown }) => {
-        if (!Array.isArray(value)) return value;
-        return value.map((item: Record<string, unknown>) =>
-            'createId' in item && item.createId !== undefined
-                ? plainToInstance(NestedCreateTemplateMenuItemDto, item)
-                : plainToInstance(NestedUpdateTemplateMenuItemDto, item),
-        );
-    })
-    readonly templateMenuItems?: (
-        | NestedCreateTemplateMenuItemDto
-        | NestedUpdateTemplateMenuItemDto
-    )[];
+    @Type(() => TemplateMenuItemRowDto)
+    readonly templateMenuItems?: TemplateMenuItemRowDto[];
 }

@@ -1,8 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
-    Body,
     Controller,
-    Delete,
     Get,
     HttpCode,
     HttpStatus,
@@ -14,7 +12,6 @@ import {
 import {
     ApiBearerAuth,
     ApiExtraModels,
-    ApiNoContentResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
@@ -23,39 +20,40 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { ControllerBase } from '../../../common/base/controller.base';
+import { PinoLogger } from 'nestjs-pino';
+import { ReadControllerBase } from '../../../common/base/read-controller.base';
 import { Roles } from '../../../common/decorators/PublicRole';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
-import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     ROLE_ADMIN,
     ROLE_MANAGER,
     ROLE_STAFF,
 } from '../../roles/utils/constants';
-import { CreateTemplateMenuItemDto } from '../dto/template-menu-item/create-template-menu-item.dto';
-import { UpdateTemplateMenuItemDto } from '../dto/template-menu-item/update-template-menu-item.dto';
 import {
     TemplateMenuItem,
     TemplateMenuItemEntity,
 } from '../entities/template-menu-item.entity';
 import { TemplateMenuItemService } from '../services/template-menu-item.service';
 
+/**
+ * Read-only: template items are written only through their template's
+ * `templateMenuItems` array, so there are no create, update or delete routes.
+ */
 @ApiTags('Template Menu Item')
 @ApiBearerAuth('access-token')
 @Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)
 @Controller('template-menu-items')
 @ApiExtraModels(TemplateMenuItem)
-export class TemplateMenuItemController extends ControllerBase<TemplateMenuItemEntity> {
+export class TemplateMenuItemController extends ReadControllerBase<TemplateMenuItemEntity> {
     constructor(
-        templateService: TemplateMenuItemService,
+        templateMenuItemService: TemplateMenuItemService,
         @Inject(CACHE_MANAGER) cacheManager: Cache,
         logger: PinoLogger,
         requestContextService: RequestContextService,
     ) {
         super(
-            templateService,
+            templateMenuItemService,
             cacheManager,
             'TemplateMenuItemController',
             requestContextService,
@@ -63,62 +61,9 @@ export class TemplateMenuItemController extends ControllerBase<TemplateMenuItemE
         );
     }
 
-    /*@Post()
-    @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({ summary: 'Creates a Template Menu Item' })
-    @ApiCreatedResponse({
-        description: 'Template Menu Item successfully created',
-        type: TemplateMenuItem,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateTemplateMenuItemDto })*/
-    async create(
-        @Body() _dto: CreateTemplateMenuItemDto,
-    ): Promise<TemplateMenuItem> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.create(dto);
-
-        await invalidateFindAllCache('TemplateService', this.cacheManager);
-
-        return result;*/
-    }
-
-    /*@Put(':id')
-    @ApiOperation({ summary: 'Updates a Template Menu Item' })
-    @ApiOkResponse({
-        description: 'Template Menu Item successfully updated',
-        type: TemplateMenuItem,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiNotFoundResponse({
-        description: 'Template Menu Item to update not found.',
-    })
-    @ApiBody({ type: UpdateTemplateMenuItemDto })*/
-    async update(
-        @Param('id', ParseIntPipe) _id: number,
-        @Body() _dto: UpdateTemplateMenuItemDto,
-    ): Promise<TemplateMenuItem> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.update(id, dto);
-
-        await invalidateFindAllCache('TemplateService', this.cacheManager);
-
-        return result;*/
-    }
-
-    @Delete(':id')
-    @HttpCode(HttpStatus.NO_CONTENT)
-    @ApiOperation({ summary: 'Removes a Template Menu Item' })
-    @ApiNoContentResponse({
-        description: 'Template Menu Item successfully removed',
-    })
-    @ApiNotFoundResponse({ description: 'Template Menu Item not found' })
-    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-        const result = await super.remove(id);
-
-        await invalidateFindAllCache('TemplateService', this.cacheManager);
-
-        return result;
+    /** Template items change whenever their template is written, so reads aren't cached. */
+    protected cachesReads(): boolean {
+        return false;
     }
 
     @Get()
@@ -184,7 +129,7 @@ export class TemplateMenuItemController extends ControllerBase<TemplateMenuItemE
     })
     async findAll(
         // Undecorated `_` params are positional placeholders for
-        // ControllerBase.findAll; Nest passes them undefined.
+        // ReadControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,

@@ -1,45 +1,26 @@
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateTemplateMenuItemDto } from '../dto/template-menu-item/create-template-menu-item.dto';
-import { UpdateTemplateMenuItemDto } from '../dto/template-menu-item/update-template-menu-item.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template } from '../entities/template.entity';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
 import { TemplateMenuItemService } from './template-menu-item.service';
 
-class TestableTemplateMenuItemService extends TemplateMenuItemService {
-    async createEntityForTest(
-        dto: CreateTemplateMenuItemDto,
-        manager: EntityManager,
-    ): Promise<TemplateMenuItem> {
-        return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateTemplateMenuItemDto,
-        entity: TemplateMenuItem,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
-
 const P = `t${Date.now()}`;
 
+/** Read-only: template items are written through the template (see template.service.spec). */
 describe('Template menu item service', () => {
     let testingUtil: TemplateTestingUtil;
-    let templateItemService: TestableTemplateMenuItemService;
+    let templateItemService: TemplateMenuItemService;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
 
     let templateRepo: Repository<Template>;
     let templateItemRepo: Repository<TemplateMenuItem>;
@@ -58,14 +39,9 @@ describe('Template menu item service', () => {
     let templateMenuItems: TemplateMenuItem[];
 
     beforeAll(async () => {
-        const module: TestingModule = await getTemplateTestingModule({
-            templateMenuItemServiceClass: TestableTemplateMenuItemService,
-        });
+        const module: TestingModule = await getTemplateTestingModule();
         testingUtil = module.get<TemplateTestingUtil>(TemplateTestingUtil);
-        templateItemService = module.get<TestableTemplateMenuItemService>(
-            TemplateMenuItemService,
-        );
-        dataSource = module.get(DataSource);
+        templateItemService = module.get(TemplateMenuItemService);
 
         templateRepo = module.get(getRepositoryToken(Template));
         templateItemRepo = module.get(getRepositoryToken(TemplateMenuItem));
@@ -107,54 +83,6 @@ describe('Template menu item service', () => {
 
     afterEach(async () => {
         await testCtx.executeCleanupFunctions();
-    });
-
-    describe('template menu item lifecycle', () => {
-        let templateMenuItem: TemplateMenuItem;
-
-        it('should create template menu item', async () => {
-            const dto = plainToInstance(CreateTemplateMenuItemDto, {
-                displayName: `${P}-lifecycle-row`,
-                tablePosIndex: 50,
-                menuItemId: singleItems[2].id,
-                parentTemplateId: templates[0].id,
-            });
-            await dataSource.transaction(async (manager) => {
-                templateMenuItem =
-                    await templateItemService.createEntityForTest(dto, manager);
-            });
-            expect(templateMenuItem.id).toBeDefined();
-            expect(templateMenuItem.displayName).toBe(dto.displayName);
-        });
-
-        it('should update template menu item', async () => {
-            const dto = plainToInstance(UpdateTemplateMenuItemDto, {
-                displayName: `${P}-lifecycle-row-updated`,
-                tablePosIndex: 51,
-                menuItemId: singleItems[3].id,
-            });
-            await dataSource.transaction(async (manager) => {
-                await templateItemService.updateEntityForTest(
-                    dto,
-                    templateMenuItem,
-                    manager,
-                );
-            });
-            const reloaded = await templateItemRepo.findOneOrFail({
-                where: { id: templateMenuItem.id },
-                relations: ['menuItem'],
-            });
-            expect(reloaded.displayName).toBe(dto.displayName);
-            expect(reloaded.tablePosIndex).toBe(dto.tablePosIndex);
-            expect(reloaded.menuItem.id).toBe(singleItems[3].id);
-        });
-
-        it('should remove template menu item', async () => {
-            await templateItemService.remove(templateMenuItem.id);
-            await expect(
-                templateItemService.findOne(templateMenuItem.id),
-            ).rejects.toThrow(NotFoundException);
-        });
     });
 
     it('should find seeded template menu item in findAll results', async () => {

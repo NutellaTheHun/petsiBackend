@@ -1,54 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { ServiceBase } from '../../../common/base/service.base';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateTemplateMenuItemDto } from '../dto/template-menu-item/create-template-menu-item.dto';
-import { UpdateTemplateMenuItemDto } from '../dto/template-menu-item/update-template-menu-item.dto';
 import {
     TemplateMenuItem,
     TemplateMenuItemEntity,
 } from '../entities/template-menu-item.entity';
-import { TemplateMenuItemComposer } from '../utils/composers/template-menu-item.composer';
-import { TemplateMenuItemChangeDetector } from '../utils/change-detectors/template-menu-item.change-detector';
-import { TemplateMenuItemValidator } from '../validators/template-menu-item.validator';
 
+/**
+ * Read-only: template items are written only through their template
+ * (`TemplateService`, `templateMenuItems` array).
+ */
 @Injectable()
-export class TemplateMenuItemService extends ServiceBase<TemplateMenuItemEntity> {
+export class TemplateMenuItemService extends ReadServiceBase<TemplateMenuItemEntity> {
     constructor(
         @InjectRepository(TemplateMenuItem)
         repo: Repository<TemplateMenuItem>,
         requestContextService: RequestContextService,
-        validator: TemplateMenuItemValidator,
-
-        private readonly templateItemComposer: TemplateMenuItemComposer,
-        private readonly templateMenuItemChangeDetector: TemplateMenuItemChangeDetector,
     ) {
-        super(
-            repo,
-            'TemplateMenuItemService',
-            requestContextService,
-            validator,
-        );
-    }
-
-    protected async createEntity(
-        dto: CreateTemplateMenuItemDto,
-        manager: EntityManager,
-    ): Promise<TemplateMenuItem> {
-        return await manager.save(
-            await this.templateItemComposer.composeCreate(dto, manager),
-        );
-    }
-
-    protected async updateEntity(
-        dto: UpdateTemplateMenuItemDto,
-        manager: EntityManager,
-        entity: TemplateMenuItem,
-    ): Promise<void> {
-        await this.templateItemComposer.composeUpdate(dto, manager, entity);
-        await manager.save(entity);
+        super(repo, 'TemplateMenuItemService', requestContextService);
     }
 
     protected applySortBy(
@@ -71,11 +42,5 @@ export class TemplateMenuItemService extends ServiceBase<TemplateMenuItemEntity>
                 parentTemplates: filters.parentTemplate,
             });
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<TemplateMenuItem, UpdateTemplateMenuItemDto>
-        | undefined {
-        return this.templateMenuItemChangeDetector;
     }
 }

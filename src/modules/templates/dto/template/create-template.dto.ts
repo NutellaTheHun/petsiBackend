@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -10,12 +10,15 @@ import {
 } from 'class-validator';
 import { EntityId } from '../../../../common/types';
 import { Business } from '../../../businesses/entities/business.entity';
-import { NestedCreateTemplateMenuItemDto } from '../template-menu-item/nested-create-template-menu-item.dto';
+import {
+    TEMPLATE_MENU_ITEMS_DESCRIPTION,
+    TemplateMenuItemRowDto,
+} from '../template-menu-item/template-menu-item-row.dto';
 
 export class CreateTemplateDto {
     @ApiProperty({
         description:
-            'Id of the Business the template belongs to. Set once on create; it never changes business.',
+            'Id of the Business the template belongs to. Set once on create; it never changes business. Its template items take the same business.',
         example: 1,
     })
     @IsInt()
@@ -30,27 +33,16 @@ export class CreateTemplateDto {
     @IsNotEmpty()
     readonly name: string;
 
-    @ApiPropertyOptional({
-        description: 'TODO',
-        type: [NestedCreateTemplateMenuItemDto],
+    @ApiProperty({
+        description: TEMPLATE_MENU_ITEMS_DESCRIPTION,
+        type: [TemplateMenuItemRowDto],
         example: [
-            {
-                createId: 'c1',
-                displayName: 'CLAPPLE',
-                menuItemId: 2,
-                tablePosIndex: 0,
-            },
-            {
-                createId: 'c3',
-                displayName: 'MIX',
-                menuItemId: 4,
-                tablePosIndex: 1,
-            },
+            { displayName: 'CLAPPLE', menuItemId: 2, tablePosIndex: 1 },
+            { displayName: 'MIX', menuItemId: 4, tablePosIndex: 2 },
         ],
     })
     @IsArray()
-    @IsNotEmpty()
     @ValidateNested({ each: true })
-    @Type(() => NestedCreateTemplateMenuItemDto)
-    readonly templateMenuItems: NestedCreateTemplateMenuItemDto[];
+    @Type(() => TemplateMenuItemRowDto)
+    readonly templateMenuItems: TemplateMenuItemRowDto[];
 }

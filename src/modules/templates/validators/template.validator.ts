@@ -4,22 +4,31 @@ import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
+import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
 import { UpdateTemplateDto } from '../dto/template/update-template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template, TemplateEntity } from '../entities/template.entity';
-import { TemplateMenuItemValidatorIdentity } from './identities/template-menu-item.validator.identities.interface';
+import {
+    templateMenuItemDisplayNameKey,
+    templateMenuItemMenuItemKey,
+    templateMenuItemPositionKey,
+    validateTemplateMenuItemRow,
+} from '../utils/template-menu-item-row';
 import { TemplateValidatorIdentity } from './identities/template.validator.identities.interface';
-import { TemplateMenuItemValidator } from './template-menu-item.validator';
 
 /**
  * A template belongs to one business, permanently
  * (`helper.enforceBusinessScope`), and its name is unique within that
- * business. Each nested item's menu item must be in the same business
- * (checked by `TemplateMenuItemValidator`, which gets the template's
- * business).
+ * business. Its template items take the template's business.
+ *
+ * `templateMenuItems` is the full set (see `TemplateMenuItemRowDto`). Each row
+ * is reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current item of this template is `INVALID_REFERENCE`, a row's
+ * own field errors come from `validateTemplateMenuItemRow`, and rows sharing a
+ * menu item, a position or a display name are `DUPLICATE_ITEMS` with their
+ * `indexes`.
  */
 @Injectable()
 export class TemplateValidator extends ValidatorBase<
@@ -29,9 +38,10 @@ export class TemplateValidator extends ValidatorBase<
     constructor(
         @InjectRepository(Template)
         private readonly repo: Repository<Template>,
-        private readonly templateItemValidator: TemplateMenuItemValidator,
         @InjectRepository(TemplateMenuItem)
         private readonly templateItemRepo: Repository<TemplateMenuItem>,
+        @InjectRepository(MenuItem)
+        private readonly menuItemRepo: Repository<MenuItem>,
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
@@ -63,74 +73,91 @@ export class TemplateValidator extends ValidatorBase<
             );
         }
 
-        if (identity.templateMenuItems && identity.templateMenuItems.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.templateMenuItems,
-                id,
-                this.templateItemRepo,
-                'parentTemplate',
-                'templateMenuItems',
+        if (identity.templateMenuItems !== undefined) {
+            await this.validateTemplateMenuItems(
+                identity,
+                businessId,
+                typeof id === 'number' ? id : undefined,
                 errorMap,
             );
-
-            // enforce no duplicate menuItem
-            this.helper.enforceNoDuplicateElements(
-                identity.templateMenuItems,
-                (tmi) => ({
-                    id: tmi.id ?? tmi.createId,
-                    identity: `${tmi.menuItemId}`,
-                }),
-                'templateMenuItems',
-                errorMap,
-            );
-
-            // enforce no duplicate tablePosIndex
-            this.helper.enforceNoDuplicateElements(
-                identity.templateMenuItems,
-                (tmi) => ({
-                    id: tmi.id ?? tmi.createId,
-                    identity: `${tmi.tablePosIndex}`,
-                }),
-                'templateMenuItems',
-                errorMap,
-            );
-
-            for (const tmi of identity.templateMenuItems) {
-                await this.templateItemValidator.validateNestedIdentity(
-                    'templateMenuItems',
-                    { ...tmi, businessId },
-                    errorMap,
-                );
-            }
         }
 
         return errorMap;
+    }
+
+    private async validateTemplateMenuItems(
+        identity: TemplateValidatorIdentity,
+        businessId: number | null | undefined,
+        templateId: number | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const rows = identity.templateMenuItems ?? [];
+        const currentIds = new Set(identity.currentTemplateMenuItemIds);
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const ownedId =
+                row.id != null && currentIds.has(row.id) ? row.id : undefined;
+            if (row.id != null && ownedId === undefined) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    identity.isCreate
+                        ? 'INCONSISTENT_STATE'
+                        : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('templateMenuItems', rowErrors);
+            }
+
+            await validateTemplateMenuItemRow({
+                field: 'templateMenuItems',
+                index,
+                row,
+                current: ownedId !== undefined ? { id: ownedId } : undefined,
+                businessId,
+                templateId,
+                templateItemRepo: this.templateItemRepo,
+                menuItemRepo: this.menuItemRepo,
+                errorMap,
+            });
+        }
+
+        for (const key of [
+            templateMenuItemMenuItemKey,
+            templateMenuItemPositionKey,
+            templateMenuItemDisplayNameKey,
+        ]) {
+            this.helper.enforceNoDuplicateRows(
+                rows,
+                key,
+                'templateMenuItems',
+                errorMap,
+            );
+        }
     }
 
     public async resolveIdentity(
         dto: CreateTemplateDto | UpdateTemplateDto,
         id: number | string,
     ): Promise<TemplateValidatorIdentity> {
-        const templateMenuItems: TemplateMenuItemValidatorIdentity[] = [];
-        if (dto.templateMenuItems && dto.templateMenuItems.length) {
-            for (const tmi of dto.templateMenuItems) {
-                const itemId =
-                    tmi instanceof NestedCreateTemplateMenuItemDto
-                        ? tmi.createId
-                        : tmi.id;
-                templateMenuItems.push(
-                    await this.templateItemValidator.resolveIdentity(
-                        tmi,
-                        itemId,
-                    ),
-                );
-            }
-        }
+        const currentTemplateMenuItemIds =
+            typeof id === 'number' && dto.templateMenuItems !== undefined
+                ? (
+                      await this.templateItemRepo.find({
+                          where: { parentTemplate: { id } },
+                          select: { id: true },
+                          loadEagerRelations: false,
+                      })
+                  ).map((t) => t.id)
+                : [];
 
         return {
             ...(await this.resolveBusinessScope(dto, id)),
             name: dto.name,
-            templateMenuItems: templateMenuItems,
+            templateMenuItems: dto.templateMenuItems,
+            currentTemplateMenuItemIds,
         };
     }
 }

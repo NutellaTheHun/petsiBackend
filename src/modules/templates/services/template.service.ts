@@ -1,17 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
+import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
 import { UpdateTemplateDto } from '../dto/template/update-template.dto';
-import { Template, TemplateEntity } from '../entities/template.entity';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
-import { TemplateChangeDetector } from '../utils/change-detectors/template.change-detector';
-import { TemplateMenuItemComposer } from '../utils/composers/template-menu-item.composer';
+import { Template, TemplateEntity } from '../entities/template.entity';
+import {
+    applyTemplateMenuItemFields,
+    buildTemplateMenuItem,
+} from '../utils/template-menu-item-row';
 import { TemplateValidator } from '../validators/template.validator';
 
+/**
+ * A template's `templateMenuItems` is a full set of `TemplateMenuItemRowDto`
+ * rows, synced with `syncChildren`: rows without `id` are created, rows with
+ * `id` update that template item, and template items left out are deleted.
+ */
 @Injectable()
 export class TemplateService extends ServiceBase<TemplateEntity> {
     constructor(
@@ -19,9 +27,6 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
         repo: Repository<Template>,
         requestContextService: RequestContextService,
         validator: TemplateValidator,
-
-        private readonly tempalateItemComposer: TemplateMenuItemComposer,
-        private readonly templateChangeDetector: TemplateChangeDetector,
     ) {
         super(repo, 'TemplateService', requestContextService, validator);
     }
@@ -35,20 +40,15 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
             businessId: dto.businessId,
         });
 
+        // Saved first: template items need the template's id.
         const savedEntity = await manager.save(entity);
-
-        if (dto.templateMenuItems?.length) {
-            savedEntity.templateMenuItems =
-                await this.tempalateItemComposer.composeManyNestedEntity(
-                    dto.templateMenuItems,
-                    manager,
-                    [],
-                    { parentTemplateId: savedEntity.id },
-                );
-            await manager.save(savedEntity);
-        }
-
-        return savedEntity;
+        await this.syncTemplateMenuItems(
+            manager,
+            savedEntity,
+            [],
+            dto.templateMenuItems ?? [],
+        );
+        return await manager.save(savedEntity);
     }
 
     protected async updateEntity(
@@ -60,33 +60,35 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
             entity.name = dto.name;
         }
 
+        // A present array is the full set; omitted leaves the items alone.
         if (dto.templateMenuItems !== undefined) {
-            const existingItems = entity.templateMenuItems ?? [];
-            const incomingIds = dto.templateMenuItems
-                .map((i) => ('id' in i ? i.id : undefined))
-                .filter((id): id is number => typeof id === 'number');
-
-            const idsToRemove = existingItems
-                .map((i) => i.id)
-                .filter((id) => !incomingIds.includes(id));
-
-            if (idsToRemove.length) {
-                await manager.delete(TemplateMenuItem, { id: In(idsToRemove) });
-                entity.templateMenuItems = existingItems.filter(
-                    (i) => !idsToRemove.includes(i.id),
-                );
-            }
-
-            entity.templateMenuItems =
-                await this.tempalateItemComposer.composeManyNestedEntity(
-                    dto.templateMenuItems,
-                    manager,
-                    entity.templateMenuItems ?? [],
-                    { parentTemplateId: entity.id },
-                );
+            await this.syncTemplateMenuItems(
+                manager,
+                entity,
+                entity.templateMenuItems ?? [],
+                dto.templateMenuItems,
+            );
         }
 
         await manager.save(entity);
+    }
+
+    private async syncTemplateMenuItems(
+        manager: EntityManager,
+        template: Template,
+        current: TemplateMenuItem[],
+        rows: TemplateMenuItemRowDto[],
+    ): Promise<void> {
+        await syncChildren(manager, {
+            childClass: TemplateMenuItem,
+            parent: template,
+            relation: 'templateMenuItems',
+            current,
+            rows,
+            create: (row) => buildTemplateMenuItem(manager, template, row),
+            update: (item, row) =>
+                applyTemplateMenuItemFields(manager, item, row),
+        });
     }
 
     protected applySearch(
@@ -108,13 +110,8 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
         }
     }
 
-    protected getChangeDetector():
-        | ChangeDetectorBase<Template, UpdateTemplateDto>
-        | undefined {
-        return this.templateChangeDetector;
-    }
-
+    /** `templateMenuItems` is the current set `syncChildren` diffs the rows against. */
     protected getUpdateDiffRelations(): string[] {
-        return ['templateMenuItems', 'templateMenuItems.menuItem'];
+        return ['templateMenuItems'];
     }
 }

@@ -7,19 +7,18 @@ import {
     expectValidationErrorPayload,
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
-import { NestedUpdateTemplateMenuItemDto } from '../dto/template-menu-item/nested-update-template-menu-item.dto';
+import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
+import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
 import { CreateTemplateDto } from '../dto/template/create-template.dto';
 import { UpdateTemplateDto } from '../dto/template/update-template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template } from '../entities/template.entity';
+import { templateMenuItemToRowDto } from '../utils/entity-transformers/template-menu-item.dto.transformer';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
 import { TemplateValidator } from './template.validator';
@@ -28,7 +27,6 @@ const P = `t${Date.now()}`;
 
 describe('template validator', () => {
     let testingUtil: TemplateTestingUtil;
-    let testCtx: DatabaseTestContext;
 
     let validator: TemplateValidator;
     let templateRepo: Repository<Template>;
@@ -108,28 +106,32 @@ describe('template validator', () => {
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
-    beforeEach(() => {
-        testCtx = new DatabaseTestContext();
-    });
+    const row = (fields: {
+        id?: number;
+        displayName: string;
+        menuItemId: number;
+        tablePosIndex: number;
+    }) => plainToInstance(TemplateMenuItemRowDto, fields);
 
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
-    });
+    /** Template A's current items, as echo rows. */
+    const itemsOfA = () =>
+        templateMenuItems.filter(
+            (t) => t.parentTemplate.id === templates[0].id,
+        );
+    const echoA = () => itemsOfA().map((t) => templateMenuItemToRowDto(t));
 
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
-        const dto: CreateTemplateDto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(CreateTemplateDto, {
             businessId: business.id,
             name: `${P}-new-template`,
             templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
+                row({
                     displayName: `${P}-item-1`,
                     menuItemId: singleItems[0].id,
                     tablePosIndex: 1,
                 }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c2',
+                row({
                     displayName: `${P}-item-2`,
                     menuItemId: singleItems[1].id,
                     tablePosIndex: 2,
@@ -142,7 +144,7 @@ describe('template validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto: CreateTemplateDto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(CreateTemplateDto, {
             businessId: business.id,
             name: templates[0].name,
             templateMenuItems: [],
@@ -157,22 +159,56 @@ describe('template validator', () => {
         );
     });
 
-    it('fail validate create: duplicate menu items on template menu items', async () => {
-        const dto: CreateTemplateDto = plainToInstance(CreateTemplateDto, {
+    it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
+        const stolen = templateMenuItems[0];
+        const dto = plainToInstance(CreateTemplateDto, {
+            businessId: business.id,
+            name: `${P}-create-with-id`,
+            templateMenuItems: [
+                row({
+                    displayName: `${P}-fresh`,
+                    menuItemId: singleItems[0].id,
+                    tablePosIndex: 1,
+                }),
+                row({
+                    id: stolen.id,
+                    displayName: `${P}-stolen`,
+                    menuItemId: singleItems[1].id,
+                    tablePosIndex: 2,
+                }),
+            ],
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'templateMenuItems', index: 1 }],
+            createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                'id',
+            ]),
+        );
+    });
+
+    it('fail validate create: duplicate menu items are DUPLICATE_ITEMS with indexes', async () => {
+        const dto = plainToInstance(CreateTemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-dup-item`,
             templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
+                row({
                     displayName: `${P}-item-1`,
                     menuItemId: singleItems[0].id,
                     tablePosIndex: 1,
                 }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c2',
+                row({
                     displayName: `${P}-item-2`,
-                    menuItemId: singleItems[0].id,
+                    menuItemId: singleItems[1].id,
                     tablePosIndex: 2,
+                }),
+                row({
+                    displayName: `${P}-item-3`,
+                    menuItemId: singleItems[0].id,
+                    tablePosIndex: 3,
                 }),
             ],
         });
@@ -184,25 +220,24 @@ describe('template validator', () => {
             [],
             createValidationErrorPayload(
                 'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
+                undefined,
                 ['templateMenuItems'],
+                [0, 2],
             ),
         );
     });
 
-    it('fail validate create: duplicate table position on template items', async () => {
-        const dto: CreateTemplateDto = plainToInstance(CreateTemplateDto, {
+    it('fail validate create: duplicate table positions are DUPLICATE_ITEMS with indexes', async () => {
+        const dto = plainToInstance(CreateTemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-dup-pos`,
             templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
+                row({
                     displayName: `${P}-item-1`,
                     menuItemId: singleItems[0].id,
                     tablePosIndex: 1,
                 }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c2',
+                row({
                     displayName: `${P}-item-2`,
                     menuItemId: singleItems[1].id,
                     tablePosIndex: 1,
@@ -217,21 +252,58 @@ describe('template validator', () => {
             [],
             createValidationErrorPayload(
                 'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
+                undefined,
                 ['templateMenuItems'],
+                [0, 1],
             ),
         );
     });
 
-    it('fail validate create: nested template menu items validator errors: positional index cannot be less than 0', async () => {
-        const dto: CreateTemplateDto = plainToInstance(CreateTemplateDto, {
+    it('fail validate create: duplicate display names are DUPLICATE_ITEMS with indexes', async () => {
+        const dto = plainToInstance(CreateTemplateDto, {
+            businessId: business.id,
+            name: `${P}-new-template-dup-display`,
+            templateMenuItems: [
+                row({
+                    displayName: `${P}-same-label`,
+                    menuItemId: singleItems[0].id,
+                    tablePosIndex: 1,
+                }),
+                row({
+                    displayName: `${P}-same-label`,
+                    menuItemId: singleItems[1].id,
+                    tablePosIndex: 2,
+                }),
+            ],
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload(
+                'DUPLICATE_ITEMS',
+                undefined,
+                ['templateMenuItems'],
+                [0, 1],
+            ),
+        );
+    });
+
+    it('fail validate create: a non-positive table position is OUT_OF_RANGE at its index', async () => {
+        const dto = plainToInstance(CreateTemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-bad-pos`,
             templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
+                row({
                     displayName: `${P}-item-1`,
                     menuItemId: singleItems[0].id,
+                    tablePosIndex: 1,
+                }),
+                row({
+                    displayName: `${P}-item-2`,
+                    menuItemId: singleItems[1].id,
                     tablePosIndex: -1,
                 }),
             ],
@@ -241,7 +313,7 @@ describe('template validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'templateMenuItems', id: 'c1' }],
+            [{ prop: 'templateMenuItems', index: 1 }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                 'tablePosIndex',
             ]),
@@ -249,37 +321,50 @@ describe('template validator', () => {
     });
 
     // Update Validation Tests
-    it('successfully validate update: no validation errors', async () => {
-        const templateToUpdate = await templateRepo.findOneOrFail({
-            where: { id: templates[0].id },
-            relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
-        });
-
-        const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
+    it('successfully validate update: echoed rows plus a new row', async () => {
+        const dto = plainToInstance(UpdateTemplateDto, {
             name: `${P}-updated-template`,
             templateMenuItems: [
-                plainToInstance(NestedUpdateTemplateMenuItemDto, {
-                    id: templateToUpdate.templateMenuItems[0].id,
-                    tablePosIndex: 500,
-                    displayName: `${P}-updated-item`,
-                    menuItemId:
-                        templateToUpdate.templateMenuItems[0].menuItem.id,
-                }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
+                ...echoA(),
+                row({
                     displayName: `${P}-new-item`,
-                    menuItemId: singleItems[2].id,
+                    menuItemId: singleItems[5].id,
                     tablePosIndex: 501,
                 }),
             ],
         });
 
-        const errors = await validator.validateDto(dto, templateToUpdate.id);
+        const errors = await validator.validateDto(dto, templates[0].id);
+        expect(errors).toBeNull();
+    });
+
+    it('successfully validate update: rows may swap display names and positions within the template', async () => {
+        const [a, b, c] = itemsOfA();
+        const dto = plainToInstance(UpdateTemplateDto, {
+            templateMenuItems: [
+                templateMenuItemToRowDto(a, {
+                    displayName: b.displayName,
+                    tablePosIndex: b.tablePosIndex,
+                }),
+                templateMenuItemToRowDto(b, {
+                    displayName: a.displayName,
+                    tablePosIndex: a.tablePosIndex,
+                }),
+                // a new row taking the display name of the item it replaces
+                row({
+                    displayName: c.displayName,
+                    menuItemId: singleItems[5].id,
+                    tablePosIndex: c.tablePosIndex,
+                }),
+            ],
+        });
+
+        const errors = await validator.validateDto(dto, templates[0].id);
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
+        const dto = plainToInstance(UpdateTemplateDto, {
             name: templates[1].name,
             templateMenuItems: [],
         });
@@ -293,53 +378,17 @@ describe('template validator', () => {
         );
     });
 
-    it('fail validate update: duplicate menu items on template menu items', async () => {
-        const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
-            name: templates[0].name,
-            templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
-                    displayName: `${P}-item-1`,
-                    menuItemId: singleItems[0].id,
-                    tablePosIndex: 1,
-                }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c2',
-                    displayName: `${P}-item-2`,
-                    menuItemId: singleItems[0].id,
-                    tablePosIndex: 2,
-                }),
-            ],
-        });
-
-        const errors = await validator.validateDto(dto, templates[0].id);
-        expectValidationErrorSize(errors, 1);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload(
-                'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
-                ['templateMenuItems'],
-            ),
+    it('fail validate update: a row id from another template is INVALID_REFERENCE at its index', async () => {
+        const [foreign] = templateMenuItems.filter(
+            (t) => t.parentTemplate.id === templates[1].id,
         );
-    });
-
-    it('fail validate update: duplicate table position on template items', async () => {
-        const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
-            name: templates[0].name,
+        const dto = plainToInstance(UpdateTemplateDto, {
             templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
-                    displayName: `${P}-item-1`,
-                    menuItemId: singleItems[0].id,
-                    tablePosIndex: 1,
-                }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c2',
-                    displayName: `${P}-item-2`,
-                    menuItemId: singleItems[1].id,
-                    tablePosIndex: 1,
+                ...echoA(),
+                templateMenuItemToRowDto(foreign, {
+                    displayName: `${P}-foreign-echo`,
+                    menuItemId: singleItems[5].id,
+                    tablePosIndex: 601,
                 }),
             ],
         });
@@ -348,103 +397,54 @@ describe('template validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [],
-            createValidationErrorPayload(
-                'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
-                ['templateMenuItems'],
-            ),
-        );
-    });
-
-    it('fail validate update: nested template menu items validator errors: positional index cannot be less than 0', async () => {
-        const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
-            name: templates[0].name,
-            templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
-                    displayName: `${P}-item-1`,
-                    menuItemId: singleItems[0].id,
-                    tablePosIndex: -1,
-                }),
-            ],
-        });
-
-        const errors = await validator.validateDto(dto, templates[0].id);
-        expectValidationErrorSize(errors, 1);
-        expectValidationErrorPayload(
-            errors,
-            [{ prop: 'templateMenuItems', id: 'c1' }],
-            createValidationErrorPayload('OUT_OF_RANGE', undefined, [
-                'tablePosIndex',
+            [{ prop: 'templateMenuItems', index: 3 }],
+            createValidationErrorPayload('INVALID_REFERENCE', undefined, [
+                'id',
             ]),
         );
     });
 
-    describe('nested id ownership', () => {
-        const loadTemplate = (id: number) =>
-            templateRepo.findOneOrFail({
-                where: { id },
-                relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
-            });
-
-        it('fail validate update: nested template menu item id does not exist', async () => {
-            const templateToUpdate = await loadTemplate(templates[0].id);
-
-            const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
-                templateMenuItems: [
-                    plainToInstance(NestedUpdateTemplateMenuItemDto, {
-                        id: 9_999_999,
-                        tablePosIndex: 600,
-                        displayName: `${P}-missing-item`,
-                        menuItemId: singleItems[3].id,
-                    }),
-                ],
-            });
-
-            const errors = await validator.validateDto(
-                dto,
-                templateToUpdate.id,
-            );
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'templateMenuItems', id: 9_999_999 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'id',
-                ]),
-            );
+    it('fail validate update: a row id that does not exist is INVALID_REFERENCE at its index', async () => {
+        const dto = plainToInstance(UpdateTemplateDto, {
+            templateMenuItems: [
+                row({
+                    id: 9_999_999,
+                    displayName: `${P}-missing-item`,
+                    menuItemId: singleItems[5].id,
+                    tablePosIndex: 600,
+                }),
+            ],
         });
 
-        it('fail validate update: nested template menu item id belongs to another template', async () => {
-            const templateToUpdate = await loadTemplate(templates[0].id);
-            const other = await loadTemplate(templates[1].id);
-            const foreign = other.templateMenuItems[0];
+        const errors = await validator.validateDto(dto, templates[0].id);
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'templateMenuItems', index: 0 }],
+            createValidationErrorPayload('INVALID_REFERENCE', undefined, [
+                'id',
+            ]),
+        );
+    });
 
-            const dto: UpdateTemplateDto = plainToInstance(UpdateTemplateDto, {
-                templateMenuItems: [
-                    plainToInstance(NestedUpdateTemplateMenuItemDto, {
-                        id: foreign.id,
-                        tablePosIndex: 601,
-                        displayName: foreign.displayName,
-                        menuItemId: foreign.menuItem.id,
-                    }),
-                ],
-            });
-
-            const errors = await validator.validateDto(
-                dto,
-                templateToUpdate.id,
-            );
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'templateMenuItems', id: foreign.id }],
-                createValidationErrorPayload('INVALID_REFERENCE', undefined, [
-                    'id',
-                ]),
-            );
+    it('fail validate update: a field error on an existing row is reported at its index', async () => {
+        const [a, b] = itemsOfA();
+        const dto = plainToInstance(UpdateTemplateDto, {
+            templateMenuItems: [
+                templateMenuItemToRowDto(a),
+                templateMenuItemToRowDto(b, { tablePosIndex: 0 }),
+            ],
         });
+
+        const errors = await validator.validateDto(dto, templates[0].id);
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'templateMenuItems', index: 1 }],
+            createValidationErrorPayload('OUT_OF_RANGE', undefined, [
+                'tablePosIndex',
+            ]),
+        );
     });
 
     describe('business partitioning', () => {
@@ -494,8 +494,7 @@ describe('template validator', () => {
                 businessId: business.id,
                 name: `${P}-foreign-item-template`,
                 templateMenuItems: [
-                    plainToInstance(NestedCreateTemplateMenuItemDto, {
-                        createId: 'c1',
+                    row({
                         displayName: `${P}-foreign-row`,
                         menuItemId: other.singleItems[0].id,
                         tablePosIndex: 1,
@@ -506,7 +505,7 @@ describe('template validator', () => {
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
-                [{ prop: 'templateMenuItems', id: 'c1' }],
+                [{ prop: 'templateMenuItems', index: 0 }],
                 createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                     'menuItem',
                 ]),
@@ -516,8 +515,8 @@ describe('template validator', () => {
         it('fail validate update: template item menu item from another business', async () => {
             const dto = plainToInstance(UpdateTemplateDto, {
                 templateMenuItems: [
-                    plainToInstance(NestedCreateTemplateMenuItemDto, {
-                        createId: 'c1',
+                    ...echoA(),
+                    row({
                         displayName: `${P}-foreign-row-upd`,
                         menuItemId: other.singleItems[0].id,
                         tablePosIndex: 700,
@@ -528,7 +527,7 @@ describe('template validator', () => {
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
-                [{ prop: 'templateMenuItems', id: 'c1' }],
+                [{ prop: 'templateMenuItems', index: 3 }],
                 createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                     'menuItem',
                 ]),
@@ -540,8 +539,7 @@ describe('template validator', () => {
                 businessId: otherBusiness.id,
                 name: `${P}-other-display-template`,
                 templateMenuItems: [
-                    plainToInstance(NestedCreateTemplateMenuItemDto, {
-                        createId: 'c1',
+                    row({
                         displayName: templateMenuItems[0].displayName,
                         menuItemId: other.singleItems[0].id,
                         tablePosIndex: 1,
@@ -557,11 +555,15 @@ describe('template validator', () => {
                 businessId: business.id,
                 name: `${P}-same-display-template`,
                 templateMenuItems: [
-                    plainToInstance(NestedCreateTemplateMenuItemDto, {
-                        createId: 'c1',
+                    row({
+                        displayName: `${P}-unique-label`,
+                        menuItemId: singleItems[1].id,
+                        tablePosIndex: 1,
+                    }),
+                    row({
                         displayName: templateMenuItems[0].displayName,
                         menuItemId: singleItems[0].id,
-                        tablePosIndex: 1,
+                        tablePosIndex: 2,
                     }),
                 ],
             });
@@ -569,7 +571,7 @@ describe('template validator', () => {
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
-                [{ prop: 'templateMenuItems', id: 'c1' }],
+                [{ prop: 'templateMenuItems', index: 1 }],
                 createValidationErrorPayload('ALREADY_EXISTS', undefined, [
                     'displayName',
                 ]),
