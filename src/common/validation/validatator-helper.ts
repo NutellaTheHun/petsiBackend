@@ -531,6 +531,36 @@ export class ValidatorHelper<
     }
 
     /**
+     * Rows of an incoming child array must not collide on `key`. Emits one
+     * `DUPLICATE_ITEMS` per colliding key on `field`, with `indexes` set to the
+     * colliding rows' positions in the array as received. Rows whose key is
+     * null/undefined are skipped.
+     */
+    public enforceNoDuplicateRows<TRow>(
+        rows: TRow[] | null | undefined,
+        key: (row: TRow) => string | number | null | undefined,
+        field: string,
+        rootErrMap: ValidationErrorMap,
+    ): void {
+        if (!rows || rows.length === 0) return;
+
+        const indexesByKey = new Map<string | number, number[]>();
+        rows.forEach((row, index) => {
+            const k = key(row);
+            if (k == null) return;
+            const indexes = indexesByKey.get(k) ?? [];
+            indexes.push(index);
+            indexesByKey.set(k, indexes);
+        });
+
+        for (const indexes of indexesByKey.values()) {
+            if (indexes.length > 1) {
+                rootErrMap.addIndexesError('DUPLICATE_ITEMS', indexes, [field]);
+            }
+        }
+    }
+
+    /**
      * if the hinge property is set to the given hingeValue, dependents must be populated. Returns 'MISSING_PROPERTY' error if dependents are not populated.
      * @param identity source DTO
      * @param hinge property of Dto whos state determines the required dependents
