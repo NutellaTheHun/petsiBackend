@@ -3,7 +3,7 @@ import {
     BusinessScopedIdentity,
     ValidatorIdentityBaseInterface,
 } from '../../../../common/base/validator-identity.base.interface';
-import { RecipeIngredientValidatorIdentity } from './recipe-ingredient.validator.identity.interface';
+import { RecipeIngredientRowDto } from '../../dto/recipe-ingredient/recipe-ingredient-row.dto';
 
 export interface RecipeValidatorIdentity
     extends ValidatorIdentityBaseInterface, BusinessScopedIdentity {
@@ -17,5 +17,8 @@ export interface RecipeValidatorIdentity
     readonly isIngredient?: boolean;
     readonly categoryId?: number;
     readonly subCategoryId?: number;
-    readonly ingredients?: RecipeIngredientValidatorIdentity[];
+    /** The incoming ingredient rows, in the order received (undefined: omitted). */
+    readonly ingredients?: RecipeIngredientRowDto[];
+    /** Ids of the recipe's current ingredients (empty on create or when omitted). */
+    readonly currentIngredientIds: number[];
 }

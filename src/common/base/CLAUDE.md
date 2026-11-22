@@ -56,6 +56,7 @@ Migrated parents (so far: inventory item → sizes, inventory count → count it
 - **Deletion:** existing children missing from `rows` are deleted right away with `manager.delete(childClass, ids)`. This is the only way children get deleted (hence `orphanedRowAction: 'disable'`); grandchildren go through `ON DELETE CASCADE`. A dependent-data FK (`RESTRICT`) makes this delete fail, so the validator must report `IN_USE` first.
 - An incoming `id` that isn't in `current` throws (a validator gap, not a user error).
 - On create, save the new parent before syncing: building children against an unsaved parent that also lists them in its relation makes TypeORM issue an empty `UPDATE` (see `InventoryItemService.createEntity`).
+- A child entity with class-field initializers on its relations (`rel: X | null = null`) must have those relations loaded in `getUpdateDiffRelations()`; otherwise the parent's cascade save writes the defaults over the stored FKs, even when the child array was omitted.
 
 ## Enforced Patterns
 

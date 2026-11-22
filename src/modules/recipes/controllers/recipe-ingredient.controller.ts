@@ -1,8 +1,6 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
-    Body,
     Controller,
-    Delete,
     Get,
     HttpCode,
     HttpStatus,
@@ -14,7 +12,6 @@ import {
 import {
     ApiBearerAuth,
     ApiExtraModels,
-    ApiNoContentResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
@@ -23,13 +20,10 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { ControllerBase } from '../../../common/base/controller.base';
-import { PaginatedResult } from '../../../common/dto/paginated-result';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { PinoLogger } from 'nestjs-pino';
+import { ReadControllerBase } from '../../../common/base/read-controller.base';
+import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeIngredientDto } from '../dto/recipe-ingredient/create-recipe-ingredient.dto';
-import { UpdateRecipeIngredientDto } from '../dto/recipe-ingredient/update-recipe-ingedient.dto';
 import {
     RecipeIngredient,
     RecipeIngredientEntity,
@@ -40,7 +34,11 @@ import { RecipeIngredientService } from '../services/recipe-ingredient.service';
 @ApiBearerAuth('access-token')
 @Controller('recipe-ingredients')
 @ApiExtraModels(RecipeIngredient)
-export class RecipeIngredientController extends ControllerBase<RecipeIngredientEntity> {
+/**
+ * Read-only: ingredients are written only through their recipe's
+ * `ingredients` array, so there are no create, update or delete routes.
+ */
+export class RecipeIngredientController extends ReadControllerBase<RecipeIngredientEntity> {
     constructor(
         ingredientService: RecipeIngredientService,
         @Inject(CACHE_MANAGER) cacheManager: Cache,
@@ -56,62 +54,9 @@ export class RecipeIngredientController extends ControllerBase<RecipeIngredientE
         );
     }
 
-    /*@Post()
-    @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({ summary: 'Creates a Recipe Ingredient' })
-    @ApiCreatedResponse({
-        description: 'Recipe Ingredient successfully created',
-        type: RecipeIngredient,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateRecipeIngredientDto })*/
-    async create(
-        @Body() _dto: CreateRecipeIngredientDto,
-    ): Promise<RecipeIngredient> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.create(dto);
-
-        await invalidateFindAllCache('RecipeService', this.cacheManager);
-
-        return result;*/
-    }
-
-    /*@Put(':id')
-    @ApiOperation({ summary: 'Updates a Recipe Ingredient' })
-    @ApiOkResponse({
-        description: 'Recipe Ingredient successfully updated',
-        type: RecipeIngredient,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiNotFoundResponse({
-        description: 'Recipe Ingredient to update not found.',
-    })
-    @ApiBody({ type: UpdateRecipeIngredientDto })*/
-    async update(
-        @Param('id', ParseIntPipe) _id: number,
-        @Body() _dto: UpdateRecipeIngredientDto,
-    ): Promise<RecipeIngredient> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.update(id, dto);
-
-        await invalidateFindAllCache('RecipeService', this.cacheManager);
-
-        return result;*/
-    }
-
-    @Delete(':id')
-    @HttpCode(HttpStatus.NO_CONTENT)
-    @ApiOperation({ summary: 'Removes a Recipe Ingredient' })
-    @ApiNoContentResponse({
-        description: 'Recipe Ingredient successfully removed',
-    })
-    @ApiNotFoundResponse({ description: 'Recipe Ingredient not found' })
-    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-        const result = await super.remove(id);
-
-        await invalidateFindAllCache('RecipeService', this.cacheManager);
-
-        return result;
+    /** Ingredients change whenever their recipe is written, so reads aren't cached. */
+    protected cachesReads(): boolean {
+        return false;
     }
 
     @Get()
@@ -170,7 +115,7 @@ export class RecipeIngredientController extends ControllerBase<RecipeIngredientE
     })
     async findAll(
         // Undecorated `_` params are positional placeholders for
-        // ControllerBase.findAll; Nest passes them undefined.
+        // ReadControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,

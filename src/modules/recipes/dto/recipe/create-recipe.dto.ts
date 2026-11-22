@@ -18,7 +18,10 @@ import { Business } from '../../../businesses/entities/business.entity';
 import { MenuItem } from '../../../menu-items/entities/menu-item.entity';
 import { RecipeCategory } from '../../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../../entities/recipe-sub-category.entity';
-import { NestedCreateRecipeIngredientDto } from '../recipe-ingredient/nested-create-recipe-ingredient.dto';
+import {
+    RECIPE_INGREDIENTS_DESCRIPTION,
+    RecipeIngredientRowDto,
+} from '../recipe-ingredient/recipe-ingredient-row.dto';
 
 export class CreateRecipeDto {
     @ApiProperty({
@@ -134,17 +137,15 @@ export class CreateRecipeDto {
     readonly subCategoryId?: EntityId<RecipeSubCategory> | null;
 
     @ApiProperty({
-        description: 'Array of CreateRecipeIngredientDto.',
-        type: [NestedCreateRecipeIngredientDto],
+        description: `${RECIPE_INGREDIENTS_DESCRIPTION} Rows have no \`id\` on create.`,
+        type: [RecipeIngredientRowDto],
         example: [
             {
-                createId: 'c1',
                 ingredientInventoryItemId: 2,
                 quantity: 3,
                 unit: 'oz',
             },
             {
-                createId: 'c5',
                 ingredientRecipeId: 5,
                 quantity: 6,
                 unit: 'oz',
@@ -154,6 +155,6 @@ export class CreateRecipeDto {
     @IsNotEmpty()
     @IsArray()
     @ValidateNested({ each: true })
-    @Type(() => NestedCreateRecipeIngredientDto)
-    readonly ingredients: NestedCreateRecipeIngredientDto[];
+    @Type(() => RecipeIngredientRowDto)
+    readonly ingredients: RecipeIngredientRowDto[];
 }

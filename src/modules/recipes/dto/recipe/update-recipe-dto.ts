@@ -1,5 +1,5 @@
-import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
-import { plainToInstance, Transform } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
     IsArray,
     IsBoolean,
@@ -16,13 +16,11 @@ import { EntityId } from '../../../../common/types';
 import { MenuItem } from '../../../menu-items/entities/menu-item.entity';
 import { RecipeCategory } from '../../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../../entities/recipe-sub-category.entity';
-import { NestedCreateRecipeIngredientDto } from '../recipe-ingredient/nested-create-recipe-ingredient.dto';
-import { NestedUpdateRecipeIngredientDto } from '../recipe-ingredient/nested-update-recipe-ingedient.dto';
+import {
+    RECIPE_INGREDIENTS_DESCRIPTION,
+    RecipeIngredientRowDto,
+} from '../recipe-ingredient/recipe-ingredient-row.dto';
 
-@ApiExtraModels(
-    NestedCreateRecipeIngredientDto,
-    NestedUpdateRecipeIngredientDto,
-)
 export class UpdateRecipeDto {
     @ApiProperty({
         description: 'Name of the Recipe entity.',
@@ -127,13 +125,9 @@ export class UpdateRecipeDto {
     @IsPositive()
     readonly subCategoryId?: EntityId<RecipeSubCategory> | null;
 
-    @ApiProperty({
-        description: 'TODO',
-        type: 'array',
-        oneOf: [
-            { $ref: getSchemaPath(NestedCreateRecipeIngredientDto) },
-            { $ref: getSchemaPath(NestedUpdateRecipeIngredientDto) },
-        ],
+    @ApiPropertyOptional({
+        description: RECIPE_INGREDIENTS_DESCRIPTION,
+        type: [RecipeIngredientRowDto],
         example: [
             {
                 id: 1,
@@ -142,7 +136,6 @@ export class UpdateRecipeDto {
                 unit: 'oz',
             },
             {
-                createId: 'c5',
                 ingredientRecipeId: 5,
                 quantity: 6,
                 unit: 'oz',
@@ -152,16 +145,6 @@ export class UpdateRecipeDto {
     @IsArray()
     @IsOptional()
     @ValidateNested({ each: true })
-    @Transform(({ value }: { value: unknown }) => {
-        if (!Array.isArray(value)) return value;
-        return value.map((item: Record<string, unknown>) =>
-            'createId' in item && item.createId !== undefined
-                ? plainToInstance(NestedCreateRecipeIngredientDto, item)
-                : plainToInstance(NestedUpdateRecipeIngredientDto, item),
-        );
-    })
-    readonly ingredients?: (
-        | NestedCreateRecipeIngredientDto
-        | NestedUpdateRecipeIngredientDto
-    )[];
+    @Type(() => RecipeIngredientRowDto)
+    readonly ingredients?: RecipeIngredientRowDto[];
 }

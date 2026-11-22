@@ -1,20 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
+import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { RecipeIngredientRowDto } from '../dto/recipe-ingredient/recipe-ingredient-row.dto';
 import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
 import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe, RecipeEntity } from '../entities/recipe.entity';
-import { RecipeIngredientComposer } from '../utils/composers/recipe-ingredient.composer';
-import { RecipeChangeDetector } from '../utils/change-detectors/recipe.change-detector';
+import {
+    applyRecipeIngredientFields,
+    buildRecipeIngredient,
+} from '../utils/recipe-ingredient-row';
 import { RecipeValidator } from '../validators/recipe.valdiator';
 
+/**
+ * A recipe's `ingredients` is a full set of `RecipeIngredientRowDto` rows,
+ * synced with `syncChildren`: rows without `id` are created, rows with `id`
+ * update that ingredient, and ingredients left out are deleted.
+ */
 @Injectable()
 export class RecipeService extends ServiceBase<RecipeEntity> {
     constructor(
@@ -22,9 +30,6 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
         repo: Repository<Recipe>,
         requestContextService: RequestContextService,
         validator: RecipeValidator,
-
-        private readonly ingredientComposer: RecipeIngredientComposer,
-        private readonly recipeChangeDetector: RecipeChangeDetector,
     ) {
         super(repo, 'RecipeService', requestContextService, validator);
     }
@@ -62,20 +67,16 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
             subCategory: dto.subCategoryId ? { id: dto.subCategoryId } : null,
         });
 
+        // Saved first: ingredients built against an unsaved recipe (which
+        // also lists them) make TypeORM issue an empty UPDATE.
         const savedResult = await manager.save(result);
-
-        if (dto.ingredients?.length) {
-            savedResult.ingredients =
-                await this.ingredientComposer.composeManyNestedEntity(
-                    dto.ingredients,
-                    manager,
-                    [],
-                    { parentRecipeId: savedResult.id },
-                );
-            await manager.save(result);
-        }
-
-        return savedResult;
+        await this.syncIngredients(
+            manager,
+            savedResult,
+            [],
+            dto.ingredients ?? [],
+        );
+        return await manager.save(savedResult);
     }
 
     protected async updateEntity(
@@ -158,33 +159,33 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
             }
         }
 
+        // A present array is the full set; omitted leaves the ingredients alone.
         if (dto.ingredients !== undefined) {
-            const existingIngreds = await manager.find(RecipeIngredient, {
-                where: { parentRecipe: { id: entity.id } },
-            });
-
-            const incomingIds = dto.ingredients
-                .map((i) => ('id' in i ? i.id : undefined))
-                .filter((id): id is number => typeof id === 'number');
-
-            const idsToRemove = existingIngreds
-                .map((i) => i.id)
-                .filter((id) => !incomingIds.includes(id));
-
-            if (idsToRemove.length) {
-                await manager.delete(RecipeIngredient, { id: In(idsToRemove) });
-            }
-
-            entity.ingredients =
-                await this.ingredientComposer.composeManyNestedEntity(
-                    dto.ingredients,
-                    manager,
-                    existingIngreds.filter((i) => !idsToRemove.includes(i.id)),
-                    { parentRecipeId: entity.id },
-                );
+            await this.syncIngredients(
+                manager,
+                entity,
+                entity.ingredients ?? [],
+                dto.ingredients,
+            );
         }
+    }
 
-        await manager.save(entity);
+    private async syncIngredients(
+        manager: EntityManager,
+        recipe: Recipe,
+        current: RecipeIngredient[],
+        rows: RecipeIngredientRowDto[],
+    ): Promise<void> {
+        await syncChildren(manager, {
+            childClass: RecipeIngredient,
+            parent: recipe,
+            relation: 'ingredients',
+            current,
+            rows,
+            create: (row) => buildRecipeIngredient(manager, recipe, row),
+            update: (ingredient, row) =>
+                applyRecipeIngredientFields(manager, ingredient, row),
+        });
     }
 
     protected applySearch(
@@ -237,17 +238,14 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
         }
     }
 
-    protected getChangeDetector():
-        | ChangeDetectorBase<Recipe, UpdateRecipeDto>
-        | undefined {
-        return this.recipeChangeDetector;
-    }
-
+    /**
+     * `ingredients` is the current set `syncChildren` diffs the rows against.
+     * Their sources must be loaded too: `RecipeIngredient` initializes both
+     * source relations to `null`, so an ingredient loaded without them would
+     * have its FKs nulled when the recipe's cascade saves it.
+     */
     protected getUpdateDiffRelations(): string[] {
         return [
-            'producedMenuItem',
-            'category',
-            'subCategory',
             'ingredients',
             'ingredients.ingredientInventoryItem',
             'ingredients.ingredientRecipe',

@@ -2,32 +2,37 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
-import {
-    createValidationErrorPayload,
-    ValidationErrorMap,
-} from '../../../common/validation/validation-error';
+import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
+import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
 import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
 import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe, RecipeEntity } from '../entities/recipe.entity';
-import { RecipeIngredientValidatorIdentity } from './identities/recipe-ingredient.validator.identity.interface';
+import {
+    recipeIngredientKey,
+    validateRecipeIngredientRow,
+} from '../utils/recipe-ingredient-row';
 import { RecipeValidatorIdentity } from './identities/recipe.validator.identity.interface';
-import { RecipeIngredientValidator } from './recipe-ingredient.validator';
 
 /**
  * A recipe belongs to one business, permanently
  * (`helper.enforceBusinessScope`), and its name is unique within that
  * business. Its category, sub-category and produced menu item must be in the
- * same business
- * (`helper.enforceSameBusiness`), and so must each ingredient's inventory
- * item or sub-recipe (checked by `RecipeIngredientValidator`, which gets the
- * recipe's business).
+ * same business (`helper.enforceSameBusiness`), and so must each
+ * ingredient's inventory item or sub-recipe (checked by the ingredient row
+ * validator, which gets the recipe's business).
+ *
+ * `ingredients` is the full set (see `RecipeIngredientRowDto`). Each row is
+ * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current ingredient of this recipe is `INVALID_REFERENCE`, a
+ * row's own field errors come from `validateRecipeIngredientRow`, and rows
+ * naming the same inventory item or sub-recipe are `DUPLICATE_ITEMS` with
+ * their `indexes`.
  */
 @Injectable()
 export class RecipeValidator extends ValidatorBase<
@@ -40,7 +45,8 @@ export class RecipeValidator extends ValidatorBase<
         @InjectRepository(RecipeCategory)
         private readonly recipeCategoryRepo: Repository<RecipeCategory>,
 
-        private readonly ingredientValidator: RecipeIngredientValidator,
+        @InjectRepository(InventoryItem)
+        private readonly inventoryItemRepo: Repository<InventoryItem>,
 
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
@@ -166,73 +172,78 @@ export class RecipeValidator extends ValidatorBase<
             );
         }
 
-        if (identity.ingredients && identity.ingredients.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.ingredients,
-                id,
-                this.ingredientRepo,
-                'parentRecipe',
-                'ingredients',
+        if (identity.ingredients !== undefined) {
+            await this.validateIngredients(
+                identity,
+                businessId,
+                typeof id === 'number' ? id : undefined,
                 errorMap,
             );
-
-            this.helper.enforceNoDuplicateElements(
-                identity.ingredients,
-                (ingredient) => ({
-                    id: ingredient.id ?? ingredient.createId,
-                    identity: `${ingredient.ingredientInventoryItem}:${ingredient.ingredientRecipe}`,
-                }),
-                'ingredients',
-                errorMap,
-            );
-
-            for (const ingredient of identity.ingredients) {
-                // An ingredient cannot be added to itself
-                if (ingredient.ingredientRecipe === id) {
-                    const errorPayload = createValidationErrorPayload(
-                        'INCONSISTENT_STATE',
-                        undefined,
-                        ['ingredientRecipe'],
-                    );
-                    errorMap.addChild(
-                        'ingredients',
-                        new ValidationErrorMap(
-                            ingredient.id ?? ingredient.createId,
-                            [errorPayload],
-                        ),
-                    );
-                }
-
-                await this.ingredientValidator.validateNestedIdentity(
-                    'ingredients',
-                    { ...ingredient, businessId },
-                    errorMap,
-                );
-            }
         }
 
         return errorMap;
+    }
+
+    private async validateIngredients(
+        identity: RecipeValidatorIdentity,
+        businessId: number | undefined,
+        recipeId: number | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const rows = identity.ingredients ?? [];
+        const currentIds = new Set(identity.currentIngredientIds);
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const owned = row.id != null && currentIds.has(row.id);
+            if (row.id != null && !owned) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    identity.isCreate
+                        ? 'INCONSISTENT_STATE'
+                        : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('ingredients', rowErrors);
+            }
+
+            await validateRecipeIngredientRow({
+                field: 'ingredients',
+                index,
+                row,
+                current: owned ? { id: row.id } : undefined,
+                businessId,
+                recipeId,
+                inventoryItemRepo: this.inventoryItemRepo,
+                recipeRepo: this.repo,
+                errorMap,
+            });
+        }
+
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            recipeIngredientKey,
+            'ingredients',
+            errorMap,
+        );
     }
 
     public async resolveIdentity(
         dto: CreateRecipeDto | UpdateRecipeDto,
         id: number | string,
     ): Promise<RecipeValidatorIdentity> {
-        const ingredientIdentities: RecipeIngredientValidatorIdentity[] = [];
-        if (dto.ingredients && dto.ingredients.length) {
-            for (const ingredient of dto.ingredients) {
-                const ingredientId =
-                    ingredient instanceof NestedCreateRecipeIngredientDto
-                        ? ingredient.createId
-                        : ingredient.id;
-                ingredientIdentities.push(
-                    await this.ingredientValidator.resolveIdentity(
-                        ingredient,
-                        ingredientId,
-                    ),
-                );
-            }
-        }
+        const currentIngredientIds =
+            dto.ingredients !== undefined && typeof id === 'number'
+                ? (
+                      await this.ingredientRepo.find({
+                          where: { parentRecipe: { id } },
+                          select: { id: true },
+                          loadEagerRelations: false,
+                      })
+                  ).map((i) => i.id)
+                : [];
 
         return {
             ...(await this.resolveBusinessScope(dto, id)),
@@ -246,7 +257,8 @@ export class RecipeValidator extends ValidatorBase<
             isIngredient: dto.isIngredient,
             categoryId: dto.categoryId,
             subCategoryId: dto.subCategoryId,
-            ingredients: ingredientIdentities,
+            ingredients: dto.ingredients,
+            currentIngredientIds,
         } as RecipeValidatorIdentity;
     }
 }

@@ -5,10 +5,6 @@ import { BuilderBase } from '../../../common/base/builder.base';
 import { AppUnit } from '../../../common/units';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeIngredientDto } from '../dto/recipe-ingredient/create-recipe-ingredient.dto';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
-import { NestedUpdateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-update-recipe-ingedient.dto';
-import { UpdateRecipeIngredientDto } from '../dto/recipe-ingredient/update-recipe-ingedient.dto';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { Recipe } from '../entities/recipe.entity';
 
@@ -17,9 +13,6 @@ export class RecipeIngredientBuilder extends BuilderBase<RecipeIngredient> {
     constructor(
         @InjectRepository(Recipe)
         private readonly recipeRepo: Repository<Recipe>,
-
-        @InjectRepository(RecipeIngredient)
-        private readonly ingredientRepo: Repository<RecipeIngredient>,
 
         @InjectRepository(InventoryItem)
         private readonly itemRepo: Repository<InventoryItem>,
@@ -33,83 +26,11 @@ export class RecipeIngredientBuilder extends BuilderBase<RecipeIngredient> {
         );
     }
 
-    protected createEntity(
-        dto: CreateRecipeIngredientDto,
-        parent?: Recipe,
-    ): void {
-        if (dto.ingredientInventoryItemId !== undefined) {
-            this.ingredientInventoryItemById(dto.ingredientInventoryItemId);
-        }
-        if (dto.quantity !== undefined) {
-            this.quantity(dto.quantity);
-        }
-        if (dto.ingredientRecipeId !== undefined) {
-            this.ingredientRecipeById(dto.ingredientRecipeId);
-        }
-        if (dto.unit !== undefined) {
-            this.unit(dto.unit);
-        }
+    // Seed-time only: ingredients are written through their recipe, so the
+    // fluent setters below are the whole API; the DTO hooks are unused.
+    protected createEntity(): void {}
 
-        // If the parentRecipeId is provided, use it to set the parentRecipe. (Through recipe-ingredient endpoint)
-        // If the parentRecipeId is not provided, but a parent is provided, use the parent to set the parentRecipe. (Through create recipe endpoint)
-        if (parent) {
-            this.setPropByVal('parentRecipe', parent);
-        } else if (dto.parentRecipeId !== undefined) {
-            this.parentRecipeById(dto.parentRecipeId);
-        }
-    }
-
-    protected updateEntity(dto: UpdateRecipeIngredientDto): void {
-        if (dto.ingredientInventoryItemId !== undefined) {
-            this.entity.ingredientRecipe = null;
-            this.ingredientInventoryItemById(dto.ingredientInventoryItemId);
-        }
-        if (dto.quantity !== undefined) {
-            this.quantity(dto.quantity);
-        }
-        if (dto.ingredientRecipeId !== undefined) {
-            this.entity.ingredientInventoryItem = null;
-            this.ingredientRecipeById(dto.ingredientRecipeId);
-        }
-        if (dto.unit !== undefined) {
-            this.unit(dto.unit);
-        }
-    }
-
-    /**
-     * Handles both create and update recipe ingredient DTOs, for when updating recipes involving new and modified ingredients.
-     */
-    public async buildMany(
-        parent: Recipe,
-        dtos: (
-            | CreateRecipeIngredientDto
-            | NestedCreateRecipeIngredientDto
-            | NestedUpdateRecipeIngredientDto
-        )[],
-    ): Promise<RecipeIngredient[]> {
-        const results: RecipeIngredient[] = [];
-        for (const dto of dtos) {
-            if (dto instanceof CreateRecipeIngredientDto) {
-                results.push(await this.buildCreateDto(dto));
-            } else {
-                if ('createId' in dto) {
-                    results.push(
-                        await this.buildCreateDto(dto, parent, dto.createId),
-                    );
-                }
-                if ('id' in dto) {
-                    const ingred = await this.ingredientRepo.findOne({
-                        where: { id: dto.id },
-                    });
-                    if (!ingred) {
-                        throw new Error('recipe ingredient not found');
-                    }
-                    results.push(await this.buildUpdateDto(ingred, dto));
-                }
-            }
-        }
-        return results;
-    }
+    protected updateEntity(): void {}
 
     public parentRecipeById(id: number): this {
         return this.setPropById(

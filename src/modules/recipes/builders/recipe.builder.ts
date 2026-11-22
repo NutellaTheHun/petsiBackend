@@ -1,20 +1,16 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { BuilderBase } from '../../../common/base/builder.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeIngredientDto } from '../dto/recipe-ingredient/create-recipe-ingredient.dto';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
-import { NestedUpdateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-update-recipe-ingedient.dto';
 import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
 import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe } from '../entities/recipe.entity';
-import { RecipeIngredientBuilder } from './recipe-ingredient.builder';
 
 @Injectable()
 export class RecipeBuilder extends BuilderBase<Recipe> {
@@ -30,9 +26,6 @@ export class RecipeBuilder extends BuilderBase<Recipe> {
 
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
-
-        @Inject(forwardRef(() => RecipeIngredientBuilder))
-        private readonly ingredientBuilder: RecipeIngredientBuilder,
 
         requestContextService: RequestContextService,
     ) {
@@ -69,9 +62,6 @@ export class RecipeBuilder extends BuilderBase<Recipe> {
         }
         if (dto.subCategoryId !== undefined) {
             this.subCategoryById(dto.subCategoryId);
-        }
-        if (dto.ingredients !== undefined) {
-            this.ingredientsByBuilder(dto.ingredients);
         }
     }
 
@@ -110,9 +100,6 @@ export class RecipeBuilder extends BuilderBase<Recipe> {
         if (dto.subCategoryId !== undefined) {
             this.subCategoryById(dto.subCategoryId);
         }
-        if (dto.ingredients !== undefined) {
-            this.ingredientsByBuilder(dto.ingredients);
-        }
     }
 
     public name(name: string): this {
@@ -150,21 +137,6 @@ export class RecipeBuilder extends BuilderBase<Recipe> {
                 await this.ingredientRepo.find({ where: { id: In(ids) } }),
             'ingredients',
             ids,
-        );
-    }
-
-    public ingredientsByBuilder(
-        dtos: (
-            | CreateRecipeIngredientDto
-            | NestedCreateRecipeIngredientDto
-            | NestedUpdateRecipeIngredientDto
-        )[],
-    ): this {
-        return this.setPropByBuilder(
-            this.ingredientBuilder.buildMany.bind(this.ingredientBuilder),
-            'ingredients',
-            this.entity,
-            dtos,
         );
     }
 

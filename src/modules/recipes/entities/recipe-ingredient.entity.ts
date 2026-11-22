@@ -1,23 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { AppUnit } from '../../../common/units';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
 import { recipeExample } from '../../../common/swagger/examples/recipes/recipe.example';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { CreateRecipeIngredientDto } from '../dto/recipe-ingredient/create-recipe-ingredient.dto';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
-import { NestedUpdateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-update-recipe-ingedient.dto';
-import { UpdateRecipeIngredientDto } from '../dto/recipe-ingredient/update-recipe-ingedient.dto';
 import { Recipe } from './recipe.entity';
 
-export type RecipeIngredientEntity = NestedEntityBase<
-    RecipeIngredient,
-    CreateRecipeIngredientDto,
-    UpdateRecipeIngredientDto,
-    NestedCreateRecipeIngredientDto,
-    NestedUpdateRecipeIngredientDto
->;
+/** Read-only: ingredients are written only through their recipe's `ingredients` array. */
+export type RecipeIngredientEntity = EntityBase<RecipeIngredient, never, never>;
 
 /**
  * A ingredient within a {@link Recipe}, can either be an {@link InventoryItem} or another {@link Recipe}.
@@ -105,7 +96,8 @@ export class RecipeIngredient {
     })
     @ManyToOne(() => Recipe, (recipe) => recipe.ingredients, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        // Removed ingredients are deleted explicitly by `syncChildren`.
+        orphanedRowAction: 'disable',
     })
     parentRecipe: Recipe;
 }

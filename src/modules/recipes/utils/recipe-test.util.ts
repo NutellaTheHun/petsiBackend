@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
@@ -21,7 +20,6 @@ import { RecipeCategoryBuilder } from '../builders/recipe-category.builder';
 import { RecipeIngredientBuilder } from '../builders/recipe-ingredient.builder';
 import { RecipeSubCategoryBuilder } from '../builders/recipe-sub-category.builder';
 import { RecipeBuilder } from '../builders/recipe.builder';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -468,61 +466,6 @@ export class RecipeTestUtil {
 
     public async cleanupRecipeTestingDatabase(): Promise<void> {
         await this.recipeRepo.deleteAll();
-    }
-
-    /**
-     * Returns a array CreateRecipeIngredientDto with no recipe Ids assigned,
-     * - total amount of DTOs is equal to the number of elements of quantities array,
-     * - creates ingredients from inventoryItem ids array, then subRecipe ids array.
-     * - will loop through inventoryItems and subRecipes if size of quantites array is larger than the combined length of items and subRecipes
-     */
-    public createNestedRecipeIngredientDtos(
-        itemIds: number[],
-        subRecipeIds: number[],
-        units: AppUnit[],
-        quantities: number[],
-    ): NestedCreateRecipeIngredientDto[] {
-        const results: NestedCreateRecipeIngredientDto[] = [];
-
-        let itemIndex = 0;
-        let subRecipeIndex = 0;
-        let createId = 1;
-
-        for (let i = 0; i < quantities.length; i++) {
-            if (itemIndex < itemIds.length) {
-                results.push(
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: `c${createId++}`,
-                        ingredientInventoryItemId: itemIds[itemIndex++],
-                        unit: units[i % units.length],
-                        quantity: quantities[i],
-                    }),
-                );
-            } else if (subRecipeIndex < subRecipeIds.length) {
-                results.push(
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: `c${createId++}`,
-                        ingredientRecipeId:
-                            subRecipeIds[i - itemIds.length - 1],
-                        unit: units[i % units.length],
-                        quantity: quantities[i],
-                    }),
-                );
-            } else {
-                itemIndex = 0;
-                subRecipeIndex = 0;
-
-                results.push(
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: `c${createId++}`,
-                        ingredientInventoryItemId: itemIds[itemIndex++],
-                        unit: units[i % units.length],
-                        quantity: quantities[i],
-                    }),
-                );
-            }
-        }
-        return results;
     }
 
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
