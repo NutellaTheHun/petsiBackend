@@ -2,10 +2,6 @@ import { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { DatabaseError } from '../exceptions/database-error';
 import { ValidationException } from '../validation/validation-exception';
-import {
-    ChangeDetectionResult,
-    ChangeDetectorBase,
-} from './change-detector.base';
 import { EntityBase } from './entity.base';
 import { ReadServiceBase } from './read-service.base';
 import { ValidatorIdentityBaseInterface } from './validator-identity.base.interface';
@@ -86,46 +82,25 @@ export abstract class ServiceBase<
             this.getUpdateDiffRelations(),
         );
 
-        let effectiveUpdateDto = updateDto as TEntity['__UDto'];
-        let detectionResult:
-            | ChangeDetectionResult<TEntity['__UDto']>
-            | undefined;
-        const changeDetector = this.getChangeDetector();
-        if (changeDetector) {
-            detectionResult = changeDetector.detect(
-                toUpdate,
-                updateDto as TEntity['__UDto'],
-            );
-
-            if (!detectionResult.hasChanges) {
-                if (toUpdate && 'password' in toUpdate) {
-                    (toUpdate as { password?: unknown }).password = undefined;
-                }
-                return toUpdate;
-            }
-
-            effectiveUpdateDto = detectionResult.patch;
-        }
-
         // captured before updateEntity mutates the loaded tree
         const before = this.captureBeforeUpdate(toUpdate);
         await this.entityRepo.manager.transaction(async (manager) => {
-            await this.updateEntity(effectiveUpdateDto, manager, toUpdate);
+            await this.updateEntity(
+                updateDto as TEntity['__UDto'],
+                manager,
+                toUpdate,
+            );
             try {
                 //Save in DB
                 await manager.save(toUpdate);
                 await this.afterUpdateInTransaction(manager, toUpdate, {
-                    detectionResult,
                     before,
                 });
             } catch (err) {
                 throw DatabaseError.fromTypeOrmError(err);
             }
         });
-        await this.afterUpdateCommitted(toUpdate, {
-            detectionResult,
-            before,
-        });
+        await this.afterUpdateCommitted(toUpdate, { before });
         const resultEntity = await this.entityRepo.findOne({
             where: { id: toUpdate.id as number } as unknown as FindOptionsWhere<
                 TEntity['__Entity']
@@ -206,12 +181,6 @@ export abstract class ServiceBase<
         entity: TEntity['__Entity'],
     ): Promise<void>;
 
-    protected getChangeDetector():
-        | ChangeDetectorBase<TEntity['__Entity'], TEntity['__UDto']>
-        | undefined {
-        return undefined;
-    }
-
     /**
      * Optional hook after create entity persisted inside the same transaction.
      */
@@ -251,7 +220,6 @@ export abstract class ServiceBase<
         _manager: EntityManager,
         _entity: TEntity['__Entity'],
         _ctx: {
-            detectionResult?: ChangeDetectionResult<TEntity['__UDto']>;
             /** What `captureBeforeUpdate` returned. */
             before?: unknown;
         },
@@ -261,12 +229,13 @@ export abstract class ServiceBase<
 
     /**
      * Optional hook after the update transaction has committed, for side
-     * effects that need their own transaction. Not run on a no-op update.
+     * effects that need their own transaction. Runs on every update: there is
+     * no "nothing changed" short-circuit, so a hook that must only act on a
+     * real change compares `ctx.before` with the saved entity itself.
      */
     protected async afterUpdateCommitted(
         _entity: TEntity['__Entity'],
         _ctx: {
-            detectionResult?: ChangeDetectionResult<TEntity['__UDto']>;
             /** What `captureBeforeUpdate` returned. */
             before?: unknown;
         },

@@ -7,7 +7,7 @@ last_reviewed: 2026-11-15
 
 One entity, `Business`: a shop the owner runs (Petsi Pies, the Cake Shop). It has an `id`, a globally unique `name`, and `createdAt`/`updatedAt`. Nothing else lives on it; settings and Square links point at it from their own tables. A business groups locations (`Location.businessId`, set on create and never changed; see `src/modules/locations/CLAUDE.md`) and partitions catalog data.
 
-`BusinessService` extends the plain `ServiceBase` (no location scoping). `BusinessValidator` has one rule: the name is unique (`ALREADY_EXISTS` on `name`). `BusinessChangeDetector` diffs `name` only, so a rename to the same name is a no-op.
+`BusinessService` extends the plain `ServiceBase` (no location scoping). `BusinessValidator` has one rule: the name is unique (`ALREADY_EXISTS` on `name`).
 
 Routes (`/businesses`): `GET` and `GET :id` for any authenticated user (no `@Roles`). `POST` and `PUT :id` for the owner only, through `@UseGuards(OwnerGuard)`.
 

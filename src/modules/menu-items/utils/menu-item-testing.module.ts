@@ -31,8 +31,6 @@ import { MenuItemService } from '../services/menu-item.service';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
 import { RevisionHistory } from '../../revision-history/entities/revision-history.entity';
 import { RevisionHistoryModule } from '../../revision-history/revision-history.module';
-import { MenuItemCategoryChangeDetector } from './change-detectors/menu-item-category.change-detector';
-import { MenuItemSizeChangeDetector } from './change-detectors/menu-item-size.change-detector';
 
 export async function getMenuItemTestingModule(opts?: {
     menuItemCategoryServiceClass?: new (
@@ -43,12 +41,6 @@ export async function getMenuItemTestingModule(opts?: {
     menuItemContainerItemServiceClass?: new (
         ...args: any[]
     ) => MenuItemContainerItemService;
-    menuItemCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => MenuItemCategoryChangeDetector;
-    menuItemSizeChangeDetectorClass?: new (
-        ...args: any[]
-    ) => MenuItemSizeChangeDetector;
     mockRevisionHistory?: boolean;
 }): Promise<TestingModule> {
     const mockRevisionHistory = opts?.mockRevisionHistory ?? true;
@@ -120,15 +112,6 @@ export async function getMenuItemTestingModule(opts?: {
         .useClass(
             opts?.menuItemContainerItemServiceClass ||
                 MenuItemContainerItemService,
-        )
-        .overrideProvider(MenuItemCategoryChangeDetector)
-        .useClass(
-            opts?.menuItemCategoryChangeDetectorClass ||
-                MenuItemCategoryChangeDetector,
-        )
-        .overrideProvider(MenuItemSizeChangeDetector)
-        .useClass(
-            opts?.menuItemSizeChangeDetectorClass || MenuItemSizeChangeDetector,
         );
 
     if (mockRevisionHistory) {

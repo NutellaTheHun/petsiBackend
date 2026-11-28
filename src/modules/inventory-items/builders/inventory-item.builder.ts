@@ -1,18 +1,14 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { BuilderBase } from '../../../common/base/builder.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemSizeDto } from '../dto/inventory-item-size/create-inventory-item-size.dto';
-import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
-import { NestedUpdateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-update-inventory-item-size.dto';
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { InventoryItemSizeBuilder } from './inventory-item-size.builder';
 
 @Injectable()
 export class InventoryItemBuilder extends BuilderBase<InventoryItem> {
@@ -25,9 +21,6 @@ export class InventoryItemBuilder extends BuilderBase<InventoryItem> {
 
         @InjectRepository(InventoryItemVendor)
         private readonly vendorRepo: Repository<InventoryItemVendor>,
-
-        @Inject(forwardRef(() => InventoryItemSizeBuilder))
-        private readonly itemSizeBuilder: InventoryItemSizeBuilder,
 
         requestContextService: RequestContextService,
     ) {
@@ -68,21 +61,6 @@ export class InventoryItemBuilder extends BuilderBase<InventoryItem> {
                 await this.sizeRepo.find({ where: { id: In(ids) } }),
             'sizes',
             ids,
-        );
-    }
-
-    public sizesByBuilder(
-        dtos: (
-            | CreateInventoryItemSizeDto
-            | NestedCreateInventoryItemSizeDto
-            | NestedUpdateInventoryItemSizeDto
-        )[],
-    ): this {
-        return this.setPropByBuilder(
-            this.itemSizeBuilder.buildMany.bind(this.itemSizeBuilder),
-            'sizes',
-            this.entity,
-            dtos,
         );
     }
 

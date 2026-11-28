@@ -19,11 +19,7 @@ export abstract class BuilderBase<T extends ObjectLiteral> {
     protected abstract createEntity(dto: any, parent?: any): void;
     protected abstract updateEntity(dto: any): void;
 
-    public async buildCreateDto(
-        dto: any,
-        parent?: any,
-        _createId?: string,
-    ): Promise<T> {
+    public async buildCreateDto(dto: any, parent?: any): Promise<T> {
         this.reset();
         this.createEntity(dto, parent);
 

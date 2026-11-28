@@ -135,8 +135,8 @@ export class MenuItemValidator extends ValidatorBase<
                     ? identity.categoryId
                     : identity.existingCategoryId;
 
-            for (const dp of identity.dynamicProperties) {
-                const childErrorMap = new ValidationErrorMap(dp.configId);
+            for (const [index, dp] of identity.dynamicProperties.entries()) {
+                const childErrorMap = ValidationErrorMap.forRow(index);
 
                 const config = await this.configService.findConfigById(
                     dp.configId,

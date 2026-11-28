@@ -138,7 +138,7 @@ describe('Inventory Item Package Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -150,13 +150,6 @@ describe('Inventory Item Package Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when name unchanged', async () => {
-            const row = packages[0];
-            const dto = inventoryItemPackageToUpdateDto(row);
-            await service.update(row.id, dto);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

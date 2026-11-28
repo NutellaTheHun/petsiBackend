@@ -6,23 +6,17 @@ import {
     ManyToOne,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { AppUnit } from '../../../common/units';
 import { inventoryItemPackageExample } from '../../../common/swagger/examples/inventory-items/inventory-item-package.example';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
-import { CreateInventoryItemSizeDto } from '../dto/inventory-item-size/create-inventory-item-size.dto';
-import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
-import { NestedUpdateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-update-inventory-item-size.dto';
-import { UpdateInventoryItemSizeDto } from '../dto/inventory-item-size/update-inventory-item-size.dto';
 import { InventoryItemPackage } from './inventory-item-package.entity';
 import { InventoryItem } from './inventory-item.entity';
 
-export type InventoryItemSizeEntity = NestedEntityBase<
+export type InventoryItemSizeEntity = EntityBase<
     InventoryItemSize,
-    CreateInventoryItemSizeDto,
-    UpdateInventoryItemSizeDto,
-    NestedCreateInventoryItemSizeDto,
-    NestedUpdateInventoryItemSizeDto
+    never,
+    never
 >;
 
 /**

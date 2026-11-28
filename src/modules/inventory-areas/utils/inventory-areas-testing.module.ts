@@ -18,15 +18,11 @@ import { InventoryAreasModule } from '../inventory-areas.module';
 import { InventoryAreaCountService } from '../services/inventory-area-count.service';
 import { InventoryAreaItemService } from '../services/inventory-area-item.service';
 import { InventoryAreaService } from '../services/inventory-area.service';
-import { InventoryAreaChangeDetector } from './change-detectors/inventory-area.change-detector';
 
 export async function getInventoryAreasTestingModule(opts?: {
     countServiceClass?: new (...args: any[]) => InventoryAreaCountService;
     areaItemServiceClass?: new (...args: any[]) => InventoryAreaItemService;
     areaServiceClass?: new (...args: any[]) => InventoryAreaService;
-    areaChangeDetectorClass?: new (
-        ...args: any[]
-    ) => InventoryAreaChangeDetector;
 }): Promise<TestingModule> {
     const builder = Test.createTestingModule({
         imports: [
@@ -80,10 +76,6 @@ export async function getInventoryAreasTestingModule(opts?: {
             .overrideProvider(InventoryAreaService)
             .useClass(opts.areaServiceClass);
     }
-
-    builder
-        .overrideProvider(InventoryAreaChangeDetector)
-        .useClass(opts?.areaChangeDetectorClass || InventoryAreaChangeDetector);
 
     return builder.compile();
 }

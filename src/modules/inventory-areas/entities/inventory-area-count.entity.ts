@@ -68,7 +68,7 @@ export class InventoryAreaCount {
     })
     @ManyToOne(() => InventoryArea, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        orphanedRowAction: 'disable',
     })
     inventoryArea: InventoryArea;
 

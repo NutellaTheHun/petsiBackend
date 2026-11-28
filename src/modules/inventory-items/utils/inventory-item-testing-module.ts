@@ -23,9 +23,6 @@ import { InventoryItemPackageService } from '../services/inventory-item-package.
 import { InventoryItemSizeService } from '../services/inventory-item-size.service';
 import { InventoryItemVendorService } from '../services/inventory-item-vendor.service';
 import { InventoryItemService } from '../services/inventory-item.service';
-import { InventoryItemCategoryChangeDetector } from './change-detectors/inventory-item-category.change-detector';
-import { InventoryItemPackageChangeDetector } from './change-detectors/inventory-item-package.change-detector';
-import { InventoryItemVendorChangeDetector } from './change-detectors/inventory-item-vendor.change-detector';
 
 export async function getInventoryItemTestingModule(opts?: {
     inventoryItemCategoryServiceClass?: new (
@@ -41,15 +38,6 @@ export async function getInventoryItemTestingModule(opts?: {
         ...args: any[]
     ) => InventoryItemVendorService;
     inventoryItemServiceClass?: new (...args: any[]) => InventoryItemService;
-    inventoryItemCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => InventoryItemCategoryChangeDetector;
-    inventoryItemPackageChangeDetectorClass?: new (
-        ...args: any[]
-    ) => InventoryItemPackageChangeDetector;
-    inventoryItemVendorChangeDetectorClass?: new (
-        ...args: any[]
-    ) => InventoryItemVendorChangeDetector;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
@@ -111,20 +99,5 @@ export async function getInventoryItemTestingModule(opts?: {
         )
         .overrideProvider(InventoryItemService)
         .useClass(opts?.inventoryItemServiceClass ?? InventoryItemService)
-        .overrideProvider(InventoryItemCategoryChangeDetector)
-        .useClass(
-            opts?.inventoryItemCategoryChangeDetectorClass ??
-                InventoryItemCategoryChangeDetector,
-        )
-        .overrideProvider(InventoryItemPackageChangeDetector)
-        .useClass(
-            opts?.inventoryItemPackageChangeDetectorClass ??
-                InventoryItemPackageChangeDetector,
-        )
-        .overrideProvider(InventoryItemVendorChangeDetector)
-        .useClass(
-            opts?.inventoryItemVendorChangeDetectorClass ??
-                InventoryItemVendorChangeDetector,
-        )
         .compile();
 }

@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateBusinessDto } from '../dto/create-business.dto';
 import { UpdateBusinessDto } from '../dto/update-business.dto';
 import { Business, BusinessEntity } from '../entities/business.entity';
-import { BusinessChangeDetector } from '../utils/change-detectors/business.change-detector';
 import { BusinessValidator } from '../validators/business.validator';
 
 @Injectable()
@@ -17,7 +15,6 @@ export class BusinessService extends ServiceBase<BusinessEntity> {
         repo: Repository<Business>,
         requestContextService: RequestContextService,
         validator: BusinessValidator,
-        private readonly businessChangeDetector: BusinessChangeDetector,
     ) {
         super(repo, 'BusinessService', requestContextService, validator);
     }
@@ -48,11 +45,5 @@ export class BusinessService extends ServiceBase<BusinessEntity> {
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<Business, UpdateBusinessDto>
-        | undefined {
-        return this.businessChangeDetector;
     }
 }

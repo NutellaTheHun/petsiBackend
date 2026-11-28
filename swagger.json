@@ -1837,75 +1837,6 @@
         ]
       }
     },
-    "/inventory-area-items/{id}": {
-      "delete": {
-        "operationId": "InventoryAreaItemController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Inventory Area Item successfully removed"
-          },
-          "404": {
-            "description": "Inventory Area Item not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Inventory Area Item",
-        "tags": [
-          "Inventory Area Item"
-        ]
-      },
-      "get": {
-        "operationId": "InventoryAreaItemController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Inventory Area Item found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InventoryAreaItem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Inventory Area Item not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Inventory Area Item",
-        "tags": [
-          "Inventory Area Item"
-        ]
-      }
-    },
     "/inventory-area-items": {
       "get": {
         "operationId": "InventoryAreaItemController_findAll",
@@ -1961,7 +1892,7 @@
             "name": "filters",
             "required": false,
             "in": "query",
-            "description": "Filterable fields. Use format: field=value. Available filters:\n\n          - **parentInventoryCount** (e.g., `parentInventoryCount=5`)",
+            "description": "Filterable fields. Use format: field=value. Available filters:\n\n          - **inventoryAreaCount** (e.g., `inventoryAreaCount=5`)",
             "schema": {
               "type": "array",
               "items": {
@@ -2044,6 +1975,45 @@
           }
         ],
         "summary": "Retrieves an array of Inventory Area Items",
+        "tags": [
+          "Inventory Area Item"
+        ]
+      }
+    },
+    "/inventory-area-items/{id}": {
+      "get": {
+        "operationId": "InventoryAreaItemController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventory Area Item found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryAreaItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Inventory Area Item not found"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Retrieves one Inventory Area Item",
         "tags": [
           "Inventory Area Item"
         ]
@@ -2945,75 +2915,6 @@
         ]
       }
     },
-    "/inventory-item-sizes/{id}": {
-      "delete": {
-        "operationId": "InventoryItemSizeController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Inventory Item Size successfully removed"
-          },
-          "404": {
-            "description": "Inventory Item Size not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Inventory Item Size",
-        "tags": [
-          "Inventory Item Size"
-        ]
-      },
-      "get": {
-        "operationId": "InventoryItemSizeController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Inventory Item Size found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InventoryItemSize"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Inventory Item Size not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Inventory Item Size",
-        "tags": [
-          "Inventory Item Size"
-        ]
-      }
-    },
     "/inventory-item-sizes": {
       "get": {
         "operationId": "InventoryItemSizeController_findAll",
@@ -3150,6 +3051,45 @@
           }
         ],
         "summary": "Retrieves an array of Inventory Item Sizes",
+        "tags": [
+          "Inventory Item Size"
+        ]
+      }
+    },
+    "/inventory-item-sizes/{id}": {
+      "get": {
+        "operationId": "InventoryItemSizeController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventory Item Size found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemSize"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Inventory Item Size not found"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Retrieves one Inventory Item Size",
         "tags": [
           "Inventory Item Size"
         ]
@@ -5253,32 +5193,6 @@
         "tags": [
           "Menu Item Container Item"
         ]
-      },
-      "delete": {
-        "operationId": "MenuItemContainerItemController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "tags": [
-          "Menu Item Container Item"
-        ]
       }
     },
     "/dynamic-property-configs": {
@@ -6463,32 +6377,6 @@
         "tags": [
           "Order Menu Item"
         ]
-      },
-      "delete": {
-        "operationId": "OrderMenuItemController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "tags": [
-          "Order Menu Item"
-        ]
       }
     },
     "/order-container-items": {
@@ -6667,32 +6555,6 @@
           }
         ],
         "summary": "Retrieves one Order Menu Item Component",
-        "tags": [
-          "Order Container Item"
-        ]
-      },
-      "delete": {
-        "operationId": "OrderContainerItemController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
         "tags": [
           "Order Container Item"
         ]
@@ -7298,75 +7160,6 @@
         ]
       }
     },
-    "/recipe-sub-categories/{id}": {
-      "delete": {
-        "operationId": "RecipeSubCategoryController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Recipe Sub Category successfully removed"
-          },
-          "404": {
-            "description": "Recipe Sub Category not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Recipe Sub Category",
-        "tags": [
-          "Recipe Sub Category"
-        ]
-      },
-      "get": {
-        "operationId": "RecipeSubCategoryController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Recipe Sub Category found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecipeSubCategory"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Recipe Sub Category not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Recipe Sub Category",
-        "tags": [
-          "Recipe Sub Category"
-        ]
-      }
-    },
     "/recipe-sub-categories": {
       "get": {
         "operationId": "RecipeSubCategoryController_findAll",
@@ -7391,7 +7184,7 @@
             "name": "sortBy",
             "required": false,
             "in": "query",
-            "description": "Field to sort by. Available options:\n\n            - subCategoryName \n",
+            "description": "Field to sort by. Available options:\n\n            - name \n",
             "schema": {
               "type": "string"
             }
@@ -7509,39 +7302,9 @@
         ]
       }
     },
-    "/recipe-ingredients/{id}": {
-      "delete": {
-        "operationId": "RecipeIngredientController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Recipe Ingredient successfully removed"
-          },
-          "404": {
-            "description": "Recipe Ingredient not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Recipe Ingredient",
-        "tags": [
-          "Recipe Ingredient"
-        ]
-      },
+    "/recipe-sub-categories/{id}": {
       "get": {
-        "operationId": "RecipeIngredientController_findOne",
+        "operationId": "RecipeSubCategoryController_findOne",
         "parameters": [
           {
             "name": "id",
@@ -7554,17 +7317,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Recipe Ingredient found",
+            "description": "Recipe Sub Category found",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecipeIngredient"
+                  "$ref": "#/components/schemas/RecipeSubCategory"
                 }
               }
             }
           },
           "404": {
-            "description": "Recipe Ingredient not found"
+            "description": "Recipe Sub Category not found"
           }
         },
         "security": [
@@ -7572,9 +7335,9 @@
             "access-token": []
           }
         ],
-        "summary": "Retrieves one Recipe Ingredient",
+        "summary": "Retrieves one Recipe Sub Category",
         "tags": [
-          "Recipe Ingredient"
+          "Recipe Sub Category"
         ]
       }
     },
@@ -7715,6 +7478,45 @@
           }
         ],
         "summary": "Retrieves an array of Recipe Ingredients",
+        "tags": [
+          "Recipe Ingredient"
+        ]
+      }
+    },
+    "/recipe-ingredients/{id}": {
+      "get": {
+        "operationId": "RecipeIngredientController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recipe Ingredient found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeIngredient"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recipe Ingredient not found"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Retrieves one Recipe Ingredient",
         "tags": [
           "Recipe Ingredient"
         ]
@@ -8018,75 +7820,6 @@
         ]
       }
     },
-    "/template-menu-items/{id}": {
-      "delete": {
-        "operationId": "TemplateMenuItemController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Template Menu Item successfully removed"
-          },
-          "404": {
-            "description": "Template Menu Item not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Template Menu Item",
-        "tags": [
-          "Template Menu Item"
-        ]
-      },
-      "get": {
-        "operationId": "TemplateMenuItemController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Template Menu Item found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TemplateMenuItem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Template Menu Item not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Template Menu Item",
-        "tags": [
-          "Template Menu Item"
-        ]
-      }
-    },
     "/template-menu-items": {
       "get": {
         "operationId": "TemplateMenuItemController_findAll",
@@ -8225,6 +7958,45 @@
           }
         ],
         "summary": "Retrieves an array of Template Menu Items",
+        "tags": [
+          "Template Menu Item"
+        ]
+      }
+    },
+    "/template-menu-items/{id}": {
+      "get": {
+        "operationId": "TemplateMenuItemController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template Menu Item found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateMenuItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template Menu Item not found"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Retrieves one Template Menu Item",
         "tags": [
           "Template Menu Item"
         ]
@@ -11052,8 +10824,8 @@
           "user": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.562Z",
-              "updatedAt": "2026-11-19T05:41:57.562Z",
+              "createdAt": "2026-11-28T21:47:26.121Z",
+              "updatedAt": "2026-11-28T21:47:26.121Z",
               "name": "jim",
               "email": "jim@email.com"
             },
@@ -11318,7 +11090,7 @@
           "inventoryCounts": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-19T05:41:57.827Z",
+              "countDate": "2026-11-28T21:47:26.348Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11651,7 +11423,7 @@
           "parentInventoryCount": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-19T05:41:57.826Z",
+              "countDate": "2026-11-28T21:47:26.348Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11789,7 +11561,7 @@
           "locationId"
         ]
       },
-      "NestedCreateInventoryItemSizeDto": {
+      "NewInventoryItemSizeDto": {
         "type": "object",
         "properties": {
           "packageId": {
@@ -11804,12 +11576,12 @@
           },
           "measureAmount": {
             "type": "number",
-            "description": "the unit quantity of the unit entity.",
+            "description": "The quantity of the unit.",
             "example": 10
           },
           "cost": {
-            "type": "object",
-            "description": "Price paid for the InventoryItem entity.",
+            "type": "number",
+            "description": "Price paid for this size. Required; `null` for no cost.",
             "example": 4.99,
             "nullable": true
           }
@@ -11821,36 +11593,34 @@
           "cost"
         ]
       },
-      "NestedCreateInventoryAreaItemDto": {
+      "InventoryAreaItemRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing count item of this count, to update it. Omit to create a new one. Not allowed when creating the count.",
+            "example": 1
+          },
           "countedInventoryItemId": {
             "type": "number",
-            "description": "Id for InventoryItem entity.",
+            "description": "Id of the counted InventoryItem.",
             "example": 2
           },
           "amount": {
             "type": "number",
-            "description": "The amount of InventoryItem per unit.",
+            "description": "How many of the size were counted.",
             "example": 6
           },
           "countedItemSizeId": {
             "type": "number",
-            "description": "Id for InventoryItemSize entity. If countedItemSizeId is null, countedItemSize must be populated.",
+            "description": "Id of an existing size of the counted item. Send this or `newItemSize`, not both.",
             "example": 3
           },
-          "countedItemSize": {
-            "description": "Is optional, if countedItemSize is null, countedItemSizeId must be populated.",
-            "example": {
-              "createId": "c1356",
-              "unit": "lb",
-              "measureAmount": 3,
-              "packageId": 4,
-              "cost": 5.99
-            },
+          "newItemSize": {
+            "description": "A size to create on the counted item while counting (create-only, no `id`). Send this or `countedItemSizeId`, not both. Rows of one write with the same item, package, unit and measure amount share one new size, and one matching an existing size of the item reuses it.",
             "allOf": [
               {
-                "$ref": "#/components/schemas/NestedCreateInventoryItemSizeDto"
+                "$ref": "#/components/schemas/NewInventoryItemSizeDto"
               }
             ]
           }
@@ -11869,72 +11639,33 @@
             "example": 1
           },
           "countedInventoryItems": {
-            "description": "Counted InventoryItems for the InventoryAreaCount.",
+            "description": "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). Existing count items missing from the array are deleted, `[]` deletes all of them, and omitting the array (update) leaves them unchanged.",
             "example": [
               {
-                "createId": "c132",
                 "countedInventoryItemId": 1,
                 "amount": 2,
-                "parentInventoryCountId": 3,
-                "countedItemSizeDto": {
-                  "createId": "c5325",
-                  "inventoryItemId": 4,
+                "countedItemSizeId": 3
+              },
+              {
+                "countedInventoryItemId": 4,
+                "amount": 1,
+                "newItemSize": {
+                  "packageId": 7,
                   "unit": "lb",
                   "measureAmount": 6,
-                  "packageId": 7,
                   "cost": 8.99
                 }
               }
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateInventoryAreaItemDto"
+              "$ref": "#/components/schemas/InventoryAreaItemRowDto"
             }
           }
         },
         "required": [
           "inventoryAreaId",
           "countedInventoryItems"
-        ]
-      },
-      "NestedUpdateInventoryAreaItemDto": {
-        "type": "object",
-        "properties": {
-          "countedInventoryItemId": {
-            "type": "number",
-            "description": "Id for InventoryItem entity.",
-            "example": 1
-          },
-          "amount": {
-            "type": "number",
-            "description": "The amount of InventoryItem per unit.",
-            "example": 6
-          },
-          "countedItemSizeId": {
-            "type": "number",
-            "description": "Id for InventoryItemSize entity. If countedItemSizeId is populated, countedItemSizeDto must be null/undefined.",
-            "example": 2
-          },
-          "countedItemSize": {
-            "description": "If countedItemSizeDto is populated, countedItemSizeId must be null/undefined.",
-            "example": {
-              "createId": "c1234",
-              "unit": "lb",
-              "measureAmount": 2,
-              "packageId": 3,
-              "cost": 4
-            },
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/NestedCreateInventoryItemSizeDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "countedInventoryItemId",
-          "amount",
-          "countedItemSizeId"
         ]
       },
       "UpdateInventoryAreaCountDto": {
@@ -11946,8 +11677,7 @@
             "example": 1
           },
           "countedInventoryItems": {
-            "type": "array",
-            "description": "Counted InventoryItems for the InventoryAreaCount.",
+            "description": "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). Existing count items missing from the array are deleted, `[]` deletes all of them, and omitting the array (update) leaves them unchanged.",
             "example": [
               {
                 "id": 1,
@@ -11956,114 +11686,56 @@
                 "countedItemSizeId": 6
               },
               {
-                "createId": "c4798",
                 "countedInventoryItemId": 7,
                 "amount": 8,
                 "countedItemSizeId": 9
               }
             ],
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateInventoryAreaItemDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateInventoryAreaItemDto"
-                }
-              ]
+              "$ref": "#/components/schemas/InventoryAreaItemRowDto"
             }
           }
         },
         "required": [
-          "inventoryAreaId",
-          "countedInventoryItems"
+          "inventoryAreaId"
         ]
       },
-      "CreateInventoryAreaItemDto": {
+      "InventoryItemSizeRowDto": {
         "type": "object",
         "properties": {
-          "countedInventoryItemId": {
+          "packageId": {
             "type": "number",
-            "description": "Id for InventoryItem entity.",
-            "example": 2
-          },
-          "amount": {
-            "type": "number",
-            "description": "The amount of InventoryItem per unit.",
-            "example": 6
-          },
-          "countedItemSizeId": {
-            "type": "number",
-            "description": "Id for InventoryItemSize entity. If countedItemSizeId is null, countedItemSize must be populated.",
+            "description": "Id of InventoryItemPackage entity.",
             "example": 3
           },
-          "countedItemSize": {
-            "description": "Is optional, if countedItemSize is null, countedItemSizeId must be populated.",
-            "example": {
-              "createId": "c1356",
-              "unit": "lb",
-              "measureAmount": 3,
-              "packageId": 4,
-              "cost": 5.99
-            },
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/NestedCreateInventoryItemSizeDto"
-              }
-            ]
+          "unit": {
+            "type": "string",
+            "description": "Unit symbol for this size (e.g. \"lb\", \"oz\", \"ea\").",
+            "example": "lb"
           },
-          "parentInventoryCountId": {
+          "measureAmount": {
             "type": "number",
-            "description": "TODO"
+            "description": "The quantity of the unit.",
+            "example": 10
           },
-          "locationId": {
+          "cost": {
             "type": "number",
-            "description": "The parent InventoryAreaCount's locationId. Populated internally, not client-supplied."
-          }
-        },
-        "required": [
-          "countedInventoryItemId",
-          "amount"
-        ]
-      },
-      "UpdateInventoryAreaItemDto": {
-        "type": "object",
-        "properties": {
-          "countedInventoryItemId": {
+            "description": "Price paid for this size. Required; `null` for no cost.",
+            "example": 4.99,
+            "nullable": true
+          },
+          "id": {
             "type": "number",
-            "description": "Id for InventoryItem entity.",
+            "description": "Id of an existing size of this inventory item, to update it. Omit to create a new size. Not allowed when creating the item.",
             "example": 1
-          },
-          "amount": {
-            "type": "number",
-            "description": "The amount of InventoryItem per unit.",
-            "example": 6
-          },
-          "countedItemSizeId": {
-            "type": "number",
-            "description": "Id for InventoryItemSize entity. If countedItemSizeId is populated, countedItemSizeDto must be null/undefined.",
-            "example": 2
-          },
-          "countedItemSize": {
-            "description": "If countedItemSizeDto is populated, countedItemSizeId must be null/undefined.",
-            "example": {
-              "id": 5,
-              "unit": "lb",
-              "measureAmount": 2,
-              "packageId": 3,
-              "cost": 4
-            },
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/NestedCreateInventoryItemSizeDto"
-              }
-            ]
           }
         },
         "required": [
-          "countedInventoryItemId",
-          "amount",
-          "countedItemSizeId"
+          "packageId",
+          "unit",
+          "measureAmount",
+          "cost"
         ]
       },
       "CreateInventoryItemDto": {
@@ -12092,10 +11764,9 @@
             "nullable": true
           },
           "sizes": {
-            "description": "Child dtos are used when creating/updating an entity through a parent (InventoryItem).",
+            "description": "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). Existing sizes missing from the array are deleted, `[]` deletes all of them, and omitting `sizes` leaves them unchanged. A size counted in an inventory count can't be removed (`IN_USE`). On create, rows have no `id`.",
             "example": [
               {
-                "createId": "c1",
                 "unit": "lb",
                 "measureAmount": 2,
                 "packageId": 3,
@@ -12104,45 +11775,14 @@
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateInventoryItemSizeDto"
+              "$ref": "#/components/schemas/InventoryItemSizeRowDto"
             }
           }
         },
         "required": [
           "businessId",
-          "name"
-        ]
-      },
-      "NestedUpdateInventoryItemSizeDto": {
-        "type": "object",
-        "properties": {
-          "packageId": {
-            "type": "number",
-            "description": "Id of InventoryItemPackage entity.",
-            "example": 2
-          },
-          "unit": {
-            "type": "string",
-            "description": "Unit symbol for this size (e.g. \"lb\", \"oz\", \"ea\").",
-            "example": "lb"
-          },
-          "measureAmount": {
-            "type": "number",
-            "description": "the unit quantity of the unit entity.",
-            "example": 10
-          },
-          "cost": {
-            "type": "object",
-            "description": "Price paid for the InventoryItem entity.",
-            "example": 3.99,
-            "nullable": true
-          }
-        },
-        "required": [
-          "packageId",
-          "unit",
-          "measureAmount",
-          "cost"
+          "name",
+          "sizes"
         ]
       },
       "UpdateInventoryItemDto": {
@@ -12166,43 +11806,32 @@
             "nullable": true
           },
           "sizes": {
-            "type": "array",
-            "description": "TODO",
+            "description": "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). Existing sizes missing from the array are deleted, `[]` deletes all of them, and omitting `sizes` leaves them unchanged. A size counted in an inventory count can't be removed (`IN_USE`).",
             "example": [
               {
                 "id": 1,
+                "packageId": 4,
                 "unit": "lb",
                 "measureAmount": 3,
-                "packageId": 4,
                 "cost": 5.99
               },
               {
-                "createId": "c6",
-                "inventoryItemId": 7,
+                "packageId": 10,
                 "unit": "oz",
                 "measureAmount": 9,
-                "packageId": 10,
-                "cost": 11.99
+                "cost": null
               }
             ],
-            "nullable": true,
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateInventoryItemSizeDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateInventoryItemSizeDto"
-                }
-              ]
+              "$ref": "#/components/schemas/InventoryItemSizeRowDto"
             }
           }
         },
         "required": [
           "name",
           "categoryId",
-          "vendorId",
-          "sizes"
+          "vendorId"
         ]
       },
       "CreateInventoryItemCategoryDto": {
@@ -12269,75 +11898,6 @@
           "name"
         ]
       },
-      "CreateInventoryItemSizeDto": {
-        "type": "object",
-        "properties": {
-          "inventoryItemId": {
-            "type": "number",
-            "description": "Id of InventoryItem entity. Is required if sending DTO to inventory-item-size endpoint. Is not required if sending DTO as a nested dto of a create inventory-item request.",
-            "example": 1
-          },
-          "packageId": {
-            "type": "number",
-            "description": "Id of InventoryItemPackage entity.",
-            "example": 3
-          },
-          "unit": {
-            "type": "string",
-            "description": "Unit symbol for this size (e.g. \"lb\", \"oz\", \"ea\").",
-            "example": "lb"
-          },
-          "measureAmount": {
-            "type": "number",
-            "description": "the unit quantity of the unit entity.",
-            "example": 10
-          },
-          "cost": {
-            "type": "object",
-            "description": "Price paid for the InventoryItem entity.",
-            "example": 4.99,
-            "nullable": true
-          }
-        },
-        "required": [
-          "packageId",
-          "unit",
-          "measureAmount",
-          "cost"
-        ]
-      },
-      "UpdateInventoryItemSizeDto": {
-        "type": "object",
-        "properties": {
-          "packageId": {
-            "type": "number",
-            "description": "Id of InventoryItemPackage entity.",
-            "example": 2
-          },
-          "unit": {
-            "type": "string",
-            "description": "Unit symbol for this size (e.g. \"lb\", \"oz\", \"ea\").",
-            "example": "lb"
-          },
-          "measureAmount": {
-            "type": "number",
-            "description": "the unit quantity of the unit entity.",
-            "example": 10
-          },
-          "cost": {
-            "type": "object",
-            "description": "Price paid for the InventoryItem entity.",
-            "example": 3.99,
-            "nullable": true
-          }
-        },
-        "required": [
-          "packageId",
-          "unit",
-          "measureAmount",
-          "cost"
-        ]
-      },
       "CreateInventoryItemVendorDto": {
         "type": "object",
         "properties": {
@@ -12392,8 +11952,8 @@
             "example": [
               {
                 "id": 1,
-                "createdAt": "2026-11-19T05:41:57.735Z",
-                "updatedAt": "2026-11-19T05:41:57.735Z",
+                "createdAt": "2026-11-28T21:47:26.274Z",
+                "updatedAt": "2026-11-28T21:47:26.274Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -12579,8 +12139,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.892Z",
-              "updatedAt": "2026-11-19T05:41:57.892Z",
+              "createdAt": "2026-11-28T21:47:26.395Z",
+              "updatedAt": "2026-11-28T21:47:26.395Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12837,6 +12397,10 @@
           },
           "modified": {
             "type": "boolean"
+          },
+          "updated": {
+            "type": "number",
+            "description": "Rows kept by id whose fields changed. 0 for id arrays and for change logs before schema version 2."
           }
         },
         "required": [
@@ -12844,7 +12408,8 @@
           "path",
           "added",
           "removed",
-          "modified"
+          "modified",
+          "updated"
         ]
       },
       "ReferenceChangeDto": {
@@ -12933,6 +12498,11 @@
           "revert": {
             "$ref": "#/components/schemas/RevertInfoDto"
           },
+          "snapshotVersion": {
+            "type": "number",
+            "description": "The `payloadVersion` of the snapshots the changes were diffed from; each change's `path` is a path in that snapshot shape. Absent on change logs not computed from snapshots.",
+            "example": 3
+          },
           "changes": {
             "discriminator": {
               "propertyName": "op",
@@ -13019,35 +12589,40 @@
           "payload"
         ]
       },
-      "NestedCreateMenuItemContainerItemDto": {
+      "MenuItemContainerItemRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing container line of this menu item, to update it. Omit to create a new line. Not allowed when creating the menu item.",
+            "example": 1
+          },
+          "parentItemSizeId": {
+            "type": "number",
+            "description": "Id of the container size the line belongs to. Must be one of the menu item’s own sizes.",
+            "example": 6
+          },
           "containedMenuItemId": {
             "type": "number",
-            "description": "Id of a MenuItem entity. Represents the contained MenuItem item.",
+            "description": "Id of the contained MenuItem, of type single and in the menu item's business. Not the menu item itself.",
             "example": 3
           },
           "containedItemSizeId": {
             "type": "number",
-            "description": "Id of a MenuItemSize entity. The size of the contained item",
+            "description": "Id of the contained item’s size. Must be one of the contained item’s sizes.",
             "example": 4
           },
           "quantity": {
             "type": "number",
-            "description": "The amount of MenuItem/MenuItemSize combination",
-            "example": 5
-          },
-          "parentItemSizeId": {
-            "type": "number",
-            "description": "Id of a MenuItemSize entity of the parent container",
-            "example": 6
+            "description": "How many of the contained item and size the line holds. Positive; on a variable-max container it must equal `variableMaxAmount`.",
+            "example": 2
           }
         },
         "required": [
+          "parentItemSizeId",
           "containedMenuItemId",
           "containedItemSizeId",
-          "quantity",
-          "parentItemSizeId"
+          "quantity"
         ]
       },
       "DynamicPropertyValueDto": {
@@ -13111,21 +12686,18 @@
             }
           },
           "containerMenuItems": {
-            "description": "Array of CreateMenutItemContainerItemDtos",
-            "nullable": true,
+            "description": "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). Existing lines missing from the array are deleted, `[]` deletes all of them, and omitting `containerMenuItems` (update) leaves them unchanged. Only a container may have lines.",
             "example": [
               {
-                "createId": "c1",
+                "parentItemSizeId": 6,
                 "containedMenuItemId": 2,
-                "containedMenuItemSizeId": 3,
-                "quantity": 4,
-                "parentMenuItemId": 5,
-                "parentItemSizeId": 6
+                "containedItemSizeId": 3,
+                "quantity": 4
               }
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateMenuItemContainerItemDto"
+              "$ref": "#/components/schemas/MenuItemContainerItemRowDto"
             }
           },
           "variableMaxAmount": {
@@ -13148,31 +12720,6 @@
           "type",
           "categoryId",
           "sizeIds"
-        ]
-      },
-      "NestedUpdateMenuItemContainerItemDto": {
-        "type": "object",
-        "properties": {
-          "containedMenuItemId": {
-            "type": "number",
-            "description": "Id of a MenuItem entity. Represents the contained item.",
-            "example": 1
-          },
-          "containedItemSizeId": {
-            "type": "number",
-            "description": "Id of a MenuItemSize entity. The size of the contained item",
-            "example": 2
-          },
-          "quantity": {
-            "type": "number",
-            "description": "The amount of MenuItem/MenuItemSize combination",
-            "example": 3
-          }
-        },
-        "required": [
-          "containedMenuItemId",
-          "containedItemSizeId",
-          "quantity"
         ]
       },
       "UpdateMenuItemDto": {
@@ -13210,34 +12757,25 @@
             }
           },
           "containerMenuItems": {
-            "type": "array",
-            "description": "TODO",
+            "description": "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). Existing lines missing from the array are deleted, `[]` deletes all of them, and omitting `containerMenuItems` (update) leaves them unchanged. Only a container may have lines.",
             "example": [
               {
                 "id": 1,
+                "parentItemSizeId": 6,
                 "containedMenuItemId": 2,
-                "containedMenuItemSizeId": 3,
+                "containedItemSizeId": 3,
                 "quantity": 4
               },
               {
-                "createId": "c5",
-                "containedMenuItemId": 6,
-                "containedMenuItemSizeId": 7,
-                "quantity": 8,
-                "parentMenuItemId": 9,
-                "parentItemSizeId": 10
+                "parentItemSizeId": 6,
+                "containedMenuItemId": 7,
+                "containedItemSizeId": 3,
+                "quantity": 2
               }
             ],
-            "nullable": true,
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateMenuItemContainerItemDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateMenuItemContainerItemDto"
-                }
-              ]
+              "$ref": "#/components/schemas/MenuItemContainerItemRowDto"
             }
           },
           "variableMaxAmount": {
@@ -13271,8 +12809,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.734Z",
-              "updatedAt": "2026-11-19T05:41:57.734Z",
+              "createdAt": "2026-11-28T21:47:26.273Z",
+              "updatedAt": "2026-11-28T21:47:26.273Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13314,8 +12852,8 @@
           "parentMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.734Z",
-              "updatedAt": "2026-11-19T05:41:57.734Z",
+              "createdAt": "2026-11-28T21:47:26.273Z",
+              "updatedAt": "2026-11-28T21:47:26.273Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13357,68 +12895,6 @@
           "quantity",
           "parentMenuItem",
           "parentItemSize"
-        ]
-      },
-      "CreateMenuItemContainerItemDto": {
-        "type": "object",
-        "properties": {
-          "containedMenuItemId": {
-            "type": "number",
-            "description": "Id of a MenuItem entity. Represents the contained MenuItem item.",
-            "example": 3
-          },
-          "containedItemSizeId": {
-            "type": "number",
-            "description": "Id of a MenuItemSize entity. The size of the contained item",
-            "example": 4
-          },
-          "quantity": {
-            "type": "number",
-            "description": "The amount of MenuItem/MenuItemSize combination",
-            "example": 5
-          },
-          "parentMenuItemId": {
-            "type": "number",
-            "description": "Id of a MenuItem entity, the parent container to the child MenuItem component. Is required if sending DTO to menu-item-container-item endpoint. Is not required if sending DTO as a nested dto of a create menu-item request.",
-            "example": 1
-          },
-          "parentItemSizeId": {
-            "type": "number",
-            "description": "Id of a MenuItemSize entity of the parent container",
-            "example": 2
-          }
-        },
-        "required": [
-          "containedMenuItemId",
-          "containedItemSizeId",
-          "quantity",
-          "parentMenuItemId",
-          "parentItemSizeId"
-        ]
-      },
-      "UpdateMenuItemContainerItemDto": {
-        "type": "object",
-        "properties": {
-          "containedMenuItemId": {
-            "type": "number",
-            "description": "Id of a MenuItem entity. Represents the contained item.",
-            "example": 1
-          },
-          "containedItemSizeId": {
-            "type": "number",
-            "description": "Id of a MenuItemSize entity. The size of the contained item",
-            "example": 2
-          },
-          "quantity": {
-            "type": "number",
-            "description": "The amount of MenuItem/MenuItemSize combination",
-            "example": 3
-          }
-        },
-        "required": [
-          "containedMenuItemId",
-          "containedItemSizeId",
-          "quantity"
         ]
       },
       "DynamicPropertyConfig": {
@@ -13570,8 +13046,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.853Z",
-              "updatedAt": "2026-11-19T05:41:57.853Z",
+              "createdAt": "2026-11-28T21:47:26.365Z",
+              "updatedAt": "2026-11-28T21:47:26.365Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13616,8 +13092,8 @@
               "parentOrder": {},
               "menuItem": {
                 "id": 1,
-                "createdAt": "2026-11-19T05:41:57.853Z",
-                "updatedAt": "2026-11-19T05:41:57.853Z",
+                "createdAt": "2026-11-28T21:47:26.365Z",
+                "updatedAt": "2026-11-28T21:47:26.365Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -13674,8 +13150,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.853Z",
-              "updatedAt": "2026-11-19T05:41:57.853Z",
+              "createdAt": "2026-11-28T21:47:26.365Z",
+              "updatedAt": "2026-11-28T21:47:26.365Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13721,8 +13197,8 @@
                 "parentOrderMenuItem": {},
                 "containedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-19T05:41:57.853Z",
-                  "updatedAt": "2026-11-19T05:41:57.853Z",
+                  "createdAt": "2026-11-28T21:47:26.365Z",
+                  "updatedAt": "2026-11-28T21:47:26.365Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13755,9 +13231,9 @@
               "id": 1,
               "category": {},
               "recipient": "alberto",
-              "createdAt": "2026-11-19T05:41:57.854Z",
-              "updatedAt": "2026-11-19T05:41:57.854Z",
-              "fulfillmentDate": "2026-11-19T05:41:57.854Z",
+              "createdAt": "2026-11-28T21:47:26.365Z",
+              "updatedAt": "2026-11-28T21:47:26.365Z",
+              "fulfillmentDate": "2026-11-28T21:47:26.365Z",
               "fulfilllmentType": "delivery",
               "fulfillmentContactName": "not alberto",
               "deliveryAddress": "123 main st",
@@ -13946,8 +13422,8 @@
                 "parentOrder": {},
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-19T05:41:57.855Z",
-                  "updatedAt": "2026-11-19T05:41:57.855Z",
+                  "createdAt": "2026-11-28T21:47:26.366Z",
+                  "updatedAt": "2026-11-28T21:47:26.366Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13973,8 +13449,8 @@
                     "parentOrderMenuItem": {},
                     "containedMenuItem": {
                       "id": 1,
-                      "createdAt": "2026-11-19T05:41:57.855Z",
-                      "updatedAt": "2026-11-19T05:41:57.855Z",
+                      "createdAt": "2026-11-28T21:47:26.366Z",
+                      "updatedAt": "2026-11-28T21:47:26.366Z",
                       "type": "container",
                       "name": "Classic Apple",
                       "category": {},
@@ -14009,8 +13485,8 @@
               "id": 1,
               "order": {},
               "rrule": "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR",
-              "startDate": "2026-11-19T05:41:57.855Z",
-              "endDate": "2026-11-19T05:41:57.855Z"
+              "startDate": "2026-11-28T21:47:26.367Z",
+              "endDate": "2026-11-28T21:47:26.367Z"
             },
             "description": "The schedule of the recurring order",
             "nullable": true,
@@ -14089,9 +13565,9 @@
                 "id": 1,
                 "category": {},
                 "recipient": "alberto",
-                "createdAt": "2026-11-19T05:41:57.855Z",
-                "updatedAt": "2026-11-19T05:41:57.855Z",
-                "fulfillmentDate": "2026-11-19T05:41:57.855Z",
+                "createdAt": "2026-11-28T21:47:26.367Z",
+                "updatedAt": "2026-11-28T21:47:26.367Z",
+                "fulfillmentDate": "2026-11-28T21:47:26.367Z",
                 "fulfilllmentType": "delivery",
                 "fulfillmentContactName": "not alberto",
                 "deliveryAddress": "123 main st",
@@ -14121,83 +13597,77 @@
           "orders"
         ]
       },
-      "NestedCreateOrderContainerItemDto": {
+      "OrderContainerItemRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing contained item of this order item, to update it. Omit to create one. Not allowed on a new order item.",
+            "example": 1
+          },
           "containedMenuItemId": {
             "type": "number",
-            "description": "Id of the MenuItem that is being ordered",
+            "description": "Id of the contained MenuItem, of type single, in the order location's business. It and its size must be one of the ordered container's lines for the ordered size.",
             "example": 3
           },
           "containedItemSizeId": {
             "type": "number",
-            "description": "Id of the MenuItemSize that is being ordered, must be a valid size to the containedMenuItem",
+            "description": "Id of the contained item’s size. Must be valid for the contained item in the ordered container and size.",
             "example": 4
           },
           "quantity": {
             "type": "number",
-            "description": "amount of the containedMenuItem / containedItemSize being ordered",
-            "example": 5
-          },
-          "parentMenuItemIdCtx": {
-            "type": "number",
-            "description": "Id of the MenuItem that is this item's container, ctx denotes it is used to assist in creating the entity, but is not a mapped property",
-            "example": 2
-          },
-          "parentMenuItemSizeIdCtx": {
-            "type": "number",
-            "description": "Id of the MenuItemSize of the Menuitem that is this item's container, ctx denotes it is used to assist in creating the entity, but is not a mapped property",
+            "description": "How many of the contained item and size. Positive; on a variable-max container the quantities of an order item sum to `variableMaxAmount`.",
             "example": 2
           }
         },
         "required": [
           "containedMenuItemId",
           "containedItemSizeId",
-          "quantity",
-          "parentMenuItemIdCtx",
-          "parentMenuItemSizeIdCtx"
+          "quantity"
         ]
       },
-      "NestedCreateOrderMenuItemDto": {
+      "OrderMenuItemRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing item of this order, to update it. Omit to create a new item. Not allowed when creating the order.",
+            "example": 1
+          },
           "menuItemId": {
             "type": "number",
-            "description": "Id of MenuItem entity being ordered.",
+            "description": "Id of the MenuItem being ordered, in the order location's business.",
             "example": 2
           },
           "sizeId": {
             "type": "number",
-            "description": "Id of the MenuItemSize entity. Must be valid size for the MenuItem being ordered.",
+            "description": "Id of the MenuItemSize. Must be a size of the MenuItem being ordered.",
             "example": 3
           },
           "quantity": {
             "type": "number",
-            "description": "Amount being ordered."
+            "description": "Amount being ordered. Positive.",
+            "example": 1
           },
           "containerOrderMenuItems": {
-            "description": "Dtos when creating an OrderMenuItem entity that is a container for a list of MenuItem",
+            "description": "The full set of the order item's contained items (only for a container menu item). A row without `id` creates one; a row with `id` updates that contained item of this order item (every field is required either way). Existing contained items missing from the array are deleted, `[]` deletes all of them, and omitting `containerOrderMenuItems` leaves them unchanged (none on a new order item).",
             "example": [
               {
-                "createId": "c1",
-                "containedMenuItemId": 2,
-                "containedItemSizeId": 3,
-                "quantity": 4,
-                "parentMenuItemIdCtx": 5,
-                "parentMenuItemSizeIdCtx": 6
+                "id": 7,
+                "containedMenuItemId": 3,
+                "containedItemSizeId": 4,
+                "quantity": 2
               },
               {
-                "createId": "c7",
-                "containedMenuItemId": 8,
-                "containedItemSizeId": 9,
-                "quantity": 10,
-                "parentMenuItemIdCtx": 11,
-                "parentMenuItemSizeIdCtx": 12
+                "containedMenuItemId": 5,
+                "containedItemSizeId": 4,
+                "quantity": 1
               }
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateOrderContainerItemDto"
+              "$ref": "#/components/schemas/OrderContainerItemRowDto"
             }
           }
         },
@@ -14207,7 +13677,7 @@
           "quantity"
         ]
       },
-      "NestedCreateRecurringOrderScheduleDto": {
+      "RecurringOrderScheduleDto": {
         "type": "object",
         "properties": {
           "frequency": {
@@ -14224,8 +13694,7 @@
           "interval": {
             "type": "number",
             "description": "The interval of the schedule",
-            "example": 1,
-            "nullable": true
+            "example": 1
           },
           "daysOfWeek": {
             "description": "The days of the week that the schedule is active, values between 0-6",
@@ -14236,7 +13705,6 @@
               3,
               4
             ],
-            "nullable": true,
             "type": "array",
             "items": {
               "type": "string"
@@ -14245,14 +13713,12 @@
           "dayOfMonth": {
             "type": "number",
             "description": "The day of the month that the schedule is active, values between 1-31",
-            "example": 1,
-            "nullable": true
+            "example": 1
           },
           "monthOfYear": {
             "type": "number",
             "description": "The month of the year that the schedule is active, values between 1-12",
-            "example": 1,
-            "nullable": true
+            "example": 1
           },
           "startDate": {
             "format": "date-time",
@@ -14264,8 +13730,7 @@
             "format": "date-time",
             "type": "string",
             "description": "The end date of the schedule, maps to UNTIL in the rrule string",
-            "example": "2026-03-17T15:58:22.212Z",
-            "nullable": true
+            "example": "2026-03-17T15:58:22.212Z"
           },
           "timezone": {
             "type": "string",
@@ -14275,19 +13740,12 @@
               "Asia/Tokyo"
             ],
             "description": "The timezone of the schedule, maps to TZID in the rrule string, defaults to America/New_York",
-            "example": "America/New_York",
-            "nullable": true
+            "example": "America/New_York"
           }
         },
         "required": [
           "frequency",
-          "interval",
-          "daysOfWeek",
-          "dayOfMonth",
-          "monthOfYear",
-          "startDate",
-          "endDate",
-          "timezone"
+          "startDate"
         ]
       },
       "CreateOrderDto": {
@@ -14371,32 +13829,29 @@
             "example": 1
           },
           "orderedItems": {
-            "description": "An array of CreateOrderMenuItemDtos.",
+            "description": "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them, and omitting `orderedItems` (update) leaves them unchanged. On create every row is new (no `id`).",
             "example": [
               {
-                "createId": "c1",
                 "menuItemId": 10,
                 "sizeId": 2,
-                "quantity": 3,
+                "quantity": 1,
                 "containerOrderMenuItems": [
                   {
-                    "createId": "c1",
-                    "menuItemId": 2,
-                    "sizeId": 3,
+                    "containedMenuItemId": 2,
+                    "containedItemSizeId": 3,
                     "quantity": 4
                   },
                   {
-                    "createId": "c1",
-                    "menuItemId": 5,
-                    "sizeId": 6,
-                    "quantity": 7
+                    "containedMenuItemId": 5,
+                    "containedItemSizeId": 3,
+                    "quantity": 2
                   }
                 ]
               }
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateOrderMenuItemDto"
+              "$ref": "#/components/schemas/OrderMenuItemRowDto"
             }
           },
           "templateOrderId": {
@@ -14442,15 +13897,11 @@
             "nullable": true
           },
           "recurrenceSchedule": {
-            "example": {
-              "rrule": "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR",
-              "startDate": "2025-01-01",
-              "endDate": "2025-01-01"
-            },
-            "description": "The schedule of the recurring order",
+            "description": "The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type), and leaving it out keeps the schedule unchanged.",
+            "nullable": true,
             "allOf": [
               {
-                "$ref": "#/components/schemas/NestedCreateRecurringOrderScheduleDto"
+                "$ref": "#/components/schemas/RecurringOrderScheduleDto"
               }
             ]
           }
@@ -14473,8 +13924,7 @@
           "templateOrderId",
           "occurrenceType",
           "occurrenceState",
-          "recurrenceDate",
-          "recurrenceSchedule"
+          "recurrenceDate"
         ]
       },
       "RecurringOrderScheduleResponseDto": {
@@ -14859,88 +14309,6 @@
           "updatedAt"
         ]
       },
-      "NestedUpdateOrderContainerItemDto": {
-        "type": "object",
-        "properties": {
-          "containedMenuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem that is being ordered, requires parentMenuItemId_ctx and parentMenuItemSizeId_ctx to be populated",
-            "example": 2
-          },
-          "containedItemSizeId": {
-            "type": "number",
-            "description": "Id of the MenuItemSize that is being ordered, must be a valid size to the containedMenuItem,  requires parentMenuItemId_ctx and parentMenuItemSizeId_ctx to be populated",
-            "example": 3
-          },
-          "quantity": {
-            "type": "number",
-            "description": "amount of the containedMenuItem / containedItemSize being ordered",
-            "example": 4
-          }
-        },
-        "required": [
-          "containedMenuItemId",
-          "containedItemSizeId",
-          "quantity"
-        ]
-      },
-      "NestedUpdateOrderMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of MenuItem entity being ordered.",
-            "example": 1
-          },
-          "sizeId": {
-            "type": "number",
-            "description": "Id of the MenuItemSize entity. Must be valid size for the MenuItem being ordered.",
-            "example": 2
-          },
-          "quantity": {
-            "type": "number",
-            "description": "Amount being ordered.",
-            "example": 3
-          },
-          "containerOrderMenuItems": {
-            "type": "array",
-            "description": "Dtos when creating an OrderMenuItem entity that is a container for a list of MenuItem",
-            "example": [
-              {
-                "createId": "c1",
-                "containedMenuItemId": 2,
-                "containedItemSizeId": 3,
-                "quantity": 4,
-                "parentMenuItemIdCtx": 5,
-                "parentMenuItemSizeIdCtx": 6
-              },
-              {
-                "id": 7,
-                "containedMenuItemId": 8,
-                "containedItemSizeId": 9,
-                "quantity": 10,
-                "parentMenuItemIdCtx": 11,
-                "parentMenuItemSizeIdCtx": 12
-              }
-            ],
-            "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateOrderContainerItemDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateOrderContainerItemDto"
-                }
-              ]
-            }
-          }
-        },
-        "required": [
-          "menuItemId",
-          "sizeId",
-          "quantity"
-        ]
-      },
       "UpdateOrderDto": {
         "type": "object",
         "properties": {
@@ -15021,31 +14389,23 @@
             "example": 1
           },
           "orderedItems": {
-            "type": "array",
-            "description": "When present, replaces all line items for this order (authoritative). Omit to leave lines unchanged.",
+            "description": "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them, and omitting `orderedItems` (update) leaves them unchanged.",
             "example": [
-              {
-                "createId": "c1",
-                "menuItemId": 2,
-                "sizeId": 3,
-                "quantity": 4
-              },
               {
                 "id": 5,
                 "menuItemId": 6,
                 "sizeId": 7,
                 "quantity": 8
+              },
+              {
+                "menuItemId": 2,
+                "sizeId": 3,
+                "quantity": 4
               }
             ],
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateOrderMenuItemDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateOrderMenuItemDto"
-                }
-              ]
+              "$ref": "#/components/schemas/OrderMenuItemRowDto"
             }
           },
           "occurrenceType": {
@@ -15079,28 +14439,13 @@
             "description": "The status of the order. Cancelled orders are not included in reports or default order lists. Defaults to ACTIVE."
           },
           "recurrenceSchedule": {
-            "example": {
-              "frequency": "WEEKLY",
-              "interval": 1,
-              "daysOfWeek": [
-                0,
-                1,
-                2,
-                3,
-                4
-              ],
-              "dayOfMonth": 1,
-              "monthOfYear": 1,
-              "startDate": "2025-01-01T00:00:00.000Z",
-              "endDate": "2025-01-01T00:00:00.000Z",
-              "timezone": "America/New_York"
-            },
-            "description": "The schedule of the recurring order",
+            "description": "The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type), and leaving it out keeps the schedule unchanged.",
             "nullable": true,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NestedCreateRecurringOrderScheduleDto"
-            }
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecurringOrderScheduleDto"
+              }
+            ]
           }
         },
         "required": [
@@ -15118,8 +14463,7 @@
           "categoryId",
           "locationId",
           "occurrenceType",
-          "occurrenceState",
-          "recurrenceSchedule"
+          "occurrenceState"
         ]
       },
       "CreateOrderCategoryDto": {
@@ -15152,186 +14496,6 @@
         },
         "required": [
           "name"
-        ]
-      },
-      "CreateOrderMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of MenuItem entity being ordered.",
-            "example": 2
-          },
-          "sizeId": {
-            "type": "number",
-            "description": "Id of the MenuItemSize entity. Must be valid size for the MenuItem being ordered.",
-            "example": 3
-          },
-          "quantity": {
-            "type": "number",
-            "description": "Amount being ordered."
-          },
-          "containerOrderMenuItems": {
-            "description": "Dtos when creating an OrderMenuItem entity that is a container for a list of MenuItem",
-            "example": [
-              {
-                "createId": "c1",
-                "containedMenuItemId": 2,
-                "containedItemSizeId": 3,
-                "quantity": 4,
-                "parentMenuItemIdCtx": 5,
-                "parentMenuItemSizeIdCtx": 6
-              },
-              {
-                "createId": "c7",
-                "containedMenuItemId": 8,
-                "containedItemSizeId": 9,
-                "quantity": 10,
-                "parentMenuItemIdCtx": 11,
-                "parentMenuItemSizeIdCtx": 12
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NestedCreateOrderContainerItemDto"
-            }
-          },
-          "parentOrderId": {
-            "type": "number",
-            "description": "Id of Order entity the OrderMenuItem belongs to. Is required if sending DTO to order-menu-item endpoint. Is not required if sending DTO as a nested dto of a create order request.",
-            "example": 1
-          },
-          "locationId": {
-            "type": "number",
-            "description": "The parent Order's locationId. Populated internally, not client-supplied.",
-            "example": 1
-          }
-        },
-        "required": [
-          "menuItemId",
-          "sizeId",
-          "quantity",
-          "parentOrderId",
-          "locationId"
-        ]
-      },
-      "UpdateOrderMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of MenuItem entity being ordered.",
-            "example": 1
-          },
-          "sizeId": {
-            "type": "number",
-            "description": "Id of the MenuItemSize entity. Must be valid size for the MenuItem being ordered.",
-            "example": 2
-          },
-          "quantity": {
-            "type": "number",
-            "description": "Amount being ordered.",
-            "example": 3
-          },
-          "containerOrderMenuItems": {
-            "type": "array",
-            "description": "Dtos when creating an OrderMenuItem entity that is a container for a list of MenuItem",
-            "example": [
-              {
-                "createId": "c1",
-                "containedMenuItemId": 2,
-                "containedItemSizeId": 3,
-                "quantity": 4,
-                "parentMenuItemIdCtx": 5,
-                "parentMenuItemSizeIdCtx": 6
-              },
-              {
-                "id": 7,
-                "containedMenuItemId": 8,
-                "containedItemSizeId": 9,
-                "quantity": 10,
-                "parentMenuItemIdCtx": 11,
-                "parentMenuItemSizeIdCtx": 12
-              }
-            ],
-            "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateOrderContainerItemDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateOrderContainerItemDto"
-                }
-              ]
-            }
-          }
-        },
-        "required": [
-          "menuItemId",
-          "sizeId",
-          "quantity"
-        ]
-      },
-      "CreateOrderContainerItemDto": {
-        "type": "object",
-        "properties": {
-          "containedMenuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem that is being ordered",
-            "example": 3
-          },
-          "containedItemSizeId": {
-            "type": "number",
-            "description": "Id of the MenuItemSize that is being ordered, must be a valid size to the containedMenuItem",
-            "example": 4
-          },
-          "quantity": {
-            "type": "number",
-            "description": "amount of the containedMenuItem / containedItemSize being ordered",
-            "example": 5
-          },
-          "parentOrderMenuItemId": {
-            "type": "number",
-            "description": "Id of the OrderMenuItem that is the parent. Only used when creating through the OrderMenuItem endpoint, since the parent isnt assigned an Id yet.",
-            "example": 1
-          },
-          "locationId": {
-            "type": "number",
-            "description": "The parent Order's locationId. Populated internally, not client-supplied.",
-            "example": 1
-          }
-        },
-        "required": [
-          "containedMenuItemId",
-          "containedItemSizeId",
-          "quantity",
-          "parentOrderMenuItemId",
-          "locationId"
-        ]
-      },
-      "UpdateOrderContainerItemDto": {
-        "type": "object",
-        "properties": {
-          "containedMenuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem that is being ordered, requires parentMenuItemId_ctx and parentMenuItemSizeId_ctx to be populated",
-            "example": 2
-          },
-          "containedItemSizeId": {
-            "type": "number",
-            "description": "Id of the MenuItemSize that is being ordered, must be a valid size to the containedMenuItem,  requires parentMenuItemId_ctx and parentMenuItemSizeId_ctx to be populated",
-            "example": 3
-          },
-          "quantity": {
-            "type": "number",
-            "description": "amount of the containedMenuItem / containedItemSize being ordered",
-            "example": 4
-          }
-        },
-        "required": [
-          "containedMenuItemId",
-          "containedItemSizeId",
-          "quantity"
         ]
       },
       "RecipeIngredient": {
@@ -15386,8 +14550,8 @@
               "name": "Classic Apple Pie",
               "producedMenuItem": {
                 "id": 1,
-                "createdAt": "2026-11-19T05:41:57.981Z",
-                "updatedAt": "2026-11-19T05:41:57.981Z",
+                "createdAt": "2026-11-28T21:47:26.454Z",
+                "updatedAt": "2026-11-28T21:47:26.454Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -15452,8 +14616,8 @@
           "producedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:57.981Z",
-              "updatedAt": "2026-11-19T05:41:57.981Z",
+              "createdAt": "2026-11-28T21:47:26.454Z",
+              "updatedAt": "2026-11-28T21:47:26.454Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -15617,8 +14781,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-19T05:41:57.982Z",
-                  "updatedAt": "2026-11-19T05:41:57.982Z",
+                  "createdAt": "2026-11-28T21:47:26.455Z",
+                  "updatedAt": "2026-11-28T21:47:26.455Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -15721,8 +14885,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-19T05:41:57.983Z",
-                  "updatedAt": "2026-11-19T05:41:57.983Z",
+                  "createdAt": "2026-11-28T21:47:26.455Z",
+                  "updatedAt": "2026-11-28T21:47:26.455Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -15765,24 +14929,29 @@
           "recipes"
         ]
       },
-      "NestedCreateRecipeIngredientDto": {
+      "RecipeIngredientRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing ingredient of this recipe, to update it. Omit to create a new ingredient. Not allowed when creating the recipe.",
+            "example": 1
+          },
           "ingredientInventoryItemId": {
             "type": "number",
-            "description": "Id of InventoryItem used as the ingredient, is optional. If inventoryItemId is null, subRecipeIngredientId must be populated, both cannot be populated.",
+            "description": "Id of the InventoryItem used as the ingredient. Send this or `ingredientRecipeId`, not both.",
             "example": 2,
             "nullable": true
           },
           "ingredientRecipeId": {
             "type": "number",
-            "description": "Id of Recipe entity being used as a recipe ingredient, is optional. If subRecipeIngredientId is null, inventoryItemId must be populated, both cannot be populated.",
+            "description": "Id of a Recipe (marked `isIngredient`) used as the ingredient. Send this or `ingredientInventoryItemId`, not both.",
             "example": 3,
             "nullable": true
           },
           "quantity": {
             "type": "number",
-            "description": "The unit amount of the unit of measure of the InventoryItem",
+            "description": "The amount of `unit` the recipe uses.",
             "example": 4
           },
           "unit": {
@@ -15792,8 +14961,6 @@
           }
         },
         "required": [
-          "ingredientInventoryItemId",
-          "ingredientRecipeId",
           "quantity",
           "unit"
         ]
@@ -15867,16 +15034,14 @@
             "nullable": true
           },
           "ingredients": {
-            "description": "Array of CreateRecipeIngredientDto.",
+            "description": "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). Existing ingredients missing from the array are deleted, `[]` deletes all of them, and omitting `ingredients` (update) leaves them unchanged. Rows have no `id` on create.",
             "example": [
               {
-                "createId": "c1",
                 "ingredientInventoryItemId": 2,
                 "quantity": 3,
                 "unit": "oz"
               },
               {
-                "createId": "c5",
                 "ingredientRecipeId": 5,
                 "quantity": 6,
                 "unit": "oz"
@@ -15884,7 +15049,7 @@
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateRecipeIngredientDto"
+              "$ref": "#/components/schemas/RecipeIngredientRowDto"
             }
           }
         },
@@ -15900,39 +15065,6 @@
           "categoryId",
           "subCategoryId",
           "ingredients"
-        ]
-      },
-      "NestedUpdateRecipeIngredientDto": {
-        "type": "object",
-        "properties": {
-          "ingredientInventoryItemId": {
-            "type": "number",
-            "description": "Id of InventoryItem used as the ingredient, is optional. If inventoryItemId is null, subRecipeIngredientId must be populated, both cannot be populated.",
-            "example": 3,
-            "nullable": true
-          },
-          "ingredientRecipeId": {
-            "type": "number",
-            "description": "Id of Recipe entity being used as a recipe ingredient, is optional. If subRecipeIngredientId is null, inventoryItemId must be populated, both cannot be populated.",
-            "example": 4,
-            "nullable": true
-          },
-          "quantity": {
-            "type": "number",
-            "description": "The unit amount of the unit of measure of the InventoryItem",
-            "example": 1
-          },
-          "unit": {
-            "type": "string",
-            "description": "Unit symbol for the ingredient quantity (e.g. \"kg\", \"cup\", \"ea\").",
-            "example": "oz"
-          }
-        },
-        "required": [
-          "ingredientInventoryItemId",
-          "ingredientRecipeId",
-          "quantity",
-          "unit"
         ]
       },
       "UpdateRecipeDto": {
@@ -15997,8 +15129,7 @@
             "nullable": true
           },
           "ingredients": {
-            "type": "array",
-            "description": "TODO",
+            "description": "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). Existing ingredients missing from the array are deleted, `[]` deletes all of them, and omitting `ingredients` (update) leaves them unchanged.",
             "example": [
               {
                 "id": 1,
@@ -16007,21 +15138,14 @@
                 "unit": "oz"
               },
               {
-                "createId": "c5",
                 "ingredientRecipeId": 5,
                 "quantity": 6,
                 "unit": "oz"
               }
             ],
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateRecipeIngredientDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateRecipeIngredientDto"
-                }
-              ]
+              "$ref": "#/components/schemas/RecipeIngredientRowDto"
             }
           }
         },
@@ -16035,16 +15159,20 @@
           "salesPrice",
           "isIngredient",
           "categoryId",
-          "subCategoryId",
-          "ingredients"
+          "subCategoryId"
         ]
       },
-      "NestedCreateRecipeSubCategoryDto": {
+      "RecipeSubCategoryRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing sub-category of this category, to update it. Omit to create a new sub-category. Not allowed when creating the category.",
+            "example": 1
+          },
           "name": {
             "type": "string",
-            "description": "Name of the RecipeSubCategory entity.",
+            "description": "Name of the sub-category. Unique within the category's sub-categories and different from the category's own name.",
             "example": "Sweet Pie"
           }
         },
@@ -16057,7 +15185,7 @@
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the category belongs to. Set once on create; it never changes business. Nested sub-categories take the same business.",
+            "description": "Id of the Business the category belongs to. Set once on create; it never changes business. Its sub-categories take the same business.",
             "example": 1
           },
           "name": {
@@ -16066,38 +15194,23 @@
             "example": "Pies"
           },
           "subCategories": {
-            "description": "Array of CreateChildRecipeSubCategoryDtos, child dtos are used when creating the parent RecipeCategory with child RecipeSubCategory entities.",
+            "description": "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). Existing sub-categories missing from the array are deleted (their recipes stay, with no sub-category), `[]` deletes all of them, and omitting `subCategories` (update) leaves them unchanged.",
             "example": [
               {
-                "createId": "c1",
                 "name": "savory pies"
               },
               {
-                "createId": "c2",
                 "name": "sweet pies"
               }
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateRecipeSubCategoryDto"
+              "$ref": "#/components/schemas/RecipeSubCategoryRowDto"
             }
           }
         },
         "required": [
           "businessId",
-          "name"
-        ]
-      },
-      "NestedUpdateRecipeSubCategoryDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the RecipeSubCategory entity.",
-            "example": "name"
-          }
-        },
-        "required": [
           "name"
         ]
       },
@@ -16110,142 +15223,24 @@
             "example": "Pies"
           },
           "subCategories": {
-            "type": "array",
-            "description": "Array of CreateChildRecipeSubCategoryDtos, child dtos are used when creating the parent RecipeCategory with child RecipeSubCategory entities.",
+            "description": "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). Existing sub-categories missing from the array are deleted (their recipes stay, with no sub-category), `[]` deletes all of them, and omitting `subCategories` (update) leaves them unchanged.",
             "example": [
               {
-                "createId": "c1",
+                "id": 1,
                 "name": "savory pies"
               },
               {
-                "id": 2,
                 "name": "sweet pies"
               }
             ],
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateRecipeSubCategoryDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateRecipeSubCategoryDto"
-                }
-              ]
+              "$ref": "#/components/schemas/RecipeSubCategoryRowDto"
             }
           }
         },
         "required": [
           "name"
-        ]
-      },
-      "CreateRecipeSubCategoryDto": {
-        "type": "object",
-        "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the sub-category belongs to; must be the parent category's business. Set once on create; it never changes business.",
-            "example": 1
-          },
-          "name": {
-            "type": "string",
-            "description": "Name of the RecipeSubCategory entity.",
-            "example": "Sweet Pie"
-          },
-          "parentCategoryId": {
-            "type": "number",
-            "description": "Id of the RecipeCategory parent entity.",
-            "example": 1
-          }
-        },
-        "required": [
-          "businessId",
-          "name",
-          "parentCategoryId"
-        ]
-      },
-      "UpdateRecipeSubCategoryDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the RecipeSubCategory entity.",
-            "example": "name"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "CreateRecipeIngredientDto": {
-        "type": "object",
-        "properties": {
-          "ingredientInventoryItemId": {
-            "type": "number",
-            "description": "Id of InventoryItem used as the ingredient, is optional. If inventoryItemId is null, subRecipeIngredientId must be populated, both cannot be populated.",
-            "example": 2,
-            "nullable": true
-          },
-          "ingredientRecipeId": {
-            "type": "number",
-            "description": "Id of Recipe entity being used as a recipe ingredient, is optional. If subRecipeIngredientId is null, inventoryItemId must be populated, both cannot be populated.",
-            "example": 3,
-            "nullable": true
-          },
-          "quantity": {
-            "type": "number",
-            "description": "The unit amount of the unit of measure of the InventoryItem",
-            "example": 4
-          },
-          "unit": {
-            "type": "string",
-            "description": "Unit symbol for the ingredient quantity (e.g. \"kg\", \"cup\", \"ea\").",
-            "example": "oz"
-          },
-          "parentRecipeId": {
-            "type": "number",
-            "description": "Id of the Recipe entity that is the parent. Is required if sending DTO to recipe-ingredient endpoint. Is not required if sending DTO as a nested dto of a create recipe request.",
-            "example": 1
-          }
-        },
-        "required": [
-          "ingredientInventoryItemId",
-          "ingredientRecipeId",
-          "quantity",
-          "unit",
-          "parentRecipeId"
-        ]
-      },
-      "UpdateRecipeIngredientDto": {
-        "type": "object",
-        "properties": {
-          "ingredientInventoryItemId": {
-            "type": "number",
-            "description": "Id of InventoryItem used as the ingredient, is optional. If inventoryItemId is null, subRecipeIngredientId must be populated, both cannot be populated.",
-            "example": 3,
-            "nullable": true
-          },
-          "ingredientRecipeId": {
-            "type": "number",
-            "description": "Id of Recipe entity being used as a recipe ingredient, is optional. If subRecipeIngredientId is null, inventoryItemId must be populated, both cannot be populated.",
-            "example": 4,
-            "nullable": true
-          },
-          "quantity": {
-            "type": "number",
-            "description": "The unit amount of the unit of measure of the InventoryItem",
-            "example": 1
-          },
-          "unit": {
-            "type": "string",
-            "description": "Unit symbol for the ingredient quantity (e.g. \"kg\", \"cup\", \"ea\").",
-            "example": "oz"
-          }
-        },
-        "required": [
-          "ingredientInventoryItemId",
-          "ingredientRecipeId",
-          "quantity",
-          "unit"
         ]
       },
       "Template": {
@@ -16273,8 +15268,8 @@
                 "displayName": "CLAPPLE",
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-19T05:41:58.021Z",
-                  "updatedAt": "2026-11-19T05:41:58.021Z",
+                  "createdAt": "2026-11-28T21:47:26.491Z",
+                  "updatedAt": "2026-11-28T21:47:26.491Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -16328,8 +15323,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-19T05:41:58.021Z",
-              "updatedAt": "2026-11-19T05:41:58.021Z",
+              "createdAt": "2026-11-28T21:47:26.491Z",
+              "updatedAt": "2026-11-28T21:47:26.491Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -16376,22 +15371,27 @@
           "parentTemplate"
         ]
       },
-      "NestedCreateTemplateMenuItemDto": {
+      "TemplateMenuItemRowDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number",
+            "description": "Id of an existing template item of this template, to update it. Omit to create a new template item. Not allowed when creating the template.",
+            "example": 1
+          },
           "displayName": {
             "type": "string",
-            "description": "Name to be used on the baking list representing the referenced MenuItem.",
+            "description": "Name printed on the baking list for the menu item. Unique among the template items of the template's business.",
             "example": "CBP"
           },
           "tablePosIndex": {
             "type": "number",
-            "description": "The row position of the TemplateMenuItem on the parent Template.",
-            "example": 0
+            "description": "The 1-based row position of the item on the template. Unique within the template.",
+            "example": 1
           },
           "menuItemId": {
             "type": "number",
-            "description": "Id of the MenuItem entity being displayed on the Template.",
+            "description": "Id of the MenuItem shown on the row, in the template's business. Unique within the template.",
             "example": 1
           }
         },
@@ -16406,7 +15406,7 @@
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the template belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the template belongs to. Set once on create; it never changes business. Its template items take the same business.",
             "example": 1
           },
           "name": {
@@ -16415,55 +15415,29 @@
             "example": "Summer Pies"
           },
           "templateMenuItems": {
-            "description": "TODO",
+            "description": "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). Existing template items missing from the array are deleted, `[]` deletes all of them, and omitting `templateMenuItems` (update) leaves them unchanged.",
             "example": [
               {
-                "createId": "c1",
                 "displayName": "CLAPPLE",
                 "menuItemId": 2,
-                "tablePosIndex": 0
+                "tablePosIndex": 1
               },
               {
-                "createId": "c3",
                 "displayName": "MIX",
                 "menuItemId": 4,
-                "tablePosIndex": 1
+                "tablePosIndex": 2
               }
             ],
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NestedCreateTemplateMenuItemDto"
+              "$ref": "#/components/schemas/TemplateMenuItemRowDto"
             }
           }
         },
         "required": [
           "businessId",
-          "name"
-        ]
-      },
-      "NestedUpdateTemplateMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "displayName": {
-            "type": "string",
-            "description": "Name to be used on the baking list representing the referenced MenuItem.",
-            "example": "POTM"
-          },
-          "tablePosIndex": {
-            "type": "number",
-            "description": "The row position of the TemplateMenuItem on the parent Template.",
-            "example": 2
-          },
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem entity being displayed on the Template.",
-            "example": 1
-          }
-        },
-        "required": [
-          "displayName",
-          "tablePosIndex",
-          "menuItemId"
+          "name",
+          "templateMenuItems"
         ]
       },
       "UpdateTemplateDto": {
@@ -16475,93 +15449,28 @@
             "example": "Spring Pastries"
           },
           "templateMenuItems": {
-            "type": "array",
-            "description": "TODO",
+            "description": "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). Existing template items missing from the array are deleted, `[]` deletes all of them, and omitting `templateMenuItems` (update) leaves them unchanged.",
             "example": [
-              {
-                "createId": "c1",
-                "displayName": "CLAPPLE",
-                "menuItemId": 2,
-                "tablePosIndex": 0
-              },
               {
                 "id": 3,
                 "displayName": "MIX",
                 "menuItemId": 4,
                 "tablePosIndex": 1
+              },
+              {
+                "displayName": "CLAPPLE",
+                "menuItemId": 2,
+                "tablePosIndex": 2
               }
             ],
+            "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/NestedCreateTemplateMenuItemDto"
-                },
-                {
-                  "$ref": "#/components/schemas/NestedUpdateTemplateMenuItemDto"
-                }
-              ]
+              "$ref": "#/components/schemas/TemplateMenuItemRowDto"
             }
           }
         },
         "required": [
-          "name",
-          "templateMenuItems"
-        ]
-      },
-      "CreateTemplateMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "displayName": {
-            "type": "string",
-            "description": "Name to be used on the baking list representing the referenced MenuItem.",
-            "example": "CBP"
-          },
-          "tablePosIndex": {
-            "type": "number",
-            "description": "The row position of the TemplateMenuItem on the parent Template.",
-            "example": 0
-          },
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem entity being displayed on the Template.",
-            "example": 1
-          },
-          "parentTemplateId": {
-            "type": "number",
-            "description": "Id of the parent Template entity. Is required if sending DTO to template-menu-item endpoint. Is not required if sending DTO as a nested dto of a create template request.",
-            "example": 2
-          }
-        },
-        "required": [
-          "displayName",
-          "tablePosIndex",
-          "menuItemId",
-          "parentTemplateId"
-        ]
-      },
-      "UpdateTemplateMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "displayName": {
-            "type": "string",
-            "description": "Name to be used on the baking list representing the referenced MenuItem.",
-            "example": "POTM"
-          },
-          "tablePosIndex": {
-            "type": "number",
-            "description": "The row position of the TemplateMenuItem on the parent Template.",
-            "example": 2
-          },
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem entity being displayed on the Template.",
-            "example": 1
-          }
-        },
-        "required": [
-          "displayName",
-          "tablePosIndex",
-          "menuItemId"
+          "name"
         ]
       },
       "CreateReportDefinitionDto": {
@@ -17999,7 +16908,8 @@
           "ALREADY_EXISTS",
           "MISSING_PROPERTY",
           "OUT_OF_RANGE",
-          "CONFLICTING_VALUES"
+          "CONFLICTING_VALUES",
+          "IN_USE"
         ]
       },
       "ValidationErrorPayloadDto": {
@@ -18025,6 +16935,13 @@
               ]
             }
           },
+          "indexes": {
+            "description": "Positions in the incoming array of the rows involved (e.g. colliding duplicates). Never sent together with `ids`.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "fields": {
             "type": "array",
             "items": {
@@ -18047,7 +16964,12 @@
               {
                 "type": "number"
               }
-            ]
+            ],
+            "description": "Id of the validated entity ('root' on create). Root entry only."
+          },
+          "index": {
+            "type": "number",
+            "description": "Position of the row in the incoming array, as received. Set on child entries for array rows; a single nested object (e.g. `newItemSize`) has neither `index` nor `id`."
           },
           "errorPayload": {
             "type": "array",

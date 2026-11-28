@@ -18,18 +18,10 @@ import { UserLocation } from '../entities/user-location.entity';
 import { LocationsModule } from '../locations.module';
 import { LocationService } from '../services/location.service';
 import { UserLocationService } from '../services/user-location.service';
-import { LocationChangeDetector } from './change-detectors/location.change-detector';
-import { UserLocationChangeDetector } from './change-detectors/user-location.change-detector';
 
 export async function getLocationsTestingModule(opts?: {
     locationServiceClass?: new (...args: any[]) => LocationService;
-    locationChangeDetectorClass?: new (
-        ...args: any[]
-    ) => LocationChangeDetector;
     userLocationServiceClass?: new (...args: any[]) => UserLocationService;
-    userLocationChangeDetectorClass?: new (
-        ...args: any[]
-    ) => UserLocationChangeDetector;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
@@ -55,13 +47,7 @@ export async function getLocationsTestingModule(opts?: {
         .useClass(TestRequestContextService)
         .overrideProvider(LocationService)
         .useClass(opts?.locationServiceClass || LocationService)
-        .overrideProvider(LocationChangeDetector)
-        .useClass(opts?.locationChangeDetectorClass || LocationChangeDetector)
         .overrideProvider(UserLocationService)
         .useClass(opts?.userLocationServiceClass || UserLocationService)
-        .overrideProvider(UserLocationChangeDetector)
-        .useClass(
-            opts?.userLocationChangeDetectorClass || UserLocationChangeDetector,
-        )
         .compile();
 }

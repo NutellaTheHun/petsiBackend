@@ -27,8 +27,6 @@ import { MenuItemCategoryService } from './services/menu-item-category.service';
 import { MenuItemContainerItemService } from './services/menu-item-container-item.service';
 import { MenuItemSizeService } from './services/menu-item-size.service';
 import { MenuItemService } from './services/menu-item.service';
-import { MenuItemCategoryChangeDetector } from './utils/change-detectors/menu-item-category.change-detector';
-import { MenuItemSizeChangeDetector } from './utils/change-detectors/menu-item-size.change-detector';
 import { MenuItemTestingUtil } from './utils/menu-item-testing.util';
 import { MenuItemCategoryValidator } from './validators/menu-item-category.validator';
 import { MenuItemSizeValidator } from './validators/menu-item-size.validator';
@@ -76,9 +74,6 @@ import { MenuItemValidator } from './validators/menu-item.validator';
         MenuItemCategoryValidator,
         MenuItemSizeValidator,
         MenuItemValidator,
-
-        MenuItemCategoryChangeDetector,
-        MenuItemSizeChangeDetector,
 
         MenuItemTestingUtil,
     ],

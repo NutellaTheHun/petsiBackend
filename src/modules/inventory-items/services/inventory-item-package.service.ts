@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
@@ -10,7 +9,6 @@ import {
     InventoryItemPackage,
     InventoryItemPackageEntity,
 } from '../entities/inventory-item-package.entity';
-import { InventoryItemPackageChangeDetector } from '../utils/change-detectors/inventory-item-package.change-detector';
 import { InventoryItemPackageValidator } from '../validators/inventory-item-package.validator';
 
 @Injectable()
@@ -20,7 +18,6 @@ export class InventoryItemPackageService extends ServiceBase<InventoryItemPackag
         repo: Repository<InventoryItemPackage>,
         requestContextService: RequestContextService,
         validator: InventoryItemPackageValidator,
-        private readonly inventoryItemPackageChangeDetector: InventoryItemPackageChangeDetector,
     ) {
         super(
             repo,
@@ -60,14 +57,5 @@ export class InventoryItemPackageService extends ServiceBase<InventoryItemPackag
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<
-              InventoryItemPackage,
-              UpdateInventoryItemPackageDto
-          >
-        | undefined {
-        return this.inventoryItemPackageChangeDetector;
     }
 }

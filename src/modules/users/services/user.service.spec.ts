@@ -143,7 +143,7 @@ describe('User Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -152,16 +152,6 @@ describe('User Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches current user', async () => {
-            const user = await userRepo.findOneOrFail({
-                where: { id: users[2].id },
-            });
-            const dto = userToUpdateDto(user, { password: undefined });
-            const result = await usersService.update(user.id, dto);
-            expect(result.name).toEqual(user.name);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

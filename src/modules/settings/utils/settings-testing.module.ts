@@ -14,11 +14,9 @@ import { SettingsController } from '../controllers/settings.controller';
 import { Setting } from '../entities/setting.entity';
 import { SettingsModule } from '../settings.module';
 import { SettingsService } from '../services/settings.service';
-import { SettingChangeDetector } from './change-detectors/setting.change-detector';
 
 export async function getSettingsTestingModule(opts?: {
     settingsServiceClass?: new (...args: any[]) => SettingsService;
-    settingChangeDetectorClass?: new (...args: any[]) => SettingChangeDetector;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
@@ -43,7 +41,5 @@ export async function getSettingsTestingModule(opts?: {
         .useClass(TestRequestContextService)
         .overrideProvider(SettingsService)
         .useClass(opts?.settingsServiceClass || SettingsService)
-        .overrideProvider(SettingChangeDetector)
-        .useClass(opts?.settingChangeDetectorClass || SettingChangeDetector)
         .compile();
 }

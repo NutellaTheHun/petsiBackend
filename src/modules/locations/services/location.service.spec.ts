@@ -200,7 +200,7 @@ describe('Location Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -209,13 +209,6 @@ describe('Location Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when nothing changed', async () => {
-            const location = await locationService.findOne(locations[0].id);
-            const dto = locationToUpdateDto(location);
-            await locationService.update(location.id, dto);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

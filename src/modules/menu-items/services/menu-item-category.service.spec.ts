@@ -129,7 +129,7 @@ describe('menu item category service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -141,13 +141,6 @@ describe('menu item category service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when name unchanged', async () => {
-            const cat = categories[0];
-            const dto = menuItemCategoryToUpdateDto(cat);
-            await service.update(cat.id, dto);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

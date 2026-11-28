@@ -52,21 +52,6 @@ export abstract class ValidatorBase<
         id?: number | string,
     ): Promise<ValidationErrorMap>;
 
-    public async validateNestedIdentity(
-        field: string,
-        nestedIdentity: I,
-        rootErrorMap: ValidationErrorMap /*id: number | string*/,
-    ): Promise<void> {
-        const id = nestedIdentity.id ?? nestedIdentity.createId;
-        if (!id) {
-            throw new Error('Nested identity id is required');
-        }
-        const valErrs = await this.validateIdentity(nestedIdentity, id);
-        if (!valErrs.isEmpty()) {
-            rootErrorMap.addChild(field, valErrs);
-        }
-    }
-
     public abstract resolveIdentity(
         dto: T['__CDto'] | T['__UDto'],
         id: number | string,

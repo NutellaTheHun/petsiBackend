@@ -666,7 +666,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'dynamicProperties', id: 999999 }],
+            [{ prop: 'dynamicProperties', index: 0 }],
             createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                 'configId',
             ]),
@@ -702,7 +702,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'dynamicProperties', id: config.id }],
+            [{ prop: 'dynamicProperties', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'configId',
             ]),
@@ -744,7 +744,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'dynamicProperties', id: config.id }],
+            [{ prop: 'dynamicProperties', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'value',
             ]),

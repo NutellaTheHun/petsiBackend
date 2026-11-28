@@ -20,7 +20,6 @@ import { InventoryArea } from './entities/inventory-area.entity';
 import { InventoryAreaCountService } from './services/inventory-area-count.service';
 import { InventoryAreaItemService } from './services/inventory-area-item.service';
 import { InventoryAreaService } from './services/inventory-area.service';
-import { InventoryAreaChangeDetector } from './utils/change-detectors/inventory-area.change-detector';
 import { InventoryAreaTestUtil } from './utils/inventory-area-test.util';
 import { InventoryAreaCountValidator } from './validators/inventory-area-count.validator';
 import { InventoryAreaValidator } from './validators/inventory-area.validator';
@@ -57,8 +56,6 @@ import { InventoryAreaValidator } from './validators/inventory-area.validator';
 
         InventoryAreaValidator,
         InventoryAreaCountValidator,
-
-        InventoryAreaChangeDetector,
 
         InventoryAreaTestUtil,
     ],

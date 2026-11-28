@@ -124,7 +124,7 @@ describe('Role Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -133,13 +133,6 @@ describe('Role Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when name unchanged', async () => {
-            const role = roles[0];
-            const dto = roleToUpdateDto(role);
-            await roleService.update(role.id, dto);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

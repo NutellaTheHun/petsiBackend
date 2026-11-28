@@ -7,7 +7,6 @@ import { RequestContextModule } from '../request-context/request-context.module'
 import { SettingsController } from './controllers/settings.controller';
 import { Setting } from './entities/setting.entity';
 import { SettingsService } from './services/settings.service';
-import { SettingChangeDetector } from './utils/change-detectors/setting.change-detector';
 import { SettingTestUtil } from './utils/setting-test.util';
 import { SettingValidator } from './validators/setting.validator';
 
@@ -18,12 +17,7 @@ import { SettingValidator } from './validators/setting.validator';
         RequestContextModule,
     ],
     controllers: [SettingsController],
-    providers: [
-        SettingsService,
-        SettingValidator,
-        SettingChangeDetector,
-        SettingTestUtil,
-    ],
+    providers: [SettingsService, SettingValidator, SettingTestUtil],
     exports: [SettingsService, SettingTestUtil, TypeOrmModule],
 })
 export class SettingsModule {}

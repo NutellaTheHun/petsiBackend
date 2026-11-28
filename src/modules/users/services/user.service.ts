@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { ServiceBase } from '../../../common/base/service.base';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { hashPassword } from '../../auth/utils/hash';
@@ -9,7 +8,6 @@ import { RequestContextService } from '../../request-context/RequestContextServi
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
 import { User, UserEntity } from '../entities/user.entities';
-import { UserChangeDetector } from '../utils/change-detectors/user.change-detector';
 import { UserValidator } from '../validators/user.validator';
 
 @Injectable()
@@ -19,7 +17,6 @@ export class UserService extends ServiceBase<UserEntity> {
         userRepo: Repository<User>,
         requestContextService: RequestContextService,
         private readonly userValidator: UserValidator,
-        private readonly userChangeDetector: UserChangeDetector,
     ) {
         super(userRepo, 'UserService', requestContextService, userValidator);
     }
@@ -117,11 +114,5 @@ export class UserService extends ServiceBase<UserEntity> {
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<User, UpdateUserDto>
-        | undefined {
-        return this.userChangeDetector;
     }
 }

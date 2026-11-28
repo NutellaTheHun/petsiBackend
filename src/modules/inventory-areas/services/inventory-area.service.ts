@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
@@ -10,7 +9,6 @@ import {
     InventoryArea,
     InventoryAreaEntity,
 } from '../entities/inventory-area.entity';
-import { InventoryAreaChangeDetector } from '../utils/change-detectors/inventory-area.change-detector';
 import { InventoryAreaValidator } from '../validators/inventory-area.validator';
 
 @Injectable()
@@ -21,7 +19,6 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
 
         requestContextService: RequestContextService,
         validator: InventoryAreaValidator,
-        private readonly inventoryAreaChangeDetector: InventoryAreaChangeDetector,
     ) {
         super(repo, 'InventoryAreaService', requestContextService, validator);
     }
@@ -55,11 +52,5 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<InventoryArea, UpdateInventoryAreaDto>
-        | undefined {
-        return this.inventoryAreaChangeDetector;
     }
 }

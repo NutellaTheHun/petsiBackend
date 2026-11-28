@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
@@ -12,7 +11,6 @@ import {
     UserLocation,
     UserLocationEntity,
 } from '../entities/user-location.entity';
-import { UserLocationChangeDetector } from '../utils/change-detectors/user-location.change-detector';
 import { UserLocationValidator } from '../validators/user-location.validator';
 
 @Injectable()
@@ -22,7 +20,6 @@ export class UserLocationService extends LocationScopedServiceBase<UserLocationE
         repo: Repository<UserLocation>,
         requestContextService: RequestContextService,
         validator: UserLocationValidator,
-        private readonly userLocationChangeDetector: UserLocationChangeDetector,
     ) {
         super(repo, 'UserLocationService', requestContextService, validator);
     }
@@ -59,12 +56,6 @@ export class UserLocationService extends LocationScopedServiceBase<UserLocationE
                 users: filters.user,
             });
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<UserLocation, UpdateUserLocationDto>
-        | undefined {
-        return this.userLocationChangeDetector;
     }
 
     protected getUpdateDiffRelations(): string[] {

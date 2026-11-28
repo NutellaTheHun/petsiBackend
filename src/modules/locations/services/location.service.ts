@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
 import { Location, LocationEntity } from '../entities/location.entity';
-import { LocationChangeDetector } from '../utils/change-detectors/location.change-detector';
 import { LocationValidator } from '../validators/location.validator';
 
 @Injectable()
@@ -17,7 +15,6 @@ export class LocationService extends ServiceBase<LocationEntity> {
         repo: Repository<Location>,
         requestContextService: RequestContextService,
         validator: LocationValidator,
-        private readonly locationChangeDetector: LocationChangeDetector,
     ) {
         super(repo, 'LocationService', requestContextService, validator);
     }
@@ -64,11 +61,5 @@ export class LocationService extends ServiceBase<LocationEntity> {
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<Location, UpdateLocationDto>
-        | undefined {
-        return this.locationChangeDetector;
     }
 }

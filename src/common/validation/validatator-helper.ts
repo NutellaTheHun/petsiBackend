@@ -374,64 +374,6 @@ export class ValidatorHelper<
     }
 
     /**
-     * Every nested item upserted by `id` must be an existing child of the parent being validated.
-     * Errors go on the item's own child map under `field` (keyed by the nested id), on its `id` field,
-     * with the nested id as log-only context:
-     * - 'REFERENCE_NOT_FOUND' when no row has that id.
-     * - 'INVALID_REFERENCE' when the row exists but belongs to a different parent. On create
-     *   (`parentId` isn't a number) there is no parent yet, so any nested id is invalid.
-     *
-     * Items with only a `createId` are skipped.
-     * @param items nested identities of the collection (or a single nested child wrapped in an array)
-     * @param parentId id of the entity being validated; a string ('root' or a createId) on create
-     * @param childRepo repository of the nested entity
-     * @param parentRelation relation on the nested entity that points at its parent
-     * @param field property of the parent entity holding the nested collection
-     * @param rootErrMap error map to add errors to
-     */
-    public async enforceNestedOwnership<
-        Child extends ObjectLiteral & { id: number },
-    >(
-        items: ValidatorIdentityBaseInterface[] | null | undefined,
-        parentId: number | string | undefined,
-        childRepo: Repository<Child>,
-        parentRelation: keyof Child & string,
-        field: keyof TEntity,
-        rootErrMap: ValidationErrorMap,
-    ): Promise<void> {
-        const ids = (items ?? [])
-            .map((item) => item.id)
-            .filter((id): id is number => id != null);
-        if (ids.length === 0) return;
-
-        // loadRelationIds replaces the relation with the raw parent id
-        const rows = await childRepo.find({
-            where: { id: In(ids) } as unknown as FindOptionsWhere<Child>,
-            loadEagerRelations: false,
-            loadRelationIds: { relations: [parentRelation] },
-        });
-        const byId = new Map(rows.map((row) => [row.id, row]));
-
-        for (const id of ids) {
-            const row = byId.get(id);
-            let code: 'REFERENCE_NOT_FOUND' | 'INVALID_REFERENCE' | undefined;
-            if (!row) {
-                code = 'REFERENCE_NOT_FOUND';
-            } else if (
-                typeof parentId !== 'number' ||
-                (row[parentRelation] as unknown) !== parentId
-            ) {
-                code = 'INVALID_REFERENCE';
-            }
-            if (!code) continue;
-
-            const childErrMap = new ValidationErrorMap(id);
-            childErrMap.addError(code, undefined, ['id'], { value: id });
-            rootErrMap.addChild(String(field), childErrMap);
-        }
-    }
-
-    /**
      * Entity with provided value for property must not be found in the database. Returns 'ALREADY_EXISTS' error.
      * @param repo repo that is being checked for uniqueness
      * @param field Name of property being checked for uniqueness
@@ -459,7 +401,7 @@ export class ValidatorHelper<
             where: { [field]: val, ...scope } as FindOptionsWhere<Entity>,
         });
         if (exists && exists.length > 0) {
-            // if the id is the same as the existing id, not a validation error, createIds are strings and will always fail this check.
+            // the row being validated never collides with itself (on create `id` is the string 'root', which matches no row)
             for (const exist of exists) {
                 if (exist.id !== id) {
                     rootErrMap.addError('ALREADY_EXISTS', undefined, [
@@ -490,43 +432,6 @@ export class ValidatorHelper<
             rootErrMap.addError('CONFLICTING_VALUES', undefined, [
                 String(field),
             ]);
-        }
-    }
-
-    /**
-     * Ensures there are no duplicate elements in an array based on a key extractor. Returns 'DUPLICATE_ITEMS' error.
-     * A duplicate is determined if the same key is generated for more than one element.
-     * @param items Array of items to check for duplicates
-     * @param keyExtractor Function that extracts a unique key from each item
-     * @param prop Property name for error reporting
-     * @param rootErrMap error map to add error to
-     */
-    public enforceNoDuplicateElements<TItem>(
-        items: TItem[] | null | undefined,
-        keyExtractor: (item: TItem) => {
-            id: string | number | undefined;
-            identity: string | number;
-        },
-        field: keyof TEntity,
-        rootErrMap: ValidationErrorMap,
-    ): void {
-        if (!items || items.length === 0) return;
-
-        // map where key is the identity that checks for uniqueness, and value is an array of ids that have the same key
-        const identityCount = new Map<string | number, (string | number)[]>();
-
-        items.forEach((item) => {
-            const { id, identity } = keyExtractor(item);
-            if (id == null) throw new Error('id is required');
-            const duplicatesOfIds = identityCount.get(identity) || [];
-            duplicatesOfIds.push(id);
-            identityCount.set(identity, duplicatesOfIds);
-        });
-
-        for (const ids of identityCount.values()) {
-            if (ids.length > 1) {
-                rootErrMap.addError('DUPLICATE_ITEMS', ids, [String(field)]);
-            }
         }
     }
 

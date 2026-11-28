@@ -293,7 +293,7 @@ describe('SettingsService', () => {
         });
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let setting: Setting;
         let spy: jest.SpyInstance;
 
@@ -317,15 +317,6 @@ describe('SettingsService', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when the incoming value serializes the same as the stored value', async () => {
-            const result = await service.update(
-                setting.id,
-                plainToInstance(UpdateSettingDto, { value: 'UTC' }),
-            );
-            expect(result.value).toBe('UTC');
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when the value changes', async () => {

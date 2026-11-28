@@ -6,7 +6,6 @@ import { RoleBuilder } from './builders/role.builder';
 import { RoleController } from './controllers/role.controller';
 import { Role } from './entities/role.entity';
 import { RoleService } from './services/role.service';
-import { RoleChangeDetector } from './utils/change-detectors/role.change-detector';
 import { RoleTestUtil } from './utils/role-test.util';
 import { RoleValidator } from './validators/role.validator';
 
@@ -17,13 +16,7 @@ import { RoleValidator } from './validators/role.validator';
         RequestContextModule,
     ],
     controllers: [RoleController],
-    providers: [
-        RoleService,
-        RoleBuilder,
-        RoleValidator,
-        RoleTestUtil,
-        RoleChangeDetector,
-    ],
+    providers: [RoleService, RoleBuilder, RoleValidator, RoleTestUtil],
     exports: [RoleService, RoleTestUtil, TypeOrmModule],
 })
 export class RoleModule {}

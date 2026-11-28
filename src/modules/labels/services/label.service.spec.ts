@@ -186,7 +186,7 @@ describe('Label Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -195,21 +195,6 @@ describe('Label Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches entity', async () => {
-            const label = await labelRepo.findOneOrFail({
-                where: { id: labels[1].id },
-                relations: ['menuItem', 'labelType'],
-            });
-            const dto = plainToInstance(UpdateLabelDto, {
-                imageUrl: label.imageUrl,
-                menuItemId: label.menuItem.id,
-                labelTypeId: label.labelType.id,
-            });
-            const result = await labelService.update(label.id, dto);
-            expect(result.imageUrl).toBe(label.imageUrl);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when imageUrl changes', async () => {

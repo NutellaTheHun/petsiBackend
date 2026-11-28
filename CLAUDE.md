@@ -14,8 +14,9 @@ npm run test:e2e      # e2e tests (test/jest-e2e.json)
 npm run seedTestDb    # seed the test PostgreSQL database
 npm run clearTestDb   # wipe the test PostgreSQL database
 npm run bootstrapOwner -- --username <u> [--password <p>]  # create or promote a user to owner (idempotent)
-npm run generate:types  # generate OpenAPI types into ../petsi-frontend/src/api-types.ts
 ```
+
+Outside `NODE_ENV=production`, booting the app rewrites `swagger.json` from the live document.
 
 `npm run lint` rewrites files repo-wide. The repo is lint-clean (0 errors), so keep it that way: fix new errors with real types rather than `eslint-disable` or `as any`.
 
@@ -54,9 +55,13 @@ Patterns for partitioned and location-scoped services: `src/common/base/CLAUDE.m
 
 See `src/common/base/CLAUDE.md`.
 
-### Change detection + revision history
+### Parent → child writes
 
-Every domain entity's `ServiceBase` can wire up a `ChangeDetectorBase` to diff an incoming update DTO against the current entity; when a detector is present, `update` short-circuits to a no-op if nothing changed, and only the changed-field patch reaches `updateEntity`. Domains that track history persist a versioned snapshot + change log from that diff via `RevisionHistoryService`. Revision-history internals and pruning-cron details: see `src/modules/revision-history/CLAUDE.md`.
+A parent writes its children through its own create/update request. Top-level fields are partial. A child array that's present is the full set: rows without `id` are created, rows with `id` are updated, and missing children are deleted (`[]` deletes all, omitted leaves them alone). Each child has one full row DTO, and child endpoints are read-only. See `src/common/base/CLAUDE.md` → "Parent → child write contract".
+
+### Revision history
+
+`ServiceBase.update` always loads, applies and saves. There is no change detection and no "nothing changed" short-circuit. Revision-tracked domains (orders, menu items) diff a before-snapshot against an in-transaction reload (`diffSnapshots`) and write a revision only when the diff isn't empty, so **an echoed PUT writes no revision**. Revision-history internals and pruning-cron details: see `src/modules/revision-history/CLAUDE.md`.
 
 ### Validation layers
 
@@ -158,7 +163,8 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Business rule validation (validator specs) — existence checks, value constraints, duplicate name rules
 - Create / update / delete entity lifecycle through the service
 - Search and filter logic in `findAll` — assert your created entity appears in results, assert it's excluded when filtered out
-- Change detector short-circuit — assert `updateEntity` is not called when DTO matches entity (use `jest.spyOn`, lives in service spec)
+- Echo-PUT revision rule (revision-tracked domains) — an update that echoes the stored entity writes no revision; a real change writes one whose change log carries the changed paths and added/removed/updated counts for a changed child array
+- Parent → child full-set sync through the parent — rows created, updated by id and deleted when left out; `[]` clears them; an omitted array leaves them alone; row errors land at the right index
 - Validation exception propagation — one test per controller verifying the validator is wired correctly end-to-end
 - `findOne` throws `NotFoundException` for a non-existent ID — one per service spec, use sentinel `9_999_999`
 - Same-business edges — one rejection test per edge (a reference to a row in a second `seedBusiness` business), in the validator spec
@@ -170,9 +176,6 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - `findAll` count tests that compare `service.findAll()` length to `repo.find()` length — tests TypeORM, not your code
 - `findAll` sortBy tests — sorting is configured in `ServiceBase`, not domain code; not worth testing per entity
 - Controller tests that duplicate what the service spec already covers (findAll, findOne happy path, sortBy)
-
-#### Change detector specs
-`ChangeDetectorBase` subclasses are already pure unit tests — plain object construction, no DB, no module bootstrap. Keep them exactly as they are. Do not add seeding or async DB calls to these files.
 
 ### Auth and roles
 

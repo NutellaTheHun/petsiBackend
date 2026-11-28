@@ -7,9 +7,9 @@ import {
  * Response object to be returned to the client. A translated version of ValidationErrorMap.
  */
 export type ValidationErrorResponse = {
-    /** Transitional: db id or `createId` of a child entry from an unmigrated parent. */
+    /** The validated entity's id (or `'root'` on create). Root entry only. */
     id?: string | number;
-    /** Position of the row in the incoming array (child entries of migrated parents). */
+    /** Position of the row in the incoming array. Child entries for array rows only. */
     index?: number;
     errorPayload?: ValidationErrorPayload[];
     nestedErrors?: Record<string, ValidationErrorResponse[]>;
@@ -62,10 +62,10 @@ export type StoredValidationError = ValidationErrorPayload & {
 /** One logged (anomalous) error, flattened with its path in the tree. */
 export type LoggedValidationError = {
     /**
-     * Nested segments joined by `.`; empty for errors on the root entity. An index-keyed
-     * entry reads `prop[index]`, plus `(id=<db id>)` when the row has one
-     * (`orderedItems[1](id=5012)`). An id-keyed (transitional) entry reads `prop[id]`, and an
-     * entry with neither (a single nested object, e.g. a count row's `newItemSize`) reads `prop`.
+     * Nested segments joined by `.`; empty for errors on the root entity. A row entry
+     * reads `prop[index]`, plus `(id=<db id>)` when the row has one
+     * (`orderedItems[1](id=5012)`). A single nested object (no index, e.g. a count row's
+     * `newItemSize`) reads `prop`.
      */
     path: string;
     code: ValidationErrorCode;
@@ -81,13 +81,13 @@ export class ValidationErrorMap {
      */
     private children?: Map<string, ValidationErrorMap[]>;
     /**
-     * id to identify entity who errs pertains to. On a child entry this is the
-     * transitional id keying (unmigrated parents); index-keyed entries leave it unset.
+     * Id of the entity being validated (or `'root'` on create). Root only: a
+     * child entry is never keyed by id (`addChild` rejects one that is).
      */
     id?: string | number;
     /**
-     * Position of the row in the incoming array. Set on child entries of migrated
-     * parents (see `forRow`); the root has none.
+     * Position of the row in the incoming array. Set on child entries for
+     * array rows (see `forRow`); the root and single nested objects have none.
      */
     index?: number;
     /** Db id of an index-keyed row, log-only: appears in logged paths, never in the response. */
@@ -117,23 +117,25 @@ export class ValidationErrorMap {
     }
 
     /**
-     * Adds a child map under `field`. A child with the same index (or, for
-     * transitional id-keyed entries, the same id) as one already under `field`
-     * is merged into it, so each nested row appears once in the tree.
+     * Adds a child map under `field`: a row entry (`forRow`) or a single nested
+     * object (`new ValidationErrorMap()`). A row with the same index as one
+     * already under `field` is merged into it, so each row appears once in the
+     * tree. A child keyed by id throws (a validator bug).
      */
     public addChild(field: string, child: ValidationErrorMap) {
+        if (child.id !== undefined) {
+            throw new Error(
+                'A child entry is keyed by index (forRow), never by id',
+            );
+        }
         if (!this.children) {
             this.children = new Map();
         }
         const list = this.children.get(field) ?? [];
-        let existing: ValidationErrorMap | undefined;
-        if (child.index !== undefined) {
-            existing = list.find((c) => c.index === child.index);
-        } else if (child.id !== undefined) {
-            existing = list.find(
-                (c) => c.index === undefined && c.id === child.id,
-            );
-        }
+        const existing =
+            child.index !== undefined
+                ? list.find((c) => c.index === child.index)
+                : undefined;
         if (existing) {
             existing.merge(child);
         } else {
@@ -217,7 +219,7 @@ export class ValidationErrorMap {
     public buildResponse(): ValidationErrorResponse {
         const result: ValidationErrorResponse = {};
 
-        // an index-keyed entry exposes only its index; its db id is log-only
+        // a row entry exposes only its index; its db id is log-only
         if (this.index !== undefined) {
             result.index = this.index;
         } else if (this.id !== undefined) {
@@ -293,11 +295,8 @@ export class ValidationErrorMap {
 
     private pathSegment(field: string): string {
         // a single nested object (not an array row) is just its field
-        if (this.index === undefined && this.id === undefined) {
-            return field;
-        }
         if (this.index === undefined) {
-            return `${field}[${this.id}]`;
+            return field;
         }
         const dbId = this.rowDbId !== undefined ? `(id=${this.rowDbId})` : '';
         return `${field}[${this.index}]${dbId}`;
@@ -306,10 +305,7 @@ export class ValidationErrorMap {
 
 // Helper functions to make testing easier
 
-export type ErrorSelector =
-    | { prop: string }
-    | { prop: string; id?: string | number }
-    | { prop: string; index: number };
+export type ErrorSelector = { prop: string } | { prop: string; index: number };
 
 export function findValidationErrorResponseByPath(
     root: ValidationErrorResponse | null | undefined,
@@ -326,9 +322,6 @@ export function findValidationErrorResponseByPath(
 
         if ('index' in selector) {
             next = next.filter((err) => err.index === selector.index);
-            if (next.length === 0) return null;
-        } else if ('id' in selector && selector.id !== undefined) {
-            next = next.filter((err) => err.id === selector.id);
             if (next.length === 0) return null;
         }
 

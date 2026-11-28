@@ -185,7 +185,7 @@ describe('menu item size service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -197,13 +197,6 @@ describe('menu item size service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when name unchanged', async () => {
-            const size = sizes[0];
-            const dto = menuItemSizeToUpdateDto(size);
-            await service.update(size.id, dto);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

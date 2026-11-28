@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -9,7 +8,6 @@ import { CreateLabelDto } from '../dto/label/create-label.dto';
 import { UpdateLabelDto } from '../dto/label/update-label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label, LabelEntity } from '../entities/label.entity';
-import { LabelChangeDetector } from '../utils/change-detectors/label.change-detector';
 import { LabelValidator } from '../validators/label.validator';
 
 @Injectable()
@@ -19,7 +17,6 @@ export class LabelService extends ServiceBase<LabelEntity> {
         repo: Repository<Label>,
         requestContextService: RequestContextService,
         validator: LabelValidator,
-        private readonly labelChangeDetector: LabelChangeDetector,
     ) {
         super(repo, 'LabelService', requestContextService, validator);
     }
@@ -91,12 +88,6 @@ export class LabelService extends ServiceBase<LabelEntity> {
             query.leftJoinAndSelect('entity.labelType', 'labelType');
             query.orderBy('labelType.name', sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<Label, UpdateLabelDto>
-        | undefined {
-        return this.labelChangeDetector;
     }
 
     protected getUpdateDiffRelations(): string[] {

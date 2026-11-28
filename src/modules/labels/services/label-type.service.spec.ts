@@ -131,7 +131,7 @@ describe('Label type Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -140,20 +140,6 @@ describe('Label type Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches entity', async () => {
-            const type = await typeRepo.findOneOrFail({
-                where: { id: labelTypes[1].id },
-            });
-            const dto = plainToInstance(UpdateLabelTypeDto, {
-                name: type.name,
-                length: type.length,
-                width: type.width,
-            });
-            const result = await typeService.update(type.id, dto);
-            expect(result.name).toBe(type.name);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

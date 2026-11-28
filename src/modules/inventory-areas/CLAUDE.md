@@ -12,7 +12,7 @@ Both `InventoryAreaItem.countedInventoryItem` and `InventoryAreaItem.countedItem
 Key relationships:
 - `InventoryArea 1—* InventoryAreaCount 1—* InventoryAreaItem` (two levels of nested composition, cascaded from their parent, mirroring the `orders` module's `Order → OrderMenuItem` pattern).
 - `InventoryAreaItem *—1 InventoryItem` and `InventoryAreaItem *—1 InventoryItemSize`, both from `inventory-items` (cross-module dependency; `InventoryAreasModule` imports `InventoryItemsModule`).
-- `InventoryAreaCount *—1 InventoryArea`, both `onDelete: 'CASCADE'` with `orphanedRowAction: 'delete'` — deleting an `InventoryArea` deletes every `InventoryAreaCount` (and transitively every `InventoryAreaItem`) ever recorded for it; there is no soft-delete or archival here.
+- `InventoryAreaCount *—1 InventoryArea`, `onDelete: 'CASCADE'` (`orphanedRowAction: 'disable'`: the area never writes its counts) — deleting an `InventoryArea` deletes every `InventoryAreaCount` (and transitively every `InventoryAreaItem`) ever recorded for it; there is no soft-delete or archival here.
 - `InventoryAreaItem.countedInventoryItem` is `onDelete: 'CASCADE'` (deleting an `InventoryItem` deletes every `InventoryAreaItem` row that counted it), but `countedItemSize` is `onDelete: 'RESTRICT'`: a counted size can't be deleted, and removing one from its item is `IN_USE` (see `src/modules/inventory-items/CLAUDE.md`).
 - `InventoryArea.name` is unique per location (`@Unique(['locationId', 'name'])`), enforced in code via `InventoryAreaValidator.validateIdentity` calling `enforceUnique` scoped to `{ locationId }`, not just the DB constraint.
 

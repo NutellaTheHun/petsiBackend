@@ -113,21 +113,4 @@ describe('Business Service', () => {
             NotFoundException,
         );
     });
-
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(BusinessService.prototype as any, 'updateEntity');
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when nothing changed', async () => {
-            await service.update(business.id, businessToUpdateDto(business));
-            expect(spy).not.toHaveBeenCalled();
-        });
-    });
 });

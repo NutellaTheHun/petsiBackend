@@ -194,65 +194,46 @@ describe('ValidationErrorMap', () => {
         });
     });
 
-    describe('dual-key coexistence', () => {
-        it('merges, responds and logs a tree with both index and id entries', () => {
+    describe('child keying', () => {
+        it('rejects a child entry keyed by id', () => {
             const root = new ValidationErrorMap(1);
+            const legacy = new ValidationErrorMap('c1');
+            legacy.addError('OUT_OF_RANGE', undefined, ['quantity']);
 
-            // migrated parent: index-keyed rows
-            const sizeA = ValidationErrorMap.forRow(0, 12);
-            sizeA.addError('REFERENCE_NOT_FOUND', undefined, ['packageId'], {
+            expect(() => root.addChild('sizes', legacy)).toThrow();
+        });
+
+        it('keeps a single nested object as an unindexed entry, logged as its field', () => {
+            const root = new ValidationErrorMap(1);
+            const row = ValidationErrorMap.forRow(0, 12);
+            const single = new ValidationErrorMap();
+            single.addError('REFERENCE_NOT_FOUND', undefined, ['packageId'], {
                 value: 99,
             });
-            const sizeB = ValidationErrorMap.forRow(0);
-            sizeB.addError('OUT_OF_RANGE', undefined, ['measureAmount']);
-            root.addChild('sizes', sizeA);
-            root.addChild('sizes', sizeB);
+            row.addChild('newItemSize', single);
+            root.addChild('countedInventoryItems', row);
 
-            // unmigrated parent: id-keyed rows, same field to exercise both lookups
-            const legacyA = new ValidationErrorMap('c1');
-            legacyA.addError('INCONSISTENT_STATE', undefined, ['type']);
-            const legacyB = new ValidationErrorMap('c1');
-            legacyB.addError('OUT_OF_RANGE', undefined, ['quantity']);
-            // an id equal to an index must not merge into the index entry
-            const legacyZero = new ValidationErrorMap(0);
-            legacyZero.addError('MISSING_PROPERTY', undefined, ['name']);
-            root.addChild('sizes', legacyA);
-            root.addChild('sizes', legacyB);
-            root.addChild('sizes', legacyZero);
-
-            const entries = root.buildResponse().nestedErrors!.sizes;
-            expect(entries).toEqual([
+            expect(
+                root.buildResponse().nestedErrors!.countedInventoryItems,
+            ).toEqual([
                 {
                     index: 0,
-                    errorPayload: [
-                        {
-                            errorCode: 'REFERENCE_NOT_FOUND',
-                            fields: ['packageId'],
-                        },
-                        {
-                            errorCode: 'OUT_OF_RANGE',
-                            fields: ['measureAmount'],
-                        },
-                    ],
-                },
-                {
-                    id: 'c1',
-                    errorPayload: [
-                        { errorCode: 'INCONSISTENT_STATE', fields: ['type'] },
-                        { errorCode: 'OUT_OF_RANGE', fields: ['quantity'] },
-                    ],
-                },
-                {
-                    id: 0,
-                    errorPayload: [
-                        { errorCode: 'MISSING_PROPERTY', fields: ['name'] },
-                    ],
+                    nestedErrors: {
+                        newItemSize: [
+                            {
+                                errorPayload: [
+                                    {
+                                        errorCode: 'REFERENCE_NOT_FOUND',
+                                        fields: ['packageId'],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
                 },
             ]);
-
             expect(root.collectLoggedErrors().map((e) => e.path)).toEqual([
-                'sizes[0](id=12)',
-                'sizes[c1]',
+                'countedInventoryItems[0](id=12).newItemSize',
             ]);
         });
     });

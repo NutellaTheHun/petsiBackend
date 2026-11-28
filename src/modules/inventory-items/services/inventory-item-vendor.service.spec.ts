@@ -143,7 +143,7 @@ describe('Inventory Item Vendor Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -155,13 +155,6 @@ describe('Inventory Item Vendor Service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when name unchanged', async () => {
-            const row = vendors[0];
-            const dto = inventoryItemVendorToUpdateDto(row);
-            await service.update(row.id, dto);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

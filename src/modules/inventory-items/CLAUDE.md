@@ -5,7 +5,7 @@ last_reviewed: 2026-11-22
 
 ## Overview
 
-This module owns the inventory catalog: `InventoryItem` is the root entity, with four supporting lookup/child entities: `InventoryItemCategory`, `InventoryItemVendor`, `InventoryItemPackage`, and `InventoryItemSize`. Each gets its own controller/service/validator/builder/change-detector, wired together in `inventory-items.module.ts`.
+This module owns the inventory catalog: `InventoryItem` is the root entity, with four supporting lookup/child entities: `InventoryItemCategory`, `InventoryItemVendor`, `InventoryItemPackage`, and `InventoryItemSize`. Each gets its own controller/service/builder (and, except the read-only `InventoryItemSize`, a validator), wired together in `inventory-items.module.ts`.
 
 An `InventoryItem` has a `name` (unique within its business), an optional `category` (`ManyToOne`, `onDelete: 'SET NULL'`), an optional `vendor` (same), and a `OneToMany` collection of `InventoryItemSize` (`cascade: true`). An `InventoryItemSize` is the join of an item to a physical form: it pairs an `InventoryItemPackage` ("box", "bag", "can"), a unit symbol (`AppUnit`, validated against `UNITS` from `src/common/units`), a `measureAmount`, and an optional `cost` (decimal string, `@Check("cost" >= 0)`). `InventoryItemCategory`, `InventoryItemVendor`, and `InventoryItemPackage` are otherwise plain lookup tables with no other fields, each belonging to one `Business`.
 

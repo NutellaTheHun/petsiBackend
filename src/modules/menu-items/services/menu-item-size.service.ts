@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
@@ -10,7 +9,6 @@ import {
     MenuItemSize,
     MenuItemSizeEntity,
 } from '../entities/menu-item-size.entity';
-import { MenuItemSizeChangeDetector } from '../utils/change-detectors/menu-item-size.change-detector';
 import { MenuItemSizeValidator } from '../validators/menu-item-size.validator';
 
 @Injectable()
@@ -20,7 +18,6 @@ export class MenuItemSizeService extends ServiceBase<MenuItemSizeEntity> {
         repo: Repository<MenuItemSize>,
         requestContextService: RequestContextService,
         validator: MenuItemSizeValidator,
-        private readonly menuItemSizeChangeDetector: MenuItemSizeChangeDetector,
     ) {
         super(repo, 'MenuItemSizeService', requestContextService, validator);
     }
@@ -54,11 +51,5 @@ export class MenuItemSizeService extends ServiceBase<MenuItemSizeEntity> {
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<MenuItemSize, UpdateMenuItemSizeDto>
-        | undefined {
-        return this.menuItemSizeChangeDetector;
     }
 }

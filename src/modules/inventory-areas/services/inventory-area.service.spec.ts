@@ -153,7 +153,7 @@ describe('Inventory area service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -165,19 +165,6 @@ describe('Inventory area service', () => {
 
         afterEach(() => {
             spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches entity', async () => {
-            const area = await areaRepo.findOneOrFail({
-                where: { id: areas[1].id },
-            });
-            const dto = plainToInstance(UpdateInventoryAreaDto, {
-                name: area.name,
-                locationId: area.locationId,
-            });
-            const result = await service.update(area.id, dto);
-            expect(result.name).toBe(area.name);
-            expect(spy).not.toHaveBeenCalled();
         });
 
         it('calls updateEntity when name changes', async () => {

@@ -14,8 +14,6 @@ import { Location } from './entities/location.entity';
 import { UserLocation } from './entities/user-location.entity';
 import { LocationService } from './services/location.service';
 import { UserLocationService } from './services/user-location.service';
-import { LocationChangeDetector } from './utils/change-detectors/location.change-detector';
-import { UserLocationChangeDetector } from './utils/change-detectors/user-location.change-detector';
 import { LocationTestUtil } from './utils/location-test.util';
 import { UserLocationTestUtil } from './utils/user-location-test.util';
 import { LocationValidator } from './validators/location.validator';
@@ -41,11 +39,9 @@ import { UserLocationValidator } from './validators/user-location.validator';
         LocationBuilder,
         LocationValidator,
         LocationTestUtil,
-        LocationChangeDetector,
         UserLocationService,
         UserLocationValidator,
         UserLocationTestUtil,
-        UserLocationChangeDetector,
     ],
     exports: [
         LocationService,

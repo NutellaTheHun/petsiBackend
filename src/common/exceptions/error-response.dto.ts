@@ -48,13 +48,31 @@ export class ValidationErrorPayloadDto {
     })
     ids?: (string | number)[];
 
+    @ApiPropertyOptional({
+        type: [Number],
+        description:
+            'Positions in the incoming array of the rows involved (e.g. colliding duplicates). Never sent together with `ids`.',
+    })
+    indexes?: number[];
+
     @ApiPropertyOptional({ type: [String] })
     fields?: string[];
 }
 
 export class ValidationErrorResponseDto {
-    @ApiPropertyOptional({ oneOf: [{ type: 'string' }, { type: 'number' }] })
+    @ApiPropertyOptional({
+        oneOf: [{ type: 'string' }, { type: 'number' }],
+        description:
+            "Id of the validated entity ('root' on create). Root entry only.",
+    })
     id?: string | number;
+
+    @ApiPropertyOptional({
+        type: Number,
+        description:
+            'Position of the row in the incoming array, as received. Set on child entries for array rows; a single nested object (e.g. `newItemSize`) has neither `index` nor `id`.',
+    })
+    index?: number;
 
     @ApiPropertyOptional({ type: [ValidationErrorPayloadDto] })
     errorPayload?: ValidationErrorPayloadDto[];

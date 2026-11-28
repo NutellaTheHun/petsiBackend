@@ -31,7 +31,6 @@ import {
     SettingValue,
     serializeSettingValue,
 } from '../utils/setting-value.util';
-import { SettingChangeDetector } from '../utils/change-detectors/setting.change-detector';
 import { SettingValidator } from '../validators/setting.validator';
 
 /**
@@ -52,7 +51,6 @@ export class SettingsService
         private readonly locationRepo: Repository<Location>,
         requestContextService: RequestContextService,
         validator: SettingValidator,
-        private readonly settingChangeDetector: SettingChangeDetector,
     ) {
         super(repo, 'SettingsService', requestContextService, validator);
     }
@@ -121,10 +119,6 @@ export class SettingsService
             entity.value = serializeSettingValue(entity.valueType, dto.value);
         }
         await manager.save(entity);
-    }
-
-    protected getChangeDetector() {
-        return this.settingChangeDetector;
     }
 
     /**
