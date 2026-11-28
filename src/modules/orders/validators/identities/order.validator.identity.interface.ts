@@ -1,7 +1,7 @@
 import { ValidatorIdentityBaseInterface } from '../../../../common/base/validator-identity.base.interface';
 import { OrderMenuItemRowDto } from '../../dto/order-menu-item/order-menu-item-row.dto';
 import { CurrentOrderMenuItem } from '../../utils/order-item-rows';
-import { RecurringOrderScheduleValidatorIdentity } from './recurring-order-schedule.identity.interface';
+import { RecurringOrderScheduleDto } from '../../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { SquareOwnershipViolations } from '../../utils/square-ownership';
 
 export interface OrderValidatorIdentity extends ValidatorIdentityBaseInterface {
@@ -25,7 +25,8 @@ export interface OrderValidatorIdentity extends ValidatorIdentityBaseInterface {
     /** The order's current items (update with `orderedItems` sent); `[]` otherwise. */
     readonly currentOrderedItems: CurrentOrderMenuItem[];
     readonly isCreate: boolean;
-    readonly recurrenceSchedule?: RecurringOrderScheduleValidatorIdentity | null;
+    /** The incoming schedule: an object is the full schedule, `null` removes it. */
+    readonly recurrenceSchedule?: RecurringOrderScheduleDto | null;
     readonly occurrenceType?: string | null;
     readonly occurrenceState?: string | null;
     readonly recurrenceDate?: Date | null;

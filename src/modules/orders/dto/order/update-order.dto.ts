@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { plainToInstance, Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
     IsArray,
     IsBoolean,
@@ -25,8 +25,10 @@ import {
     ORDERED_ITEMS_DESCRIPTION,
     OrderMenuItemRowDto,
 } from '../order-menu-item/order-menu-item-row.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../recurring-order-schedule/nested-create-recurring-order-schedule.dto';
-import { NestedUpdateRecurringOrderScheduleDto } from '../recurring-order-schedule/nested-update-recurring-order-schedule.dto';
+import {
+    RECURRENCE_SCHEDULE_DESCRIPTION,
+    RecurringOrderScheduleDto,
+} from '../recurring-order-schedule/recurring-order-schedule.dto';
 
 export class UpdateOrderDto {
     @ApiProperty({
@@ -221,37 +223,13 @@ export class UpdateOrderDto {
     readonly status?: string;
 
     @ApiProperty({
-        example: {
-            frequency: 'WEEKLY',
-            interval: 1,
-            daysOfWeek: [0, 1, 2, 3, 4],
-            dayOfMonth: 1,
-            monthOfYear: 1,
-            startDate: new Date('2025-01-01'),
-            endDate: new Date('2025-01-01'),
-            timezone: 'America/New_York',
-        },
-        description: 'The schedule of the recurring order',
-        type: () => [
-            NestedCreateRecurringOrderScheduleDto,
-            NestedUpdateRecurringOrderScheduleDto,
-        ],
+        description: RECURRENCE_SCHEDULE_DESCRIPTION,
+        type: () => RecurringOrderScheduleDto,
         nullable: true,
+        required: false,
     })
-    @Transform(({ value }: { value: unknown }) => {
-        if (value == null) return value; // handles null AND undefined
-
-        if (typeof value === 'object' && 'createId' in value) {
-            return plainToInstance(
-                NestedCreateRecurringOrderScheduleDto,
-                value,
-            );
-        }
-
-        return plainToInstance(NestedUpdateRecurringOrderScheduleDto, value);
-    })
-    readonly recurrenceSchedule?:
-        | NestedCreateRecurringOrderScheduleDto
-        | NestedUpdateRecurringOrderScheduleDto
-        | null;
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RecurringOrderScheduleDto)
+    readonly recurrenceSchedule?: RecurringOrderScheduleDto | null;
 }

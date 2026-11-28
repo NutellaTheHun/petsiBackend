@@ -9,7 +9,7 @@ import {
 import { orderMenuItemToRowDto } from './order-menu-item.dto.transformer';
 import {
     recurringOrderScheduleToResponseDto,
-    recurringOrderScheduleToUpdateDto,
+    recurringOrderScheduleToDto,
 } from './recurring-order-schedule.dto.transformer';
 
 /**
@@ -31,7 +31,7 @@ export function orderToUpdateDto(
         merge.recurrenceSchedule !== undefined
             ? merge.recurrenceSchedule
             : order.recurrenceSchedule
-              ? recurringOrderScheduleToUpdateDto(order.recurrenceSchedule)
+              ? recurringOrderScheduleToDto(order.recurrenceSchedule)
               : undefined;
 
     return plainToInstance(UpdateOrderDto, {

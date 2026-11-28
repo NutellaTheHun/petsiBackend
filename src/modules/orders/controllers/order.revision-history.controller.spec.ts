@@ -13,11 +13,14 @@ import { RevisionHistoryService } from '../../revision-history/revision-history.
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { orderMenuItemToRowDto } from '../utils/entity-transformers/order-menu-item.dto.transformer';
 import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
+import { recurringOrderScheduleToDto } from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
+import { OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderTestingUtil } from '../utils/order-testing.util';
@@ -382,6 +385,96 @@ describe('order revision history (controller)', () => {
                 isOwner: true,
                 locations: [],
             });
+        }
+    });
+
+    it('records recurrence schedule changes from the snapshot, and an echoed schedule writes no revision', async () => {
+        const rhs = module.get(RevisionHistoryService);
+        const load = () =>
+            orderRepo.findOneOrFail({
+                where: { id: created.id },
+                relations: [
+                    'recurrenceSchedule',
+                    'orderedItems',
+                    'orderedItems.menuItem',
+                    'orderedItems.size',
+                    'category',
+                    'orderedItems.containerOrderMenuItems',
+                    'orderedItems.containerOrderMenuItems.containedMenuItem',
+                    'orderedItems.containerOrderMenuItems.containedItemSize',
+                ],
+            });
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() + 1);
+        startDate.setHours(12, 0, 0, 0);
+
+        const created = await controller.createOrderResponse(
+            plainToInstance(CreateOrderDto, {
+                recipient: `${P}-revision-schedule-order`,
+                fulfillmentDate: startDate,
+                fulfillmentType: 'pickup',
+                categoryId: categories[0].id,
+                locationId: fixtureLocationId,
+                occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
+                orderedItems: [
+                    plainToInstance(OrderMenuItemRowDto, {
+                        menuItemId: singleItems[0].id,
+                        sizeId: singleItems[0].sizes[0].id,
+                        quantity: 1,
+                    }),
+                ],
+                recurrenceSchedule: plainToInstance(RecurringOrderScheduleDto, {
+                    frequency: 'WEEKLY',
+                    interval: 1,
+                    daysOfWeek: [startDate.getDay()],
+                    startDate,
+                }),
+            }),
+        );
+        createdOrderIds.push(created.id);
+        try {
+            // the echoed schedule (sent with the rest of the order) changes nothing
+            await controller.updateOrderResponse(
+                created.id,
+                orderToUpdateDto(await load()),
+            );
+            expect(await rhs.listRevisions('order', created.id)).toHaveLength(
+                1,
+            );
+
+            const current = await load();
+            await controller.updateOrderResponse(
+                created.id,
+                orderToUpdateDto(current, {
+                    recurrenceSchedule: recurringOrderScheduleToDto(
+                        current.recurrenceSchedule!,
+                        { interval: 2 },
+                    ),
+                }),
+            );
+            let revisions = await rhs.listRevisions('order', created.id);
+            expect(revisions).toHaveLength(2);
+            expect(revisions[0].changeLog.changes).toEqual([
+                expect.objectContaining({
+                    op: 'scalar',
+                    path: 'recurrenceSchedule.rrule',
+                }),
+            ]);
+
+            await controller.updateOrderResponse(
+                created.id,
+                plainToInstance(UpdateOrderDto, { recurrenceSchedule: null }),
+            );
+            revisions = await rhs.listRevisions('order', created.id);
+            expect(revisions).toHaveLength(3);
+            expect(revisions[0].changeLog.changes).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({ path: 'recurrenceSchedule' }),
+                    expect.objectContaining({ path: 'occurrenceType' }),
+                ]),
+            );
+        } finally {
+            await orderRepo.delete({ templateOrderId: created.id });
         }
     });
 });

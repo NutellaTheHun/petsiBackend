@@ -1,19 +1,15 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { BuilderBase } from '../../../common/base/builder.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
-import { NestedUpdateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-update-recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
-import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
 import { OccurrenceState, OccurrenceType } from '../utils/occurence-types';
 import { OrderStatus } from '../utils/order-statuses';
-import { RecurringOrderScheduleBuilder } from './recurring-order-schedule.builder';
 
 @Injectable()
 export class OrderBuilder extends BuilderBase<Order> {
@@ -26,9 +22,6 @@ export class OrderBuilder extends BuilderBase<Order> {
 
         @InjectRepository(OrderMenuItem)
         private readonly orderItemRepo: Repository<OrderMenuItem>,
-
-        @Inject(forwardRef(() => RecurringOrderScheduleBuilder))
-        private readonly recurrenceScheduleBuilder: RecurringOrderScheduleBuilder,
 
         requestContextService: RequestContextService,
     ) {
@@ -81,9 +74,6 @@ export class OrderBuilder extends BuilderBase<Order> {
         if (dto.occurrenceState !== undefined) {
             this.occurrenceState(dto.occurrenceState as OccurrenceState | null);
         }
-        if (dto.recurrenceSchedule !== undefined) {
-            this.recurrenceScheduleByBuilder(dto.recurrenceSchedule);
-        }
     }
 
     protected updateEntity(dto: UpdateOrderDto): void {
@@ -125,9 +115,6 @@ export class OrderBuilder extends BuilderBase<Order> {
         }
         if (dto.occurrenceState !== undefined) {
             this.occurrenceState(dto.occurrenceState as OccurrenceState | null);
-        }
-        if (dto.recurrenceSchedule !== undefined) {
-            this.recurrenceScheduleByBuilder(dto.recurrenceSchedule);
         }
     }
 
@@ -206,25 +193,6 @@ export class OrderBuilder extends BuilderBase<Order> {
         );
     }
 
-    public recurrenceScheduleByBuilder(
-        dto:
-            | NestedCreateRecurringOrderScheduleDto
-            | NestedUpdateRecurringOrderScheduleDto
-            | null,
-    ): this {
-        if (dto === null) {
-            return this.setPropByVal('recurrenceSchedule', null);
-        }
-        return this.setPropByBuilder(
-            this.recurrenceScheduleBuilder.build.bind(
-                this.recurrenceScheduleBuilder,
-            ),
-            'recurrenceSchedule',
-            this.entity,
-            dto,
-        );
-    }
-
     public fulfillmentContactName(name: string | null): this {
         if (name === null) {
             return this.setPropByVal('fulfillmentContactName', null);
@@ -258,9 +226,5 @@ export class OrderBuilder extends BuilderBase<Order> {
             return this.setPropByVal('occurrenceState', null);
         }
         return this.setPropByVal('occurrenceState', state);
-    }
-
-    public recurrenceSchedule(schedule: RecurringOrderSchedule): this {
-        return this.setPropByVal('recurrenceSchedule', schedule);
     }
 }

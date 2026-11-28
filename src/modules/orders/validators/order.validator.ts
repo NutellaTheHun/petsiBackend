@@ -13,7 +13,6 @@ import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order, OrderEntity } from '../entities/order.entity';
-import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
 import { OrderSquareStatusService } from '../services/order-square-status.service';
 import { OCCURRENCE_TYPES } from '../utils/occurence-types';
 import {
@@ -21,13 +20,12 @@ import {
     orderMenuItemKey,
     validateOrderMenuItemRow,
 } from '../utils/order-item-rows';
+import { validateRecurrenceSchedule } from '../utils/recurrence-schedule';
 import {
     squareOwnershipViolations,
     SquareOwnershipViolations,
 } from '../utils/square-ownership';
 import { OrderValidatorIdentity } from './identities/order.validator.identity.interface';
-import { RecurringOrderScheduleValidatorIdentity } from './identities/recurring-order-schedule.identity.interface';
-import { RecurringOrderScheduleValidator } from './recurring-order-schedule.validator';
 
 @Injectable()
 export class OrderValidator extends ValidatorBase<
@@ -41,13 +39,9 @@ export class OrderValidator extends ValidatorBase<
         @InjectRepository(OrderCategory)
         private readonly orderCategoryRepo: Repository<OrderCategory>,
 
-        private readonly recurringOrderScheduleValidator: RecurringOrderScheduleValidator,
-
         @InjectRepository(OrderMenuItem)
         private readonly orderItemRepo: Repository<OrderMenuItem>,
 
-        @InjectRepository(RecurringOrderSchedule)
-        private readonly scheduleRepo: Repository<RecurringOrderSchedule>,
         requestContextService: RequestContextService,
 
         private readonly squareStatus: OrderSquareStatusService,
@@ -167,17 +161,9 @@ export class OrderValidator extends ValidatorBase<
             }
         }
 
+        // a single nullable child: an object is the full schedule (no id to check)
         if (identity.recurrenceSchedule) {
-            await this.helper.enforceNestedOwnership(
-                [identity.recurrenceSchedule],
-                id,
-                this.scheduleRepo,
-                'order',
-                'recurrenceSchedule',
-                errorMap,
-            );
-
-            await this.recurringOrderScheduleValidator.validateNestedIdentity(
+            validateRecurrenceSchedule(
                 'recurrenceSchedule',
                 identity.recurrenceSchedule,
                 errorMap,
@@ -353,21 +339,6 @@ export class OrderValidator extends ValidatorBase<
             }));
         }
 
-        let recurrenceSchedule:
-            | RecurringOrderScheduleValidatorIdentity
-            | undefined;
-        if (dto.recurrenceSchedule) {
-            const id =
-                'id' in dto.recurrenceSchedule
-                    ? dto.recurrenceSchedule.id
-                    : dto.recurrenceSchedule.createId;
-            recurrenceSchedule =
-                await this.recurringOrderScheduleValidator.resolveIdentity(
-                    dto.recurrenceSchedule,
-                    id,
-                );
-        }
-
         const existingLocationId =
             typeof id === 'number'
                 ? (
@@ -405,7 +376,7 @@ export class OrderValidator extends ValidatorBase<
                     : undefined,
             occurrenceType: dto.occurrenceType,
             occurrenceState: dto.occurrenceState,
-            recurrenceSchedule,
+            recurrenceSchedule: dto.recurrenceSchedule,
             squareOwnershipViolations: await this.resolveSquareOwnership(
                 dto,
                 id,

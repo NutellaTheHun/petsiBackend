@@ -201,4 +201,54 @@ describe('order DTO shape failures (HTTP)', () => {
         expectInvalidRequest(res);
         expectFields(res, 'orderedItems.0.id');
     });
+
+    describe('recurrence schedule (a single nullable child, no id)', () => {
+        const schedule = {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek: [1],
+            startDate: new Date().toISOString(),
+            endDate: new Date(Date.now() + 86_400_000).toISOString(),
+            timezone: 'America/New_York',
+        };
+
+        it('accepts a swagger-shaped schedule with ISO date strings', async () => {
+            const res = await request(app.getHttpServer())
+                .post('/orders')
+                .send({
+                    ...baseBody(),
+                    categoryId: badNumber,
+                    occurrenceType: 'TEMPLATE',
+                    recurrenceSchedule: schedule,
+                });
+
+            expectInvalidRequest(res);
+            // only the planted failure: nothing under recurrenceSchedule
+            expect((res.body as InvalidRequestBody).details.fields).toEqual([
+                'categoryId',
+            ]);
+        });
+
+        it('rejects a schedule missing a required field as a shape failure', async () => {
+            const { frequency: _omit, ...noFrequency } = schedule;
+            const res = await request(app.getHttpServer())
+                .put('/orders/9999999')
+                .send({ recurrenceSchedule: noFrequency });
+
+            expectInvalidRequest(res);
+            expectFields(res, 'recurrenceSchedule.frequency');
+            expectSingleDtoWarning('UpdateOrderDto', [
+                'recurrenceSchedule.frequency',
+            ]);
+        });
+
+        it('rejects an id on the schedule (it has none)', async () => {
+            const res = await request(app.getHttpServer())
+                .put('/orders/9999999')
+                .send({ recurrenceSchedule: { ...schedule, id: 1 } });
+
+            expectInvalidRequest(res);
+            expectFields(res, 'recurrenceSchedule.id');
+        });
+    });
 });

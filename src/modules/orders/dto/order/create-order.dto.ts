@@ -25,7 +25,10 @@ import {
     ORDERED_ITEMS_DESCRIPTION,
     OrderMenuItemRowDto,
 } from '../order-menu-item/order-menu-item-row.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../recurring-order-schedule/nested-create-recurring-order-schedule.dto';
+import {
+    RECURRENCE_SCHEDULE_DESCRIPTION,
+    RecurringOrderScheduleDto,
+} from '../recurring-order-schedule/recurring-order-schedule.dto';
 
 export class CreateOrderDto {
     @ApiProperty({
@@ -242,13 +245,13 @@ export class CreateOrderDto {
     readonly recurrenceDate?: Date | null;
 
     @ApiProperty({
-        example: {
-            rrule: 'RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR',
-            startDate: '2025-01-01',
-            endDate: '2025-01-01',
-        },
-        description: 'The schedule of the recurring order',
-        type: () => NestedCreateRecurringOrderScheduleDto,
+        description: RECURRENCE_SCHEDULE_DESCRIPTION,
+        type: () => RecurringOrderScheduleDto,
+        nullable: true,
+        required: false,
     })
-    readonly recurrenceSchedule?: NestedCreateRecurringOrderScheduleDto | null;
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RecurringOrderScheduleDto)
+    readonly recurrenceSchedule?: RecurringOrderScheduleDto | null;
 }

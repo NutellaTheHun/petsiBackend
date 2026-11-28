@@ -13,7 +13,7 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
+import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
@@ -24,10 +24,7 @@ import {
     orderMenuItemToRowDto,
 } from '../utils/entity-transformers/order-menu-item.dto.transformer';
 import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
-import {
-    recurringOrderScheduleToNestedUpdateDto,
-    recurringOrderScheduleToUpdateDto,
-} from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
+import { recurringOrderScheduleToDto } from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
 import { OCCURRENCE_STATES, OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
@@ -418,9 +415,8 @@ describe('order service', () => {
                     occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
                     orderedItems: [singleRow(singleItems[0])],
                     recurrenceSchedule: plainToInstance(
-                        NestedCreateRecurringOrderScheduleDto,
+                        RecurringOrderScheduleDto,
                         {
-                            createId: 'r1',
                             frequency: 'WEEKLY',
                             interval: 1,
                             daysOfWeek: [fulfillmentDate.getDay()],
@@ -665,8 +661,7 @@ describe('order service', () => {
 
     //  --- Test recurring order schedule via order service ---
     it('should create a recurring order schedule', async () => {
-        const ros_dto = plainToInstance(NestedCreateRecurringOrderScheduleDto, {
-            createId: 'r1',
+        const ros_dto = plainToInstance(RecurringOrderScheduleDto, {
             frequency: 'WEEKLY',
             interval: 1,
             daysOfWeek: [1],
@@ -718,103 +713,126 @@ describe('order service', () => {
         });
     });
 
-    describe('recurring order schedule lifecycle', () => {
-        it('should update a recurring order schedule', async () => {
-            const order = await orderRepo.findOneOrFail({
-                where: { id: recurringOrder.id },
-                relations: [
-                    'recurrenceSchedule',
-                    'category',
-                    'orderedItems',
-                    'orderedItems.menuItem',
-                    'orderedItems.size',
-                ],
-            });
-            if (!order.recurrenceSchedule)
-                throw new Error('order with recurrence schedule not found');
+    describe('recurring order schedule lifecycle (a single nullable child)', () => {
+        let template: Order;
+        let scheduleId: number;
 
-            const ros_dto = recurringOrderScheduleToNestedUpdateDto(
-                order.recurrenceSchedule,
-                {
-                    frequency: 'MONTHLY',
-                    interval: 2,
-                    daysOfWeek: [2],
-                },
-            );
-
-            const orderDto = orderToUpdateDto(order, {
-                recurrenceSchedule: ros_dto,
+        const scheduleOf = (orderId: number) =>
+            recurringOrderScheduleRepo.findOne({
+                where: { order: { id: orderId } },
             });
 
-            await dataSource.transaction(async (manager) => {
-                await orderService.updateEntityForTest(
-                    orderDto,
-                    order,
-                    manager,
-                );
-            });
-
-            const reloaded = await orderRepo.findOneOrFail({
-                where: { id: order.id },
-                relations: ['recurrenceSchedule'],
-            });
-            if (!reloaded.recurrenceSchedule)
-                throw new Error('recurrence schedule not found');
-            const reloated_ros_dto = recurringOrderScheduleToUpdateDto(
-                reloaded.recurrenceSchedule,
-            );
-            expect(reloated_ros_dto.frequency).toEqual('MONTHLY');
-            expect(reloated_ros_dto.interval).toEqual(2);
-            expect(reloated_ros_dto.daysOfWeek).toEqual([2]);
+        afterAll(async () => {
+            if (!template) return;
+            await orderRepo.delete({ templateOrderId: template.id });
+            await orderRepo.delete(template.id);
         });
 
-        it('should delete a recurring order schedule', async () => {
-            const order = await orderRepo.findOneOrFail({
-                where: { id: recurringOrder.id },
-                relations: [
-                    'recurrenceSchedule',
-                    'category',
-                    'orderedItems',
-                    'orderedItems.menuItem',
-                    'orderedItems.size',
-                ],
-            });
-            if (!order.recurrenceSchedule)
-                throw new Error('order with recurrence schedule not found');
+        it('creates the schedule from an object', async () => {
+            const startDate = new Date();
+            startDate.setDate(startDate.getDate() + 1);
+            startDate.setHours(12, 0, 0, 0);
+            template = await orderService.create(
+                plainToInstance(CreateOrderDto, {
+                    recipient: `${P}-schedule-chain`,
+                    fulfillmentDate: startDate,
+                    fulfillmentType: 'pickup',
+                    categoryId: categories[0].id,
+                    locationId: fixtureLocationId,
+                    occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
+                    orderedItems: [singleRow(singleItems[0])],
+                    recurrenceSchedule: plainToInstance(
+                        RecurringOrderScheduleDto,
+                        {
+                            frequency: 'WEEKLY',
+                            interval: 1,
+                            daysOfWeek: [1],
+                            startDate,
+                        },
+                    ),
+                }),
+            );
 
-            const savedRecurrenceId = order.recurrenceSchedule.id;
-
-            const orderDto = orderToUpdateDto(order, {
-                recurrenceSchedule: null,
-            });
-
-            await dataSource.transaction(async (manager) => {
-                await orderService.updateEntityForTest(
-                    orderDto,
-                    order,
-                    manager,
-                );
-            });
-
-            const result = await recurringOrderScheduleRepo.findOne({
-                where: { id: savedRecurrenceId },
-            });
-            expect(result).toBeNull();
-            expect(order.recurrenceSchedule).toBeNull();
-            expect(order.occurrenceType).toBeNull();
+            const schedule = await scheduleOf(template.id);
+            if (!schedule) throw new Error('schedule not created');
+            scheduleId = schedule.id;
+            expect(schedule.rrule).toContain('FREQ=WEEKLY;INTERVAL=1;BYDAY=MO');
+            expect(schedule.locationId).toEqual(fixtureLocationId);
+            expect(schedule.timezone).toEqual('America/New_York');
         });
 
+        it('updates the schedule in place when it is sent again', async () => {
+            const loaded = await loadForUpdate(template.id);
+            if (!loaded.recurrenceSchedule) throw new Error('no schedule');
+            await orderService.update(
+                template.id,
+                orderToUpdateDto(loaded, {
+                    recurrenceSchedule: recurringOrderScheduleToDto(
+                        loaded.recurrenceSchedule,
+                        { frequency: 'MONTHLY', interval: 2, daysOfWeek: [2] },
+                    ),
+                }),
+            );
+
+            const schedule = await scheduleOf(template.id);
+            expect(schedule?.id).toEqual(scheduleId);
+            if (!schedule) throw new Error('schedule missing');
+            const echoed = recurringOrderScheduleToDto(schedule);
+            expect(echoed.frequency).toEqual('MONTHLY');
+            expect(echoed.interval).toEqual(2);
+            expect(echoed.daysOfWeek).toEqual([2]);
+            expect(
+                await recurringOrderScheduleRepo.count({
+                    where: { order: { id: template.id } },
+                }),
+            ).toEqual(1);
+        });
+
+        it('leaves the schedule unchanged when it is omitted', async () => {
+            const before = await scheduleOf(template.id);
+            await orderService.update(
+                template.id,
+                plainToInstance(UpdateOrderDto, { note: 'schedule omitted' }),
+            );
+
+            const after = await scheduleOf(template.id);
+            expect(after?.id).toEqual(scheduleId);
+            expect(after?.rrule).toEqual(before?.rrule);
+            const row = await orderRepo.findOneOrFail({
+                where: { id: template.id },
+            });
+            expect(row.note).toEqual('schedule omitted');
+            expect(row.occurrenceType).toEqual(OCCURRENCE_TYPES.TEMPLATE);
+        });
+
+        it('removes the schedule with null, which also clears the occurrence type', async () => {
+            await orderService.update(
+                template.id,
+                orderToUpdateDto(await loadForUpdate(template.id), {
+                    recurrenceSchedule: null,
+                }),
+            );
+
+            expect(
+                await recurringOrderScheduleRepo.findOne({
+                    where: { id: scheduleId },
+                }),
+            ).toBeNull();
+            const row = await orderRepo.findOneOrFail({
+                where: { id: template.id },
+            });
+            expect(row.occurrenceType).toBeNull();
+        });
+    });
+
+    describe('recurring order schedule cascade', () => {
         it('should delete an order and also delete the recurring order schedule', async () => {
-            const ros_dto = plainToInstance(
-                NestedCreateRecurringOrderScheduleDto,
-                {
-                    createId: 'r1',
-                    frequency: 'WEEKLY',
-                    interval: 1,
-                    daysOfWeek: [1],
-                    startDate: new Date(),
-                },
-            );
+            const ros_dto = plainToInstance(RecurringOrderScheduleDto, {
+                frequency: 'WEEKLY',
+                interval: 1,
+                daysOfWeek: [1],
+                startDate: new Date(),
+            });
             const createDto = plainToInstance(CreateOrderDto, {
                 recipient: `${P}-cascade-delete-recipient`,
                 fulfillmentDate: new Date(

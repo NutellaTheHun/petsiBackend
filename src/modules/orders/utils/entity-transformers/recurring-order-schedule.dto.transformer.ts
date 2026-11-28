@@ -1,62 +1,36 @@
 import { plainToInstance } from 'class-transformer';
-import { NestedUpdateRecurringOrderScheduleDto } from '../../dto/recurring-order-schedule/nested-update-recurring-order-schedule.dto';
+import { RecurringOrderScheduleDto } from '../../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { RecurringOrderScheduleResponseDto } from '../../dto/recurring-order-schedule/recurring-order-schedule-response.dto';
-import { UpdateRecurringOrderScheduleDto } from '../../dto/recurring-order-schedule/update-recurring-order-schedule.dto';
 import { RecurringOrderSchedule } from '../../entities/recurring-order-schedule.entity';
 import { parseRruleString } from '../rrule.util';
 
-export function recurringOrderScheduleToUpdateDto(
-    recurringOrderSchedule: RecurringOrderSchedule,
-    merge?: Partial<UpdateRecurringOrderScheduleDto>,
-): UpdateRecurringOrderScheduleDto {
+/**
+ * The schedule DTO echoing the stored schedule, with `merge` on top. The
+ * rule's parts come from the rrule; the dates come from their columns, and
+ * the timezone from the rrule (absent when the rule has none), so sending
+ * the echo back rebuilds the same rrule and writes no revision.
+ */
+export function recurringOrderScheduleToDto(
+    schedule: RecurringOrderSchedule,
+    merge?: Partial<RecurringOrderScheduleDto>,
+): RecurringOrderScheduleDto {
     const {
         frequency,
         interval,
         daysOfWeek,
         dayOfMonth,
         monthOfYear,
-        startDate,
-        endDate,
         timezone,
-    } = parseRruleString(recurringOrderSchedule.rrule);
+    } = parseRruleString(schedule.rrule);
 
-    return plainToInstance(UpdateRecurringOrderScheduleDto, {
+    return plainToInstance(RecurringOrderScheduleDto, {
         frequency,
         interval,
         daysOfWeek,
         dayOfMonth,
         monthOfYear,
-        startDate,
-        endDate,
-        timezone,
-        ...merge,
-    });
-}
-
-export function recurringOrderScheduleToNestedUpdateDto(
-    recurringOrderSchedule: RecurringOrderSchedule,
-    merge?: Partial<NestedUpdateRecurringOrderScheduleDto>,
-): NestedUpdateRecurringOrderScheduleDto {
-    const {
-        frequency,
-        interval,
-        daysOfWeek,
-        dayOfMonth,
-        monthOfYear,
-        startDate,
-        endDate,
-        timezone,
-    } = parseRruleString(recurringOrderSchedule.rrule);
-
-    return plainToInstance(NestedUpdateRecurringOrderScheduleDto, {
-        id: recurringOrderSchedule.id,
-        frequency,
-        interval,
-        daysOfWeek,
-        dayOfMonth,
-        monthOfYear,
-        startDate,
-        endDate,
+        startDate: schedule.startDate,
+        endDate: schedule.endDate ?? undefined,
         timezone,
         ...merge,
     });

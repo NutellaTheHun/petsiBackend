@@ -25,8 +25,8 @@ import { OrderCategory } from '../entities/order-category.entity';
 import { Order, OrderEntity } from '../entities/order.entity';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
-import { RecurringOrderScheduleComposer } from '../utils/composers/recurring-order-schedule.composer';
 import { syncOrderMenuItems } from '../utils/order-item-rows';
+import { syncRecurrenceSchedule } from '../utils/recurrence-schedule';
 import {
     isOrderSnapshotV1,
     OrderSnapshotV1,
@@ -62,8 +62,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         repo: Repository<Order>,
         requestContextService: RequestContextService,
         validator: OrderValidator,
-
-        private readonly recurringOrderScheduleComposer: RecurringOrderScheduleComposer,
 
         @Inject(OrderRecurrenceService)
         private readonly orderRecurrenceService: OrderRecurrenceService,
@@ -130,21 +128,14 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             await manager.save(savedResult);
         }
 
-        if (dto.recurrenceSchedule !== undefined) {
-            if (dto.recurrenceSchedule === null) {
-                savedResult.recurrenceSchedule = null;
-            } else {
-                savedResult.recurrenceSchedule =
-                    await this.recurringOrderScheduleComposer.composeNestedEntity(
-                        dto.recurrenceSchedule,
-                        manager,
-                        {
-                            orderId: savedResult.id,
-                            locationId: savedResult.locationId,
-                        },
-                    );
-            }
-
+        // Saved first too: the schedule needs the order's id. null on
+        // create means no schedule, which is already the case.
+        if (dto.recurrenceSchedule) {
+            await syncRecurrenceSchedule(
+                manager,
+                savedResult,
+                dto.recurrenceSchedule,
+            );
             await manager.save(savedResult);
         }
 
@@ -228,31 +219,13 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             );
         }
 
-        if (dto.recurrenceSchedule !== undefined) {
-            if (dto.recurrenceSchedule === null) {
-                const existingSchedule = entity.recurrenceSchedule;
-
-                entity.recurrenceSchedule = null;
-                entity.occurrenceType = null;
-
-                await manager.save(entity);
-
-                if (existingSchedule) {
-                    await manager.remove(existingSchedule);
-                }
-            } else {
-                entity.recurrenceSchedule =
-                    await this.recurringOrderScheduleComposer.composeNestedEntity(
-                        dto.recurrenceSchedule,
-                        manager,
-                        {
-                            orderId: entity.id,
-                            locationId: entity.locationId,
-                        },
-                        entity.recurrenceSchedule,
-                    );
-            }
+        // A single nullable child: an object creates or updates the schedule
+        // in place, null removes it, omitted leaves it alone. Removing the
+        // schedule also makes the order a plain (non-template) order.
+        if (dto.recurrenceSchedule === null) {
+            entity.occurrenceType = null;
         }
+        await syncRecurrenceSchedule(manager, entity, dto.recurrenceSchedule);
 
         await manager.save(entity);
     }

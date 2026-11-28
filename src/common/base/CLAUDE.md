@@ -38,12 +38,13 @@ Each concrete base class in the hierarchy:
 
 ## Parent → child write contract
 
-Migrated parents (so far: inventory item → sizes, inventory count → count items, recipe → ingredients, recipe category → sub-categories, template → template items) write their children with one contract. Unmigrated parents still use the nested create/update DTOs, `createId` and `ComposerBase` (described below) until their stage of the nested-child DTO redesign.
+Migrated parents (so far: inventory item → sizes, inventory count → count items, recipe → ingredients, recipe category → sub-categories, template → template items, menu item → container items, order → order items → container items, order → recurrence schedule) write their children with one contract. Unmigrated parents still use the nested create/update DTOs, `createId` and `ComposerBase` (described below) until their stage of the nested-child DTO redesign.
 
 - **A parent's top-level fields are partial.** A field left out of an update is unchanged.
 - **A child array that's present is the full set.** A row without `id` creates a child, a row with `id` updates that existing child, and existing children missing from the array are deleted. `[]` deletes all of them; an omitted array leaves them alone (the update DTO declares the array `@IsOptional()`).
 - **Rows are full.** Each child has one row DTO: an optional `id` (`@IsOptional() @IsInt() @IsPositive()`) plus every other field required by the usual DTO decorators, so each row validates on its own. A nullable field is still required: `@ValidateIf((_, v) => v !== null)` before its type check (`InventoryItemSizeRowDto.cost`). Swagger shows that one row schema (`type: [RowDto]`, no `oneOf`, no `@Transform`) and the array's description states the full-set rule.
 - **Row errors, at the row's index** (`ValidationErrorMap.forRow(index, row.id)`, see `src/common/validation/CLAUDE.md`): a row `id` on a parent create is `INCONSISTENT_STATE`, and a row `id` that isn't a current child of this parent is `INVALID_REFERENCE`, both on field `id` with the id as log-only context. The validator checks this against the parent's current children (loaded in `resolveIdentity`), not with `enforceNestedOwnership`. Duplicate rows are `helper.enforceNoDuplicateRows` (`indexes`). Removing a child other data depends on is `IN_USE` on the parent's array field with the removed children's db ids.
+- **A single nullable child has no `id`** (an order's `recurrenceSchedule`). An object creates the one child or updates it in place, `null` deletes it, and an omitted field leaves it alone. The parent DTO declares it `@IsOptional() @ValidateNested() @Type(() => ChildDto)` with `nullable: true` in swagger, and its description states the `null` rule. The object is the full child: an omitted optional field is cleared, not kept. Its value errors go on one child entry under the field with neither index nor id (`new ValidationErrorMap()` + `addChild(field, …)`; the logged path is just the field). Updating in place is only allowed for a child nothing references by id. Parent-level effects of a removal (clearing the order's `occurrenceType`) stay in the parent service.
 - **Children are written only through the parent.** The child's service extends `ReadServiceBase` (no validator, detector, builder or composer) and its controller extends `ReadControllerBase` with `cachesReads()` returning `false`. The inverse relation on the child has `orphanedRowAction: 'disable'`.
 
 ### Child sync: `syncChildren` (`child-sync.ts`)
@@ -57,6 +58,14 @@ Migrated parents (so far: inventory item → sizes, inventory count → count it
 - An incoming `id` that isn't in `current` throws (a validator gap, not a user error).
 - On create, save the new parent before syncing: building children against an unsaved parent that also lists them in its relation makes TypeORM issue an empty `UPDATE` (see `InventoryItemService.createEntity`).
 - A child entity with class-field initializers on its relations (`rel: X | null = null`) must have those relations loaded in `getUpdateDiffRelations()`; otherwise the parent's cascade save writes the defaults over the stored FKs, even when the child array was omitted.
+
+### Single child sync: `syncSingleChild` (`single-child-sync.ts`)
+
+`syncSingleChild(manager, { childClass, parent, relation, current, value, create, update })` applies a single nullable child to a one-to-one relation inside the caller's transaction:
+
+- `value` `undefined` returns `current` and touches nothing; `null` deletes `current` by id right away and sets `parent[relation] = null`; an object calls `update(current, value)` in place, or `create(value)` when there is no current child.
+- `current` comes from the tree the update loaded; the helper loads nothing. `create`/`update` must not save: the caller's `manager.save(parent)` persists through `cascade: true`.
+- On create, save the parent first so `create` can reference its id. See `syncRecurrenceSchedule` (`src/modules/orders/utils/recurrence-schedule.ts`).
 
 ## Enforced Patterns
 

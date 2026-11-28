@@ -18,6 +18,7 @@ import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
+import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
@@ -218,6 +219,39 @@ describe('order validator', () => {
 
         const errors = await validator.validateDto(dto, 'root');
         expect(errors).toBeNull();
+    });
+
+    it('fail validate create: a recurrence schedule value error is reported under recurrenceSchedule', async () => {
+        const singleMenuItem = singleItems[0];
+        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+            recipient: 'John Doe',
+            fulfillmentDate: new Date(),
+            fulfillmentType: 'pickup',
+            categoryId: categories[0].id,
+            occurrenceType: 'TEMPLATE',
+            orderedItems: [
+                plainToInstance(OrderMenuItemRowDto, {
+                    menuItemId: singleMenuItem.id,
+                    sizeId: singleMenuItem.sizes[0].id,
+                    quantity: 1,
+                }),
+            ],
+            recurrenceSchedule: plainToInstance(RecurringOrderScheduleDto, {
+                frequency: 'WEEKLY',
+                interval: 0,
+                startDate: new Date(),
+            }),
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'recurrenceSchedule' }],
+            createValidationErrorPayload('OUT_OF_RANGE', undefined, [
+                'interval',
+            ]),
+        );
     });
 
     it('fail validate create: order for delivery must have a delivery address', async () => {

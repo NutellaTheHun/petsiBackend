@@ -1,13 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
     IsArray,
     IsDate,
-    IsDateString,
     IsIn,
+    IsInt,
     IsNotEmpty,
-    IsNumber,
     IsOptional,
-    IsPositive,
     IsString,
 } from 'class-validator';
 import {
@@ -15,16 +14,17 @@ import {
     RECURRENCE_TIMEZONES,
 } from '../../utils/recurrence-options';
 
-export class CreateRecurringOrderScheduleDto {
-    @ApiProperty({
-        description: 'The id of the order that this schedule is for',
-        example: 1,
-    })
-    @IsNumber()
-    @IsNotEmpty()
-    @IsPositive()
-    readonly orderId: number;
+export const RECURRENCE_SCHEDULE_DESCRIPTION =
+    'The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type), and leaving it out keeps the schedule unchanged.';
 
+/**
+ * An order's recurrence schedule, as the order's `recurrenceSchedule` field.
+ * A single nullable child: no `id`. An object creates or updates the one
+ * schedule, `null` removes it, `undefined` leaves it alone. The object is the
+ * full schedule: an omitted optional field is absent from the rule. The
+ * schedule takes its order's location.
+ */
+export class RecurringOrderScheduleDto {
     @ApiProperty({
         enum: RECURRENCE_FREQUENCIES,
         description: 'The frequency of the schedule',
@@ -38,41 +38,41 @@ export class CreateRecurringOrderScheduleDto {
     @ApiProperty({
         description: 'The interval of the schedule',
         example: 1,
-        nullable: true,
+        required: false,
     })
-    @IsNumber()
     @IsOptional()
-    readonly interval?: number | null;
+    @IsInt()
+    readonly interval?: number;
 
     @ApiProperty({
         description:
             'The days of the week that the schedule is active, values between 0-6',
         example: [0, 1, 2, 3, 4],
-        nullable: true,
+        required: false,
     })
-    @IsArray()
     @IsOptional()
-    @IsNumber({}, { each: true })
-    readonly daysOfWeek?: number[] | null;
+    @IsArray()
+    @IsInt({ each: true })
+    readonly daysOfWeek?: number[];
 
     @ApiProperty({
         description:
             'The day of the month that the schedule is active, values between 1-31',
         example: 1,
-        nullable: true,
+        required: false,
     })
-    @IsNumber()
     @IsOptional()
+    @IsInt()
     readonly dayOfMonth?: number;
 
     @ApiProperty({
         description:
             'The month of the year that the schedule is active, values between 1-12',
         example: 1,
-        nullable: true,
+        required: false,
     })
-    @IsNumber()
     @IsOptional()
+    @IsInt()
     readonly monthOfYear?: number;
 
     @ApiProperty({
@@ -80,20 +80,19 @@ export class CreateRecurringOrderScheduleDto {
             'The start date of the schedule, maps to DTSTART in the rrule string',
         example: '2026-03-17T15:58:22.212Z',
     })
+    @Type(() => Date)
     @IsDate()
-    @IsNotEmpty()
-    @IsDateString()
     readonly startDate: Date;
 
     @ApiProperty({
         description:
             'The end date of the schedule, maps to UNTIL in the rrule string',
         example: '2026-03-17T15:58:22.212Z',
-        nullable: true,
+        required: false,
     })
-    @IsDate()
     @IsOptional()
-    @IsDateString()
+    @Type(() => Date)
+    @IsDate()
     readonly endDate?: Date;
 
     @ApiProperty({
@@ -101,26 +100,10 @@ export class CreateRecurringOrderScheduleDto {
         description:
             'The timezone of the schedule, maps to TZID in the rrule string, defaults to America/New_York',
         example: 'America/New_York',
-        nullable: true,
+        required: false,
     })
-    @IsString()
     @IsOptional()
     @IsString()
     @IsIn(RECURRENCE_TIMEZONES)
     readonly timezone?: string;
-
-    /**
-     * Stamped from the parent Order's own locationId (see
-     * resolveCreateDto in RecurringOrderScheduleComposer) — never supplied
-     * by a client and never independently re-derived from request context.
-     */
-    @ApiProperty({
-        description:
-            "The parent Order's locationId. Populated internally, not client-supplied.",
-        example: 1,
-    })
-    @IsNumber()
-    @IsNotEmpty()
-    @IsPositive()
-    readonly locationId: number;
 }

@@ -14,7 +14,7 @@ import { OrderContainerItemRowDto } from '../dto/order-container-item/order-cont
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
+import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { Order } from '../entities/order.entity';
 import { OCCURRENCE_STATES, OCCURRENCE_TYPES } from '../utils/occurence-types';
@@ -204,16 +204,12 @@ describe('OrderRecurrenceService', () => {
         past.setDate(past.getDate() - 10);
         const daysOfWeek = [past.getDay()];
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate: past,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate: past,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-weekly-past`,
@@ -267,16 +263,12 @@ describe('OrderRecurrenceService', () => {
         future.setDate(future.getDate() + 7);
         const daysOfWeek = [future.getDay()];
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate: future,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate: future,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-weekly-future`,
@@ -322,16 +314,12 @@ describe('OrderRecurrenceService', () => {
         startDate.setDate(1);
         startDate.setHours(12, 0, 0, 0);
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'MONTHLY',
-                interval: 1,
-                dayOfMonth: 1,
-                startDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'MONTHLY',
+            interval: 1,
+            dayOfMonth: 1,
+            startDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-monthly-past`,
@@ -382,16 +370,12 @@ describe('OrderRecurrenceService', () => {
         startDate.setMonth(startDate.getMonth() + 1);
         startDate.setDate(28);
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'MONTHLY',
-                interval: 1,
-                dayOfMonth: 28,
-                startDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'MONTHLY',
+            interval: 1,
+            dayOfMonth: 28,
+            startDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-monthly-future`,
@@ -439,16 +423,12 @@ describe('OrderRecurrenceService', () => {
         const startDate = new Date(Date.UTC(2026, 5, 10, 12, 0, 0));
         const daysOfWeek = [startDate.getUTCDay()];
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-clone-template`,
@@ -544,16 +524,12 @@ describe('OrderRecurrenceService', () => {
         startDate.setHours(12, 0, 0, 0);
         const daysOfWeek = [startDate.getDay()];
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-ensure-generated`,
@@ -625,16 +601,12 @@ describe('OrderRecurrenceService', () => {
         startDate.setHours(12, 0, 0, 0);
         const daysOfWeek = [startDate.getDay()];
 
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-generate-cron-path`,
@@ -710,16 +682,12 @@ describe('OrderRecurrenceService', () => {
         const startDate = new Date();
         startDate.setHours(12, 0, 0, 0);
         const daysOfWeek = [startDate.getDay()];
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-remove-future`,
@@ -804,16 +772,12 @@ describe('OrderRecurrenceService', () => {
         const fulfillmentDate = new Date();
         fulfillmentDate.setHours(12, 0, 0, 0);
         const daysOfWeek = [fulfillmentDate.getDay()];
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate: fulfillmentDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate: fulfillmentDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-on-create-materialize`,
@@ -885,16 +849,12 @@ describe('OrderRecurrenceService', () => {
         const fulfillmentDate = new Date();
         fulfillmentDate.setHours(12, 0, 0, 0);
         const daysOfWeek = [fulfillmentDate.getDay()];
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate: fulfillmentDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate: fulfillmentDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-no-items-template`,
@@ -955,16 +915,12 @@ describe('OrderRecurrenceService', () => {
         const fulfillmentDate = new Date();
         fulfillmentDate.setHours(12, 0, 0, 0);
         const daysOfWeek = [fulfillmentDate.getDay()];
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate: fulfillmentDate,
-            },
-        );
+        const recurrenceCreateDto = plainToInstance(RecurringOrderScheduleDto, {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek,
+            startDate: fulfillmentDate,
+        });
 
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-update-regen-test`,

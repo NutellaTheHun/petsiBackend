@@ -6,20 +6,7 @@ import {
     OneToOne,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
-import { CreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/create-recurring-order-schedule.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
-import { NestedUpdateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-update-recurring-order-schedule.dto';
-import { UpdateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/update-recurring-order-schedule.dto';
 import { Order } from './order.entity';
-
-export type RecurringOrderScheduleEntity = NestedEntityBase<
-    RecurringOrderSchedule,
-    CreateRecurringOrderScheduleDto,
-    UpdateRecurringOrderScheduleDto,
-    NestedCreateRecurringOrderScheduleDto,
-    NestedUpdateRecurringOrderScheduleDto
->;
 
 @Entity()
 export class RecurringOrderSchedule {
