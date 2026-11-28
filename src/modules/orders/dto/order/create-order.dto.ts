@@ -21,7 +21,10 @@ import { FULFILLMENT_TYPES } from '../../utils/fulfillment-types';
 import { ORDER_STATUSES } from '../../utils/order-statuses';
 import { EntityId } from '../../../../common/types';
 import { OrderCategory } from '../../entities/order-category.entity';
-import { NestedCreateOrderMenuItemDto } from '../order-menu-item/nested-create-order-menu-item.dto';
+import {
+    ORDERED_ITEMS_DESCRIPTION,
+    OrderMenuItemRowDto,
+} from '../order-menu-item/order-menu-item-row.dto';
 import { NestedCreateRecurringOrderScheduleDto } from '../recurring-order-schedule/nested-create-recurring-order-schedule.dto';
 
 export class CreateOrderDto {
@@ -151,26 +154,23 @@ export class CreateOrderDto {
     readonly locationId: number;
 
     @ApiProperty({
-        description: 'An array of CreateOrderMenuItemDtos.',
-        type: [NestedCreateOrderMenuItemDto],
+        description: `${ORDERED_ITEMS_DESCRIPTION} On create every row is new (no \`id\`).`,
+        type: () => [OrderMenuItemRowDto],
         example: [
             {
-                createId: 'c1',
                 menuItemId: 10,
                 sizeId: 2,
-                quantity: 3,
+                quantity: 1,
                 containerOrderMenuItems: [
                     {
-                        createId: 'c1',
-                        menuItemId: 2,
-                        sizeId: 3,
+                        containedMenuItemId: 2,
+                        containedItemSizeId: 3,
                         quantity: 4,
                     },
                     {
-                        createId: 'c1',
-                        menuItemId: 5,
-                        sizeId: 6,
-                        quantity: 7,
+                        containedMenuItemId: 5,
+                        containedItemSizeId: 3,
+                        quantity: 2,
                     },
                 ],
             },
@@ -179,8 +179,8 @@ export class CreateOrderDto {
     @IsArray()
     @IsNotEmpty()
     @ValidateNested({ each: true })
-    @Type(() => NestedCreateOrderMenuItemDto)
-    readonly orderedItems: NestedCreateOrderMenuItemDto[];
+    @Type(() => OrderMenuItemRowDto)
+    readonly orderedItems: OrderMenuItemRowDto[];
 
     @ApiProperty({
         example: 1,

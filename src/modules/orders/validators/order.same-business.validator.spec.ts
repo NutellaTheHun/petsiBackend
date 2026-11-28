@@ -16,17 +16,11 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
-import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
-import { CreateOrderMenuItemDto } from '../dto/order-menu-item/create-order-menu-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
+import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
-import { OrderMenuItem } from '../entities/order-menu-item.entity';
-import { Order } from '../entities/order.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderContainerItemValidator } from './order-container-item.validator';
-import { OrderMenuItemValidator } from './order-menu-item.validator';
 import { OrderValidator } from './order.validator';
 
 const P = `t${Date.now()}`;
@@ -50,8 +44,6 @@ describe('order same-business edges', () => {
     let testCtx: DatabaseTestContext;
 
     let orderValidator: OrderValidator;
-    let orderItemValidator: OrderMenuItemValidator;
-    let containerItemValidator: OrderContainerItemValidator;
 
     let businessRepo: Repository<Business>;
     let locationRepo: Repository<Location>;
@@ -59,8 +51,6 @@ describe('order same-business edges', () => {
     let sizeRepo: Repository<MenuItemSize>;
     let menuItemRepo: Repository<MenuItem>;
     let lineRepo: Repository<MenuItemContainerItem>;
-    let orderRepo: Repository<Order>;
-    let orderItemRepo: Repository<OrderMenuItem>;
 
     let cakeShop: Business;
     let petsi: Business;
@@ -112,7 +102,7 @@ describe('order same-business edges', () => {
     /** A Cake Shop location order; `items` replaces the default Cake Shop line. */
     const orderDto = (
         overrides: Partial<CreateOrderDto> = {},
-        items: NestedCreateOrderMenuItemDto[] = [singleLine(cake)],
+        items: OrderMenuItemRowDto[] = [singleLine(cake)],
     ) =>
         plainToInstance(CreateOrderDto, {
             recipient: `${P}-recipient`,
@@ -124,9 +114,8 @@ describe('order same-business edges', () => {
             ...overrides,
         });
 
-    const singleLine = (f: CatalogFixture, createId = 'c1') =>
-        plainToInstance(NestedCreateOrderMenuItemDto, {
-            createId,
+    const singleLine = (f: CatalogFixture) =>
+        plainToInstance(OrderMenuItemRowDto, {
             menuItemId: f.single.id,
             sizeId: f.size.id,
             quantity: 1,
@@ -134,14 +123,12 @@ describe('order same-business edges', () => {
 
     /** A Cake Shop container line holding `contained`'s single item. */
     const containerLine = (contained: CatalogFixture) =>
-        plainToInstance(NestedCreateOrderMenuItemDto, {
-            createId: 'c2',
+        plainToInstance(OrderMenuItemRowDto, {
             menuItemId: cake.container.id,
             sizeId: cake.size.id,
             quantity: 1,
             containerOrderMenuItems: [
-                plainToInstance(NestedCreateOrderContainerItemDto, {
-                    createId: 'cc1',
+                plainToInstance(OrderContainerItemRowDto, {
                     containedMenuItemId: contained.single.id,
                     containedItemSizeId: contained.size.id,
                     quantity: 2,
@@ -152,8 +139,6 @@ describe('order same-business edges', () => {
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
         orderValidator = module.get(OrderValidator);
-        orderItemValidator = module.get(OrderMenuItemValidator);
-        containerItemValidator = module.get(OrderContainerItemValidator);
 
         businessRepo = module.get(getRepositoryToken(Business));
         locationRepo = module.get(getRepositoryToken(Location));
@@ -161,8 +146,6 @@ describe('order same-business edges', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         lineRepo = module.get(getRepositoryToken(MenuItemContainerItem));
-        orderRepo = module.get(getRepositoryToken(Order));
-        orderItemRepo = module.get(getRepositoryToken(OrderMenuItem));
 
         cakeShop = await seedBusiness(businessRepo, P, 'cake-shop');
         petsi = await seedBusiness(businessRepo, P, 'petsi');
@@ -192,35 +175,6 @@ describe('order same-business edges', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    /** A stored Cake Shop order with one single line, for standalone checks. */
-    async function seedCakeOrder(): Promise<{
-        order: Order;
-        line: OrderMenuItem;
-    }> {
-        const order = await orderRepo.save({
-            recipient: `${P}-stored`,
-            fulfillmentDate: new Date(),
-            fulfillmentType: 'pickup',
-            isFrozen: false,
-            locationId: cakeLocation.id,
-            category: cake.category,
-        } as Order);
-        testCtx.addCleanupFunction(async () => {
-            await orderRepo.delete(order.id);
-        });
-        const line = await orderItemRepo.save({
-            parentOrder: order,
-            menuItem: cake.container,
-            size: cake.size,
-            quantity: 1,
-            locationId: cakeLocation.id,
-        } as OrderMenuItem);
-        testCtx.addCleanupFunction(async () => {
-            await orderItemRepo.delete(line.id);
-        });
-        return { order, line };
-    }
-
     it('accepts a Cake Shop order with only Cake Shop references', async () => {
         const dto = orderDto({}, [singleLine(cake), containerLine(cake)]);
         const errors = await orderValidator.validateDto(dto, 'root');
@@ -244,7 +198,7 @@ describe('order same-business edges', () => {
         const dto = orderDto({}, [singleLine(foreign)]);
         const errors = await orderValidator.validateDto(dto, 'root');
         expectValidationErrorSize(errors, 2);
-        const path = [{ prop: 'orderedItems', id: 'c1' }];
+        const path = [{ prop: 'orderedItems', index: 0 }];
         expectValidationErrorPayload(
             errors,
             path,
@@ -265,8 +219,8 @@ describe('order same-business edges', () => {
         const dto = orderDto({}, [containerLine(foreign)]);
         const errors = await orderValidator.validateDto(dto, 'root');
         const path = [
-            { prop: 'orderedItems', id: 'c2' },
-            { prop: 'containerOrderMenuItems', id: 'cc1' },
+            { prop: 'orderedItems', index: 0 },
+            { prop: 'containerOrderMenuItems', index: 0 },
         ];
         expectValidationErrorPayload(
             errors,
@@ -278,58 +232,6 @@ describe('order same-business edges', () => {
         expectValidationErrorPayload(
             errors,
             path,
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                'containedItemSize',
-            ]),
-        );
-    });
-
-    it('order item → menu item (standalone create): compares against the parent order location', async () => {
-        const { order } = await seedCakeOrder();
-        const dto = plainToInstance(CreateOrderMenuItemDto, {
-            parentOrderId: order.id,
-            menuItemId: foreign.single.id,
-            sizeId: foreign.size.id,
-            quantity: 1,
-        });
-        const errors = await orderItemValidator.validateDto(dto, 'root');
-        expectValidationErrorSize(errors, 2);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                'menuItem',
-            ]),
-        );
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                'size',
-            ]),
-        );
-    });
-
-    it('order container item → menu item (standalone create): compares against the parent line location', async () => {
-        const { line } = await seedCakeOrder();
-        const dto = plainToInstance(CreateOrderContainerItemDto, {
-            parentOrderMenuItemId: line.id,
-            containedMenuItemId: foreign.single.id,
-            containedItemSizeId: foreign.size.id,
-            quantity: 2,
-        });
-        const errors = await containerItemValidator.validateDto(dto, 'root');
-        expectValidationErrorSize(errors, 2);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                'containedMenuItem',
-            ]),
-        );
-        expectValidationErrorPayload(
-            errors,
-            [],
             createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                 'containedItemSize',
             ]),

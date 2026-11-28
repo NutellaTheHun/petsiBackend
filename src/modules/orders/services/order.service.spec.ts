@@ -10,16 +10,19 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { NestedUpdateOrderMenuItemDto } from '../dto/order-menu-item/nested-update-order-menu-item.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
+import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { Order } from '../entities/order.entity';
 import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
+import {
+    orderContainerItemToRowDto,
+    orderMenuItemToRowDto,
+} from '../utils/entity-transformers/order-menu-item.dto.transformer';
 import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
 import {
     recurringOrderScheduleToNestedUpdateDto,
@@ -29,6 +32,7 @@ import { OCCURRENCE_STATES, OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderTestingUtil } from '../utils/order-testing.util';
+import { OrderWriteHooks } from './order-write-hooks.service';
 import { OrderService } from './order.service';
 
 class TestableOrderService extends OrderService {
@@ -59,6 +63,8 @@ describe('order service', () => {
     let orderRepo: Repository<Order>;
     let categoryRepo: Repository<OrderCategory>;
     let orderMenuItemRepo: Repository<OrderMenuItem>;
+    let orderContainerItemRepo: Repository<OrderContainerItem>;
+    let writeHooks: OrderWriteHooks;
     let menuItemRepo: Repository<MenuItem>;
     let menuItemContainerItemRepo: Repository<MenuItemContainerItem>;
     let menuItemCategoryRepo: Repository<MenuItemCategory>;
@@ -99,6 +105,10 @@ describe('order service', () => {
         orderRepo = module.get(getRepositoryToken(Order));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         orderMenuItemRepo = module.get(getRepositoryToken(OrderMenuItem));
+        orderContainerItemRepo = module.get(
+            getRepositoryToken(OrderContainerItem),
+        );
+        writeHooks = module.get(OrderWriteHooks);
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         menuItemContainerItemRepo = module.get(
             getRepositoryToken(MenuItemContainerItem),
@@ -148,103 +158,75 @@ describe('order service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    // test createEntity() with NestedCreateOrderMenuItemDto
-    it('should create order with NestedCreateOrderMenuItemDto', async () => {
-        const category = categories[0];
-        const menuItem = singleItems[0];
+    /** A new item row (no id) for a single, at its first size. */
+    const singleRow = (item: MenuItem, quantity = 1) =>
+        plainToInstance(OrderMenuItemRowDto, {
+            menuItemId: item.id,
+            sizeId: item.sizes[0].id,
+            quantity,
+        });
 
+    /** The menu container lines of a container at one of its sizes. */
+    const linesFor = (container: MenuItem, sizeId: number) =>
+        containerLines.filter(
+            (l) =>
+                l.parentMenuItem.id === container.id &&
+                l.parentItemSize.id === sizeId,
+        );
+
+    const itemsOf = (orderId: number) =>
+        orderMenuItemRepo.find({
+            where: { parentOrder: { id: orderId } },
+            relations: ['menuItem', 'size'],
+            order: { id: 'ASC' },
+        });
+
+    const containedOf = (itemId: number) =>
+        orderContainerItemRepo.find({
+            where: { parentOrderMenuItem: { id: itemId } },
+            order: { id: 'ASC' },
+        });
+
+    const loadForUpdate = (id: number) =>
+        orderRepo.findOneOrFail({
+            where: { id },
+            relations: [
+                'category',
+                'orderedItems',
+                'orderedItems.menuItem',
+                'orderedItems.size',
+                'orderedItems.containerOrderMenuItems',
+                'orderedItems.containerOrderMenuItems.containedMenuItem',
+                'orderedItems.containerOrderMenuItems.containedItemSize',
+                'recurrenceSchedule',
+            ],
+        });
+
+    it('should create order with item rows', async () => {
+        const menuItem = singleItems[0];
         const dto = plainToInstance(CreateOrderDto, {
             recipient: `${P}-created-recipient`,
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
-            categoryId: category.id,
+            categoryId: categories[0].id,
             locationId: fixtureLocationId,
-            orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
-                    menuItemId: menuItem.id,
-                    sizeId: menuItem.sizes[0].id,
-                    quantity: 2,
-                }),
-            ],
+            orderedItems: [singleRow(menuItem, 2)],
         });
 
         await dataSource.transaction(async (manager) => {
             const result = await orderService.createEntityForTest(dto, manager);
-            expect(result).not.toBeNull();
-            expect(result?.id).toBeDefined();
+            testCtx.addCleanupFunction(async () => {
+                await orderRepo.delete(result.id);
+            });
+            expect(result.id).toBeDefined();
             expect(result.recipient).toEqual(dto.recipient);
-            expect(result.orderedItems).toBeDefined();
-            expect(Array.isArray(result.orderedItems)).toBe(true);
-            testCtx.addCleanupFunction(async () => {
-                await orderRepo.delete(result.id);
-            });
+            expect(result.orderedItems.map((i) => i.quantity)).toEqual([2]);
         });
     });
 
-    // test createEntity() with NestedCreateOrderMenuItemDto with NestedCreateOrderContainerItemDtos
-    it('should create order with NestedCreateOrderMenuItemDto with NestedCreateOrderContainerItemDtos', async () => {
-        const category = categories[0];
-        const container = fixedContainerItems[0];
-        const line = containerLines.find(
-            (l) => l.parentMenuItem.id === container.id,
-        );
-        if (!line) throw new Error('container line not found');
-
-        const dto = plainToInstance(CreateOrderDto, {
-            recipient: `${P}-container-recipient`,
-            fulfillmentDate: new Date('2026-02-02'),
-            fulfillmentType: 'delivery',
-            deliveryAddress: `${P}-address`,
-            phoneNumber: `${P}-phone`,
-            categoryId: category.id,
-            locationId: fixtureLocationId,
-            orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o2',
-                    menuItemId: container.id,
-                    sizeId: line.parentItemSize.id,
-                    quantity: 1,
-                    containerOrderMenuItems: [
-                        plainToInstance(NestedCreateOrderContainerItemDto, {
-                            createId: 'c1',
-                            containedMenuItemId: line.containedMenuItem.id,
-                            containedItemSizeId: line.containedItemSize.id,
-                            quantity: 4,
-                        }),
-                    ],
-                }),
-            ],
-        });
-
-        await dataSource.transaction(async (manager) => {
-            const result = await orderService.createEntityForTest(dto, manager);
-            expect(result).not.toBeNull();
-            expect(result?.id).toBeDefined();
-            const oi = result.orderedItems?.[0];
-            expect(oi?.containerOrderMenuItems).toBeDefined();
-            expect(Array.isArray(oi?.containerOrderMenuItems)).toBe(true);
-            expect(oi?.containerOrderMenuItems?.length ?? 0).toBeGreaterThan(0);
-            testCtx.addCleanupFunction(async () => {
-                await orderRepo.delete(result.id);
-            });
-        });
-    });
-
-    // test updateEntity()
     it('should update order', async () => {
         const newRecipient = `${P}-updated-recipient`;
-        const toUpdate = await orderRepo.findOneOrFail({
-            where: { id: orders[0].id },
-            relations: [
-                'orderedItems',
-                'category',
-                'orderedItems.menuItem',
-                'orderedItems.containerOrderMenuItems',
-                'orderedItems.containerOrderMenuItems.containedMenuItem',
-                'orderedItems.containerOrderMenuItems.containedItemSize',
-            ],
-        });
+        const toUpdate = await loadForUpdate(orders[0].id);
 
         const dto = orderToUpdateDto(toUpdate, { recipient: newRecipient });
 
@@ -258,201 +240,285 @@ describe('order service', () => {
         expect(result.recipient).toEqual(newRecipient);
     });
 
-    // test updateEntity() with NestedUpdateOrderMenuItemDto and NestedCreateOrderMenuItemDto
-    it('should update order with NestedUpdateOrderMenuItemDto and NestedCreateOrderMenuItemDto', async () => {
-        const order = await orderRepo.findOneOrFail({
-            where: { id: orders[1].id },
-            relations: [
-                'orderedItems',
-                'orderedItems.menuItem',
-                'orderedItems.size',
-                'orderedItems.containerOrderMenuItems',
-                'orderedItems.containerOrderMenuItems.containedMenuItem',
-                'orderedItems.containerOrderMenuItems.containedItemSize',
-            ],
-        });
+    describe('ordered items lifecycle (items and contained items are full sets)', () => {
+        const container = () => fixedContainerItems[0];
+        const containerSizeId = () => container().sizes[0].id;
+        let order: Order;
+        /** Item ids as created, in the create request's order. */
+        let singleId: number;
+        let containerItemId: number;
+        let containedIds: number[];
 
-        const menuItem = singleItems[2];
-
-        const dto = orderToUpdateDto(order, {
-            orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'c1',
-                    menuItemId: menuItem.id,
-                    sizeId: menuItem.sizes[0].id,
-                    quantity: 1,
+        it('creates the order with items and contained items, returned in incoming order', async () => {
+            const [lineA, lineB] = linesFor(container(), containerSizeId());
+            order = await orderService.create(
+                plainToInstance(CreateOrderDto, {
+                    recipient: `${P}-items-lifecycle`,
+                    fulfillmentDate: new Date('2026-02-01'),
+                    fulfillmentType: 'pickup',
+                    categoryId: categories[0].id,
+                    locationId: fixtureLocationId,
+                    orderedItems: [
+                        plainToInstance(OrderMenuItemRowDto, {
+                            menuItemId: container().id,
+                            sizeId: containerSizeId(),
+                            quantity: 1,
+                            containerOrderMenuItems: [lineB, lineA].map(
+                                (l, i) => ({
+                                    containedMenuItemId: l.containedMenuItem.id,
+                                    containedItemSizeId: l.containedItemSize.id,
+                                    quantity: i + 2,
+                                }),
+                            ),
+                        }),
+                        singleRow(singleItems[2], 3),
+                    ],
                 }),
-            ],
-        });
-
-        const lineList = [...(dto.orderedItems ?? [])];
-        const itemToUpdate = lineList.pop();
-        if (!itemToUpdate) throw new Error('item to update not found');
-        if ('createId' in itemToUpdate) {
-            throw new Error('must have id for new update order');
-        }
-
-        const newQuantity = 100;
-        const newItemUpdate = plainToInstance(NestedUpdateOrderMenuItemDto, {
-            id: itemToUpdate.id,
-            menuItemId: itemToUpdate.menuItemId,
-            sizeId: itemToUpdate.sizeId,
-            quantity: newQuantity,
-        });
-
-        lineList.push(newItemUpdate);
-
-        await dataSource.transaction(async (manager) => {
-            await orderService.updateEntityForTest(
-                { ...dto, orderedItems: lineList },
-                order,
-                manager,
             );
-        });
-
-        const reloaded = await orderRepo.findOneOrFail({
-            where: { id: order.id },
-            relations: ['orderedItems'],
-        });
-        expect(reloaded.orderedItems.length).toBeGreaterThanOrEqual(2);
-        const updated = reloaded.orderedItems.find(
-            (x) => x.id === itemToUpdate.id,
-        );
-        expect(updated?.quantity).toEqual(newQuantity);
-    });
-
-    it('update removes ordered items left out of orderedItems', async () => {
-        const [kept, dropped] = singleItems;
-        const created = await orderService.create(
-            plainToInstance(CreateOrderDto, {
-                recipient: `${P}-remove-line`,
-                fulfillmentDate: new Date('2026-02-01'),
-                fulfillmentType: 'pickup',
-                categoryId: categories[0].id,
-                locationId: fixtureLocationId,
-                orderedItems: [kept, dropped].map((item, i) =>
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: `r${i}`,
-                        menuItemId: item.id,
-                        sizeId: item.sizes[0].id,
-                        quantity: 1,
-                    }),
+            expect(order.orderedItems.map((i) => i.menuItem.id)).toEqual([
+                container().id,
+                singleItems[2].id,
+            ]);
+            [containerItemId, singleId] = order.orderedItems.map((i) => i.id);
+            const contained = order.orderedItems[0].containerOrderMenuItems;
+            expect(contained?.map((c) => c.quantity)).toEqual([2, 3]);
+            containedIds = (contained ?? []).map((c) => c.id);
+            expect(
+                (await containedOf(containerItemId)).map((c) => c.id).sort(),
+            ).toEqual([...containedIds].sort());
+            expect(
+                (await itemsOf(order.id)).every(
+                    (i) => i.locationId === fixtureLocationId,
                 ),
-            }),
-        );
-        testCtx.addCleanupFunction(async () => {
-            await orderRepo.delete(created.id);
+            ).toBe(true);
         });
-        const order = await orderRepo.findOneOrFail({
-            where: { id: created.id },
-            relations: ['orderedItems', 'orderedItems.menuItem'],
-        });
-        const keptLine = order.orderedItems.find(
-            (line) => line.menuItem.id === kept.id,
-        )!;
 
-        await orderService.update(
-            created.id,
-            plainToInstance(UpdateOrderDto, {
-                orderedItems: [
-                    {
-                        id: keptLine.id,
-                        menuItemId: kept.id,
-                        sizeId: kept.sizes[0].id,
-                        quantity: 1,
-                    },
-                ],
-            }),
-        );
+        it('updates, creates and deletes items and contained items in one save', async () => {
+            const [keptContained, droppedContained] = containedIds;
+            const current = await loadForUpdate(order.id);
+            const containerItem = current.orderedItems.find(
+                (i) => i.id === containerItemId,
+            )!;
+            const dropped = containerItem.containerOrderMenuItems!.find(
+                (c) => c.id === droppedContained,
+            )!;
 
-        const remaining = await orderMenuItemRepo.find({
-            where: { parentOrder: { id: created.id } },
+            await orderService.update(
+                order.id,
+                plainToInstance(UpdateOrderDto, {
+                    orderedItems: [
+                        // new item first: the array order is the response order
+                        singleRow(singleItems[3], 4),
+                        {
+                            id: containerItemId,
+                            menuItemId: container().id,
+                            sizeId: containerSizeId(),
+                            quantity: 2,
+                            containerOrderMenuItems: [
+                                {
+                                    ...orderContainerItemToRowDto(
+                                        containerItem.containerOrderMenuItems!.find(
+                                            (c) => c.id === keptContained,
+                                        )!,
+                                    ),
+                                    quantity: 7,
+                                },
+                                // a new row for the dropped one's item and size
+                                {
+                                    containedMenuItemId:
+                                        dropped.containedMenuItem.id,
+                                    containedItemSizeId:
+                                        dropped.containedItemSize.id,
+                                    quantity: 1,
+                                },
+                            ],
+                        },
+                    ],
+                }),
+            );
+
+            const items = await itemsOf(order.id);
+            expect(items.map((i) => i.id)).not.toContain(singleId);
+            expect(items).toHaveLength(2);
+            expect(items.find((i) => i.id === containerItemId)?.quantity).toBe(
+                2,
+            );
+            const added = items.find((i) => i.id !== containerItemId);
+            expect(added?.menuItem.id).toBe(singleItems[3].id);
+            expect(added?.locationId).toBe(fixtureLocationId);
+
+            const contained = await containedOf(containerItemId);
+            expect(contained).toHaveLength(2);
+            expect(
+                contained.find((c) => c.id === keptContained)?.quantity,
+            ).toBe(7);
+            expect(contained.map((c) => c.id)).not.toContain(droppedContained);
+            const newContained = contained.find((c) => c.id !== keptContained);
+            expect(newContained?.containedMenuItem.id).toBe(
+                dropped.containedMenuItem.id,
+            );
+            expect(newContained?.locationId).toBe(fixtureLocationId);
         });
-        expect(remaining.map((line) => line.id)).toEqual([keptLine.id]);
+
+        it("leaves the items untouched when the array is omitted, and an item's contained items when its array is omitted", async () => {
+            const itemsBefore = await itemsOf(order.id);
+            const containedBefore = await containedOf(containerItemId);
+
+            await orderService.update(
+                order.id,
+                plainToInstance(UpdateOrderDto, { note: `${P}-noted` }),
+            );
+            expect(await itemsOf(order.id)).toEqual(itemsBefore);
+
+            const current = await loadForUpdate(order.id);
+            await orderService.update(
+                order.id,
+                plainToInstance(UpdateOrderDto, {
+                    orderedItems: current.orderedItems.map((i) =>
+                        orderMenuItemToRowDto(i, {
+                            containerOrderMenuItems: undefined,
+                        }),
+                    ),
+                }),
+            );
+            expect(await containedOf(containerItemId)).toEqual(containedBefore);
+        });
+
+        it('deletes every item, with its contained items, for []', async () => {
+            await orderService.update(
+                order.id,
+                plainToInstance(UpdateOrderDto, { orderedItems: [] }),
+            );
+            expect(await itemsOf(order.id)).toHaveLength(0);
+            expect(await containedOf(containerItemId)).toHaveLength(0);
+        });
+
+        it('should remove the order', async () => {
+            await orderService.remove(order.id);
+            await expect(orderService.findOne(order.id)).rejects.toThrow(
+                NotFoundException,
+            );
+        });
     });
 
-    it('promotes OCCURRENCE GENERATED to MODIFIED on update', async () => {
-        const category = categories[0];
-        const menuItem = singleItems[0];
+    describe('generated occurrences', () => {
+        let template: Order;
+        let occurrenceId: number;
 
-        const fulfillmentDate = new Date();
-        fulfillmentDate.setHours(12, 0, 0, 0);
-        const daysOfWeek = [fulfillmentDate.getDay()];
-        const recurrenceCreateDto = plainToInstance(
-            NestedCreateRecurringOrderScheduleDto,
-            {
-                createId: 'r1',
-                frequency: 'WEEKLY',
-                interval: 1,
-                daysOfWeek,
-                startDate: fulfillmentDate,
-            },
-        );
-
-        const createDto = plainToInstance(CreateOrderDto, {
-            recipient: `${P}-promote-gen-test`,
-            fulfillmentDate,
-            fulfillmentType: 'pickup',
-            categoryId: category.id,
-            locationId: fixtureLocationId,
-            occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
-            orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
-                    menuItemId: menuItem.id,
-                    sizeId: menuItem.sizes[0].id,
-                    quantity: 1,
+        beforeAll(async () => {
+            const fulfillmentDate = new Date();
+            fulfillmentDate.setHours(12, 0, 0, 0);
+            template = await orderService.createEntityForTest(
+                plainToInstance(CreateOrderDto, {
+                    recipient: `${P}-promote-gen-test`,
+                    fulfillmentDate,
+                    fulfillmentType: 'pickup',
+                    categoryId: categories[0].id,
+                    locationId: fixtureLocationId,
+                    occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
+                    orderedItems: [singleRow(singleItems[0])],
+                    recurrenceSchedule: plainToInstance(
+                        NestedCreateRecurringOrderScheduleDto,
+                        {
+                            createId: 'r1',
+                            frequency: 'WEEKLY',
+                            interval: 1,
+                            daysOfWeek: [fulfillmentDate.getDay()],
+                            startDate: fulfillmentDate,
+                        },
+                    ),
                 }),
-            ],
-            recurrenceSchedule: recurrenceCreateDto,
+                dataSource.manager,
+            );
+            occurrenceId = (
+                await orderRepo.findOneOrFail({
+                    where: {
+                        templateOrderId: template.id,
+                        occurrenceType: OCCURRENCE_TYPES.OCCURRENCE,
+                        occurrenceState: OCCURRENCE_STATES.GENERATED,
+                    },
+                })
+            ).id;
         });
 
-        const created = await orderService.createEntityForTest(
-            createDto,
-            dataSource.manager,
-        );
-        testCtx.addCleanupFunction(async () => {
-            await orderRepo.delete({ templateOrderId: created.id });
-            await orderRepo.delete(created.id);
+        afterAll(async () => {
+            await orderRepo.delete({ templateOrderId: template.id });
+            await orderRepo.delete(template.id);
         });
 
-        const occ = await orderRepo.findOneOrFail({
-            where: {
-                templateOrderId: created.id,
-                occurrenceType: OCCURRENCE_TYPES.OCCURRENCE,
-                occurrenceState: OCCURRENCE_STATES.GENERATED,
-            },
+        it('an echoed update leaves a generated occurrence generated', async () => {
+            await orderService.update(
+                occurrenceId,
+                orderToUpdateDto(await loadForUpdate(occurrenceId)),
+            );
+            const row = await orderRepo.findOneOrFail({
+                where: { id: occurrenceId },
+            });
+            expect(row.occurrenceState).toEqual(OCCURRENCE_STATES.GENERATED);
         });
 
-        const occReloaded = await orderRepo.findOneOrFail({
-            where: { id: occ.id },
-            relations: [
-                'orderedItems',
-                'orderedItems.menuItem',
-                'orderedItems.size',
-                'orderedItems.containerOrderMenuItems',
-                'orderedItems.containerOrderMenuItems.containedMenuItem',
-                'orderedItems.containerOrderMenuItems.containedItemSize',
-                'category',
-                'recurrenceSchedule',
-            ],
+        it('a real change promotes it to modified', async () => {
+            await orderService.update(
+                occurrenceId,
+                orderToUpdateDto(await loadForUpdate(occurrenceId), {
+                    note: 'edited by occurrence test',
+                }),
+            );
+            const row = await orderRepo.findOneOrFail({
+                where: { id: occurrenceId },
+            });
+            expect(row.occurrenceState).toEqual(OCCURRENCE_STATES.MODIFIED);
+            expect(row.note).toEqual('edited by occurrence test');
         });
+    });
 
-        const updateDto = plainToInstance(UpdateOrderDto, {
-            note: 'edited by occurrence test',
-        });
+    describe('unfreezing', () => {
+        const unfrozen: number[] = [];
+        let order: Order;
 
-        await dataSource.transaction(async (manager) => {
-            await orderService.updateEntityForTest(
-                updateDto,
-                occReloaded,
-                manager,
+        beforeAll(async () => {
+            writeHooks.onUnfrozen(async (o) => {
+                unfrozen.push(o.id);
+            });
+            order = await orderService.create(
+                plainToInstance(CreateOrderDto, {
+                    recipient: `${P}-unfreeze`,
+                    fulfillmentDate: new Date('2026-02-01'),
+                    fulfillmentType: 'pickup',
+                    categoryId: categories[0].id,
+                    locationId: fixtureLocationId,
+                    isFrozen: true,
+                    orderedItems: [singleRow(singleItems[0])],
+                }),
             );
         });
 
-        const result = await orderRepo.findOneOrFail({ where: { id: occ.id } });
-        expect(result.occurrenceState).toEqual(OCCURRENCE_STATES.MODIFIED);
-        expect(result.note).toEqual('edited by occurrence test');
+        afterAll(async () => {
+            await orderRepo.delete(order.id);
+        });
+
+        it('an echoed update of a frozen order emits nothing', async () => {
+            await orderService.update(
+                order.id,
+                orderToUpdateDto(await loadForUpdate(order.id)),
+            );
+            expect(unfrozen).not.toContain(order.id);
+        });
+
+        it('unfreezing emits once, after commit', async () => {
+            await orderService.update(
+                order.id,
+                plainToInstance(UpdateOrderDto, { isFrozen: false }),
+            );
+            expect(unfrozen.filter((id) => id === order.id)).toHaveLength(1);
+
+            // already unfrozen: sending false again changes nothing
+            await orderService.update(
+                order.id,
+                plainToInstance(UpdateOrderDto, { isFrozen: false }),
+            );
+            expect(unfrozen.filter((id) => id === order.id)).toHaveLength(1);
+        });
     });
 
     // test findAll()
@@ -619,8 +685,7 @@ describe('order service', () => {
             categoryId: category.id,
             locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'c1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: menuItem.id,
                     sizeId: menuItem.sizes[0].id,
                     quantity: 1,
@@ -759,8 +824,7 @@ describe('order service', () => {
                 categoryId: categories[0].id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'c1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
                         sizeId: singleItems[0].sizes[0].id,
                         quantity: 1,
@@ -796,63 +860,6 @@ describe('order service', () => {
         });
     });
 
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(OrderService.prototype as any, 'updateEntity');
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches current order', async () => {
-            const order = await orderRepo.findOneOrFail({
-                where: { id: orders[2].id },
-                relations: [
-                    'orderedItems',
-                    'orderedItems.menuItem',
-                    'orderedItems.size',
-                    'category',
-                    'orderedItems.containerOrderMenuItems',
-                    'orderedItems.containerOrderMenuItems.containedMenuItem',
-                    'orderedItems.containerOrderMenuItems.containedItemSize',
-                ],
-            });
-            const dto = orderToUpdateDto(order, {
-                fulfillmentContactName: order.fulfillmentContactName,
-            });
-            const result = await orderService.update(order.id, dto);
-            expect(result.recipient).toEqual(order.recipient);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
-        it('calls updateEntity when recipient changes', async () => {
-            const order = await orderRepo.findOneOrFail({
-                where: { id: orders[2].id },
-                relations: [
-                    'orderedItems',
-                    'orderedItems.menuItem',
-                    'orderedItems.size',
-                    'category',
-                    'orderedItems.containerOrderMenuItems',
-                    'orderedItems.containerOrderMenuItems.containedMenuItem',
-                    'orderedItems.containerOrderMenuItems.containedItemSize',
-                ],
-            });
-            const newRecipient = `${order.recipient}-renamed`;
-            const dto = orderToUpdateDto(order, { recipient: newRecipient });
-            const result = await orderService.update(order.id, dto);
-            expect(result.recipient).toEqual(newRecipient);
-            expect(spy).toHaveBeenCalled();
-            const row = await orderRepo.findOneOrFail({
-                where: { id: order.id },
-            });
-            expect(row.recipient).toEqual(newRecipient);
-        });
-    });
-
     describe('order status', () => {
         let active: Order;
         let cancelled: Order;
@@ -875,8 +882,7 @@ describe('order service', () => {
                 categoryId: categories[0].id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
                         sizeId: singleItems[0].sizes[0].id,
                         quantity: 1,
@@ -958,8 +964,7 @@ describe('order service', () => {
                 categoryId: categories[0].id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
                         sizeId: singleItems[0].sizes[0].id,
                         quantity: 1,
@@ -990,8 +995,7 @@ describe('order service', () => {
                 categoryId: categories[0].id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
                         sizeId: singleItems[0].sizes[0].id,
                         quantity: 1,

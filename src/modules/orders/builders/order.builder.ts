@@ -3,9 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { BuilderBase } from '../../../common/base/builder.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderMenuItemDto } from '../dto/order-menu-item/create-order-menu-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { NestedUpdateOrderMenuItemDto } from '../dto/order-menu-item/nested-update-order-menu-item.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
@@ -16,7 +13,6 @@ import { Order } from '../entities/order.entity';
 import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
 import { OccurrenceState, OccurrenceType } from '../utils/occurence-types';
 import { OrderStatus } from '../utils/order-statuses';
-import { OrderMenuItemBuilder } from './order-menu-item.builder';
 import { RecurringOrderScheduleBuilder } from './recurring-order-schedule.builder';
 
 @Injectable()
@@ -30,9 +26,6 @@ export class OrderBuilder extends BuilderBase<Order> {
 
         @InjectRepository(OrderMenuItem)
         private readonly orderItemRepo: Repository<OrderMenuItem>,
-
-        @Inject(forwardRef(() => OrderMenuItemBuilder))
-        private readonly itemBuilder: OrderMenuItemBuilder,
 
         @Inject(forwardRef(() => RecurringOrderScheduleBuilder))
         private readonly recurrenceScheduleBuilder: RecurringOrderScheduleBuilder,
@@ -63,9 +56,6 @@ export class OrderBuilder extends BuilderBase<Order> {
         }
         if (dto.note !== undefined) {
             this.note(dto.note);
-        }
-        if (dto.orderedItems !== undefined) {
-            this.orderedItemsByBuilder(dto.orderedItems);
         }
         if (dto.categoryId !== undefined) {
             this.categoryById(dto.categoryId);
@@ -117,9 +107,6 @@ export class OrderBuilder extends BuilderBase<Order> {
         }
         if (dto.note !== undefined) {
             this.note(dto.note);
-        }
-        if (dto.orderedItems !== undefined) {
-            this.orderedItemsByBuilder(dto.orderedItems);
         }
         if (dto.categoryId !== undefined) {
             this.categoryById(dto.categoryId);
@@ -216,21 +203,6 @@ export class OrderBuilder extends BuilderBase<Order> {
                 await this.orderItemRepo.find({ where: { id: In(ids) } }),
             'orderedItems',
             ids,
-        );
-    }
-
-    public orderedItemsByBuilder(
-        dtos: (
-            | CreateOrderMenuItemDto
-            | NestedCreateOrderMenuItemDto
-            | NestedUpdateOrderMenuItemDto
-        )[],
-    ): this {
-        return this.setPropByBuilder(
-            this.itemBuilder.buildMany.bind(this.itemBuilder),
-            'orderedItems',
-            this.entity,
-            dtos,
         );
     }
 

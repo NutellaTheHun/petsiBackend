@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
@@ -10,7 +9,6 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { Location } from '../../locations/entities/location.entity';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
@@ -366,41 +364,6 @@ export class OrderTestingUtil {
 
     public async cleanupOrderTestDatabase(): Promise<void> {
         await this.orderRepo.deleteAll();
-    }
-
-    // Dtos
-    public async createNestedOrderMenuItemDtos(
-        amount: number,
-    ): Promise<NestedCreateOrderMenuItemDto[]> {
-        const items = await this.menuItemRepo.find({
-            relations: ['sizes'],
-        });
-        if (!items) {
-            throw new Error();
-        }
-
-        const results: NestedCreateOrderMenuItemDto[] = [];
-        for (let i = 0; i < amount; i++) {
-            let createId = 1;
-            const item = items[i % items.length];
-            if (!item.sizes) {
-                throw new Error();
-            }
-            if (item.sizes.length === 0) {
-                throw new Error();
-            }
-
-            results.push(
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: `c${createId++}`,
-                    menuItemId: item.id,
-                    quantity: 1,
-                    sizeId: item.sizes[0].id,
-                }),
-            );
-        }
-
-        return results;
     }
 
     // ─── Atomic-prefix seed methods ──────────────────────────────────────────────

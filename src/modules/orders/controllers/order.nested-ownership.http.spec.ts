@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
+import { App } from 'supertest/types';
 import { Repository } from 'typeorm';
 import {
     createValidationErrorPayload,
@@ -38,11 +39,13 @@ type Fixture = {
 };
 
 /**
- * A nested `id` in an upsert must name an existing child of the parent being
- * updated. A missing row is `REFERENCE_NOT_FOUND`; a row under another parent
- * is `INVALID_REFERENCE`, wherever that parent is. Neither may reparent the row.
+ * Order item rows over HTTP. A row `id` must name a current item of the order
+ * being updated: a missing or foreign one is `INVALID_REFERENCE` at the row's
+ * index (the logged path carries the db id), and an `id` on create is
+ * `INCONSISTENT_STATE`. Neither may reparent the row. The order item and
+ * contained item routes are read-only and uncached.
  */
-describe('order nested id ownership (HTTP)', () => {
+describe('order item rows (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
     let currentUser: TestUser;
@@ -101,7 +104,7 @@ describe('order nested id ownership (HTTP)', () => {
         orderedItems: items,
     });
 
-    /** A nested update item on `f`'s menu item. */
+    /** A full row updating item `id`, on `f`'s menu item. */
     const updateItem = (
         f: Fixture,
         id: number,
@@ -125,7 +128,6 @@ describe('order nested id ownership (HTTP)', () => {
             .send(
                 orderBody(f, recipient, [
                     {
-                        createId: 'c1',
                         menuItemId: f.menuItem.id,
                         sizeId: size.id,
                         quantity: 1,
@@ -211,7 +213,7 @@ describe('order nested id ownership (HTTP)', () => {
 
     beforeEach(() => logger.clear());
 
-    it('returns REFERENCE_NOT_FOUND (not 500) for a nested id that does not exist, logged once at warn', async () => {
+    it('returns INVALID_REFERENCE (not 500) at the row index for an id that does not exist, logged once at warn with the db id', async () => {
         const orderA = await postOrder(home, `${P}-a-missing`);
 
         const res = await putOrderedItems(orderA, [
@@ -227,8 +229,8 @@ describe('order nested id ownership (HTTP)', () => {
         const errors = validationErrors(res);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'orderedItems', id: 9_999_999 }],
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+            [{ prop: 'orderedItems', index: 0 }],
+            createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'id',
             ]),
         );
@@ -241,8 +243,8 @@ describe('order nested id ownership (HTTP)', () => {
                 source: 'business',
                 errors: expect.arrayContaining([
                     expect.objectContaining({
-                        path: 'orderedItems[9999999]',
-                        code: 'REFERENCE_NOT_FOUND',
+                        path: 'orderedItems[0](id=9999999)',
+                        code: 'INVALID_REFERENCE',
                         value: 9_999_999,
                     }),
                 ]) as unknown,
@@ -271,11 +273,13 @@ describe('order nested id ownership (HTTP)', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'orderedItems', id: itemB.id }],
+            [{ prop: 'orderedItems', index: 1 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'id',
             ]),
         );
+        // the response identifies rows by index only, never by db id
+        expect(JSON.stringify(res.body)).not.toContain(String(itemB.id));
 
         const reloaded = await orderItemRepo.findOneOrFail({
             where: { id: itemB.id },
@@ -298,10 +302,10 @@ describe('order nested id ownership (HTTP)', () => {
         expect(res.status).toBe(400);
         const errors = validationErrors(res);
         expectValidationErrorSize(errors, 1);
-        // Nested ownership doesn't check location: it's a row under another parent.
+        // The id check doesn't look at location: it's a row under another parent.
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'orderedItems', id: itemB.id }],
+            [{ prop: 'orderedItems', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'id',
             ]),
@@ -316,9 +320,7 @@ describe('order nested id ownership (HTTP)', () => {
         expect(reloaded.quantity).toBe(1);
     });
 
-    // Create DTOs only accept nested creates, so this is a shape failure before the
-    // validator's own create rule (any nested id is INVALID_REFERENCE) is reached.
-    it('rejects a nested id on create as INVALID_REQUEST and leaves the item on its order', async () => {
+    it('rejects a row id on create as INCONSISTENT_STATE and leaves the item on its order', async () => {
         const orderB = await postOrder(home, `${P}-b-create`);
         const [itemB] = await itemsOf(orderB.id);
 
@@ -334,13 +336,92 @@ describe('order nested id ownership (HTTP)', () => {
         expect(res.status).toBe(400);
         expect(res.body).toEqual(
             expect.objectContaining<Record<string, unknown>>({
-                code: 'INVALID_REQUEST',
+                code: 'VALIDATION_ERROR',
             }),
+        );
+        expectValidationErrorPayload(
+            validationErrors(res),
+            [{ prop: 'orderedItems', index: 0 }],
+            createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                'id',
+            ]),
         );
         const reloaded = await orderItemRepo.findOneOrFail({
             where: { id: itemB.id },
             relations: ['parentOrder'],
         });
         expect(reloaded.parentOrder.id).toBe(orderB.id);
+    });
+
+    describe('child routes', () => {
+        it.each([
+            ['post', '/order-menu-items'],
+            ['put', '/order-menu-items/:id'],
+            ['delete', '/order-menu-items/:id'],
+            ['post', '/order-container-items'],
+            ['put', '/order-container-items/:id'],
+            ['delete', '/order-container-items/:id'],
+        ] as const)('%s %s is 404', async (method, path) => {
+            const order = await postOrder(home, `${P}-route-${method}`);
+            const [item] = await itemsOf(order.id);
+
+            currentUser = userFor(home);
+            const res = await request(app.getHttpServer())
+                [method](path.replace(':id', String(item.id)))
+                .send({
+                    ...updateItem(home, item.id, 5),
+                    parentOrderId: order.id,
+                });
+            expect(res.status).toBe(404);
+            expect(
+                await orderItemRepo.findOne({ where: { id: item.id } }),
+            ).toEqual(expect.objectContaining({ quantity: 1 }));
+        });
+
+        it('order item reads reflect a parent write straight away (not cached)', async () => {
+            const order = await postOrder(home, `${P}-uncached`);
+            const [item] = await itemsOf(order.id);
+            const server = app.getHttpServer() as App;
+            currentUser = userFor(home);
+
+            const before = await request(server).get(
+                `/order-menu-items/${item.id}`,
+            );
+            expect((before.body as OrderMenuItem).quantity).toBe(1);
+            const list = await request(server)
+                .get('/order-menu-items')
+                .query({
+                    filters: [`parentOrder=${order.id}`],
+                });
+            expect(
+                (list.body as { items: OrderMenuItem[] }).items,
+            ).toHaveLength(1);
+
+            const put = await putOrderedItems(order, [
+                updateItem(home, item.id, 4),
+            ]);
+            expect(put.status).toBe(200);
+            currentUser = userFor(home);
+
+            const after = await request(server).get(
+                `/order-menu-items/${item.id}`,
+            );
+            expect((after.body as OrderMenuItem).quantity).toBe(4);
+
+            await putOrderedItems(order, []);
+            currentUser = userFor(home);
+            const gone = await request(server).get(
+                `/order-menu-items/${item.id}`,
+            );
+            expect(gone.status).toBe(404);
+            const emptied = await request(server)
+                .get('/order-menu-items')
+                .query({
+                    filters: [`parentOrder=${order.id}`],
+                });
+            expect(
+                (emptied.body as { items: OrderMenuItem[] }).items,
+            ).toHaveLength(0);
+        });
     });
 });

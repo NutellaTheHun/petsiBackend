@@ -1,23 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { menuItemSizeExample } from '../../../common/swagger/examples/menu-items/menu-item-size.example';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { orderMenuItemExample } from '../../../common/swagger/examples/orders/order-menu-item.example';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
-import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
-import { NestedUpdateOrderContainerItemDto } from '../dto/order-container-item/nested-update-order-container-item.dto';
-import { UpdateOrderContainerItemDto } from '../dto/order-container-item/update-order-container-item.dto';
 import { OrderMenuItem } from './order-menu-item.entity';
 
-export type OrderContainerItemEntity = NestedEntityBase<
+/** Read-only: contained items are written only through their order's `orderedItems` rows. */
+export type OrderContainerItemEntity = EntityBase<
     OrderContainerItem,
-    CreateOrderContainerItemDto,
-    UpdateOrderContainerItemDto,
-    NestedCreateOrderContainerItemDto,
-    NestedUpdateOrderContainerItemDto
+    never,
+    never
 >;
 
 /**
@@ -100,7 +95,8 @@ export class OrderContainerItem {
         (parent) => parent.containerOrderMenuItems,
         {
             onDelete: 'CASCADE',
-            orphanedRowAction: 'delete',
+            // removed contained items are deleted by id in `syncChildren` only
+            orphanedRowAction: 'disable',
         },
     )
     parentOrderMenuItem: OrderMenuItem;

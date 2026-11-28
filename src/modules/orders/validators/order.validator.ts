@@ -4,8 +4,10 @@ import { Repository } from 'typeorm';
 import { ValidatorBase } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Location } from '../../locations/entities/location.entity';
+import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
+import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
+import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
@@ -15,13 +17,16 @@ import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.ent
 import { OrderSquareStatusService } from '../services/order-square-status.service';
 import { OCCURRENCE_TYPES } from '../utils/occurence-types';
 import {
+    CurrentOrderMenuItem,
+    orderMenuItemKey,
+    validateOrderMenuItemRow,
+} from '../utils/order-item-rows';
+import {
     squareOwnershipViolations,
     SquareOwnershipViolations,
 } from '../utils/square-ownership';
-import { OrderMenuItemValidatorIdentity } from './identities/order-menu-item.validator.identity.interface';
 import { OrderValidatorIdentity } from './identities/order.validator.identity.interface';
 import { RecurringOrderScheduleValidatorIdentity } from './identities/recurring-order-schedule.identity.interface';
-import { OrderMenuItemValidator } from './order-menu-item.validator';
 import { RecurringOrderScheduleValidator } from './recurring-order-schedule.validator';
 
 @Injectable()
@@ -32,8 +37,6 @@ export class OrderValidator extends ValidatorBase<
     constructor(
         @InjectRepository(Order)
         private readonly repo: Repository<Order>,
-
-        private readonly orderItemValidator: OrderMenuItemValidator,
 
         @InjectRepository(OrderCategory)
         private readonly orderCategoryRepo: Repository<OrderCategory>,
@@ -51,6 +54,15 @@ export class OrderValidator extends ValidatorBase<
 
         @InjectRepository(Location)
         private readonly locationRepo: Repository<Location>,
+
+        @InjectRepository(MenuItem)
+        private readonly menuItemRepo: Repository<MenuItem>,
+
+        @InjectRepository(MenuItemSize)
+        private readonly menuItemSizeRepo: Repository<MenuItemSize>,
+
+        @InjectRepository(MenuItemContainerItem)
+        private readonly menuItemContainerItemRepo: Repository<MenuItemContainerItem>,
     ) {
         super(repo, 'Order', requestContextService);
     }
@@ -124,35 +136,8 @@ export class OrderValidator extends ValidatorBase<
 
         //if (identity.recipient) { }
 
-        if (identity.orderedItems && identity.orderedItems.length > 0) {
-            await this.helper.enforceNestedOwnership(
-                identity.orderedItems,
-                id,
-                this.orderItemRepo,
-                'parentOrder',
-                'orderedItems',
-                errorMap,
-            );
-
-            // Check Duplicates
-            this.helper.enforceNoDuplicateElements(
-                identity.orderedItems,
-                (item) => ({
-                    id: item.id ?? item.createId,
-                    identity: `${item.menuItemId}:${item.sizeId}`,
-                }),
-                'orderedItems',
-                errorMap,
-            );
-
-            // Nested Validator Call
-            for (const item of identity.orderedItems) {
-                await this.orderItemValidator.validateNestedIdentity(
-                    'orderedItems',
-                    { ...item, businessId: identity.businessId },
-                    errorMap,
-                );
-            }
+        if (identity.orderedItems !== undefined) {
+            await this.validateOrderedItems(identity, errorMap);
         }
 
         /*if (identity.reccurenceDate !== undefined) {
@@ -219,6 +204,63 @@ export class OrderValidator extends ValidatorBase<
         return errorMap;
     }
 
+    /**
+     * `orderedItems` is the full set (see `OrderMenuItemRowDto`). Each row is
+     * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an
+     * `id` that isn't a current item of this order is `INVALID_REFERENCE`,
+     * the row's own fields and contained rows are checked by
+     * `validateOrderMenuItemRow`, and rows sharing a menu item and size are
+     * `DUPLICATE_ITEMS` with their `indexes`.
+     */
+    private async validateOrderedItems(
+        identity: OrderValidatorIdentity,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const rows = identity.orderedItems ?? [];
+        const currentById = new Map(
+            identity.currentOrderedItems.map((item) => [item.id, item]),
+        );
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const current: CurrentOrderMenuItem | undefined =
+                row.id != null ? currentById.get(row.id) : undefined;
+            if (row.id != null && !current) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    identity.isCreate
+                        ? 'INCONSISTENT_STATE'
+                        : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('orderedItems', rowErrors);
+            }
+
+            await validateOrderMenuItemRow({
+                field: 'orderedItems',
+                index,
+                row,
+                current,
+                businessId: identity.businessId,
+                repos: {
+                    menuItemRepo: this.menuItemRepo,
+                    menuItemSizeRepo: this.menuItemSizeRepo,
+                    menuItemContainerItemRepo: this.menuItemContainerItemRepo,
+                },
+                errorMap,
+            });
+        }
+
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            orderMenuItemKey,
+            'orderedItems',
+            errorMap,
+        );
+    }
+
     /** The UI locks Square-owned data on a linked order, so a change is an anomaly. */
     private enforceSquareOwnership(
         violations: SquareOwnershipViolations | undefined,
@@ -234,7 +276,7 @@ export class OrderValidator extends ValidatorBase<
             ]);
         }
         for (const line of violations.changedLines) {
-            const child = new ValidationErrorMap(line.id);
+            const child = ValidationErrorMap.forRow(line.index, line.id);
             child.addError('IMMUTABLE_FIELD', undefined, line.fields);
             errorMap.addChild('orderedItems', child);
         }
@@ -294,17 +336,21 @@ export class OrderValidator extends ValidatorBase<
         dto: CreateOrderDto | UpdateOrderDto,
         id: number | string,
     ): Promise<OrderValidatorIdentity> {
-        const orderedItems: OrderMenuItemValidatorIdentity[] = [];
-        if (dto.orderedItems && dto.orderedItems.length) {
-            for (const item of dto.orderedItems) {
-                const itemId =
-                    item instanceof NestedCreateOrderMenuItemDto
-                        ? item.createId
-                        : item.id;
-                orderedItems.push(
-                    await this.orderItemValidator.resolveIdentity(item, itemId),
-                );
-            }
+        // the current items and their contained items, for the row id checks
+        let currentOrderedItems: CurrentOrderMenuItem[] = [];
+        if (typeof id === 'number' && dto.orderedItems !== undefined) {
+            const items = await this.orderItemRepo.find({
+                where: { parentOrder: { id } },
+                select: { id: true, containerOrderMenuItems: { id: true } },
+                relations: { containerOrderMenuItems: true },
+                loadEagerRelations: false,
+            });
+            currentOrderedItems = items.map((item) => ({
+                id: item.id,
+                containerItemIds: (item.containerOrderMenuItems ?? []).map(
+                    (c) => c.id,
+                ),
+            }));
         }
 
         let recurrenceSchedule:
@@ -350,7 +396,9 @@ export class OrderValidator extends ValidatorBase<
             businessId: await this.resolveLocationBusinessId(
                 existingLocationId ?? dto.locationId,
             ),
-            orderedItems: orderedItems,
+            orderedItems: dto.orderedItems,
+            currentOrderedItems,
+            isCreate: typeof id !== 'number',
             templateOrderId:
                 'templateOrderId' in dto
                     ? (dto.templateOrderId ?? undefined)

@@ -22,11 +22,10 @@ import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
-import { OrderMenuItemService } from '../../orders/services/order-menu-item.service';
 import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
-import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 import { orderToUpdateDto } from '../../orders/utils/entity-transformers/order.dto.transformer';
-import { NestedCreateOrderMenuItemDto } from '../../orders/dto/order-menu-item/nested-create-order-menu-item.dto';
+import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
 import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
@@ -101,7 +100,6 @@ describe('SquareOrderIngestService', () => {
     let module: TestingModule;
     let ingestService: SquareOrderIngestService;
     let orderService: OrderService;
-    let orderMenuItemService: OrderMenuItemService;
     let detachService: SquareOrderDetachService;
     let orderController: OrderController;
     let requestContext: TestRequestContextService;
@@ -168,7 +166,6 @@ describe('SquareOrderIngestService', () => {
         module = await getSquareTestingModule();
         ingestService = module.get(SquareOrderIngestService);
         orderService = module.get(OrderService);
-        orderMenuItemService = module.get(OrderMenuItemService);
         detachService = module.get(SquareOrderDetachService);
         orderController = module.get(OrderController);
         requestContext = module.get(RequestContextService);
@@ -627,8 +624,7 @@ describe('SquareOrderIngestService', () => {
                     orderToUpdateDto(order, {
                         categoryId: otherCategory.id,
                         orderedItems: [
-                            plainToInstance(NestedCreateOrderMenuItemDto, {
-                                createId: 'staff',
+                            plainToInstance(OrderMenuItemRowDto, {
                                 menuItemId: scone.id,
                                 sizeId: large.id,
                                 quantity: 4,
@@ -830,21 +826,18 @@ describe('SquareOrderIngestService', () => {
                 await rejectedUpdate(
                     plainToInstance(UpdateOrderDto, {
                         orderedItems: [
-                            orderMenuItemToNestedUpdateDto(pie, {
+                            orderMenuItemToRowDto(pie, {
                                 quantity: 7,
                             }),
                         ],
                     }),
                 ),
-                [{ prop: 'orderedItems', id: pie.id }],
+                [{ prop: 'orderedItems', index: 0 }],
                 createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
                     'quantity',
                 ]),
             );
-            // Nor through the line route or a revert
-            await expect(
-                asStaff(() => orderMenuItemService.remove(pie.id)),
-            ).rejects.toBeInstanceOf(ValidationException);
+            // Nor through a revert (items have no write routes of their own)
             await expect(
                 asStaff(() => orderService.revertToRevision(orderId, 1)),
             ).rejects.toBeInstanceOf(ValidationException);
@@ -863,8 +856,7 @@ describe('SquareOrderIngestService', () => {
                         isFrozen: true,
                         note: 'internal note',
                         orderedItems: [
-                            plainToInstance(NestedCreateOrderMenuItemDto, {
-                                createId: 'staff',
+                            plainToInstance(OrderMenuItemRowDto, {
                                 menuItemId: scone.id,
                                 sizeId: large.id,
                                 quantity: 4,
@@ -961,9 +953,7 @@ describe('SquareOrderIngestService', () => {
                         recipient: 'Phone Change',
                         orderedItems: before.orderedItems
                             .filter((item) => item.id !== pie.id)
-                            .map((item) =>
-                                orderMenuItemToNestedUpdateDto(item),
-                            ),
+                            .map((item) => orderMenuItemToRowDto(item)),
                     }),
                 ),
             );

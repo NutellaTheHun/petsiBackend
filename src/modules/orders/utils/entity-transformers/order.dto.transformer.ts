@@ -6,23 +6,27 @@ import {
     NO_SQUARE_STATUS,
     OrderSquareStatus,
 } from '../../services/order-square-status.service';
-import { orderMenuItemToNestedUpdateDto } from './order-menu-item.dto.transformer';
+import { orderMenuItemToRowDto } from './order-menu-item.dto.transformer';
 import {
     recurringOrderScheduleToResponseDto,
     recurringOrderScheduleToUpdateDto,
 } from './recurring-order-schedule.dto.transformer';
 
+/**
+ * An update DTO echoing the stored order, with `merge` on top.
+ * `orderedItems` is the full set: `merge.orderedItems` (if any) followed by
+ * the stored items echoed as rows, so merged rows sit at indexes 0..n-1.
+ */
 export function orderToUpdateDto(
     order: Order,
     merge: Partial<UpdateOrderDto> = {},
 ): UpdateOrderDto {
-    const existingOrderedItems =
-        order.orderedItems.map((item) =>
-            orderMenuItemToNestedUpdateDto(item),
-        ) ?? [];
-    const mergedOrderedItems = merge.orderedItems
-        ? [...merge.orderedItems, ...existingOrderedItems]
-        : existingOrderedItems;
+    const echoed = (order.orderedItems ?? []).map((item) =>
+        orderMenuItemToRowDto(item),
+    );
+    const orderedItems = merge.orderedItems
+        ? [...merge.orderedItems, ...echoed]
+        : echoed;
     const mergedRecurrenceSchedule =
         merge.recurrenceSchedule !== undefined
             ? merge.recurrenceSchedule
@@ -48,7 +52,7 @@ export function orderToUpdateDto(
         reccurenceDate: order.recurrenceDate ?? undefined,
         templateOrderId: order.templateOrderId ?? undefined,
         ...merge,
-        orderedItems: mergedOrderedItems,
+        orderedItems,
         recurrenceSchedule: mergedRecurrenceSchedule,
     });
 }

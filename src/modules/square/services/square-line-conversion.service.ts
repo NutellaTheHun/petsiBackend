@@ -9,7 +9,7 @@ import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderWriteHooks } from '../../orders/services/order-write-hooks.service';
 import { OrderService } from '../../orders/services/order.service';
-import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
@@ -299,9 +299,8 @@ export class SquareLineConversionService implements OnModuleInit {
         const existingItems = order.orderedItems ?? [];
         const dto = plainToInstance(UpdateOrderDto, {
             orderedItems: [
-                ...existingItems.map((item) =>
-                    orderMenuItemToNestedUpdateDto(item),
-                ),
+                // the full set: current items echoed unchanged
+                ...existingItems.map((item) => orderMenuItemToRowDto(item)),
                 ...placed.flatMap((p) => p.lines.map(squareLineCreateDto)),
             ],
         });

@@ -1,6 +1,5 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
-    Body,
     Controller,
     Get,
     HttpCode,
@@ -21,12 +20,10 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { ControllerBase } from '../../../common/base/controller.base';
+import { ReadControllerBase } from '../../../common/base/read-controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderMenuItemDto } from '../dto/order-menu-item/create-order-menu-item.dto';
-import { UpdateOrderMenuItemDto } from '../dto/order-menu-item/update-order-menu-item.dto';
 import {
     OrderMenuItem,
     OrderMenuItemEntity,
@@ -37,7 +34,11 @@ import { OrderMenuItemService } from '../services/order-menu-item.service';
 @ApiBearerAuth('access-token')
 @Controller('order-menu-items')
 @ApiExtraModels(OrderMenuItem)
-export class OrderMenuItemController extends ControllerBase<OrderMenuItemEntity> {
+/**
+ * Read-only: order items are written only through their order's `orderedItems`
+ * array, so there are no create, update or delete routes.
+ */
+export class OrderMenuItemController extends ReadControllerBase<OrderMenuItemEntity> {
     constructor(
         orderItemService: OrderMenuItemService,
         @Inject(CACHE_MANAGER) cacheManager: Cache,
@@ -53,60 +54,10 @@ export class OrderMenuItemController extends ControllerBase<OrderMenuItemEntity>
         );
     }
 
-    /*@Post()
-    @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({ summary: 'Creates a Order Menu Item' })
-    @ApiCreatedResponse({
-        description: 'Order Menu Item successfully created',
-        type: OrderMenuItem,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateOrderMenuItemDto })*/
-    async create(@Body() _dto: CreateOrderMenuItemDto): Promise<OrderMenuItem> {
-        throw new Error('Endpoint not available');
-        /* const result = await super.create(dto);
- 
-         await invalidateFindAllCache('OrderService', this.cacheManager);
- 
-         return result;*/
+    /** Order items change whenever their order is written, so reads aren't cached. */
+    protected cachesReads(): boolean {
+        return false;
     }
-
-    /*@Put(':id')
-    @ApiOperation({ summary: 'Updates a Order Menu Item' })
-    @ApiOkResponse({
-        description: 'Order Menu Item successfully updated',
-        type: OrderMenuItem,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiNotFoundResponse({ description: 'Order Menu Item to update not found.' })
-    @ApiBody({ type: UpdateOrderMenuItemDto })*/
-    async update(
-        @Param('id', ParseIntPipe) _id: number,
-        @Body() _dto: UpdateOrderMenuItemDto,
-    ): Promise<OrderMenuItem> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.update(id, dto);
-
-        await invalidateFindAllCache('OrderService', this.cacheManager);
-
-        return result;*/
-    }
-
-    /* Line items are removed via parent Order update (authoritative orderedItems). */
-    /*
-    @Delete(':id')
-    @HttpCode(HttpStatus.NO_CONTENT)
-    @ApiOperation({ summary: 'Removes a Order Menu Item' })
-    @ApiNoContentResponse({ description: 'Order Menu Item successfully removed' })
-    @ApiNotFoundResponse({ description: 'Order Menu Item not found' })
-    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-        const result = await super.remove(id);
-
-        await invalidateFindAllCache('OrderService', this.cacheManager);
-
-        return result;
-    }
-    */
 
     @Get()
     @HttpCode(HttpStatus.OK)
@@ -165,7 +116,7 @@ export class OrderMenuItemController extends ControllerBase<OrderMenuItemEntity>
     })
     async findAll(
         // Undecorated `_` params are positional placeholders for
-        // ControllerBase.findAll; Nest passes them undefined.
+        // ReadControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,

@@ -10,11 +10,13 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
+import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
+import { orderMenuItemToRowDto } from '../utils/entity-transformers/order-menu-item.dto.transformer';
 import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
@@ -114,8 +116,7 @@ describe('order revision history (controller)', () => {
             categoryId: cat.id,
             locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -161,6 +162,94 @@ describe('order revision history (controller)', () => {
         expect(afterRevert[0].changeLog.kind).toEqual('reverted');
     });
 
+    it('an echoed update writes no revision; a real change writes one with item counts; revert restores the items', async () => {
+        const rhs = module.get(RevisionHistoryService);
+        const [a, b, c] = singleItems;
+        const row = (mi: MenuItem, quantity = 1) =>
+            plainToInstance(OrderMenuItemRowDto, {
+                menuItemId: mi.id,
+                sizeId: mi.sizes[0].id,
+                quantity,
+            });
+        const load = () =>
+            orderRepo.findOneOrFail({
+                where: { id: created.id },
+                relations: [
+                    'recurrenceSchedule',
+                    'orderedItems',
+                    'orderedItems.menuItem',
+                    'orderedItems.size',
+                    'category',
+                    'orderedItems.containerOrderMenuItems',
+                    'orderedItems.containerOrderMenuItems.containedMenuItem',
+                    'orderedItems.containerOrderMenuItems.containedItemSize',
+                ],
+            });
+        const itemsOf = (o: Order) =>
+            o.orderedItems
+                .map((i) => [i.menuItem.id, i.quantity])
+                .sort((x, y) => x[0] - y[0]);
+
+        const created = await controller.createOrderResponse(
+            plainToInstance(CreateOrderDto, {
+                recipient: `${P}-revision-items-order`,
+                fulfillmentDate: new Date('2026-02-01'),
+                fulfillmentType: 'pickup',
+                categoryId: categories[0].id,
+                locationId: fixtureLocationId,
+                orderedItems: [row(a), row(b)],
+            }),
+        );
+        createdOrderIds.push(created.id);
+
+        // an echo (twice, like a repeated Square webhook) writes nothing
+        await controller.updateOrderResponse(
+            created.id,
+            orderToUpdateDto(await load()),
+        );
+        await controller.updateOrderResponse(
+            created.id,
+            orderToUpdateDto(await load()),
+        );
+        expect(await rhs.listRevisions('order', created.id)).toHaveLength(1);
+
+        // a updated by id, b left out (removed), c added
+        const current = await load();
+        const itemA = current.orderedItems.find((i) => i.menuItem.id === a.id)!;
+        await controller.updateOrderResponse(
+            created.id,
+            plainToInstance(UpdateOrderDto, {
+                orderedItems: [
+                    { ...orderMenuItemToRowDto(itemA), quantity: 5 },
+                    row(c, 2),
+                ],
+            }),
+        );
+
+        const revisions = await rhs.listRevisions('order', created.id);
+        expect(revisions).toHaveLength(2);
+        const { changeLog } = revisions[0];
+        expect(changeLog.kind).toEqual('updated');
+        expect(changeLog.snapshotVersion).toEqual(2);
+        expect(changeLog.changes).toEqual([
+            expect.objectContaining({
+                op: 'aggregate',
+                path: 'orderedItems',
+                added: 1,
+                removed: 1,
+                updated: 1,
+            }),
+        ]);
+
+        await controller.revertOrder(created.id, 1);
+        expect(itemsOf(await load())).toEqual(
+            [
+                [a.id, 1],
+                [b.id, 1],
+            ].sort((x, y) => x[0] - y[0]),
+        );
+    });
+
     it('records status in the snapshot and restores it on revert', async () => {
         const rhs = module.get(RevisionHistoryService);
         const mi = singleItems[0];
@@ -172,8 +261,7 @@ describe('order revision history (controller)', () => {
             categoryId: categories[0].id,
             locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 1,
@@ -228,8 +316,7 @@ describe('order revision history (controller)', () => {
                 categoryId: cat.id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: mi.id,
                         sizeId: mi.sizes[0].id,
                         quantity: 1,
@@ -264,8 +351,7 @@ describe('order revision history (controller)', () => {
                 categoryId: cat.id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: mi.id,
                         sizeId: mi.sizes[0].id,
                         quantity: 1,

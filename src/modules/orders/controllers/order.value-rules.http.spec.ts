@@ -51,7 +51,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         locationId,
         orderedItems: [
             {
-                createId: 'c1',
                 menuItemId: menuItem.id,
                 sizeId: size.id,
                 ...item,
@@ -127,7 +126,7 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'orderedItems', id: 'c1' }],
+            [{ prop: 'orderedItems', index: 0 }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                 'quantity',
             ]),

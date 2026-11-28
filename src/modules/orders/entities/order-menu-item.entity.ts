@@ -7,27 +7,18 @@ import {
     OneToMany,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { menuItemSizeExample } from '../../../common/swagger/examples/menu-items/menu-item-size.example';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { orderContainerItemExample } from '../../../common/swagger/examples/orders/order-container-item.example';
 import { orderExample } from '../../../common/swagger/examples/orders/order.example';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateOrderMenuItemDto } from '../dto/order-menu-item/create-order-menu-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { NestedUpdateOrderMenuItemDto } from '../dto/order-menu-item/nested-update-order-menu-item.dto';
-import { UpdateOrderMenuItemDto } from '../dto/order-menu-item/update-order-menu-item.dto';
 import { OrderContainerItem } from './order-container-item.entity';
 import { Order } from './order.entity';
 
-export type OrderMenuItemEntity = NestedEntityBase<
-    OrderMenuItem,
-    CreateOrderMenuItemDto,
-    UpdateOrderMenuItemDto,
-    NestedCreateOrderMenuItemDto,
-    NestedUpdateOrderMenuItemDto
->;
+/** Read-only: order items are written only through their order's `orderedItems` array. */
+export type OrderMenuItemEntity = EntityBase<OrderMenuItem, never, never>;
 
 /**
  * A {@link MenuItem} specified with a quantity and {@link MenuItemSize} on an {@link Order}.
@@ -121,9 +112,9 @@ export class OrderMenuItem {
         type: () => Order,
     })
     @ManyToOne(() => Order, (order) => order.orderedItems, {
-        orphanedRowAction: 'delete',
-
         onDelete: 'CASCADE',
+        // removed items are deleted by id in `syncChildren` only
+        orphanedRowAction: 'disable',
     })
     parentOrder: Order;
 }

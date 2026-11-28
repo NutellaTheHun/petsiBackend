@@ -14,8 +14,6 @@ import { SquareUnresolvedLine } from '../square/entities/square-unresolved-line.
 import { RequestContextModule } from '../request-context/request-context.module';
 import { RevisionHistoryModule } from '../revision-history/revision-history.module';
 import { OrderCategoryBuilder } from './builders/order-category.builder';
-import { OrderContainerItemBuilder } from './builders/order-container-item.builder';
-import { OrderMenuItemBuilder } from './builders/order-menu-item.builder';
 import { OrderBuilder } from './builders/order.builder';
 import { RecurringOrderScheduleBuilder } from './builders/recurring-order-schedule.builder';
 import { OrderCategoryController } from './controllers/order-category.controller';
@@ -35,17 +33,10 @@ import { OrderService } from './services/order.service';
 import { OrderSquareStatusService } from './services/order-square-status.service';
 import { OrderWriteHooks } from './services/order-write-hooks.service';
 import { RecurringOrderScheduleService } from './services/recurring-order-schedule.service';
-import { OrderContainerItemComposer } from './utils/composers/order-container-item.composer';
-import { OrderMenuItemComposer } from './utils/composers/order-menu-item.composer';
 import { RecurringOrderScheduleComposer } from './utils/composers/recurring-order-schedule.composer';
-import { OrderContainerItemChangeDetector } from './utils/change-detectors/order-container-item.change-detector';
-import { OrderMenuItemChangeDetector } from './utils/change-detectors/order-menu-item.change-detector';
-import { OrderChangeDetector } from './utils/change-detectors/order.change-detector';
 import { RecurringOrderScheduleChangeDetector } from './utils/change-detectors/recurring-order-schedule.change-detector';
 import { OrderTestingUtil } from './utils/order-testing.util';
 import { OrderCategoryValidator } from './validators/order-category.validator';
-import { OrderContainerItemValidator } from './validators/order-container-item.validator';
-import { OrderMenuItemValidator } from './validators/order-menu-item.validator';
 import { OrderValidator } from './validators/order.validator';
 import { RecurringOrderScheduleValidator } from './validators/recurring-order-schedule.validator';
 
@@ -93,23 +84,14 @@ import { RecurringOrderScheduleValidator } from './validators/recurring-order-sc
 
         OrderBuilder,
         OrderCategoryBuilder,
-        OrderMenuItemBuilder,
-        OrderContainerItemBuilder,
         RecurringOrderScheduleBuilder,
 
         OrderValidator,
         OrderCategoryValidator,
-        OrderMenuItemValidator,
-        OrderContainerItemValidator,
         RecurringOrderScheduleValidator,
 
-        OrderMenuItemComposer,
-        OrderContainerItemComposer,
         RecurringOrderScheduleComposer,
-        OrderContainerItemChangeDetector,
-        OrderMenuItemChangeDetector,
         RecurringOrderScheduleChangeDetector,
-        OrderChangeDetector,
 
         OrderTestingUtil,
     ],

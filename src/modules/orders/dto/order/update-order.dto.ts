@@ -1,4 +1,4 @@
-import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
     IsArray,
@@ -21,12 +21,13 @@ import { FULFILLMENT_TYPES } from '../../utils/fulfillment-types';
 import { ORDER_STATUSES } from '../../utils/order-statuses';
 import { EntityId } from '../../../../common/types';
 import { OrderCategory } from '../../entities/order-category.entity';
-import { NestedCreateOrderMenuItemDto } from '../order-menu-item/nested-create-order-menu-item.dto';
-import { NestedUpdateOrderMenuItemDto } from '../order-menu-item/nested-update-order-menu-item.dto';
+import {
+    ORDERED_ITEMS_DESCRIPTION,
+    OrderMenuItemRowDto,
+} from '../order-menu-item/order-menu-item-row.dto';
 import { NestedCreateRecurringOrderScheduleDto } from '../recurring-order-schedule/nested-create-recurring-order-schedule.dto';
 import { NestedUpdateRecurringOrderScheduleDto } from '../recurring-order-schedule/nested-update-recurring-order-schedule.dto';
 
-@ApiExtraModels(NestedCreateOrderMenuItemDto, NestedUpdateOrderMenuItemDto)
 export class UpdateOrderDto {
     @ApiProperty({
         description: 'Name of the owner of the order',
@@ -159,25 +160,19 @@ export class UpdateOrderDto {
     readonly locationId: number;
 
     @ApiProperty({
-        description:
-            'When present, replaces all line items for this order (authoritative). Omit to leave lines unchanged.',
-        type: 'array',
-        oneOf: [
-            { $ref: getSchemaPath(NestedCreateOrderMenuItemDto) },
-            { $ref: getSchemaPath(NestedUpdateOrderMenuItemDto) },
-        ],
+        description: ORDERED_ITEMS_DESCRIPTION,
+        type: () => [OrderMenuItemRowDto],
         example: [
-            {
-                createId: 'c1',
-                menuItemId: 2,
-                sizeId: 3,
-                quantity: 4,
-            },
             {
                 id: 5,
                 menuItemId: 6,
                 sizeId: 7,
                 quantity: 8,
+            },
+            {
+                menuItemId: 2,
+                sizeId: 3,
+                quantity: 4,
             },
         ],
         required: false,
@@ -185,18 +180,8 @@ export class UpdateOrderDto {
     @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
-    @Transform(({ value }: { value: unknown }) => {
-        if (!Array.isArray(value)) return value;
-        return value.map((item: Record<string, unknown>) =>
-            'createId' in item && item.createId !== undefined
-                ? plainToInstance(NestedCreateOrderMenuItemDto, item)
-                : plainToInstance(NestedUpdateOrderMenuItemDto, item),
-        );
-    })
-    readonly orderedItems?: (
-        | NestedCreateOrderMenuItemDto
-        | NestedUpdateOrderMenuItemDto
-    )[];
+    @Type(() => OrderMenuItemRowDto)
+    readonly orderedItems?: OrderMenuItemRowDto[];
 
     @ApiProperty({
         enum: Object.values(OCCURRENCE_TYPES),

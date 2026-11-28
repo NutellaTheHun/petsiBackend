@@ -5,17 +5,15 @@ import { Square } from 'square';
 import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { NestedCreateOrderContainerItemDto } from '../../orders/dto/order-container-item/nested-create-order-container-item.dto';
-import { NestedUpdateOrderContainerItemDto } from '../../orders/dto/order-container-item/nested-update-order-container-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../../orders/dto/order-menu-item/nested-create-order-menu-item.dto';
-import { NestedUpdateOrderMenuItemDto } from '../../orders/dto/order-menu-item/nested-update-order-menu-item.dto';
+import { OrderContainerItemRowDto } from '../../orders/dto/order-container-item/order-container-item-row.dto';
+import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../../orders/dto/order/create-order.dto';
 import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
-import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
@@ -100,44 +98,28 @@ export function lineKey(menuItemId: number, sizeId: number | null | undefined) {
     return `${menuItemId}:${sizeId ?? ''}`;
 }
 
-/** Nested create DTOs for a container's planned contents. */
-function containerItemCreateDtos(
-    createIdPrefix: string,
-    line: PlannedSquareLine,
+/** New contained-item rows (no `id`) for a container's planned contents. */
+function containerItemCreateRows(
     contents: PlannedContainerItem[],
-): NestedCreateOrderContainerItemDto[] {
+): OrderContainerItemRowDto[] {
     return contents.map((item) =>
-        plainToInstance(NestedCreateOrderContainerItemDto, {
-            createId: `${createIdPrefix}/${lineKey(item.menuItemId, item.menuItemSizeId)}`,
+        plainToInstance(OrderContainerItemRowDto, {
             containedMenuItemId: item.menuItemId,
             containedItemSizeId: item.menuItemSizeId,
             quantity: item.quantity,
-            parentMenuItemIdCtx: line.menuItemId,
-            parentMenuItemSizeIdCtx: line.menuItemSizeId,
         }),
     );
 }
 
-/** Unique per order: a Square line can plan one item per menu item and size. */
-function lineCreateId(line: PlannedSquareLine): string {
-    return `${line.squareLineUid}/${lineKey(line.menuItemId, line.menuItemSizeId)}`;
-}
-
-/** A nested create DTO for a planned line, with its container contents. */
+/** A new order item row (no `id`) for a planned line, with its container contents. */
 export function squareLineCreateDto(
     line: PlannedSquareLine,
-): NestedCreateOrderMenuItemDto {
-    const createId = lineCreateId(line);
-    return plainToInstance(NestedCreateOrderMenuItemDto, {
-        createId,
+): OrderMenuItemRowDto {
+    return plainToInstance(OrderMenuItemRowDto, {
         menuItemId: line.menuItemId,
         sizeId: line.menuItemSizeId,
         quantity: line.quantity,
-        containerOrderMenuItems: containerItemCreateDtos(
-            createId,
-            line,
-            line.containerItems,
-        ),
+        containerOrderMenuItems: containerItemCreateRows(line.containerItems),
     });
 }
 
@@ -866,7 +848,7 @@ export class SquareOrderIngestService {
         const squareItems = plan.lines.map((line) => {
             const existing = matched.get(line);
             return existing
-                ? plainToInstance(NestedUpdateOrderMenuItemDto, {
+                ? plainToInstance(OrderMenuItemRowDto, {
                       id: existing.id,
                       menuItemId: line.menuItemId,
                       sizeId: line.menuItemSizeId,
@@ -882,9 +864,8 @@ export class SquareOrderIngestService {
         const dto = plainToInstance(UpdateOrderDto, {
             ...this.orderFields(plan.fields),
             orderedItems: [
-                ...staffItems.map((item) =>
-                    orderMenuItemToNestedUpdateDto(item),
-                ),
+                // the full set: staff items echoed unchanged
+                ...staffItems.map((item) => orderMenuItemToRowDto(item)),
                 ...squareItems,
             ],
         });
@@ -902,16 +883,13 @@ export class SquareOrderIngestService {
 
     /**
      * The planned contents of an existing item: contained items with the same
-     * menu item and size are updated, the rest created; omitted ones are
-     * deleted as orphans.
+     * menu item and size are updated (by id), the rest created; omitted ones
+     * are deleted (the array is the item's full set).
      */
     private updateContainerItemDtos(
         existing: OrderMenuItem,
         line: PlannedSquareLine,
-    ): (
-        | NestedCreateOrderContainerItemDto
-        | NestedUpdateOrderContainerItemDto
-    )[] {
+    ): OrderContainerItemRowDto[] {
         const currentByKey = new Map(
             (existing.containerOrderMenuItems ?? []).map((item) => [
                 lineKey(item.containedMenuItem.id, item.containedItemSize.id),
@@ -919,14 +897,14 @@ export class SquareOrderIngestService {
             ]),
         );
         const toCreate: PlannedContainerItem[] = [];
-        const updates: NestedUpdateOrderContainerItemDto[] = [];
+        const updates: OrderContainerItemRowDto[] = [];
         for (const planned of line.containerItems) {
             const current = currentByKey.get(
                 lineKey(planned.menuItemId, planned.menuItemSizeId),
             );
             if (current) {
                 updates.push(
-                    plainToInstance(NestedUpdateOrderContainerItemDto, {
+                    plainToInstance(OrderContainerItemRowDto, {
                         id: current.id,
                         containedMenuItemId: planned.menuItemId,
                         containedItemSizeId: planned.menuItemSizeId,
@@ -937,10 +915,7 @@ export class SquareOrderIngestService {
                 toCreate.push(planned);
             }
         }
-        return [
-            ...updates,
-            ...containerItemCreateDtos(lineCreateId(line), line, toCreate),
-        ];
+        return [...updates, ...containerItemCreateRows(toCreate)];
     }
 
     private orderFields(fields: PlannedOrderFields) {

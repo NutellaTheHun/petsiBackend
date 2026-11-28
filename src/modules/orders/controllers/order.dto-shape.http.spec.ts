@@ -32,7 +32,7 @@ describe('order DTO shape failures (HTTP)', () => {
     const recipient = `${P}-recipient-Jane-Doe`;
     const badNumber = `${P}-not-a-number`;
 
-    const validItem = { createId: 'c1', menuItemId: 1, sizeId: 1, quantity: 2 };
+    const validItem = { menuItemId: 1, sizeId: 1, quantity: 2 };
     const baseBody = () => ({
         recipient,
         fulfillmentDate: new Date().toISOString(),
@@ -140,7 +140,7 @@ describe('order DTO shape failures (HTTP)', () => {
                 ...baseBody(),
                 orderedItems: [
                     validItem,
-                    { ...validItem, createId: 'c2', quantity: badNumber },
+                    { ...validItem, quantity: badNumber },
                 ],
             });
 
@@ -160,33 +160,43 @@ describe('order DTO shape failures (HTTP)', () => {
         expect(constraints.length).toBeGreaterThan(1);
     });
 
-    it('rejects a nested create item with neither id nor createId as a shape failure', async () => {
-        const { createId: _omit, ...noIdentity } = validItem;
+    it('rejects an item row missing a required field as a shape failure', async () => {
+        const { sizeId: _omit, ...noSize } = validItem;
         const res = await request(app.getHttpServer())
             .post('/orders')
-            .send({ ...baseBody(), orderedItems: [noIdentity] });
+            .send({ ...baseBody(), orderedItems: [validItem, noSize] });
 
         expectInvalidRequest(res);
-        expectFields(res, 'orderedItems.0.createId');
-        expectSingleDtoWarning('CreateOrderDto', ['orderedItems.0.createId']);
+        expectFields(res, 'orderedItems.1.sizeId');
+        expectSingleDtoWarning('CreateOrderDto', ['orderedItems.1.sizeId']);
     });
 
-    it('rejects a nested update item with neither id nor createId as a shape failure, not 500', async () => {
-        const { createId: _omit, ...noIdentity } = validItem;
+    it('rejects a contained item row missing a required field as a shape failure, not 500', async () => {
         const res = await request(app.getHttpServer())
             .put('/orders/9999999')
-            .send({ ...baseBody(), orderedItems: [noIdentity] });
+            .send({
+                orderedItems: [
+                    {
+                        ...validItem,
+                        id: 1,
+                        containerOrderMenuItems: [
+                            { containedMenuItemId: 1, containedItemSizeId: 1 },
+                        ],
+                    },
+                ],
+            });
 
         expectInvalidRequest(res);
-        expectFields(res, 'orderedItems.0.id');
-        expectSingleDtoWarning('UpdateOrderDto', ['orderedItems.0.id']);
+        expectFields(res, 'orderedItems.0.containerOrderMenuItems.0.quantity');
+        expectSingleDtoWarning('UpdateOrderDto', [
+            'orderedItems.0.containerOrderMenuItems.0.quantity',
+        ]);
     });
 
     it('rejects a nested update item with id 0 as a shape failure, not 500', async () => {
-        const { createId: _omit, ...noIdentity } = validItem;
         const res = await request(app.getHttpServer())
             .put('/orders/9999999')
-            .send({ ...baseBody(), orderedItems: [{ ...noIdentity, id: 0 }] });
+            .send({ ...baseBody(), orderedItems: [{ ...validItem, id: 0 }] });
 
         expectInvalidRequest(res);
         expectFields(res, 'orderedItems.0.id');

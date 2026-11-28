@@ -6,10 +6,6 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import {
-    ChangeDetectionResult,
-    ChangeDetectorBase,
-} from '../../../common/base/change-detector.base';
 import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
@@ -17,9 +13,11 @@ import { RevisionHistoryService } from '../../revision-history/revision-history.
 import {
     buildCreatedChangeLog,
     buildRevertedChangeLog,
-    buildUpdatedChangeLog,
+    buildSnapshotUpdatedChangeLog,
+    PersistedChangeLog,
 } from '../../revision-history/utils/change-log-builder';
 import { getRevisionActor } from '../../revision-history/utils/revision-actor.util';
+import { diffSnapshots } from '../../revision-history/utils/snapshot-diff';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
@@ -27,14 +25,18 @@ import { OrderCategory } from '../entities/order-category.entity';
 import { Order, OrderEntity } from '../entities/order.entity';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
-import { OrderMenuItemComposer } from '../utils/composers/order-menu-item.composer';
 import { RecurringOrderScheduleComposer } from '../utils/composers/recurring-order-schedule.composer';
-import { OrderChangeDetector } from '../utils/change-detectors/order.change-detector';
+import { syncOrderMenuItems } from '../utils/order-item-rows';
 import {
     isOrderSnapshotV1,
-    orderToSnapshotV1,
     OrderSnapshotV1,
 } from '../utils/snapshots/order-snapshot.v1';
+import {
+    isOrderSnapshotV2,
+    ORDER_SNAPSHOT_V2_PAYLOAD_VERSION,
+    orderToSnapshotV2,
+    OrderSnapshotV2,
+} from '../utils/snapshots/order-snapshot.v2';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import {
     OCCURRENCE_STATES,
@@ -52,18 +54,19 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 
 @Injectable()
 export class OrderService extends LocationScopedServiceBase<OrderEntity> {
+    /** Updates whose snapshot diff wasn't empty, from the in-transaction hook to the committed one. */
+    private readonly changedUpdates = new WeakSet<Order>();
+
     constructor(
         @InjectRepository(Order)
         repo: Repository<Order>,
         requestContextService: RequestContextService,
         validator: OrderValidator,
 
-        private readonly orderMenuItemComposer: OrderMenuItemComposer,
         private readonly recurringOrderScheduleComposer: RecurringOrderScheduleComposer,
 
         @Inject(OrderRecurrenceService)
         private readonly orderRecurrenceService: OrderRecurrenceService,
-        private readonly orderChangeDetector: OrderChangeDetector,
         private readonly revisionHistoryService: RevisionHistoryService,
         private readonly orderWriteHooks: OrderWriteHooks,
         private readonly squareStatus: OrderSquareStatusService,
@@ -116,18 +119,14 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
 
         const savedResult = await manager.save(result);
 
+        // Saved first: items need the order's id.
         if (dto.orderedItems.length) {
-            savedResult.orderedItems =
-                await this.orderMenuItemComposer.composeManyNestedEntity(
-                    dto.orderedItems,
-                    manager,
-                    [],
-                    {
-                        parentOrderId: savedResult.id,
-                        locationId: savedResult.locationId,
-                    },
-                );
-
+            await syncOrderMenuItems(
+                manager,
+                savedResult,
+                [],
+                dto.orderedItems,
+            );
             await manager.save(savedResult);
         }
 
@@ -219,31 +218,14 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                 dto.occurrenceState as OccurrenceState | null;
         }
 
+        // A present array is the full set; omitted leaves the items alone.
         if (dto.orderedItems !== undefined) {
-            const previous = [...(entity.orderedItems ?? [])];
-            const newItems =
-                await this.orderMenuItemComposer.composeManyNestedEntity(
-                    dto.orderedItems,
-                    manager,
-                    previous,
-                    {
-                        parentOrderId: entity.id,
-                        locationId: entity.locationId,
-                    },
-                );
-            // The composer returns every existing child too, so the kept ones
-            // are those the DTO still names; the rest are removed. Filter
-            // before removing: `manager.remove` clears the removed entity's id.
-            const keptIds = new Set(
-                dto.orderedItems.flatMap((item) =>
-                    'createId' in item ? [] : [item.id],
-                ),
+            await syncOrderMenuItems(
+                manager,
+                entity,
+                entity.orderedItems ?? [],
+                dto.orderedItems,
             );
-            const removed = previous.filter((x) => !keptIds.has(x.id));
-            entity.orderedItems = newItems.filter((x) => !removed.includes(x));
-            for (const old of removed) {
-                await manager.remove(old);
-            }
         }
 
         if (dto.recurrenceSchedule !== undefined) {
@@ -272,20 +254,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             }
         }
 
-        this.promoteGeneratedOccurrenceToModifiedIfNeeded(entity);
-
         await manager.save(entity);
-
-        await this.runAfterOrderPersist(entity.id);
-    }
-
-    private promoteGeneratedOccurrenceToModifiedIfNeeded(entity: Order): void {
-        if (
-            entity.occurrenceType === OCCURRENCE_TYPES.OCCURRENCE &&
-            entity.occurrenceState === OCCURRENCE_STATES.GENERATED
-        ) {
-            entity.occurrenceState = OCCURRENCE_STATES.MODIFIED;
-        }
     }
 
     /**
@@ -306,22 +275,15 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         manager: EntityManager,
         entity: Order,
     ): Promise<void> {
-        const full = await manager.findOne(Order, {
-            where: { id: entity.id },
-            relations: this.getSnapshotRelations(),
-        });
+        const full = await this.loadSnapshotTree(manager, entity.id);
         if (!full) {
             return;
         }
-        const actor = getRevisionActor(this.requestContextService);
-        const changeLog = buildCreatedChangeLog(actor);
-        const payload = orderToSnapshotV1(full);
-        await this.revisionHistoryService.appendRevision(manager, {
-            entityType: REVISION_ENTITY_TYPES.ORDER,
-            entityId: full.id,
-            changeLog: changeLog,
-            payload: payload as unknown as Record<string, unknown>,
-        });
+        await this.appendRevision(
+            manager,
+            full,
+            buildCreatedChangeLog(getRevisionActor(this.requestContextService)),
+        );
 
         if (full.occurrenceType === OCCURRENCE_TYPES.TEMPLATE) {
             await this.orderRecurrenceService.materializeTemplateOnCreate(
@@ -331,52 +293,101 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         }
     }
 
+    /** The before-snapshot, from the tree `update` loaded (`getUpdateDiffRelations`). */
+    protected captureBeforeUpdate(entity: Order): OrderSnapshotV2 {
+        return orderToSnapshotV2(entity);
+    }
+
+    /**
+     * Diffs the before-snapshot against an in-transaction reload. An empty
+     * diff (a request echoing the stored order, a repeated Square webhook)
+     * writes no revision and changes nothing else. A non-empty one:
+     * - promotes a generated occurrence to modified, so regeneration keeps
+     *   the edit (`removeFutureGeneratedOrders` only deletes generated ones);
+     * - appends a revision whose change log is the diff;
+     * - marks the update as changed for `afterUpdateCommitted`.
+     */
     protected async afterUpdateInTransaction(
         manager: EntityManager,
         entity: Order,
-        ctx: {
-            detectionResult?: ChangeDetectionResult<UpdateOrderDto>;
-        },
+        ctx: { before?: unknown },
     ): Promise<void> {
         await this.orderWriteHooks.runInTransaction(manager, entity);
-        if (!ctx.detectionResult?.hasChanges) {
+        const before = ctx.before as OrderSnapshotV2 | undefined;
+        const full = await this.loadSnapshotTree(manager, entity.id);
+        if (!before || !full) {
             return;
         }
-        const full = await manager.findOne(Order, {
-            where: { id: entity.id },
-            relations: this.getSnapshotRelations(),
-        });
-        if (!full) {
+        if (!diffSnapshots(before, orderToSnapshotV2(full)).length) {
             return;
         }
-        const actor = getRevisionActor(this.requestContextService);
-        const changeLog = buildUpdatedChangeLog(
-            ctx.detectionResult.changes,
-            actor,
+
+        if (
+            full.occurrenceType === OCCURRENCE_TYPES.OCCURRENCE &&
+            full.occurrenceState === OCCURRENCE_STATES.GENERATED
+        ) {
+            await manager.update(Order, full.id, {
+                occurrenceState: OCCURRENCE_STATES.MODIFIED,
+            });
+            full.occurrenceState = OCCURRENCE_STATES.MODIFIED;
+            entity.occurrenceState = OCCURRENCE_STATES.MODIFIED;
+        }
+
+        await this.appendRevision(
+            manager,
+            full,
+            buildSnapshotUpdatedChangeLog(
+                diffSnapshots(before, orderToSnapshotV2(full)),
+                ORDER_SNAPSHOT_V2_PAYLOAD_VERSION,
+                getRevisionActor(this.requestContextService),
+            ),
         );
-        const payload = orderToSnapshotV1(full);
+        this.changedUpdates.add(entity);
+    }
+
+    /**
+     * After a changed update commits: an order that was frozen before and
+     * isn't after is announced as unfrozen (other modules act on it, e.g.
+     * Square line conversion), and a template's occurrences are regenerated.
+     */
+    protected async afterUpdateCommitted(
+        entity: Order,
+        ctx: { before?: unknown },
+    ): Promise<void> {
+        if (!this.changedUpdates.delete(entity)) {
+            return;
+        }
+        const before = ctx.before as OrderSnapshotV2 | undefined;
+        if (before?.isFrozen && !entity.isFrozen) {
+            await this.orderWriteHooks.emitUnfrozen(entity);
+        }
+        await this.runAfterOrderPersist(entity.id);
+    }
+
+    private async loadSnapshotTree(
+        manager: EntityManager,
+        id: number,
+    ): Promise<Order | null> {
+        return manager.findOne(Order, {
+            where: { id },
+            relations: this.getUpdateDiffRelations(),
+        });
+    }
+
+    private async appendRevision(
+        manager: EntityManager,
+        full: Order,
+        changeLog: PersistedChangeLog,
+    ): Promise<void> {
         await this.revisionHistoryService.appendRevision(manager, {
             entityType: REVISION_ENTITY_TYPES.ORDER,
             entityId: full.id,
-            changeLog: changeLog,
-            payload: payload as unknown as Record<string, unknown>,
+            changeLog,
+            payload: orderToSnapshotV2(full) as unknown as Record<
+                string,
+                unknown
+            >,
         });
-    }
-
-    /** Unfreezing an order lets other modules act on it (e.g. Square line conversion). */
-    protected async afterUpdateCommitted(
-        entity: Order,
-        ctx: {
-            detectionResult?: ChangeDetectionResult<UpdateOrderDto>;
-        },
-    ): Promise<void> {
-        if (ctx.detectionResult?.patch.isFrozen === false) {
-            await this.orderWriteHooks.emitUnfrozen(entity);
-        }
-    }
-
-    private getSnapshotRelations(): string[] {
-        return this.getUpdateDiffRelations();
     }
 
     /**
@@ -509,7 +520,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             );
         }
         const payload = row.payload;
-        if (!isOrderSnapshotV1(payload)) {
+        if (!isOrderSnapshotV1(payload) && !isOrderSnapshotV2(payload)) {
             throw new BadRequestException(
                 'Unsupported or invalid order snapshot payload',
             );
@@ -530,46 +541,36 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             if (!order) {
                 throw new NotFoundException();
             }
-            await this.applyOrderSnapshotV1(manager, order, payload);
-            const actor = getRevisionActor(this.requestContextService);
-            const changeLog = buildRevertedChangeLog(
-                targetRevisionNumber,
-                actor,
+            // V2 is V1 plus row ids, which revert doesn't use
+            await this.applyOrderSnapshotV1(
+                manager,
+                order,
+                payload as unknown as OrderSnapshotV1,
             );
-            const full = await manager.findOne(Order, {
-                where: { id: orderId },
-                relations: this.getSnapshotRelations(),
-            });
+            const full = await this.loadSnapshotTree(manager, orderId);
             if (!full) {
                 throw new NotFoundException();
             }
-            await this.revisionHistoryService.appendRevision(manager, {
-                entityType: REVISION_ENTITY_TYPES.ORDER,
-                entityId: orderId,
-                changeLog: changeLog,
-                payload: orderToSnapshotV1(full) as unknown as Record<
-                    string,
-                    unknown
-                >,
-            });
+            await this.appendRevision(
+                manager,
+                full,
+                buildRevertedChangeLog(
+                    targetRevisionNumber,
+                    getRevisionActor(this.requestContextService),
+                ),
+            );
         });
 
         await this.runAfterOrderPersist(orderId);
 
         const result = await this.entityRepo.findOne({
             where: { id: orderId },
-            relations: this.getSnapshotRelations(),
+            relations: this.getUpdateDiffRelations(),
         });
         if (!result) {
             throw new NotFoundException();
         }
         return result;
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<Order, UpdateOrderDto>
-        | undefined {
-        return this.orderChangeDetector;
     }
 
     protected getUpdateDiffRelations(): string[] {

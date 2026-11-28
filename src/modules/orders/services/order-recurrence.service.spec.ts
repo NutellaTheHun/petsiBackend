@@ -10,8 +10,8 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
+import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
@@ -31,13 +31,6 @@ class TestableOrderService extends OrderService {
         const entity = await this.createEntity(dto, manager);
         await this.afterCreateInTransaction(manager, entity);
         return entity;
-    }
-    async updateEntityForTest(
-        dto: UpdateOrderDto,
-        entity: Order,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
     }
 }
 
@@ -230,8 +223,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -294,8 +286,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -350,8 +341,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -411,8 +401,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -469,19 +458,15 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: menuItemSize.id,
                     quantity: 1,
                     containerItems: [
-                        plainToInstance(NestedCreateOrderContainerItemDto, {
-                            createId: 'o2',
+                        plainToInstance(OrderContainerItemRowDto, {
                             menuItemId: containedItem.containedMenuItem.id,
                             sizeId: containedItem.containedItemSize.id,
                             quantity: containedItem.quantity,
-                            parentMenuItemIdCtx: mi.id,
-                            parentMenuItemSizeIdCtx: menuItemSize.id,
                         }),
                     ],
                 }),
@@ -578,8 +563,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -660,8 +644,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -746,8 +729,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 1,
@@ -841,8 +823,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 1,
@@ -879,8 +860,7 @@ describe('OrderRecurrenceService', () => {
             categoryId: cat.id,
             locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 1,
@@ -949,8 +929,7 @@ describe('OrderRecurrenceService', () => {
             categoryId: cat.id,
             locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 1,
@@ -995,8 +974,7 @@ describe('OrderRecurrenceService', () => {
             locationId: fixtureLocationId,
             occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -1025,19 +1003,15 @@ describe('OrderRecurrenceService', () => {
 
         const updateDto = plainToInstance(UpdateOrderDto, {
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: menuItem.id,
                     sizeId: menuItem.sizes[0].id,
                     quantity: 1,
                 }),
             ],
         });
-        await orderService.updateEntityForTest(
-            updateDto,
-            reloaded,
-            dataSource.manager,
-        );
+        // regeneration runs after the update commits
+        await orderService.update(reloaded.id, updateDto);
 
         const generatedOrders = await orderRepo.find({
             where: {

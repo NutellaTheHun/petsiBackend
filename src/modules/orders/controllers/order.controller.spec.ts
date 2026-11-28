@@ -16,7 +16,7 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
@@ -121,8 +121,7 @@ describe('order controller', () => {
             categoryId: category.id,
             locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'c1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: singleMenuItem.id,
                     sizeId: singleMenuItem.sizes[0].id,
                     quantity: 2,
@@ -167,8 +166,7 @@ describe('order controller', () => {
                 categoryId: category.id,
                 locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'rm1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: menuItem.id,
                         sizeId: menuItem.sizes[0].id,
                         quantity: 1,

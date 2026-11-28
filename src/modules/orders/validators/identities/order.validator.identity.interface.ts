@@ -1,5 +1,6 @@
 import { ValidatorIdentityBaseInterface } from '../../../../common/base/validator-identity.base.interface';
-import { OrderMenuItemValidatorIdentity } from './order-menu-item.validator.identity.interface';
+import { OrderMenuItemRowDto } from '../../dto/order-menu-item/order-menu-item-row.dto';
+import { CurrentOrderMenuItem } from '../../utils/order-item-rows';
 import { RecurringOrderScheduleValidatorIdentity } from './recurring-order-schedule.identity.interface';
 import { SquareOwnershipViolations } from '../../utils/square-ownership';
 
@@ -19,7 +20,11 @@ export interface OrderValidatorIdentity extends ValidatorIdentityBaseInterface {
     readonly note?: string;
     readonly isFrozen?: boolean;
     readonly categoryId?: number;
-    readonly orderedItems?: OrderMenuItemValidatorIdentity[];
+    /** The incoming rows, the full set, in the order received. */
+    readonly orderedItems?: OrderMenuItemRowDto[];
+    /** The order's current items (update with `orderedItems` sent); `[]` otherwise. */
+    readonly currentOrderedItems: CurrentOrderMenuItem[];
+    readonly isCreate: boolean;
     readonly recurrenceSchedule?: RecurringOrderScheduleValidatorIdentity | null;
     readonly occurrenceType?: string | null;
     readonly occurrenceState?: string | null;
