@@ -16,7 +16,10 @@ import { EntityId } from '../../../../common/types';
 import { Business } from '../../../businesses/entities/business.entity';
 import { MenuItemCategory } from '../../entities/menu-item-category.entity';
 import { MenuItemSize } from '../../entities/menu-item-size.entity';
-import { NestedCreateMenuItemContainerItemDto } from '../menu-item-container-item/nested-create-menu-item-container-item.dto';
+import {
+    CONTAINER_MENU_ITEMS_DESCRIPTION,
+    MenuItemContainerItemRowDto,
+} from '../menu-item-container-item/menu-item-container-item-row.dto';
 import { DynamicPropertyValueDto } from './dynamic-property-value.dto';
 
 export class CreateMenuItemDto {
@@ -75,26 +78,23 @@ export class CreateMenuItemDto {
     readonly sizeIds: EntityId<MenuItemSize>[];
 
     @ApiProperty({
-        description: 'Array of CreateMenutItemContainerItemDtos',
-        type: () => [NestedCreateMenuItemContainerItemDto],
+        description: CONTAINER_MENU_ITEMS_DESCRIPTION,
+        type: () => [MenuItemContainerItemRowDto],
         required: false,
-        nullable: true,
         example: [
             {
-                createId: 'c1',
-                containedMenuItemId: 2,
-                containedMenuItemSizeId: 3,
-                quantity: 4,
-                parentMenuItemId: 5,
                 parentItemSizeId: 6,
+                containedMenuItemId: 2,
+                containedItemSizeId: 3,
+                quantity: 4,
             },
         ],
     })
     @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
-    @Type(() => NestedCreateMenuItemContainerItemDto)
-    readonly containerMenuItems?: NestedCreateMenuItemContainerItemDto[] | null;
+    @Type(() => MenuItemContainerItemRowDto)
+    readonly containerMenuItems?: MenuItemContainerItemRowDto[];
 
     @ApiProperty({
         description:

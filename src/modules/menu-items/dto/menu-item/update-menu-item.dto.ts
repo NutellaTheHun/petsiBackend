@@ -1,4 +1,4 @@
-import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import {
     IsArray,
     IsIn,
@@ -11,18 +11,16 @@ import {
 } from 'class-validator';
 import { MENU_ITEM_TYPES } from '../../utils/menu-item-type';
 
-import { plainToInstance, Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { EntityId } from '../../../../common/types';
 import { MenuItemCategory } from '../../entities/menu-item-category.entity';
 import { MenuItemSize } from '../../entities/menu-item-size.entity';
-import { NestedCreateMenuItemContainerItemDto } from '../menu-item-container-item/nested-create-menu-item-container-item.dto';
-import { NestedUpdateMenuItemContainerItemDto } from '../menu-item-container-item/nested-update-menu-item-container-item.dto';
+import {
+    CONTAINER_MENU_ITEMS_DESCRIPTION,
+    MenuItemContainerItemRowDto,
+} from '../menu-item-container-item/menu-item-container-item-row.dto';
 import { DynamicPropertyValueDto } from './dynamic-property-value.dto';
 
-@ApiExtraModels(
-    NestedCreateMenuItemContainerItemDto,
-    NestedUpdateMenuItemContainerItemDto,
-)
 export class UpdateMenuItemDto {
     @ApiProperty({
         description: 'Name of MenuItem entity.',
@@ -71,48 +69,30 @@ export class UpdateMenuItemDto {
     readonly sizeIds?: EntityId<MenuItemSize>[];
 
     @ApiProperty({
-        description: 'TODO',
-        type: 'array',
-        oneOf: [
-            { $ref: getSchemaPath(NestedCreateMenuItemContainerItemDto) },
-            { $ref: getSchemaPath(NestedUpdateMenuItemContainerItemDto) },
-        ],
+        description: CONTAINER_MENU_ITEMS_DESCRIPTION,
+        type: () => [MenuItemContainerItemRowDto],
+        required: false,
         example: [
             {
                 id: 1,
+                parentItemSizeId: 6,
                 containedMenuItemId: 2,
-                containedMenuItemSizeId: 3,
+                containedItemSizeId: 3,
                 quantity: 4,
             },
             {
-                createId: 'c5',
-                containedMenuItemId: 6,
-                containedMenuItemSizeId: 7,
-                quantity: 8,
-                parentMenuItemId: 9,
-                parentItemSizeId: 10,
+                parentItemSizeId: 6,
+                containedMenuItemId: 7,
+                containedItemSizeId: 3,
+                quantity: 2,
             },
         ],
-        required: false,
-        nullable: true,
     })
     @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
-    @Transform(({ value }: { value: unknown }) => {
-        if (!Array.isArray(value)) return value;
-        return value.map((item: Record<string, unknown>) =>
-            'createId' in item && item.createId !== undefined
-                ? plainToInstance(NestedCreateMenuItemContainerItemDto, item)
-                : plainToInstance(NestedUpdateMenuItemContainerItemDto, item),
-        );
-    })
-    readonly containerMenuItems?:
-        | (
-              | NestedCreateMenuItemContainerItemDto
-              | NestedUpdateMenuItemContainerItemDto
-          )[]
-        | null;
+    @Type(() => MenuItemContainerItemRowDto)
+    readonly containerMenuItems?: MenuItemContainerItemRowDto[];
 
     @ApiProperty({
         description:

@@ -468,7 +468,7 @@ describe('business validation logging (HTTP)', () => {
         expect(JSON.stringify(entry.payload)).not.toContain(`${P}-bv-item`);
     });
 
-    it('logs nested anomalies with prop[id] path segments', async () => {
+    it('logs nested anomalies with prop[index] path segments', async () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
@@ -478,7 +478,6 @@ describe('business validation logging (HTTP)', () => {
                 sizeIds: [size.id],
                 containerMenuItems: [
                     {
-                        createId: 'c1',
                         containedMenuItemId: 9_999_999,
                         containedItemSizeId: size.id,
                         quantity: 1,
@@ -490,7 +489,7 @@ describe('business validation logging (HTTP)', () => {
 
         expectValidationErrorCode(
             validationErrorsOf(res),
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             'REFERENCE_NOT_FOUND',
         );
         expect(JSON.stringify(res.body)).not.toContain('9999999');
@@ -499,7 +498,7 @@ describe('business validation logging (HTTP)', () => {
         expect(
             (logger.logs[0].payload as { errors: unknown[] }).errors,
         ).toContainEqual<Record<string, unknown>>({
-            path: 'containerMenuItems[c1]',
+            path: 'containerMenuItems[0]',
             code: 'REFERENCE_NOT_FOUND',
             fields: ['containedMenuItem'],
             value: 9_999_999,
@@ -532,7 +531,6 @@ describe('business validation logging (HTTP)', () => {
                 sizeIds: [size.id],
                 containerMenuItems: [
                     {
-                        createId: 'c1',
                         containedMenuItemId: singleItem.id,
                         containedItemSizeId: size.id,
                         quantity: 1,
@@ -571,7 +569,6 @@ describe('business validation logging (HTTP)', () => {
                 variableMaxAmount: 2,
                 containerMenuItems: [
                     {
-                        createId: 'c1',
                         containedMenuItemId: singleItem.id,
                         containedItemSizeId: size.id,
                         quantity: 1,
@@ -584,7 +581,7 @@ describe('business validation logging (HTTP)', () => {
         expect(bodyOf(res).code).toBe('VALIDATION_ERROR');
         expectValidationErrorCode(
             validationErrorsOf(res),
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             'OUT_OF_RANGE',
         );
         expect(logger.logs).toHaveLength(0);

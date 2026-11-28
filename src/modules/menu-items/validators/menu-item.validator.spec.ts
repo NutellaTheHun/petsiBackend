@@ -15,8 +15,7 @@ import {
     HolderEntityType,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
-import { NestedCreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-create-menu-item-container-item.dto';
-import { NestedUpdateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-update-menu-item-container-item.dto';
+import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
 import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
 import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
@@ -125,15 +124,13 @@ describe('menu item validator', () => {
             categoryId: category.id,
             sizeIds: sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem1.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 2,
                     parentItemSizeId: sizes[0].id,
                 }),
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c2',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem2.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 3,
@@ -174,8 +171,7 @@ describe('menu item validator', () => {
             sizeIds: sizes.map((s) => s.id),
             categoryId: null,
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 2,
@@ -226,15 +222,13 @@ describe('menu item validator', () => {
             sizeIds: sizes.map((s) => s.id),
             categoryId: null,
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 2,
                     parentItemSizeId: sizes[0].id,
                 }),
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c2',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 3,
@@ -250,8 +244,9 @@ describe('menu item validator', () => {
             [],
             createValidationErrorPayload(
                 'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
+                undefined,
                 ['containerMenuItems'],
+                [0, 1],
             ),
         );
     });
@@ -266,8 +261,7 @@ describe('menu item validator', () => {
             categoryId: null,
             sizeIds: sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containerItem.id,
                     containedItemSizeId: sizes[2].id,
                     quantity: 2,
@@ -280,7 +274,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'type',
             ]),
@@ -299,8 +293,7 @@ describe('menu item validator', () => {
             categoryId: null,
             sizeIds: sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: invalidSize.id,
                     quantity: 2,
@@ -313,7 +306,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'containedItemSize',
             ]),
@@ -330,8 +323,7 @@ describe('menu item validator', () => {
             categoryId: null,
             sizeIds: sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 0,
@@ -344,7 +336,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                 'quantity',
             ]),
@@ -360,6 +352,7 @@ describe('menu item validator', () => {
                 'containerMenuItems',
                 'containerMenuItems.containedMenuItem',
                 'containerMenuItems.containedItemSize',
+                'containerMenuItems.parentItemSize',
                 'category',
             ],
         });
@@ -375,16 +368,17 @@ describe('menu item validator', () => {
             variableMaxAmount: 6,
             sizeIds: itemToUpdate.sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedUpdateMenuItemContainerItemDto, {
+                plainToInstance(MenuItemContainerItemRowDto, {
                     id: itemToUpdate.containerMenuItems[0].id,
+                    parentItemSizeId:
+                        itemToUpdate.containerMenuItems[0].parentItemSize.id,
                     quantity: 6,
                     containedMenuItemId:
                         itemToUpdate.containerMenuItems[0].containedMenuItem.id,
                     containedItemSizeId:
                         itemToUpdate.containerMenuItems[0].containedItemSize.id,
                 }),
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 6,
@@ -430,8 +424,7 @@ describe('menu item validator', () => {
 
         const dto = menuItemToUpdateDto(singleItem, {
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 2,
@@ -464,15 +457,13 @@ describe('menu item validator', () => {
             categoryId: containerItem.category?.id ?? null,
             sizeIds: containerItem.sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 2,
                     parentItemSizeId: containerItem.sizes[0].id,
                 }),
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c2',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 3,
@@ -488,8 +479,9 @@ describe('menu item validator', () => {
             [],
             createValidationErrorPayload(
                 'DUPLICATE_ITEMS',
-                ['c1', 'c2'],
+                undefined,
                 ['containerMenuItems'],
+                [0, 1],
             ),
         );
     });
@@ -507,8 +499,7 @@ describe('menu item validator', () => {
             categoryId: containerItem.category?.id ?? null,
             sizeIds: containerItem.sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: anotherContainer.id,
                     containedItemSizeId: sizes[2].id,
                     quantity: 2,
@@ -521,7 +512,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'type',
             ]),
@@ -543,8 +534,7 @@ describe('menu item validator', () => {
             categoryId: containerItem.category?.id ?? null,
             sizeIds: containerItem.sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: invalidSize.id,
                     quantity: 2,
@@ -557,7 +547,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                 'containedItemSize',
             ]),
@@ -577,8 +567,7 @@ describe('menu item validator', () => {
             categoryId: containerItem.category?.id ?? null,
             sizeIds: containerItem.sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: 0,
@@ -591,7 +580,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                 'quantity',
             ]),
@@ -615,8 +604,7 @@ describe('menu item validator', () => {
             variableMaxAmount: varContainer.variableMaxAmount,
             sizeIds: varContainer.sizes.map((s) => s.id),
             containerMenuItems: [
-                plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                    createId: 'c1',
+                plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
                     containedItemSizeId: sizes[0].id,
                     quantity: varContainer.variableMaxAmount + 1,
@@ -629,7 +617,7 @@ describe('menu item validator', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                 'quantity',
             ]),
@@ -811,6 +799,129 @@ describe('menu item validator', () => {
         );
     });
 
+    describe('container line rows (errors at the row index)', () => {
+        const row = (fields: Partial<MenuItemContainerItemRowDto>) =>
+            plainToInstance(MenuItemContainerItemRowDto, {
+                parentItemSizeId: sizes[2].id,
+                containedMenuItemId: singleItems[0].id,
+                containedItemSizeId: sizes[0].id,
+                quantity: 1,
+                ...fields,
+            });
+
+        const updateOf = (rows: object[]) =>
+            plainToInstance(UpdateMenuItemDto, {
+                type: MENU_ITEM_TYPES.CONTAINER,
+                containerMenuItems: rows,
+            });
+
+        it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
+            const dto = plainToInstance(CreateMenuItemDto, {
+                businessId: business.id,
+                name: `${P}-row-id-on-create`,
+                type: MENU_ITEM_TYPES.CONTAINER,
+                sizeIds: [sizes[2].id],
+                containerMenuItems: [
+                    row({}),
+                    row({
+                        id: containerLines[0].id,
+                        containedMenuItemId: singleItems[1].id,
+                    }),
+                ],
+            });
+            const errors = await validator.validateDto(dto, 'root');
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'containerMenuItems', index: 1 }],
+                createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                    'id',
+                ]),
+            );
+        });
+
+        it("fail validate update: another menu item's line id is INVALID_REFERENCE at its index", async () => {
+            const container = fixedContainerItems[0];
+            const own = containerLines.filter(
+                (l) => l.parentMenuItem.id === container.id,
+            );
+            const foreign = containerLines.find(
+                (l) => l.parentMenuItem.id !== container.id,
+            )!;
+            const errors = await validator.validateDto(
+                updateOf([
+                    row({
+                        id: own[0].id,
+                        parentItemSizeId: own[0].parentItemSize.id,
+                        containedMenuItemId: own[0].containedMenuItem.id,
+                        containedItemSizeId: own[0].containedItemSize.id,
+                    }),
+                    row({
+                        id: foreign.id,
+                        containedMenuItemId: singleItems[4].id,
+                    }),
+                ]),
+                container.id,
+            );
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'containerMenuItems', index: 1 }],
+                createValidationErrorPayload('INVALID_REFERENCE', undefined, [
+                    'id',
+                ]),
+            );
+        });
+
+        it('fail validate update: a parent size outside the menu item sizes is INVALID_REFERENCE', async () => {
+            const container = fixedContainerItems[1];
+            const errors = await validator.validateDto(
+                updateOf([
+                    row({ containedMenuItemId: singleItems[4].id }),
+                    // fixed containers have sizes[2] and sizes[3]
+                    row({
+                        parentItemSizeId: sizes[0].id,
+                        containedMenuItemId: singleItems[5].id,
+                    }),
+                ]),
+                container.id,
+            );
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'containerMenuItems', index: 1 }],
+                createValidationErrorPayload('INVALID_REFERENCE', undefined, [
+                    'parentItemSize',
+                ]),
+            );
+        });
+
+        it('fail validate update: a line containing the menu item itself is INCONSISTENT_STATE', async () => {
+            // a single turned container, containing itself
+            const item = singleItems[5];
+            const errors = await validator.validateDto(
+                plainToInstance(UpdateMenuItemDto, {
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    containerMenuItems: [
+                        row({
+                            parentItemSizeId: sizes[0].id,
+                            containedMenuItemId: item.id,
+                        }),
+                    ],
+                }),
+                item.id,
+            );
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [{ prop: 'containerMenuItems', index: 0 }],
+                createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                    'containedMenuItem',
+                ]),
+            );
+        });
+    });
+
     describe('business partitioning', () => {
         const createDto = (overrides: Record<string, unknown>) =>
             plainToInstance(CreateMenuItemDto, {
@@ -895,8 +1006,7 @@ describe('menu item validator', () => {
             const dto = createDto({
                 type: MENU_ITEM_TYPES.CONTAINER,
                 containerMenuItems: [
-                    plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                        createId: 'c1',
+                    plainToInstance(MenuItemContainerItemRowDto, {
                         containedMenuItemId: other.singleItems[0].id,
                         containedItemSizeId: sizes[0].id,
                         quantity: 1,
@@ -908,7 +1018,7 @@ describe('menu item validator', () => {
             expectValidationErrorSize(errors, 2);
             expectValidationErrorPayload(
                 errors,
-                [{ prop: 'containerMenuItems', id: 'c1' }],
+                [{ prop: 'containerMenuItems', index: 0 }],
                 createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                     'containedMenuItem',
                 ]),
@@ -922,8 +1032,7 @@ describe('menu item validator', () => {
             const dto = plainToInstance(UpdateMenuItemDto, {
                 type: MENU_ITEM_TYPES.CONTAINER,
                 containerMenuItems: [
-                    plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                        createId: 'c1',
+                    plainToInstance(MenuItemContainerItemRowDto, {
                         containedMenuItemId: singleItems[4].id,
                         containedItemSizeId: other.sizes[0].id,
                         quantity: 1,
@@ -935,7 +1044,7 @@ describe('menu item validator', () => {
             expectValidationErrorSize(errors, 2);
             expectValidationErrorPayload(
                 errors,
-                [{ prop: 'containerMenuItems', id: 'c1' }],
+                [{ prop: 'containerMenuItems', index: 0 }],
                 createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
                     'containedItemSize',
                 ]),

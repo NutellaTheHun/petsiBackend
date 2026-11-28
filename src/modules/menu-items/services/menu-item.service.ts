@@ -10,27 +10,28 @@ import {
     Repository,
     SelectQueryBuilder,
 } from 'typeorm';
+import { syncChildren } from '../../../common/base/child-sync';
+import { ServiceBase } from '../../../common/base/service.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import {
     DynamicPropertyConfig,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
-import {
-    ChangeDetectionResult,
-    ChangeDetectorBase,
-} from '../../../common/base/change-detector.base';
-import { ServiceBase } from '../../../common/base/service.base';
 import { OrderContainerItem } from '../../orders/entities/order-container-item.entity';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
+import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
 import {
     buildCreatedChangeLog,
     buildRevertedChangeLog,
-    buildUpdatedChangeLog,
+    buildSnapshotUpdatedChangeLog,
+    PersistedChangeLog,
 } from '../../revision-history/utils/change-log-builder';
 import { getRevisionActor } from '../../revision-history/utils/revision-actor.util';
+import { diffSnapshots } from '../../revision-history/utils/snapshot-diff';
+import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
 import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
 import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
@@ -38,9 +39,10 @@ import { MenuItemContainerItem } from '../entities/menu-item-container-item.enti
 import { MenuItemDynamicPropertyValue } from '../entities/menu-item-dynamic-property-value.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem, MenuItemEntity } from '../entities/menu-item.entity';
-import { MenuItemContainerItemComposer } from '../utils/composers/menu-item-container-item.composer';
-import { MenuItemChangeDetector } from '../utils/change-detectors/menu-item.change-detector';
-import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
+import {
+    applyMenuItemContainerItemFields,
+    buildMenuItemContainerItem,
+} from '../utils/menu-item-container-item-row';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
 import {
     isMenuItemSnapshotV1,
@@ -48,11 +50,27 @@ import {
 } from '../utils/snapshots/menu-item-snapshot.v1';
 import {
     isMenuItemSnapshotV2,
-    menuItemToSnapshotV2,
     MenuItemSnapshotV2,
 } from '../utils/snapshots/menu-item-snapshot.v2';
+import {
+    isMenuItemSnapshotV3,
+    MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
+    menuItemToSnapshotV3,
+    MenuItemSnapshotV3,
+} from '../utils/snapshots/menu-item-snapshot.v3';
 import { MenuItemValidator } from '../validators/menu-item.validator';
 
+/**
+ * A menu item's `containerMenuItems` is a full set of
+ * `MenuItemContainerItemRowDto` rows, synced with `syncChildren`: rows
+ * without `id` are created, rows with `id` update that line, and lines left
+ * out are deleted.
+ *
+ * Revision history is computed from snapshots: the before-snapshot is taken
+ * from the tree `update` loads, the after-snapshot from an in-transaction
+ * reload, and `diffSnapshots` of the two is the change log. An empty diff (a
+ * request echoing the stored item) writes no revision.
+ */
 @Injectable()
 export class MenuItemService extends ServiceBase<MenuItemEntity> {
     constructor(
@@ -65,8 +83,6 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
         private readonly orderMenuItemRepo: Repository<OrderMenuItem>,
         @InjectRepository(OrderContainerItem)
         private readonly orderContainerItemRepo: Repository<OrderContainerItem>,
-        private readonly containerItemComposer: MenuItemContainerItemComposer,
-        private readonly menuItemChangeDetector: MenuItemChangeDetector,
         private readonly revisionHistoryService: RevisionHistoryService,
     ) {
         super(repo, 'MenuItemService', requestContextService, validator);
@@ -96,20 +112,14 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             businessId: dto.businessId,
         });
 
+        // Saved first: container lines need the menu item's id.
         const savedResult = await manager.save(entity);
-
-        if (dto.containerMenuItems && dto.containerMenuItems?.length) {
-            savedResult.containerMenuItems =
-                await this.containerItemComposer.composeManyNestedEntity(
-                    dto.containerMenuItems,
-                    manager,
-                    [],
-                    {
-                        parentMenuItemId: savedResult.id,
-                    },
-                );
-        }
-
+        await this.syncContainerMenuItems(
+            manager,
+            savedResult,
+            [],
+            dto.containerMenuItems ?? [],
+        );
         const saved = await manager.save(savedResult);
 
         if (dto.dynamicProperties?.length) {
@@ -146,18 +156,23 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             entity.name = dto.name;
         }
 
-        if (dto.type !== undefined) {
-            entity.type = dto.type;
+        if (dto.variableMaxAmount !== undefined) {
+            entity.variableMaxAmount = dto.variableMaxAmount;
+        }
 
-            if (dto.type === MENU_ITEM_TYPES.SINGLE) {
-                entity.containerMenuItems = [];
+        // A container turned single loses its lines and variableMaxAmount,
+        // and pending orders of it lose their container breakdown.
+        let containerRows = dto.containerMenuItems;
+        if (dto.type !== undefined) {
+            const becomesSingle =
+                dto.type === MENU_ITEM_TYPES.SINGLE &&
+                entity.type !== MENU_ITEM_TYPES.SINGLE;
+            entity.type = dto.type;
+            if (becomesSingle) {
+                containerRows = [];
                 entity.variableMaxAmount = null;
                 await this.syncOrderMenuItems(entity.id);
             }
-        }
-
-        if (dto.variableMaxAmount !== undefined) {
-            entity.variableMaxAmount = dto.variableMaxAmount;
         }
 
         if (dto.sizeIds !== undefined) {
@@ -166,24 +181,14 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             );
         }
 
-        if (dto.containerMenuItems !== undefined) {
-            const previous = [...(entity.containerMenuItems ?? [])];
-            const newItems =
-                await this.containerItemComposer.composeManyNestedEntity(
-                    dto.containerMenuItems ?? [],
-                    manager,
-                    previous,
-                    {
-                        parentMenuItemId: entity.id,
-                    },
-                );
-            const newIds = new Set(newItems.map((x) => x.id));
-            for (const old of previous) {
-                if (!newIds.has(old.id)) {
-                    await manager.remove(old);
-                }
-            }
-            entity.containerMenuItems = newItems;
+        // A present array is the full set; omitted leaves the lines alone.
+        if (containerRows !== undefined) {
+            await this.syncContainerMenuItems(
+                manager,
+                entity,
+                entity.containerMenuItems ?? [],
+                containerRows,
+            );
         }
 
         if (dto.dynamicProperties !== undefined) {
@@ -196,6 +201,24 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
         }
 
         await manager.save(entity);
+    }
+
+    private async syncContainerMenuItems(
+        manager: EntityManager,
+        menuItem: MenuItem,
+        current: MenuItemContainerItem[],
+        rows: MenuItemContainerItemRowDto[],
+    ): Promise<void> {
+        await syncChildren(manager, {
+            childClass: MenuItemContainerItem,
+            parent: menuItem,
+            relation: 'containerMenuItems',
+            current,
+            rows,
+            create: (row) => buildMenuItemContainerItem(manager, menuItem, row),
+            update: (line, row) =>
+                applyMenuItemContainerItemFields(manager, line, row),
+        });
     }
 
     private async persistDynamicPropertyValues(
@@ -252,6 +275,7 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
 
     private async syncOrderMenuItems(id: number) {
         const activeOrderItems = await this.orderMenuItemRepo.find({
+            select: { id: true },
             where: {
                 menuItem: { id },
                 parentOrder: {
@@ -260,7 +284,6 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
                     fulfillmentDate: MoreThanOrEqual(new Date()),
                 },
             },
-            relations: ['order', 'containerOrderMenuItems'],
         });
 
         for (const orderItem of activeOrderItems) {
@@ -274,57 +297,71 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
         manager: EntityManager,
         entity: MenuItem,
     ): Promise<void> {
-        const full = await manager.findOne(MenuItem, {
-            where: { id: entity.id },
-            relations: this.getSnapshotRelations(),
-        });
+        const full = await this.loadSnapshotTree(manager, entity.id);
         if (!full) {
             return;
         }
-        const changeLog = buildCreatedChangeLog(
-            getRevisionActor(this.requestContextService),
+        await this.appendRevision(
+            manager,
+            full,
+            buildCreatedChangeLog(getRevisionActor(this.requestContextService)),
         );
-        const payload = menuItemToSnapshotV2(full);
-        await this.revisionHistoryService.appendRevision(manager, {
-            entityType: REVISION_ENTITY_TYPES.MENU_ITEM,
-            entityId: full.id,
-            changeLog: changeLog,
-            payload: payload as unknown as Record<string, unknown>,
-        });
+    }
+
+    /** The before-snapshot, from the tree `update` loaded (`getUpdateDiffRelations`). */
+    protected captureBeforeUpdate(entity: MenuItem): MenuItemSnapshotV3 {
+        return menuItemToSnapshotV3(entity);
     }
 
     protected async afterUpdateInTransaction(
         manager: EntityManager,
         entity: MenuItem,
-        ctx: {
-            detectionResult?: ChangeDetectionResult<UpdateMenuItemDto>;
-        },
+        ctx: { before?: unknown },
     ): Promise<void> {
-        if (!ctx.detectionResult?.hasChanges) {
+        const before = ctx.before as MenuItemSnapshotV3 | undefined;
+        const full = await this.loadSnapshotTree(manager, entity.id);
+        if (!before || !full) {
             return;
         }
-        const full = await manager.findOne(MenuItem, {
-            where: { id: entity.id },
-            relations: this.getSnapshotRelations(),
-        });
-        if (!full) {
+        const changes = diffSnapshots(before, menuItemToSnapshotV3(full));
+        if (!changes.length) {
             return;
         }
-        const changeLog = buildUpdatedChangeLog(
-            ctx.detectionResult.changes,
-            getRevisionActor(this.requestContextService),
+        await this.appendRevision(
+            manager,
+            full,
+            buildSnapshotUpdatedChangeLog(
+                changes,
+                MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
+                getRevisionActor(this.requestContextService),
+            ),
         );
-        const payload = menuItemToSnapshotV2(full);
-        await this.revisionHistoryService.appendRevision(manager, {
-            entityType: REVISION_ENTITY_TYPES.MENU_ITEM,
-            entityId: full.id,
-            changeLog: changeLog,
-            payload: payload as unknown as Record<string, unknown>,
+    }
+
+    private async loadSnapshotTree(
+        manager: EntityManager,
+        id: number,
+    ): Promise<MenuItem | null> {
+        return manager.findOne(MenuItem, {
+            where: { id },
+            relations: this.getUpdateDiffRelations(),
         });
     }
 
-    private getSnapshotRelations(): string[] {
-        return this.getUpdateDiffRelations();
+    private async appendRevision(
+        manager: EntityManager,
+        full: MenuItem,
+        changeLog: PersistedChangeLog,
+    ): Promise<void> {
+        await this.revisionHistoryService.appendRevision(manager, {
+            entityType: REVISION_ENTITY_TYPES.MENU_ITEM,
+            entityId: full.id,
+            changeLog,
+            payload: menuItemToSnapshotV3(full) as unknown as Record<
+                string,
+                unknown
+            >,
+        });
     }
 
     async applyMenuItemSnapshotV1(
@@ -351,29 +388,18 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
         );
         entity.variableMaxAmount = snap.variableMaxAmount;
 
-        const existing = await manager.find(MenuItemContainerItem, {
-            where: { parentMenuItem: { id: entity.id } },
+        // The snapshot's lines replace the current ones wholesale (new ids).
+        await manager.delete(MenuItemContainerItem, {
+            parentMenuItem: { id: entity.id },
         });
-        for (const row of existing) {
-            await manager.remove(row);
-        }
-
-        for (const line of snap.containerItems) {
-            const row = manager.create(MenuItemContainerItem, {
-                parentMenuItem: entity,
-                parentItemSize: manager.create(MenuItemSize, {
-                    id: line.parentItemSizeId,
-                }),
-                containedMenuItem: manager.create(MenuItem, {
-                    id: line.containedMenuItemId,
-                }),
-                containedItemSize: manager.create(MenuItemSize, {
-                    id: line.containedItemSizeId,
-                }),
+        entity.containerMenuItems = snap.containerItems.map((line) =>
+            buildMenuItemContainerItem(manager, entity, {
+                parentItemSizeId: line.parentItemSizeId,
+                containedMenuItemId: line.containedMenuItemId,
+                containedItemSizeId: line.containedItemSizeId,
                 quantity: line.quantity,
-            });
-            await manager.save(row);
-        }
+            }),
+        );
 
         await manager.save(entity);
     }
@@ -430,57 +456,48 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             );
         }
         const payload = row.payload;
-        if (!isMenuItemSnapshotV1(payload) && !isMenuItemSnapshotV2(payload)) {
+        if (
+            !isMenuItemSnapshotV1(payload) &&
+            !isMenuItemSnapshotV2(payload) &&
+            !isMenuItemSnapshotV3(payload)
+        ) {
             throw new BadRequestException(
                 'Unsupported or invalid menu item snapshot payload',
             );
         }
 
         await this.entityRepo.manager.transaction(async (manager) => {
-            const entity = await manager.findOne(MenuItem, {
-                where: { id: menuItemId },
-                relations: [
-                    'category',
-                    'sizes',
-                    'containerMenuItems',
-                    'containerMenuItems.containedItemSize',
-                    'containerMenuItems.containedMenuItem',
-                    'containerMenuItems.parentItemSize',
-                ],
-            });
+            const entity = await this.loadSnapshotTree(manager, menuItemId);
             if (!entity) {
                 throw new NotFoundException();
             }
             if (isMenuItemSnapshotV1(payload)) {
                 await this.applyMenuItemSnapshotV1(manager, entity, payload);
             } else {
-                await this.applyMenuItemSnapshotV2(manager, entity, payload);
+                // V3 is V2 plus row ids, which revert doesn't use
+                await this.applyMenuItemSnapshotV2(
+                    manager,
+                    entity,
+                    payload as MenuItemSnapshotV2,
+                );
             }
-            const changeLog = buildRevertedChangeLog(
-                targetRevisionNumber,
-                getRevisionActor(this.requestContextService),
-            );
-            const full = await manager.findOne(MenuItem, {
-                where: { id: menuItemId },
-                relations: this.getSnapshotRelations(),
-            });
+            const full = await this.loadSnapshotTree(manager, menuItemId);
             if (!full) {
                 throw new NotFoundException();
             }
-            await this.revisionHistoryService.appendRevision(manager, {
-                entityType: REVISION_ENTITY_TYPES.MENU_ITEM,
-                entityId: menuItemId,
-                changeLog: changeLog,
-                payload: menuItemToSnapshotV2(full) as unknown as Record<
-                    string,
-                    unknown
-                >,
-            });
+            await this.appendRevision(
+                manager,
+                full,
+                buildRevertedChangeLog(
+                    targetRevisionNumber,
+                    getRevisionActor(this.requestContextService),
+                ),
+            );
         });
 
         const result = await this.entityRepo.findOne({
             where: { id: menuItemId },
-            relations: this.getSnapshotRelations(),
+            relations: this.getUpdateDiffRelations(),
         });
         if (!result) {
             throw new NotFoundException();
@@ -525,12 +542,6 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             query.leftJoinAndSelect('entity.category', 'menuItemCategory');
             query.orderBy(`menuItemCategory.name`, sortOrder, 'NULLS LAST');
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<MenuItem, UpdateMenuItemDto>
-        | undefined {
-        return this.menuItemChangeDetector;
     }
 
     protected getUpdateDiffRelations(): string[] {

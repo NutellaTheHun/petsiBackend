@@ -10,25 +10,33 @@ import {
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
 import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-create-menu-item-container-item.dto';
 import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
 import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem, MenuItemEntity } from '../entities/menu-item.entity';
+import {
+    menuItemContainerItemKey,
+    validateMenuItemContainerItemRow,
+} from '../utils/menu-item-container-item-row';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
-import { MenuItemContainerItemValidatorIdentity } from './identities/menu-item-container-item.validator.identity.interface';
 import { MenuItemValidatorIdentity } from './identities/menu-item.validator.identity.interface';
-import { MenuItemContainerItemValidator } from './menu-item-container-item.validator';
 
 /**
  * A menu item belongs to one business, permanently
  * (`helper.enforceBusinessScope`), and its name is unique within that
  * business. Its category and sizes must be in the same business
  * (`helper.enforceSameBusiness`), and so must each container line's contained
- * item and size (checked by `MenuItemContainerItemValidator`, which gets the
- * item's business).
+ * item and size.
+ *
+ * `containerMenuItems` is the full set (see `MenuItemContainerItemRowDto`).
+ * Each row is reported at its index: an `id` on create is
+ * `INCONSISTENT_STATE`, an `id` that isn't a current line of this menu item
+ * is `INVALID_REFERENCE`, a row's own field errors come from
+ * `validateMenuItemContainerItemRow`, and rows sharing a container size,
+ * contained item and contained size are `DUPLICATE_ITEMS` with their
+ * `indexes`. Lines on a non-container are `INCONSISTENT_STATE` on `type`.
  */
 @Injectable()
 export class MenuItemValidator extends ValidatorBase<
@@ -38,8 +46,6 @@ export class MenuItemValidator extends ValidatorBase<
     constructor(
         @InjectRepository(MenuItem)
         private readonly repo: Repository<MenuItem>,
-
-        private readonly menuItemContainerValidator: MenuItemContainerItemValidator,
 
         @InjectRepository(MenuItemSize)
         private readonly menuItemSizeRepo: Repository<MenuItemSize>,
@@ -111,64 +117,13 @@ export class MenuItemValidator extends ValidatorBase<
             );
         }
 
-        if (identity.containerMenuItems && identity.containerMenuItems.length) {
-            if (identity.type !== MENU_ITEM_TYPES.CONTAINER) {
-                errorMap.addError('INCONSISTENT_STATE', undefined, ['type']);
-            }
-
-            await this.helper.enforceNestedOwnership(
-                identity.containerMenuItems,
-                id,
-                this.containerItemRepo,
-                'parentMenuItem',
-                'containerMenuItems',
+        if (identity.containerMenuItems !== undefined) {
+            await this.validateContainerMenuItems(
+                identity,
+                businessId,
+                typeof id === 'number' ? id : undefined,
                 errorMap,
             );
-
-            // validate no duplicates
-            this.helper.enforceNoDuplicateElements(
-                identity.containerMenuItems,
-                (item) => ({
-                    id: item.id ?? item.createId,
-                    identity: `${item.containedMenuItemId}:${item.containedItemSizeId}:${item.parentItemSizeId}`,
-                }),
-                'containerMenuItems',
-                errorMap,
-            );
-
-            // if variable max amount is set, validate container item quantities match variable max amount
-            if (
-                identity.variableMaxAmount !== undefined &&
-                identity.variableMaxAmount !== null
-            ) {
-                for (const containerItem of identity.containerMenuItems) {
-                    if (containerItem.quantity !== identity.variableMaxAmount) {
-                        const id = containerItem.id ?? containerItem.createId;
-                        if (id == null) throw new Error('id is required');
-                        const childErrorMap = new ValidationErrorMap(id);
-                        childErrorMap.addError('OUT_OF_RANGE', undefined, [
-                            'quantity',
-                        ]);
-                        errorMap.addChild('containerMenuItems', childErrorMap);
-                    }
-                }
-            }
-
-            for (const containerItem of identity.containerMenuItems) {
-                // validate contained menu item is not the same as the parent menu item
-                if (containerItem.containedMenuItemId === identity.id) {
-                    errorMap.addError('INCONSISTENT_STATE', undefined, [
-                        'containedMenuItem',
-                    ]);
-                }
-
-                // nested validator call
-                await this.menuItemContainerValidator.validateNestedIdentity(
-                    'containerMenuItems',
-                    { ...containerItem, businessId },
-                    errorMap,
-                );
-            }
         }
 
         if (
@@ -284,34 +239,91 @@ export class MenuItemValidator extends ValidatorBase<
         return errorMap;
     }
 
+    private async validateContainerMenuItems(
+        identity: MenuItemValidatorIdentity,
+        businessId: number | null | undefined,
+        menuItemId: number | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const rows = identity.containerMenuItems ?? [];
+        if (rows.length && identity.type !== MENU_ITEM_TYPES.CONTAINER) {
+            errorMap.addError('INCONSISTENT_STATE', undefined, ['type']);
+        }
+
+        const currentIds = new Set(identity.currentContainerMenuItemIds);
+        const parentSizeIds =
+            identity.sizeIds ?? identity.existingSizeIds ?? [];
+        const variableMaxAmount =
+            identity.variableMaxAmount !== undefined
+                ? identity.variableMaxAmount
+                : identity.existingVariableMaxAmount;
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const ownedId =
+                row.id != null && currentIds.has(row.id) ? row.id : undefined;
+            if (row.id != null && ownedId === undefined) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    identity.isCreate
+                        ? 'INCONSISTENT_STATE'
+                        : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('containerMenuItems', rowErrors);
+            }
+
+            await validateMenuItemContainerItemRow({
+                field: 'containerMenuItems',
+                index,
+                row,
+                current: ownedId !== undefined ? { id: ownedId } : undefined,
+                menuItemId,
+                businessId,
+                parentSizeIds,
+                variableMaxAmount,
+                menuItemRepo: this.repo,
+                menuItemSizeRepo: this.menuItemSizeRepo,
+                errorMap,
+            });
+        }
+
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            menuItemContainerItemKey,
+            'containerMenuItems',
+            errorMap,
+        );
+    }
+
     public async resolveIdentity(
         dto: CreateMenuItemDto | UpdateMenuItemDto,
         id: number | string,
     ): Promise<MenuItemValidatorIdentity> {
-        const containerItemIdentities: MenuItemContainerItemValidatorIdentity[] =
-            [];
-        if (dto.containerMenuItems && dto.containerMenuItems.length) {
-            for (const containerItem of dto.containerMenuItems) {
-                const itemId =
-                    containerItem instanceof
-                    NestedCreateMenuItemContainerItemDto
-                        ? containerItem.createId
-                        : containerItem.id;
-                containerItemIdentities.push(
-                    await this.menuItemContainerValidator.resolveIdentity(
-                        containerItem,
-                        itemId,
-                    ),
-                );
-            }
-        }
-
         let existingCategoryId: number | null | undefined = undefined;
-        if (id !== 'root') {
+        let existingSizeIds: number[] | undefined = undefined;
+        let existingVariableMaxAmount: number | null | undefined = undefined;
+        let currentContainerMenuItemIds: number[] = [];
+        if (typeof id === 'number') {
             const existing = await this.repo.findOne({
-                where: { id: id as number },
+                where: { id },
+                relations: { sizes: true },
             });
             existingCategoryId = existing?.category?.id ?? null;
+            existingSizeIds = existing?.sizes?.map((s) => s.id);
+            existingVariableMaxAmount = existing?.variableMaxAmount ?? null;
+
+            if (dto.containerMenuItems !== undefined) {
+                currentContainerMenuItemIds = (
+                    await this.containerItemRepo.find({
+                        where: { parentMenuItem: { id } },
+                        select: { id: true },
+                        loadEagerRelations: false,
+                    })
+                ).map((l) => l.id);
+            }
         }
 
         return {
@@ -320,10 +332,13 @@ export class MenuItemValidator extends ValidatorBase<
             type: dto.type,
             categoryId: dto.categoryId,
             sizeIds: dto.sizeIds,
-            containerMenuItems: containerItemIdentities,
+            containerMenuItems: dto.containerMenuItems,
             variableMaxAmount: dto.variableMaxAmount,
             dynamicProperties: dto.dynamicProperties,
             existingCategoryId,
-        } as MenuItemValidatorIdentity;
+            existingSizeIds,
+            existingVariableMaxAmount,
+            currentContainerMenuItemIds,
+        };
     }
 }

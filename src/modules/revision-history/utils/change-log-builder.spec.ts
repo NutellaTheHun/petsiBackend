@@ -1,6 +1,7 @@
 import { ChangeDetectorChange } from '../../../common/base/change-detector.base';
 import {
     buildCreatedChangeLog,
+    CHANGE_LOG_SCHEMA_VERSION,
     detectorChangesToPersistedChanges,
     persistedChangeLogToDto,
 } from './change-log-builder';
@@ -26,6 +27,7 @@ describe('change-log-builder', () => {
                 added: 1,
                 removed: 1,
                 modified: true,
+                updated: 0,
             },
         ]);
     });
@@ -34,7 +36,7 @@ describe('change-log-builder', () => {
         const created = buildCreatedChangeLog({ type: 'user', id: 1 });
         const dto = persistedChangeLogToDto(created);
         expect(dto.kind).toBe('created');
-        expect(dto.schemaVersion).toBe(1);
+        expect(dto.schemaVersion).toBe(CHANGE_LOG_SCHEMA_VERSION);
         expect(dto.actor?.type).toBe('user');
         expect(dto.actor?.id).toBe(1);
     });

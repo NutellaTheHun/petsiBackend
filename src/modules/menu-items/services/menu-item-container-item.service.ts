@@ -1,54 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { ServiceBase } from '../../../common/base/service.base';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/create-menu-item-container-item.dto';
-import { UpdateMenuItemContainerItemDto } from '../dto/menu-item-container-item/update-menu-item-container-item.dto';
 import {
     MenuItemContainerItem,
     MenuItemContainerItemEntity,
 } from '../entities/menu-item-container-item.entity';
-import { MenuItemContainerItemComposer } from '../utils/composers/menu-item-container-item.composer';
-import { MenuItemContainerItemChangeDetector } from '../utils/change-detectors/menu-item-container-item.change-detector';
-import { MenuItemContainerItemValidator } from '../validators/menu-item-container-item.validator';
 
+/**
+ * Read-only: container lines are written only through their menu item
+ * (`MenuItemService`, `containerMenuItems` array).
+ */
 @Injectable()
-export class MenuItemContainerItemService extends ServiceBase<MenuItemContainerItemEntity> {
+export class MenuItemContainerItemService extends ReadServiceBase<MenuItemContainerItemEntity> {
     constructor(
         @InjectRepository(MenuItemContainerItem)
         repo: Repository<MenuItemContainerItem>,
         requestContextService: RequestContextService,
-        validator: MenuItemContainerItemValidator,
-
-        private readonly containerItemComposer: MenuItemContainerItemComposer,
-        private readonly containerItemChangeDetector: MenuItemContainerItemChangeDetector,
     ) {
-        super(
-            repo,
-            'MenuItemContainerItemService',
-            requestContextService,
-            validator,
-        );
-    }
-
-    protected async createEntity(
-        dto: CreateMenuItemContainerItemDto,
-        manager: EntityManager,
-    ): Promise<MenuItemContainerItem> {
-        return await manager.save(
-            await this.containerItemComposer.composeCreate(dto, manager),
-        );
-    }
-
-    protected async updateEntity(
-        dto: UpdateMenuItemContainerItemDto,
-        manager: EntityManager,
-        entity: MenuItemContainerItem,
-    ): Promise<void> {
-        await this.containerItemComposer.composeUpdate(dto, manager, entity);
-        await manager.save(entity);
+        super(repo, 'MenuItemContainerItemService', requestContextService);
     }
 
     protected applySortBy(
@@ -72,14 +43,5 @@ export class MenuItemContainerItemService extends ServiceBase<MenuItemContainerI
                 parentMenuItems: filters.parentMenuItem,
             });
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<
-              MenuItemContainerItem,
-              UpdateMenuItemContainerItemDto
-          >
-        | undefined {
-        return this.containerItemChangeDetector;
     }
 }

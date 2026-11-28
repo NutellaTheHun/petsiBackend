@@ -107,6 +107,8 @@ export abstract class ServiceBase<
             effectiveUpdateDto = detectionResult.patch;
         }
 
+        // captured before updateEntity mutates the loaded tree
+        const before = this.captureBeforeUpdate(toUpdate);
         await this.entityRepo.manager.transaction(async (manager) => {
             await this.updateEntity(effectiveUpdateDto, manager, toUpdate);
             try {
@@ -114,12 +116,16 @@ export abstract class ServiceBase<
                 await manager.save(toUpdate);
                 await this.afterUpdateInTransaction(manager, toUpdate, {
                     detectionResult,
+                    before,
                 });
             } catch (err) {
                 throw DatabaseError.fromTypeOrmError(err);
             }
         });
-        await this.afterUpdateCommitted(toUpdate, { detectionResult });
+        await this.afterUpdateCommitted(toUpdate, {
+            detectionResult,
+            before,
+        });
         const resultEntity = await this.entityRepo.findOne({
             where: { id: toUpdate.id as number } as unknown as FindOptionsWhere<
                 TEntity['__Entity']
@@ -228,6 +234,17 @@ export abstract class ServiceBase<
     }
 
     /**
+     * Optional hook: a snapshot of the entity tree `update` loaded (with
+     * `getUpdateDiffRelations()`), taken before `updateEntity` mutates it.
+     * Passed to the after-update hooks as `ctx.before`, so a revision-tracked
+     * service can diff it against an in-transaction reload. Must return a
+     * detached value (a plain snapshot), not the entity itself.
+     */
+    protected captureBeforeUpdate(_entity: TEntity['__Entity']): unknown {
+        return undefined;
+    }
+
+    /**
      * Optional hook after update entity saved inside the same transaction.
      */
     protected async afterUpdateInTransaction(
@@ -235,6 +252,8 @@ export abstract class ServiceBase<
         _entity: TEntity['__Entity'],
         _ctx: {
             detectionResult?: ChangeDetectionResult<TEntity['__UDto']>;
+            /** What `captureBeforeUpdate` returned. */
+            before?: unknown;
         },
     ): Promise<void> {
         return;
@@ -248,6 +267,8 @@ export abstract class ServiceBase<
         _entity: TEntity['__Entity'],
         _ctx: {
             detectionResult?: ChangeDetectionResult<TEntity['__UDto']>;
+            /** What `captureBeforeUpdate` returned. */
+            before?: unknown;
         },
     ): Promise<void> {
         return;
