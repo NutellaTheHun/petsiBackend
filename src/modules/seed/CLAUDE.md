@@ -6,7 +6,7 @@ last_reviewed: 2026-11-16
 ## Overview
 `SeedService` populates the Postgres database with baseline reference and sample data across every domain module: inventory-areas, inventory-items, labels, menu-items, orders, recipes, templates, roles, and users. It is invoked two ways:
 - `npm run seedTestDb` → `src/scripts/db/seedTestDb.ts`, which boots a full Nest application context from `AppModule` and calls `seedService.seedTestDb()` with no `ctx`, so each call creates its own internal `DatabaseTestContext`.
-- Directly from `seed.service.spec.ts`, which passes in its own `DatabaseTestContext` and asserts every domain's `findAll()` returns a non-empty result afterward.
+- Directly from `seed.service.spec.ts`, which passes in its own `DatabaseTestContext` and asserts every domain's `findAll()` returns a non-empty result afterward. It then runs `seedTestDb` a second time and asserts the row count of every mapped table (entity and join tables) is unchanged, so a non-idempotent seed step fails the suite.
 
 `SeedModule` imports every domain module it seeds (`InventoryAreasModule`, `InventoryItemsModule`, `LabelsModule`, `MenuItemsModule`, `OrdersModule`, `RecipesModule`, `TemplatesModule`, `RoleModule`) plus registers `User`/`Role` repositories directly via `TypeOrmModule.forFeature`, since roles/users seeding lives inline in `SeedService` rather than behind a dedicated test util.
 

@@ -1,4 +1,5 @@
 import { TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 import { DatabaseTestContext } from '../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../test/mocks/test-request-context.service';
 import { InventoryAreaCountService } from '../inventory-areas/services/inventory-area-count.service';
@@ -34,6 +35,7 @@ import { SeedService } from './seed.service';
 describe('Seed Service', () => {
     let seedService: SeedService;
     let textContext: DatabaseTestContext;
+    let dataSource: DataSource;
 
     let inventoryAreaCountService: InventoryAreaCountService;
     let inventoryAreaItemService: InventoryAreaItemService;
@@ -75,6 +77,7 @@ describe('Seed Service', () => {
         const module: TestingModule = await getSeedTestingModule();
         seedService = module.get<SeedService>(SeedService);
         textContext = new DatabaseTestContext();
+        dataSource = module.get(DataSource);
 
         // Inventory Area
         inventoryAreaCountService = module.get<InventoryAreaCountService>(
@@ -300,5 +303,37 @@ describe('Seed Service', () => {
         // Users
         const users = await userService.findAll();
         expect(users.items.length).toBeGreaterThan(0);
+
+        // Re-running the seed against a seeded database is safe: it
+        // succeeds and creates no rows in any table.
+        const countsAfterFirstRun = await countRowsPerTable(dataSource);
+        expect(
+            countsAfterFirstRun[
+                dataSource.getMetadata(invItems.items[0].constructor).tablePath
+            ],
+        ).toBeGreaterThan(0);
+        await seedService.seedTestDb(textContext);
+        const countsAfterSecondRun = await countRowsPerTable(dataSource);
+        expect(countsAfterSecondRun).toEqual(countsAfterFirstRun);
     });
 });
+
+/**
+ * Row count of every table the data source maps (entity and junction tables),
+ * keyed by table name.
+ */
+async function countRowsPerTable(
+    dataSource: DataSource,
+): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const meta of dataSource.entityMetadatas) {
+        if (meta.tableType !== 'regular' && meta.tableType !== 'junction') {
+            continue;
+        }
+        const rows: { count: string }[] = await dataSource.query(
+            `SELECT COUNT(*) AS count FROM "${meta.tablePath}"`,
+        );
+        counts[meta.tablePath] = Number(rows[0].count);
+    }
+    return counts;
+}
