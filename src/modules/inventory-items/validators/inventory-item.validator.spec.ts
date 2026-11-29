@@ -12,14 +12,13 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { inventoryItemToUpdateDto } from '../utils/entity-transformers/inventory-item.dto.transformer';
+import { inventoryItemToDto } from '../utils/entity-transformers/inventory-item.dto.transformer';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
 import { InventoryItemValidator } from './inventory-item.validator';
@@ -112,7 +111,7 @@ describe('inventory item validator', () => {
         });
 
     const createDto = (overrides: Record<string, unknown>) =>
-        plainToInstance(CreateInventoryItemDto, {
+        plainToInstance(InventoryItemDto, {
             businessId: business.id,
             name: `${P}-new-item`,
             categoryId: categories[3].id,
@@ -121,9 +120,9 @@ describe('inventory item validator', () => {
             ...overrides,
         });
 
-    /** An update echoing `item`, with `sizes` replaced when given. */
-    const updateDto = (item: InventoryItem, sizes?: unknown[]) =>
-        inventoryItemToUpdateDto(
+    /** The full DTO echoing `item` (its version too), with `sizes` replaced when given. */
+    const echoDto = (item: InventoryItem, sizes?: unknown[]) =>
+        inventoryItemToDto(
             item,
             sizes ? { sizes: sizes as InventoryItemSizeRowDto[] } : {},
         );
@@ -214,8 +213,8 @@ describe('inventory item validator', () => {
         );
         if (!newCategory) throw new Error('new category not found');
 
-        const echoed = updateDto(itemToUpdate).sizes ?? [];
-        const dto = inventoryItemToUpdateDto(itemToUpdate, {
+        const echoed = echoDto(itemToUpdate).sizes ?? [];
+        const dto = inventoryItemToDto(itemToUpdate, {
             name: `${P}-updated-item`,
             categoryId: newCategory.id,
             sizes: [
@@ -225,16 +224,24 @@ describe('inventory item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, itemToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            itemToUpdate.id,
+            itemToUpdate,
+        );
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
         const itemToUpdate = await loadItem(items[0].id);
-        const dto = inventoryItemToUpdateDto(itemToUpdate, {
+        const dto = inventoryItemToDto(itemToUpdate, {
             name: items[1].name,
         });
-        const errors = await validator.validateDto(dto, items[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            items[0].id,
+            itemToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -245,14 +252,18 @@ describe('inventory item validator', () => {
 
     it('fail validate update: value errors on existing and new rows at their indexes', async () => {
         const itemToUpdate = await loadItem(items[0].id);
-        const [first, second] = updateDto(itemToUpdate).sizes ?? [];
-        const dto = updateDto(itemToUpdate, [
+        const [first, second] = echoDto(itemToUpdate).sizes ?? [];
+        const dto = echoDto(itemToUpdate, [
             first,
             { ...second, measureAmount: 0 },
             newRow(3, { cost: -1 }),
         ]);
 
-        const errors = await validator.validateDto(dto, itemToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            itemToUpdate.id,
+            itemToUpdate,
+        );
         expectValidationErrorSize(errors, 2);
         expectValidationErrorPayload(
             errors,
@@ -271,11 +282,15 @@ describe('inventory item validator', () => {
     it("fail validate update: another item's size id is INVALID_REFERENCE at its index", async () => {
         const itemToUpdate = await loadItem(items[0].id);
         const otherItem = await loadItem(items[1].id);
-        const echoed = updateDto(itemToUpdate).sizes ?? [];
-        const foreign = updateDto(otherItem).sizes ?? [];
-        const dto = updateDto(itemToUpdate, [...echoed, foreign[0]]);
+        const echoed = echoDto(itemToUpdate).sizes ?? [];
+        const foreign = echoDto(otherItem).sizes ?? [];
+        const dto = echoDto(itemToUpdate, [...echoed, foreign[0]]);
 
-        const errors = await validator.validateDto(dto, itemToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            itemToUpdate.id,
+            itemToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -290,8 +305,9 @@ describe('inventory item validator', () => {
         const itemToUpdate = await loadItem(items[0].id);
         expect(
             await validator.validateDto(
-                updateDto(itemToUpdate, []),
+                echoDto(itemToUpdate, []),
                 itemToUpdate.id,
+                itemToUpdate,
             ),
         ).toBeNull();
     });
@@ -325,11 +341,28 @@ describe('inventory item validator', () => {
             );
         });
 
+        it('successfully validate update: an echoed businessId passes', async () => {
+            const itemToUpdate = await loadItem(items[0].id);
+            const dto = inventoryItemToDto(itemToUpdate);
+            expect(dto.businessId).toBe(business.id);
+            const errors = await validator.validateDto(
+                dto,
+                itemToUpdate.id,
+                itemToUpdate,
+            );
+            expect(errors).toBeNull();
+        });
+
         it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-            const dto = plainToInstance(UpdateInventoryItemDto, {
+            const itemToUpdate = await loadItem(items[0].id);
+            const dto = inventoryItemToDto(itemToUpdate, {
                 businessId: otherBusiness.id,
             });
-            const errors = await validator.validateDto(dto, items[0].id);
+            const errors = await validator.validateDto(
+                dto,
+                itemToUpdate.id,
+                itemToUpdate,
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -390,12 +423,16 @@ describe('inventory item validator', () => {
 
         it("fail validate update: size's package changed to another business's", async () => {
             const itemToUpdate = await loadItem(items[2].id);
-            const echoed = updateDto(itemToUpdate).sizes ?? [];
-            const dto = updateDto(itemToUpdate, [
+            const echoed = echoDto(itemToUpdate).sizes ?? [];
+            const dto = echoDto(itemToUpdate, [
                 { ...echoed[0], packageId: other.packages[1].id },
                 ...echoed.slice(1),
             ]);
-            const errors = await validator.validateDto(dto, itemToUpdate.id);
+            const errors = await validator.validateDto(
+                dto,
+                itemToUpdate.id,
+                itemToUpdate,
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -409,10 +446,14 @@ describe('inventory item validator', () => {
         it("fail validate update: a size of another business's item", async () => {
             const itemToUpdate = await loadItem(items[0].id);
             const foreignItem = await loadItem(other.items[0].id);
-            const echoed = updateDto(itemToUpdate).sizes ?? [];
-            const foreign = updateDto(foreignItem).sizes ?? [];
-            const dto = updateDto(itemToUpdate, [foreign[0], ...echoed]);
-            const errors = await validator.validateDto(dto, itemToUpdate.id);
+            const echoed = echoDto(itemToUpdate).sizes ?? [];
+            const foreign = echoDto(foreignItem).sizes ?? [];
+            const dto = echoDto(itemToUpdate, [foreign[0], ...echoed]);
+            const errors = await validator.validateDto(
+                dto,
+                itemToUpdate.id,
+                itemToUpdate,
+            );
             expectValidationErrorPayload(
                 errors,
                 [{ prop: 'sizes', index: 0 }],

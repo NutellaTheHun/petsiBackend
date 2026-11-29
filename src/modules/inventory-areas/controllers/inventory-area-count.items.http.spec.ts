@@ -306,8 +306,17 @@ describe('inventory count items (HTTP)', () => {
                 .sort((a, b) => a - b);
         };
 
+        const getItem = async (): Promise<InventoryItem> => {
+            const res = await request(server()).get(
+                `/inventory-items/${item.id}`,
+            );
+            expect(res.status).toBe(200);
+            return res.body as InventoryItem;
+        };
+
         const listed = await sizeIdsInList();
         expect(listed.length).toBeGreaterThan(0);
+        const { version } = await getItem();
 
         // the list is cached: a size written behind the API's back isn't seen
         const sneaked = await sizeRepo.save({
@@ -318,6 +327,10 @@ describe('inventory count items (HTTP)', () => {
             cost: null,
         } as InventoryItemSize);
         expect(await sizeIdsInList()).toEqual(listed);
+        // the item is cached too: a version bumped behind the API's back isn't seen
+        await itemRepo.update(item.id, { version: version + 100 });
+        expect((await getItem()).version).toBe(version);
+        await itemRepo.update(item.id, { version });
 
         const created = await postCount([newSizeRow(3)]);
         expect(created.status).toBe(201);
@@ -330,5 +343,7 @@ describe('inventory count items (HTTP)', () => {
                 (a, b) => a - b,
             ),
         );
+        // the count bumped the item's version and dropped its cached GET
+        expect((await getItem()).version).toBe(version + 1);
     });
 });

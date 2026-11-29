@@ -5,8 +5,7 @@ import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
@@ -33,7 +32,7 @@ export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
     }
 
     protected async createEntity(
-        dto: CreateInventoryItemDto,
+        dto: InventoryItemDto,
         manager: EntityManager,
     ): Promise<InventoryItem> {
         const result = manager.create(InventoryItem, {
@@ -46,45 +45,30 @@ export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
         // Saved first: a size built against an unsaved item (which also lists
         // it in `sizes`) makes TypeORM issue an empty UPDATE.
         const saved = await manager.save(result);
-        await this.syncSizes(manager, saved, [], dto.sizes ?? []);
+        await this.syncSizes(manager, saved, [], dto.sizes);
         return await manager.save(saved);
     }
 
+    /**
+     * Applies the full DTO: every field is present (`null` clears category
+     * or vendor) and `sizes` is the full set. `businessId` never changes (the
+     * validator rejects a different value), and `version` is the base's.
+     */
     protected async updateEntity(
-        dto: UpdateInventoryItemDto,
+        dto: InventoryItemDto,
         manager: EntityManager,
         entity: InventoryItem,
     ): Promise<void> {
-        if (dto.categoryId !== undefined) {
-            if (dto.categoryId === null) {
-                entity.category = null;
-            } else {
-                const newCategory = manager.create(InventoryItemCategory, {
-                    id: dto.categoryId,
-                });
-                entity.category = newCategory;
-            }
-        }
-
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-
-        if (dto.vendorId !== undefined) {
-            if (dto.vendorId === null) {
-                entity.vendor = null;
-            } else {
-                const newVendor = manager.create(InventoryItemVendor, {
-                    id: dto.vendorId,
-                });
-                entity.vendor = newVendor;
-            }
-        }
-
-        // A present array is the full set; omitted leaves the sizes alone.
-        if (dto.sizes !== undefined) {
-            await this.syncSizes(manager, entity, entity.sizes, dto.sizes);
-        }
+        entity.name = dto.name;
+        entity.category =
+            dto.categoryId === null
+                ? null
+                : manager.create(InventoryItemCategory, { id: dto.categoryId });
+        entity.vendor =
+            dto.vendorId === null
+                ? null
+                : manager.create(InventoryItemVendor, { id: dto.vendorId });
+        await this.syncSizes(manager, entity, entity.sizes, dto.sizes);
     }
 
     private async syncSizes(

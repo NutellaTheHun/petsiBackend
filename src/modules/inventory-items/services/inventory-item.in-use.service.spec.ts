@@ -14,13 +14,14 @@ import { InventoryArea } from '../../inventory-areas/entities/inventory-area.ent
 import { getInventoryAreasTestingModule } from '../../inventory-areas/utils/inventory-areas-testing.module';
 import { InventoryAreaTestUtil } from '../../inventory-areas/utils/inventory-area-test.util';
 import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
 import { inventoryItemSizeToRowDto } from '../utils/entity-transformers/inventory-item-size.dto.transformer';
+import { inventoryItemToDto } from '../utils/entity-transformers/inventory-item.dto.transformer';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
 import { InventoryItemService } from './inventory-item.service';
 
@@ -63,6 +64,16 @@ describe('inventory item sizes in use by counts', () => {
     const rowsFor = (sizes: InventoryItemSize[]) =>
         sizes.map((s) => inventoryItemSizeToRowDto(s));
 
+    /** The stored item as its full DTO (current version), with `sizes` replaced. */
+    const fullDto = async (sizes: InventoryItemSizeRowDto[]) =>
+        inventoryItemToDto(
+            await itemRepo.findOneOrFail({
+                where: { id: item.id },
+                relations: ['sizes', 'sizes.package', 'category', 'vendor'],
+            }),
+            { sizes },
+        );
+
     beforeAll(async () => {
         const module: TestingModule = await getInventoryAreasTestingModule();
         itemService = module.get(InventoryItemService);
@@ -84,9 +95,11 @@ describe('inventory item sizes in use by counts', () => {
 
         const pkg = seeded.packages;
         item = await itemService.create(
-            plainToInstance(CreateInventoryItemDto, {
+            plainToInstance(InventoryItemDto, {
                 businessId: seeded.items[0].businessId,
                 name: `${P}-counted-item`,
+                categoryId: null,
+                vendorId: null,
                 sizes: [0, 1, 2].map((i) =>
                     plainToInstance(InventoryItemSizeRowDto, {
                         packageId: pkg[i].id,
@@ -129,10 +142,10 @@ describe('inventory item sizes in use by counts', () => {
     it('returns IN_USE on `sizes` with the counted size ids, and leaves sizes and count rows intact', async () => {
         const before = await sizesOf(item.id);
         try {
-            await itemService.update(item.id, {
-                name: item.name,
-                sizes: rowsFor([uncounted]),
-            });
+            await itemService.update(
+                item.id,
+                await fullDto(rowsFor([uncounted])),
+            );
             throw new Error('expected ValidationException');
         } catch (e) {
             expect(e).toBeInstanceOf(ValidationException);
@@ -164,7 +177,7 @@ describe('inventory item sizes in use by counts', () => {
 
     it('`sizes: []` on a counted item is IN_USE too', async () => {
         await expect(
-            itemService.update(item.id, { name: item.name, sizes: [] }),
+            itemService.update(item.id, await fullDto([])),
         ).rejects.toBeInstanceOf(ValidationException);
         expect(await sizesOf(item.id)).toHaveLength(3);
     });
@@ -177,10 +190,7 @@ describe('inventory item sizes in use by counts', () => {
     });
 
     it('removing only uncounted sizes succeeds', async () => {
-        await itemService.update(item.id, {
-            name: item.name,
-            sizes: rowsFor(counted),
-        });
+        await itemService.update(item.id, await fullDto(rowsFor(counted)));
         expect((await sizesOf(item.id)).map((s) => s.id)).toEqual(
             counted.map((s) => s.id),
         );

@@ -1,23 +1,27 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateInventoryItemDto } from '../../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemDto } from '../../dto/inventory-item/inventory-item.dto';
 import { InventoryItem } from '../../entities/inventory-item.entity';
 import { inventoryItemSizeToRowDto } from './inventory-item-size.dto.transformer';
 
 /**
- * An update DTO echoing the item, with every current size as a row (`sizes`
- * and `sizes.package` must be loaded). `merge` replaces fields, `sizes` included.
+ * The full DTO echoing the item, `version` included, with every current
+ * size as a row (`category`, `vendor`, `sizes` and `sizes.package` must be
+ * loaded). `merge` replaces fields, `sizes` included. Internal callers and
+ * specs build full requests through this.
  */
-export function inventoryItemToUpdateDto(
+export function inventoryItemToDto(
     inventoryItem: InventoryItem,
-    merge: Partial<UpdateInventoryItemDto> = {},
-): UpdateInventoryItemDto {
-    return plainToInstance(UpdateInventoryItemDto, {
+    merge: Partial<InventoryItemDto> = {},
+): InventoryItemDto {
+    return plainToInstance(InventoryItemDto, {
+        businessId: inventoryItem.businessId,
         name: inventoryItem.name,
         categoryId: inventoryItem.category?.id ?? null,
         vendorId: inventoryItem.vendor?.id ?? null,
         sizes: inventoryItem.sizes.map((size) =>
             inventoryItemSizeToRowDto(size),
         ),
+        version: inventoryItem.version,
         ...merge,
     });
 }

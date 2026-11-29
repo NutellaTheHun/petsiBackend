@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { instanceToPlain } from 'class-transformer';
 import * as request from 'supertest';
 import { App } from 'supertest/types';
 import { Repository } from 'typeorm';
@@ -20,6 +21,7 @@ import { InventoryItemPackage } from '../entities/inventory-item-package.entity'
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
+import { inventoryItemToDto } from '../utils/entity-transformers/inventory-item.dto.transformer';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
 
@@ -54,7 +56,13 @@ describe('inventory item sizes (HTTP)', () => {
     async function postItem(name: string, sizes: object[]) {
         const res = await request(app.getHttpServer())
             .post('/inventory-items')
-            .send({ businessId: business.id, name, sizes });
+            .send({
+                businessId: business.id,
+                name,
+                categoryId: null,
+                vendorId: null,
+                sizes,
+            });
         if (res.status === 201) {
             createdItemIds.push((res.body as InventoryItem).id);
         }
@@ -75,6 +83,22 @@ describe('inventory item sizes (HTTP)', () => {
         measureAmount: s.measureAmount,
         cost: s.cost === null ? null : Number(s.cost),
     });
+
+    /**
+     * The stored item as a full PUT body (its current version), through the
+     * entity-to-DTO function, with `overrides` applied. A key set to
+     * `undefined` is left out of the JSON.
+     */
+    const fullBody = async (
+        itemId: number,
+        overrides: Record<string, unknown> = {},
+    ): Promise<Record<string, unknown>> => {
+        const stored = await itemRepo.findOneOrFail({
+            where: { id: itemId },
+            relations: ['sizes', 'sizes.package', 'category', 'vendor'],
+        });
+        return { ...instanceToPlain(inventoryItemToDto(stored)), ...overrides };
+    };
 
     function validationErrors(res: request.Response): ValidationErrorResponse {
         return (
@@ -127,11 +151,13 @@ describe('inventory item sizes (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .put(`/inventory-items/${item.id}`)
-            .send({
-                name: item.name,
-                sizes: [{ ...echo(first), cost: 9 }, sizeRow(pkgC, 3)],
-            });
+            .send(
+                await fullBody(item.id, {
+                    sizes: [{ ...echo(first), cost: 9 }, sizeRow(pkgC, 3)],
+                }),
+            );
         expect(res.status).toBe(200);
+        expect((res.body as InventoryItem).version).toBe(2);
         const stored = await sizesOf(item.id);
         expect(stored).toHaveLength(2);
         expect(Number(stored.find((s) => s.id === first.id)?.cost)).toBe(9);
@@ -166,14 +192,15 @@ describe('inventory item sizes (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .put(`/inventory-items/${item.id}`)
-            .send({
-                name: item.name,
-                sizes: [
-                    echo(current[0]),
-                    { ...echo(current[1]), packageId: 9_999_999 },
-                    { ...sizeRow(seeded.packages[3], 4), measureAmount: 0 },
-                ],
-            });
+            .send(
+                await fullBody(item.id, {
+                    sizes: [
+                        echo(current[0]),
+                        { ...echo(current[1]), packageId: 9_999_999 },
+                        { ...sizeRow(seeded.packages[3], 4), measureAmount: 0 },
+                    ],
+                }),
+            );
 
         expect(res.status).toBe(400);
         expect((res.body as { code: string }).code).toBe('VALIDATION_ERROR');
@@ -245,7 +272,11 @@ describe('inventory item sizes (HTTP)', () => {
 
         const put = await request(server)
             .put(`/inventory-items/${item.id}`)
-            .send({ name: item.name, sizes: [{ ...echo(size), cost: 7 }] });
+            .send(
+                await fullBody(item.id, {
+                    sizes: [{ ...echo(size), cost: 7 }],
+                }),
+            );
         expect(put.status).toBe(200);
 
         const after = await request(server).get(
@@ -255,10 +286,95 @@ describe('inventory item sizes (HTTP)', () => {
 
         await request(server)
             .put(`/inventory-items/${item.id}`)
-            .send({ name: item.name, sizes: [] });
+            .send(await fullBody(item.id, { sizes: [] }));
         const gone = await request(server).get(
             `/inventory-item-sizes/${size.id}`,
         );
         expect(gone.status).toBe(404);
+    });
+
+    describe('full-entity PUT contract', () => {
+        let item: InventoryItem;
+
+        beforeAll(async () => {
+            const created = await postItem(`${P}-contract-item`, [
+                sizeRow(seeded.packages[0], 1),
+            ]);
+            expect(created.status).toBe(201);
+            item = created.body as InventoryItem;
+            expect(item.version).toBe(1);
+        });
+
+        const put = (body: object) =>
+            request(app.getHttpServer())
+                .put(`/inventory-items/${item.id}`)
+                .send(body);
+
+        const stored = () =>
+            itemRepo.findOneOrFail({
+                where: { id: item.id },
+                relations: ['sizes', 'category', 'vendor'],
+            });
+
+        it.each([
+            ['a required field', 'name'],
+            ['the immutable business', 'businessId'],
+            ['a nullable field', 'categoryId'],
+            ['a nullable field', 'vendorId'],
+            ['the child array', 'sizes'],
+        ])(
+            'a PUT missing %s (%s) is 400 INVALID_REQUEST and writes nothing',
+            async (_label, field) => {
+                const before = await stored();
+                const res = await put(
+                    await fullBody(item.id, { [field]: undefined }),
+                );
+                expect(res.status).toBe(400);
+                const body = res.body as {
+                    code: string;
+                    details: { fields: string[] };
+                };
+                expect(body.code).toBe('INVALID_REQUEST');
+                expect(body.details.fields).toContain(field);
+                expect(await stored()).toEqual(before);
+            },
+        );
+
+        it('a PUT without `version` is 400 INVALID_REQUEST', async () => {
+            const before = await stored();
+            const res = await put(
+                await fullBody(item.id, {
+                    name: `${P}-no-version`,
+                    version: undefined,
+                }),
+            );
+            expect(res.status).toBe(400);
+            const body = res.body as {
+                code: string;
+                details: { fields: string[] };
+            };
+            expect(body.code).toBe('INVALID_REQUEST');
+            expect(body.details.fields).toContain('version');
+            expect(await stored()).toEqual(before);
+        });
+
+        it('a PUT with a stale version is 409 VERSION_CONFLICT and writes nothing', async () => {
+            const current = await fullBody(item.id);
+            const fresh = await put({ ...current, name: `${P}-first-writer` });
+            expect(fresh.status).toBe(200);
+            const before = await stored();
+
+            // a second writer still holding the old version
+            const res = await put({
+                ...current,
+                name: `${P}-second-writer`,
+                sizes: [],
+            });
+            expect(res.status).toBe(409);
+            expect((res.body as { code: string }).code).toBe(
+                'VERSION_CONFLICT',
+            );
+            expect(await stored()).toEqual(before);
+        });
     });
 });

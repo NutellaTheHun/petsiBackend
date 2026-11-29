@@ -341,6 +341,28 @@ describe('Inventory area count service', () => {
             expect(counted.countedItemSize.id).toBe(created.id);
         });
 
+        it("a count that creates a size bumps that inventory item's version, once per write", async () => {
+            const version = async (id: number) =>
+                (await itemRepo.findOneOrFail({ where: { id } })).version;
+            const [bumped, untouched] = [items[0], items[1]];
+            const before = await version(bumped.id);
+            const untouchedBefore = await version(untouched.id);
+
+            await createSeededCount(areas[0].id, [
+                newSizeRow(0, { measureAmount: 77 }),
+                newSizeRow(0, { measureAmount: 78 }),
+                sizeIdRow(1),
+            ]);
+            expect(await version(bumped.id)).toBe(before + 1);
+            expect(await version(untouched.id)).toBe(untouchedBefore);
+
+            // reusing the now-existing size creates nothing, so no bump
+            await createSeededCount(areas[0].id, [
+                newSizeRow(0, { measureAmount: 77 }),
+            ]);
+            expect(await version(bumped.id)).toBe(before + 1);
+        });
+
         it('two rows with the same new size share one created size', async () => {
             const before = await sizesOfItem(items[1].id);
             const count = await createSeededCount(areas[0].id, [

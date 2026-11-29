@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import {
     InventoryItem,
     InventoryItemEntity,
@@ -68,8 +68,8 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
         type: InventoryItem,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryItemDto })
-    async create(@Body() dto: CreateInventoryItemDto): Promise<InventoryItem> {
+    @ApiBody({ type: InventoryItemDto })
+    async create(@Body() dto: InventoryItemDto): Promise<InventoryItem> {
         return super.create(dto);
     }
 
@@ -81,10 +81,14 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Inventory Item to update not found.' })
-    @ApiBody({ type: UpdateInventoryItemDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryItemDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryItemDto,
+        @Body() dto: InventoryItemDto,
     ): Promise<InventoryItem> {
         return super.update(id, dto);
     }

@@ -73,6 +73,7 @@ Opt-in per root entity (one with a PUT route). No entity has opted in until it m
 - Both bump methods throw a plain `Error` on an unversioned entity (a wiring mistake).
 - **Revision history:** `version` is never part of a revision snapshot; `diffSnapshots` also ignores a top-level `version` key, so a bump alone never writes a revision.
 - **DTOs:** nullable fields of a full DTO use `@RequiredNullable()` (`src/common/decorators/RequiredNullable.ts`) instead of `@IsOptional()`.
+- **Pilot:** `InventoryItem` (`src/modules/inventory-items`) is the reference migration: one DTO, `inventoryItemToDto`, a context-shape validator, required `sizes`, and the count bump through `incrementVersion`.
 
 ## Enforced Patterns
 

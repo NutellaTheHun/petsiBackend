@@ -33,8 +33,9 @@ import { InventoryAreaCountValidator } from '../validators/inventory-area-count.
  * `newItemSize`, created on the counted item in the same transaction. Within
  * one write, new sizes with the same item,
  * package, unit and measure amount share one size, and one matching an
- * existing size of the item reuses it. When a write creates a size, the
- * inventory-item list cache is dropped after commit.
+ * existing size of the item reuses it. Creating a size bumps the item's
+ * version (inventory-items service) and drops that module's cache for it
+ * after commit.
  */
 @Injectable()
 export class InventoryAreaCountService extends LocationScopedServiceBase<InventoryAreaCountEntity> {
@@ -124,8 +125,15 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
         }
     }
 
-    /** Counts whose current write created a size (drops the item list cache after commit). */
-    private readonly createdSizes = new WeakSet<InventoryAreaCount>();
+    /**
+     * Per count, the inventory items its current write created a size of.
+     * Each one's version is bumped in the write's transaction (once per
+     * write), and its cache keys are dropped after commit.
+     */
+    private readonly createdSizes = new WeakMap<
+        InventoryAreaCount,
+        Set<number>
+    >();
 
     private async syncCountedItems(
         manager: EntityManager,
@@ -208,7 +216,7 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
                     size = await manager.save(
                         buildInventoryItemSize(manager, { id: itemId }, fields),
                     );
-                    this.createdSizes.add(count);
+                    await this.bumpItemForCreatedSize(manager, count, itemId);
                 }
                 byKey.set(key, size);
             }
@@ -228,11 +236,34 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
         await this.invalidateItemListIfSizesCreated(entity);
     }
 
+    /**
+     * A new size is a write to its inventory item: bumps the item's version
+     * inside this write's transaction, through the inventory-items service
+     * (once per item per write).
+     */
+    private async bumpItemForCreatedSize(
+        manager: EntityManager,
+        count: InventoryAreaCount,
+        itemId: number,
+    ): Promise<void> {
+        const itemIds = this.createdSizes.get(count) ?? new Set<number>();
+        this.createdSizes.set(count, itemIds);
+        if (itemIds.has(itemId)) return;
+        itemIds.add(itemId);
+        await this.inventoryItemService.incrementVersion(manager, [itemId]);
+    }
+
+    /**
+     * After commit, drops the inventory-items cache (each bumped item's
+     * `findOne` keys and the lists) through that module's service.
+     */
     private async invalidateItemListIfSizesCreated(
         count: InventoryAreaCount,
     ): Promise<void> {
-        if (!this.createdSizes.delete(count)) return;
-        await this.inventoryItemService.invalidateCache();
+        const itemIds = this.createdSizes.get(count);
+        if (!itemIds) return;
+        this.createdSizes.delete(count);
+        await this.inventoryItemService.invalidateCache([...itemIds]);
     }
 
     protected applySearch(

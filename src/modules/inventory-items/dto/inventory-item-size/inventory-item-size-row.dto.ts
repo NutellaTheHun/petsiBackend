@@ -23,4 +23,4 @@ export class InventoryItemSizeRowDto extends NewInventoryItemSizeDto {
 }
 
 export const INVENTORY_ITEM_SIZES_DESCRIPTION =
-    "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). Existing sizes missing from the array are deleted, `[]` deletes all of them, and omitting `sizes` leaves them unchanged. A size counted in an inventory count can't be removed (`IN_USE`).";
+    "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). The array is required. Existing sizes missing from it are deleted, and `[]` deletes all of them. A size counted in an inventory count can't be removed (`IN_USE`).";
