@@ -16,10 +16,6 @@ import {
     OTHER_C,
 } from '../../inventory-items/utils/constants';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { RecipeCategoryBuilder } from '../builders/recipe-category.builder';
-import { RecipeIngredientBuilder } from '../builders/recipe-ingredient.builder';
-import { RecipeSubCategoryBuilder } from '../builders/recipe-sub-category.builder';
-import { RecipeBuilder } from '../builders/recipe.builder';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -38,19 +34,18 @@ export class RecipeTestUtil {
 
         @InjectRepository(RecipeIngredient)
         private readonly ingredientRepo: Repository<RecipeIngredient>,
-        private readonly ingredientBuilder: RecipeIngredientBuilder,
 
         @InjectRepository(RecipeCategory)
         private readonly categoryRepo: Repository<RecipeCategory>,
-        private readonly categorybuilder: RecipeCategoryBuilder,
 
         @InjectRepository(RecipeSubCategory)
         private readonly subCategoryRepo: Repository<RecipeSubCategory>,
-        private readonly subCategoryBuilder: RecipeSubCategoryBuilder,
 
         @InjectRepository(Recipe)
         private readonly recipeRepo: Repository<Recipe>,
-        private readonly recipeBuilder: RecipeBuilder,
+
+        @InjectRepository(InventoryItem)
+        private readonly inventoryItemRepo: Repository<InventoryItem>,
     ) {}
 
     /**
@@ -66,6 +61,22 @@ export class RecipeTestUtil {
         return this.inventoryItemTestUtil.getDefaultBusinessId();
     }
 
+    private async recipeByName(
+        name: string,
+        businessId: number,
+    ): Promise<Recipe> {
+        return this.recipeRepo.findOneOrFail({ where: { name, businessId } });
+    }
+
+    private async categoryByName(
+        name: string,
+        businessId: number,
+    ): Promise<RecipeCategory> {
+        return this.categoryRepo.findOneOrFail({
+            where: { name, businessId },
+        });
+    }
+
     /**
      * Dependencies: InventoryItems, Recipe
      * @returns
@@ -78,92 +89,79 @@ export class RecipeTestUtil {
         );
         await this.initRecipeTestingDatabase(testContext);
 
-        const ingredients = [
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_A)
-                .quantity(0.5)
-                .parentRecipeByName(CONSTANT.REC_A)
-                .unit('oz')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(DRY_A)
-                .quantity(1.0)
-                .parentRecipeByName(CONSTANT.REC_A)
-                .unit('lb')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_B)
-                .quantity(1.5)
-                .parentRecipeByName(CONSTANT.REC_B)
-                .unit('g')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_B)
-                .quantity(2)
-                .parentRecipeByName(CONSTANT.REC_B)
-                .unit('fl-oz')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientRecipeByName(CONSTANT.REC_B)
-                .quantity(2.5)
-                .parentRecipeByName(CONSTANT.REC_C)
-                .unit('l')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_C)
-                .quantity(2.75)
-                .parentRecipeByName(CONSTANT.REC_C)
-                .unit('gal')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_B)
-                .quantity(3)
-                .parentRecipeByName(CONSTANT.REC_D)
-                .unit('kg')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_A)
-                .quantity(3.5)
-                .parentRecipeByName(CONSTANT.REC_D)
-                .unit('g')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_B)
-                .quantity(10)
-                .parentRecipeByName(CONSTANT.REC_E)
-                .unit('lb')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_C)
-                .quantity(10.5)
-                .parentRecipeByName(CONSTANT.REC_E)
-                .unit('cup')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(DRY_C)
-                .quantity(10.75)
-                .parentRecipeByName(CONSTANT.REC_F)
-                .unit('Tbs')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_A)
-                .quantity(15)
-                .parentRecipeByName(CONSTANT.REC_F)
-                .unit('tsp')
-                .build(),
+        const businessId = await this.getDefaultBusinessId();
+        const specs: {
+            item?: string;
+            recipe?: string;
+            quantity: number;
+            parent: string;
+            unit: AppUnit;
+        }[] = [
+            { item: FOOD_A, quantity: 0.5, parent: CONSTANT.REC_A, unit: 'oz' },
+            { item: DRY_A, quantity: 1.0, parent: CONSTANT.REC_A, unit: 'lb' },
+            { item: OTHER_B, quantity: 1.5, parent: CONSTANT.REC_B, unit: 'g' },
+            {
+                item: FOOD_B,
+                quantity: 2,
+                parent: CONSTANT.REC_B,
+                unit: 'fl-oz',
+            },
+            {
+                recipe: CONSTANT.REC_B,
+                quantity: 2.5,
+                parent: CONSTANT.REC_C,
+                unit: 'l',
+            },
+            {
+                item: OTHER_C,
+                quantity: 2.75,
+                parent: CONSTANT.REC_C,
+                unit: 'gal',
+            },
+            { item: FOOD_B, quantity: 3, parent: CONSTANT.REC_D, unit: 'kg' },
+            { item: FOOD_A, quantity: 3.5, parent: CONSTANT.REC_D, unit: 'g' },
+            { item: OTHER_B, quantity: 10, parent: CONSTANT.REC_E, unit: 'lb' },
+            {
+                item: OTHER_C,
+                quantity: 10.5,
+                parent: CONSTANT.REC_E,
+                unit: 'cup',
+            },
+            {
+                item: DRY_C,
+                quantity: 10.75,
+                parent: CONSTANT.REC_F,
+                unit: 'Tbs',
+            },
+            {
+                item: OTHER_A,
+                quantity: 15,
+                parent: CONSTANT.REC_F,
+                unit: 'tsp',
+            },
         ];
+
+        const ingredients: RecipeIngredient[] = [];
+        for (const spec of specs) {
+            ingredients.push(
+                this.ingredientRepo.create({
+                    ingredientInventoryItem: spec.item
+                        ? await this.inventoryItemRepo.findOneOrFail({
+                              where: { name: spec.item, businessId },
+                          })
+                        : null,
+                    ingredientRecipe: spec.recipe
+                        ? await this.recipeByName(spec.recipe, businessId)
+                        : null,
+                    parentRecipe: await this.recipeByName(
+                        spec.parent,
+                        businessId,
+                    ),
+                    quantity: spec.quantity,
+                    unit: spec.unit,
+                }),
+            );
+        }
         return ingredients;
     }
 
@@ -175,15 +173,9 @@ export class RecipeTestUtil {
         _testContext: DatabaseTestContext,
     ): Promise<RecipeCategory[]> {
         const businessId = await this.getDefaultBusinessId();
-        const categories = [
-            await this.categorybuilder.reset().name(CONSTANT.REC_CAT_A).build(),
-            await this.categorybuilder.reset().name(CONSTANT.REC_CAT_B).build(),
-            await this.categorybuilder.reset().name(CONSTANT.REC_CAT_C).build(),
-        ];
-        for (const category of categories) {
-            category.businessId = businessId;
-        }
-        return categories;
+        return [CONSTANT.REC_CAT_A, CONSTANT.REC_CAT_B, CONSTANT.REC_CAT_C].map(
+            (name) => this.categoryRepo.create({ name, businessId }),
+        );
     }
 
     /**
@@ -196,31 +188,25 @@ export class RecipeTestUtil {
         await this.initRecipeCategoryTestingDatabase(testContext);
 
         const businessId = await this.getDefaultBusinessId();
-        const subCategories = [
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_1)
-                .parentCategoryByName(CONSTANT.REC_CAT_A)
-                .build(),
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_2)
-                .parentCategoryByName(CONSTANT.REC_CAT_A)
-                .build(),
-
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_3)
-                .parentCategoryByName(CONSTANT.REC_CAT_B)
-                .build(),
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_4)
-                .parentCategoryByName(CONSTANT.REC_CAT_B)
-                .build(),
+        const specs: [name: string, parentName: string][] = [
+            [CONSTANT.REC_SUBCAT_1, CONSTANT.REC_CAT_A],
+            [CONSTANT.REC_SUBCAT_2, CONSTANT.REC_CAT_A],
+            [CONSTANT.REC_SUBCAT_3, CONSTANT.REC_CAT_B],
+            [CONSTANT.REC_SUBCAT_4, CONSTANT.REC_CAT_B],
         ];
-        for (const subCategory of subCategories) {
-            subCategory.businessId = businessId;
+
+        const subCategories: RecipeSubCategory[] = [];
+        for (const [name, parentName] of specs) {
+            subCategories.push(
+                this.subCategoryRepo.create({
+                    name,
+                    businessId,
+                    parentCategory: await this.categoryByName(
+                        parentName,
+                        businessId,
+                    ),
+                }),
+            );
         }
         return subCategories;
     }
@@ -239,79 +225,107 @@ export class RecipeTestUtil {
         );
 
         const businessId = await this.getDefaultBusinessId();
-        const recipes = [
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_A)
-                .isIngredient(false)
-                .batchResultQuantity(1)
-                .servingSizeQuantity(2)
-                .salesPrice(4.99)
-                .servingSizeUnit('oz')
-                .batchResultUnit('lb')
-                .categoryByName(CONSTANT.REC_CAT_A)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_1)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_B)
-                .isIngredient(true)
-                .batchResultQuantity(3)
-                .servingSizeQuantity(4)
-                .salesPrice(8.99)
-                .servingSizeUnit('ml')
-                .batchResultUnit('l')
-                .categoryByName(CONSTANT.REC_CAT_A)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_2)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_C)
-                .isIngredient(false)
-                .batchResultQuantity(5)
-                .servingSizeQuantity(6)
-                .salesPrice(12.99)
-                .servingSizeUnit('g')
-                .batchResultUnit('kg')
-                .categoryByName(CONSTANT.REC_CAT_A)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_D)
-                .isIngredient(false)
-                .batchResultQuantity(1)
-                .servingSizeQuantity(2)
-                .salesPrice(4.99)
-                .servingSizeUnit('oz')
-                .batchResultUnit('lb')
-                .categoryByName(CONSTANT.REC_CAT_B)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_3)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_E)
-                .isIngredient(false)
-                .batchResultQuantity(3)
-                .servingSizeQuantity(4)
-                .salesPrice(8.99)
-                .servingSizeUnit('ml')
-                .batchResultUnit('l')
-                .categoryByName(CONSTANT.REC_CAT_B)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_4)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_F)
-                .isIngredient(true)
-                .batchResultQuantity(5)
-                .servingSizeQuantity(6)
-                .salesPrice(12.99)
-                .servingSizeUnit('g')
-                .batchResultUnit('kg')
-                .build(),
+        const specs: {
+            name: string;
+            isIngredient: boolean;
+            batchResultQuantity: number;
+            batchResultUnit: AppUnit;
+            servingSizeQuantity: number;
+            servingSizeUnit: AppUnit;
+            salesPrice: number;
+            category: string | null;
+            subCategory: string | null;
+        }[] = [
+            {
+                name: CONSTANT.REC_A,
+                isIngredient: false,
+                batchResultQuantity: 1,
+                batchResultUnit: 'lb',
+                servingSizeQuantity: 2,
+                servingSizeUnit: 'oz',
+                salesPrice: 4.99,
+                category: CONSTANT.REC_CAT_A,
+                subCategory: CONSTANT.REC_SUBCAT_1,
+            },
+            {
+                name: CONSTANT.REC_B,
+                isIngredient: true,
+                batchResultQuantity: 3,
+                batchResultUnit: 'l',
+                servingSizeQuantity: 4,
+                servingSizeUnit: 'ml',
+                salesPrice: 8.99,
+                category: CONSTANT.REC_CAT_A,
+                subCategory: CONSTANT.REC_SUBCAT_2,
+            },
+            {
+                name: CONSTANT.REC_C,
+                isIngredient: false,
+                batchResultQuantity: 5,
+                batchResultUnit: 'kg',
+                servingSizeQuantity: 6,
+                servingSizeUnit: 'g',
+                salesPrice: 12.99,
+                category: CONSTANT.REC_CAT_A,
+                subCategory: null,
+            },
+            {
+                name: CONSTANT.REC_D,
+                isIngredient: false,
+                batchResultQuantity: 1,
+                batchResultUnit: 'lb',
+                servingSizeQuantity: 2,
+                servingSizeUnit: 'oz',
+                salesPrice: 4.99,
+                category: CONSTANT.REC_CAT_B,
+                subCategory: CONSTANT.REC_SUBCAT_3,
+            },
+            {
+                name: CONSTANT.REC_E,
+                isIngredient: false,
+                batchResultQuantity: 3,
+                batchResultUnit: 'l',
+                servingSizeQuantity: 4,
+                servingSizeUnit: 'ml',
+                salesPrice: 8.99,
+                category: CONSTANT.REC_CAT_B,
+                subCategory: CONSTANT.REC_SUBCAT_4,
+            },
+            {
+                name: CONSTANT.REC_F,
+                isIngredient: true,
+                batchResultQuantity: 5,
+                batchResultUnit: 'kg',
+                servingSizeQuantity: 6,
+                servingSizeUnit: 'g',
+                salesPrice: 12.99,
+                category: null,
+                subCategory: null,
+            },
         ];
-        for (const recipe of recipes) {
-            recipe.businessId = businessId;
+
+        const recipes: Recipe[] = [];
+        for (const spec of specs) {
+            recipes.push(
+                this.recipeRepo.create({
+                    name: spec.name,
+                    businessId,
+                    isIngredient: spec.isIngredient,
+                    batchResultQuantity: spec.batchResultQuantity,
+                    batchResultUnit: spec.batchResultUnit,
+                    servingSizeQuantity: spec.servingSizeQuantity,
+                    servingSizeUnit: spec.servingSizeUnit,
+                    salesPrice: String(spec.salesPrice),
+                    category: spec.category
+                        ? await this.categoryByName(spec.category, businessId)
+                        : null,
+                    subCategory: spec.subCategory
+                        ? await this.subCategoryRepo.findOneOrFail({
+                              where: { name: spec.subCategory, businessId },
+                          })
+                        : null,
+                }),
+            );
         }
         return recipes;
     }
@@ -377,7 +391,7 @@ export class RecipeTestUtil {
 
         for (const category of categories) {
             const exists = await this.categoryRepo.findOne({
-                where: { name: category.name },
+                where: { name: category.name, businessId: category.businessId },
             });
             if (!exists) {
                 toInsert.push(category);
@@ -410,7 +424,7 @@ export class RecipeTestUtil {
 
         for (const subCat of subCategories) {
             const exists = await this.subCategoryRepo.findOne({
-                where: { name: subCat.name },
+                where: { name: subCat.name, businessId: subCat.businessId },
             });
             if (!exists) {
                 toInsert.push(subCat);
@@ -442,7 +456,7 @@ export class RecipeTestUtil {
 
         for (const recipe of recipes) {
             const exists = await this.recipeRepo.findOne({
-                where: { name: recipe.name },
+                where: { name: recipe.name, businessId: recipe.businessId },
             });
             if (!exists) {
                 toInsert.push(recipe);
@@ -490,12 +504,14 @@ export class RecipeTestUtil {
         const categories: RecipeCategory[] = [];
         for (const name of names) {
             const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.categorybuilder
-                .reset()
-                .name(entityName)
-                .build();
-            entity.businessId = effectiveBusinessId;
-            categories.push(await this.categoryRepo.save(entity));
+            categories.push(
+                await this.categoryRepo.save(
+                    this.categoryRepo.create({
+                        name: entityName,
+                        businessId: effectiveBusinessId,
+                    }),
+                ),
+            );
         }
         return { categories };
     }
@@ -530,13 +546,15 @@ export class RecipeTestUtil {
         const subCategories: RecipeSubCategory[] = [];
         for (let i = 0; i < names.length; i++) {
             const entityName = P ? `${P}-${names[i]}` : names[i];
-            const entity = await this.subCategoryBuilder
-                .reset()
-                .name(entityName)
-                .parentCategoryById(parents[i].id)
-                .build();
-            entity.businessId = parents[i].businessId;
-            subCategories.push(await this.subCategoryRepo.save(entity));
+            subCategories.push(
+                await this.subCategoryRepo.save(
+                    this.subCategoryRepo.create({
+                        name: entityName,
+                        parentCategory: parents[i],
+                        businessId: parents[i].businessId,
+                    }),
+                ),
+            );
         }
         return { categories, subCategories };
     }
@@ -647,24 +665,22 @@ export class RecipeTestUtil {
         const recipes: Recipe[] = [];
         for (const spec of specs) {
             const entityName = P ? `${P}-${spec.name}` : spec.name;
-            let builder = this.recipeBuilder
-                .reset()
-                .name(entityName)
-                .isIngredient(spec.isIngredient)
-                .batchResultQuantity(spec.batchQty)
-                .batchResultUnit(spec.batchUnit)
-                .servingSizeQuantity(spec.servingQty)
-                .servingSizeUnit(spec.servingUnit)
-                .salesPrice(spec.price);
-            if (spec.category) {
-                builder = builder.categoryById(spec.category.id);
-            }
-            if (spec.subCategory) {
-                builder = builder.subCategoryById(spec.subCategory.id);
-            }
-            const entity = await builder.build();
-            entity.businessId = effectiveBusinessId;
-            recipes.push(await this.recipeRepo.save(entity));
+            recipes.push(
+                await this.recipeRepo.save(
+                    this.recipeRepo.create({
+                        name: entityName,
+                        businessId: effectiveBusinessId,
+                        isIngredient: spec.isIngredient,
+                        batchResultQuantity: spec.batchQty,
+                        batchResultUnit: spec.batchUnit,
+                        servingSizeQuantity: spec.servingQty,
+                        servingSizeUnit: spec.servingUnit,
+                        salesPrice: String(spec.price),
+                        category: spec.category,
+                        subCategory: spec.subCategory,
+                    }),
+                ),
+            );
         }
 
         return { categories, subCategories, recipes };
@@ -701,34 +717,50 @@ export class RecipeTestUtil {
 
         const [recipeA, recipeB, recipeC] = recipes;
 
+        const specs: {
+            parent: Recipe;
+            item: InventoryItem | null;
+            recipe: Recipe | null;
+            quantity: number;
+            unit: AppUnit;
+        }[] = [
+            {
+                parent: recipeA,
+                item: invItems[0],
+                recipe: null,
+                quantity: 0.5,
+                unit: 'oz',
+            },
+            {
+                parent: recipeA,
+                item: null,
+                recipe: recipeB,
+                quantity: 1,
+                unit: 'oz',
+            },
+            {
+                parent: recipeC,
+                item: invItems[3],
+                recipe: null,
+                quantity: 2,
+                unit: 'lb',
+            },
+        ];
+
         const ingredients: RecipeIngredient[] = [];
-
-        const ingredient1 = await this.ingredientBuilder
-            .reset()
-            .parentRecipeById(recipeA.id)
-            .ingredientInventoryItemById(invItems[0].id)
-            .quantity(0.5)
-            .unit('oz')
-            .build();
-        ingredients.push(await this.ingredientRepo.save(ingredient1));
-
-        const ingredient2 = await this.ingredientBuilder
-            .reset()
-            .parentRecipeById(recipeA.id)
-            .ingredientRecipeById(recipeB.id)
-            .quantity(1)
-            .unit('oz')
-            .build();
-        ingredients.push(await this.ingredientRepo.save(ingredient2));
-
-        const ingredient3 = await this.ingredientBuilder
-            .reset()
-            .parentRecipeById(recipeC.id)
-            .ingredientInventoryItemById(invItems[3].id)
-            .quantity(2)
-            .unit('lb')
-            .build();
-        ingredients.push(await this.ingredientRepo.save(ingredient3));
+        for (const spec of specs) {
+            ingredients.push(
+                await this.ingredientRepo.save(
+                    this.ingredientRepo.create({
+                        parentRecipe: spec.parent,
+                        ingredientInventoryItem: spec.item,
+                        ingredientRecipe: spec.recipe,
+                        quantity: spec.quantity,
+                        unit: spec.unit,
+                    }),
+                ),
+            );
+        }
 
         return {
             categories,
