@@ -1,11 +1,8 @@
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
-import { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
 import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
@@ -25,13 +22,6 @@ import { InventoryItemValidator } from '../validators/inventory-item.validator';
 
 @Injectable()
 export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
-    /**
-     * This module's cache, the one `InventoryItemController` caches lists in.
-     * Property-injected so subclasses keep the constructor signature.
-     */
-    @Inject(CACHE_MANAGER)
-    private readonly cacheManager: Cache;
-
     constructor(
         @InjectRepository(InventoryItem)
         repo: Repository<InventoryItem>,
@@ -117,19 +107,6 @@ export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
 
     protected getUpdateDiffRelations(): string[] {
         return ['sizes'];
-    }
-
-    /**
-     * Drops the cached inventory-item lists, for a writer outside this
-     * module that changed items' sizes (an inventory count creating a new
-     * size). Call it after the writer's transaction commits.
-     */
-    public async invalidateListCache(): Promise<void> {
-        await invalidateFindAllCache(
-            this.servicePrefix,
-            this.cacheManager,
-            this.getCacheInvalidationScope(),
-        );
     }
 
     protected applySearch(

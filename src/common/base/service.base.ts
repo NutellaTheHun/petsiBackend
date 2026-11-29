@@ -1,4 +1,8 @@
 import { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
+import {
+    invalidateFindAllCache,
+    invalidateFindOneCache,
+} from '../../infrastructure/cache/cache.util';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { DatabaseError } from '../exceptions/database-error';
 import { ValidationException } from '../validation/validation-exception';
@@ -11,6 +15,9 @@ import { ValidatorBase } from './validator.base';
  * The write path (`create`/`update`/`remove` and their lifecycle hooks) on
  * top of `ReadServiceBase`, which owns every read (`findOne`, `findAll`,
  * the scope and cache-scope hooks).
+ *
+ * Every write invalidates this service's read cache after commit (see
+ * `invalidateCache`), whoever the caller is.
  */
 export abstract class ServiceBase<
     TEntity extends EntityBase<any, any, any>,
@@ -52,7 +59,11 @@ export abstract class ServiceBase<
                 }
             },
         );
-        await this.afterCreateCommitted(created);
+        try {
+            await this.afterCreateCommitted(created);
+        } finally {
+            await this.invalidateCache();
+        }
 
         if (created && 'password' in created) {
             (created as { password?: unknown }).password = undefined;
@@ -100,7 +111,11 @@ export abstract class ServiceBase<
                 throw DatabaseError.fromTypeOrmError(err);
             }
         });
-        await this.afterUpdateCommitted(toUpdate, { before });
+        try {
+            await this.afterUpdateCommitted(toUpdate, { before });
+        } finally {
+            await this.invalidateCache([id]);
+        }
         const resultEntity = await this.entityRepo.findOne({
             where: { id: toUpdate.id as number } as unknown as FindOptionsWhere<
                 TEntity['__Entity']
@@ -126,8 +141,9 @@ export abstract class ServiceBase<
              throw DatabaseError.fromTypeOrmError(err);
          }*/
 
+        let removed: boolean;
         try {
-            return await this.entityRepo.manager.transaction(
+            removed = await this.entityRepo.manager.transaction(
                 async (manager) => {
                     const entity = await manager.findOne(
                         this.entityRepo.target,
@@ -152,6 +168,33 @@ export abstract class ServiceBase<
         } catch (err) {
             throw DatabaseError.fromTypeOrmError(err);
         }
+        if (removed) {
+            await this.invalidateCache([id]);
+        }
+        return removed;
+    }
+
+    /**
+     * Drops this service's cached reads: every `findAll` list key (across
+     * every location view, via `getCacheInvalidationScope()`) and every
+     * cache-scope variant of the `findOne` key for each of `ids`. `create`,
+     * `update` and `remove` call it after commit. Any other write to a root
+     * or its children (a revert, a cron advance, another module's write)
+     * calls it after its own commit, through the owning module's service.
+     */
+    public async invalidateCache(ids: number[] = []): Promise<void> {
+        for (const id of ids) {
+            await invalidateFindOneCache(
+                this.servicePrefix,
+                id,
+                this.cacheManager,
+            );
+        }
+        await invalidateFindAllCache(
+            this.servicePrefix,
+            this.cacheManager,
+            this.getCacheInvalidationScope(),
+        );
     }
 
     async insertEntity(

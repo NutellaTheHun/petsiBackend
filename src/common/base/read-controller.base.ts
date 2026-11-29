@@ -3,7 +3,10 @@ import { Get, Inject, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { Cache } from 'cache-manager';
 import { parse, stringify } from 'flatted';
 import { PinoLogger } from 'nestjs-pino';
-import { trackFindAllKey } from '../../infrastructure/cache/cache.util';
+import {
+    trackFindAllKey,
+    trackFindOneKey,
+} from '../../infrastructure/cache/cache.util';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { EntityBase } from './entity.base';
 import { ReadServiceBase } from './read-service.base';
@@ -16,15 +19,31 @@ import { ReadServiceBase } from './read-service.base';
  * through another service (a child written only through its parent) opts
  * out by overriding `cachesReads()` to return `false`; its reads then go
  * straight to the service and nothing is stored or tracked.
+ *
+ * Controllers never invalidate. Every cached key is tracked (`findAll` keys
+ * per service and invalidation scope, `findOne` keys per entity id), and
+ * `ServiceBase`'s write path drops them after commit, so a write from any
+ * caller (a route, Square ingest, a cron) leaves no stale entry.
+ *
+ * Reads go through the service's cache (`entityService.cacheManager`, the
+ * service's own module's `CACHE_MANAGER`), never the controller's, so the
+ * keys a controller stores are the ones its service drops even when the
+ * controller is declared in another module (testing modules do this).
  */
 export class ReadControllerBase<TEntity extends EntityBase<any, any, any>> {
     constructor(
         protected readonly entityService: ReadServiceBase<TEntity>,
-        @Inject(CACHE_MANAGER) protected readonly cacheManager: Cache,
+        // Unused: reads use the service's cache (see above). Kept so the
+        // subclass constructors don't all change in this step.
+        @Inject(CACHE_MANAGER) _cacheManager: Cache,
         public controllerPrefix: string,
         private readonly requestContextService: RequestContextService,
         private readonly logger: PinoLogger,
     ) {}
+
+    protected get cacheManager(): Cache {
+        return this.entityService.cacheManager;
+    }
 
     /** Override to return `false` to disable caching of `findAll`/`findOne`. */
     protected cachesReads(): boolean {
@@ -32,7 +51,7 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any, any>> {
     }
 
     protected logCacheEvent(
-        event: 'CACHE HIT' | 'RESULT CACHED' | 'CACHE INVALIDATED',
+        event: 'CACHE HIT' | 'RESULT CACHED',
         action: string,
         cacheKey: string,
     ): void {
@@ -159,7 +178,14 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any, any>> {
         // Query DB
         const result = await this.entityService.findOne(id, relations);
 
-        // Cache result
+        // Add key for invalidation, then cache result
+        await trackFindOneKey(
+            this.entityService.servicePrefix,
+            id,
+            cacheKey,
+            this.cacheManager,
+            60_000,
+        );
         await this.cacheManager.set(cacheKey, stringify(result), 60_000);
         this.logCacheEvent('RESULT CACHED', 'FIND_ONE', cacheKey);
         return result;

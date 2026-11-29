@@ -1,11 +1,8 @@
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Cache } from 'cache-manager';
 import { Repository } from 'typeorm';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationService } from '../../locations/services/location.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -44,9 +41,6 @@ export class SquareLocationLinkService {
         private readonly connectionService: SquareConnectionService,
         private readonly linkValidator: SquareLocationLinkValidator,
         private readonly requestContextService: RequestContextService,
-        // LocationsModule's cache, so a location created here shows up in
-        // `GET /locations` straight away
-        @Inject(CACHE_MANAGER) private readonly locationCache: Cache,
     ) {}
 
     async findAll(connectionId: number): Promise<SquareLocationLinkDto[]> {
@@ -109,11 +103,6 @@ export class SquareLocationLinkService {
             businessId: connection.businessId,
             name: link.squareName,
         });
-        await invalidateFindAllCache(
-            this.locationService.servicePrefix,
-            this.locationCache,
-            this.locationService.getCacheInvalidationScope(),
-        );
         await this.linkRepo.update(
             { id: link.id },
             { locationId: location.id },

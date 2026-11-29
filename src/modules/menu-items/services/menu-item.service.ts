@@ -494,6 +494,7 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
                 ),
             );
         });
+        await this.invalidateCache([menuItemId]);
 
         const result = await this.entityRepo.findOne({
             where: { id: menuItemId },

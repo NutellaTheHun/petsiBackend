@@ -28,7 +28,6 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { ControllerBase } from '../../../common/base/controller.base';
 import { LocationScope } from '../../../common/decorators/LocationScope';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
@@ -158,7 +157,6 @@ export class OrderController extends ControllerBase<OrderEntity> {
             id,
             revisionNumber,
         );
-        await invalidateFindAllCache('OrderService', this.cacheManager);
         return this.toResponse(result);
     }
 

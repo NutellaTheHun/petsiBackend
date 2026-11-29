@@ -1,4 +1,6 @@
-import { HttpStatus, NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { HttpStatus, Inject, NotFoundException } from '@nestjs/common';
+import { Cache } from 'cache-manager';
 import {
     FindOptionsWhere,
     In,
@@ -40,6 +42,15 @@ export interface FindAllOptions {
 export abstract class ReadServiceBase<
     TEntity extends EntityBase<any, any, any>,
 > {
+    /**
+     * The cache of the module that provides this service
+     * (`CacheModule.register()` is per module). Its controller caches reads
+     * here and `ServiceBase`'s write path invalidates them here.
+     * Property-injected so subclasses keep their constructor signature.
+     */
+    @Inject(CACHE_MANAGER)
+    public readonly cacheManager: Cache;
+
     constructor(
         protected readonly entityRepo: Repository<TEntity['__Entity']>,
         public readonly servicePrefix: string,

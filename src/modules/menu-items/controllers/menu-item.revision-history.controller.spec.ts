@@ -120,8 +120,16 @@ describe('menu item revision history (controller)', () => {
         expect(afterUpdate[0].revisionNumber).toEqual(2);
         expect(afterUpdate[0].changeLog.kind).toEqual('updated');
 
+        // cache the current state, so the revert must invalidate it
+        expect((await controller.findOne(created.id)).name).toEqual(
+            `${P}-revision-item-v2`,
+        );
+
         const reverted = await controller.revertMenuItem(created.id, 1);
         expect(reverted.name).toEqual(`${P}-revision-item`);
+        expect((await controller.findOne(created.id)).name).toEqual(
+            `${P}-revision-item`,
+        );
 
         const afterRevert = await rhs.listRevisions('menu_item', created.id);
         expect(afterRevert[0].revisionNumber).toEqual(3);

@@ -232,7 +232,7 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
         count: InventoryAreaCount,
     ): Promise<void> {
         if (!this.createdSizes.delete(count)) return;
-        await this.inventoryItemService.invalidateListCache();
+        await this.inventoryItemService.invalidateCache();
     }
 
     protected applySearch(

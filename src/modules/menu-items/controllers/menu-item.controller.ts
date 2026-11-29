@@ -28,7 +28,6 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
@@ -139,7 +138,6 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
             id,
             revisionNumber,
         );
-        await invalidateFindAllCache('MenuItemService', this.cacheManager);
         return result;
     }
 

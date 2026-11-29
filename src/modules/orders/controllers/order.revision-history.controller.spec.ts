@@ -157,8 +157,16 @@ describe('order revision history (controller)', () => {
         expect(afterUpdate[0].revisionNumber).toEqual(2);
         expect(afterUpdate[0].changeLog.kind).toEqual('updated');
 
+        // cache the current state, so the revert must invalidate it
+        expect(
+            (await controller.findOneOrderResponse(created.id)).recipient,
+        ).toEqual(`${P}-revision-history-order-v2`);
+
         const reverted = await controller.revertOrder(created.id, 1);
         expect(reverted.recipient).toEqual(`${P}-revision-history-order`);
+        expect(
+            (await controller.findOneOrderResponse(created.id)).recipient,
+        ).toEqual(`${P}-revision-history-order`);
 
         const afterRevert = await rhs.listRevisions('order', created.id);
         expect(afterRevert[0].revisionNumber).toEqual(3);

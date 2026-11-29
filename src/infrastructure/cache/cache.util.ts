@@ -48,3 +48,37 @@ export async function trackFindAllKey(
 
     await cacheManager.set(trackerKey, Array.from(existingKeys), ttl);
 }
+
+/**
+ * Records a cached `findOne` key under its entity id, so a write can drop
+ * every cache-scope variant of that entity (e.g. one per caller location set)
+ * without knowing which callers read it — see `invalidateFindOneCache`.
+ */
+export async function trackFindOneKey(
+    servicePrefix: string,
+    id: number,
+    cacheKey: string,
+    cacheManager: Cache,
+    ttl: number,
+): Promise<void> {
+    const trackerKey = `${servicePrefix}-findOne-tracker-${id}`;
+    const existingKeys = new Set(
+        (await cacheManager.get<string[]>(trackerKey)) ?? [],
+    );
+    existingKeys.add(cacheKey);
+    await cacheManager.set(trackerKey, Array.from(existingKeys), ttl);
+}
+
+/** Removes every cached `findOne` entry for one entity id of a service. */
+export async function invalidateFindOneCache(
+    servicePrefix: string,
+    id: number,
+    cacheManager: Cache,
+): Promise<void> {
+    const trackerKey = `${servicePrefix}-findOne-tracker-${id}`;
+    const keys: string[] = (await cacheManager.get<string[]>(trackerKey)) ?? [];
+    for (const key of keys) {
+        await cacheManager.del(key);
+    }
+    await cacheManager.del(trackerKey);
+}

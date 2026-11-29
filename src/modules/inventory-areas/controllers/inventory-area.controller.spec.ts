@@ -18,6 +18,7 @@ import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-a
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
+import { InventoryAreaService } from '../services/inventory-area.service';
 import { InventoryAreaController } from './inventory-area.controller';
 
 const P = `t${Date.now()}`;
@@ -28,6 +29,7 @@ describe('inventory area controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: InventoryAreaController;
     let areaRepo: Repository<InventoryArea>;
+    let areaService: InventoryAreaService;
     let requestContext: TestRequestContextService;
     let location: Location;
     let otherLocation: Location;
@@ -47,6 +49,7 @@ describe('inventory area controller', () => {
             InventoryAreaController,
         );
         areaRepo = module.get(getRepositoryToken(InventoryArea));
+        areaService = module.get(InventoryAreaService);
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
@@ -126,6 +129,32 @@ describe('inventory area controller', () => {
             });
             await expect(controller.findOne(areas[0].id)).rejects.toThrow(
                 NotFoundException,
+            );
+        });
+
+        it("a write from another caller's scope invalidates every location view of findOne", async () => {
+            const area = await controller.create(
+                plainToInstance(CreateInventoryAreaDto, {
+                    name: `${P}-scoped-findone`,
+                    locationId: location.id,
+                }),
+            );
+            testCtx.addCleanupFunction(async () => {
+                await areaRepo.delete(area.id);
+            });
+            // cached under the staff caller's location scope
+            await controller.findOne(area.id);
+
+            // an owner-context writer (cache scope `|owner`) goes through
+            // the service, not the controller
+            requestContext.setContext({ isOwner: true, locations: [] });
+            await areaService.update(area.id, {
+                name: `${P}-scoped-findone-renamed`,
+            });
+
+            requestContext.setContext(staffAtLocationContext());
+            expect((await controller.findOne(area.id)).name).toBe(
+                `${P}-scoped-findone-renamed`,
             );
         });
 

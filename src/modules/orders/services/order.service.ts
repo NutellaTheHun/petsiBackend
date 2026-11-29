@@ -534,7 +534,11 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             );
         });
 
-        await this.runAfterOrderPersist(orderId);
+        try {
+            await this.runAfterOrderPersist(orderId);
+        } finally {
+            await this.invalidateCache([orderId]);
+        }
 
         const result = await this.entityRepo.findOne({
             where: { id: orderId },
