@@ -3,11 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppUnit, UNITS } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { InventoryItemCategoryBuilder } from '../builders/inventory-item-category.builder';
-import { InventoryItemPackageBuilder } from '../builders/inventory-item-package.builder';
-import { InventoryItemSizeBuilder } from '../builders/inventory-item-size.builder';
-import { InventoryItemVendorBuilder } from '../builders/inventory-item-vendor.builder';
-import { InventoryItemBuilder } from '../builders/inventory-item.builder';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
@@ -51,23 +46,18 @@ export class InventoryItemTestingUtil {
     constructor(
         @InjectRepository(InventoryItemVendor)
         private readonly vendorRepo: Repository<InventoryItemVendor>,
-        private readonly vendorBuilder: InventoryItemVendorBuilder,
 
         @InjectRepository(InventoryItemPackage)
         private readonly packageRepo: Repository<InventoryItemPackage>,
-        private readonly packageBuilder: InventoryItemPackageBuilder,
 
         @InjectRepository(InventoryItemCategory)
         private readonly categoryRepo: Repository<InventoryItemCategory>,
-        private readonly categoryBuilder: InventoryItemCategoryBuilder,
 
         @InjectRepository(InventoryItemSize)
         private readonly sizeRepo: Repository<InventoryItemSize>,
-        private readonly sizeBuilder: InventoryItemSizeBuilder,
 
         @InjectRepository(InventoryItem)
         private readonly itemRepo: Repository<InventoryItem>,
-        private readonly itemBuilder: InventoryItemBuilder,
 
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
@@ -105,13 +95,9 @@ export class InventoryItemTestingUtil {
     ): Promise<InventoryItemVendor[]> {
         const resolvedBusinessId =
             businessId ?? (await this.getDefaultBusinessId());
-        const results: InventoryItemVendor[] = [];
-        for (const name of this.vendorNames) {
-            const entity = await this.vendorBuilder.reset().name(name).build();
-            entity.businessId = resolvedBusinessId;
-            results.push(entity);
-        }
-        return results;
+        return this.vendorNames.map((name) =>
+            this.vendorRepo.create({ name, businessId: resolvedBusinessId }),
+        );
     }
 
     /**
@@ -124,13 +110,9 @@ export class InventoryItemTestingUtil {
     ): Promise<InventoryItemPackage[]> {
         const resolvedBusinessId =
             businessId ?? (await this.getDefaultBusinessId());
-        const results: InventoryItemPackage[] = [];
-        for (const name of this.packageNames) {
-            const entity = await this.packageBuilder.reset().name(name).build();
-            entity.businessId = resolvedBusinessId;
-            results.push(entity);
-        }
-        return results;
+        return this.packageNames.map((name) =>
+            this.packageRepo.create({ name, businessId: resolvedBusinessId }),
+        );
     }
 
     /**
@@ -143,16 +125,9 @@ export class InventoryItemTestingUtil {
     ): Promise<InventoryItemCategory[]> {
         const resolvedBusinessId =
             businessId ?? (await this.getDefaultBusinessId());
-        const results: InventoryItemCategory[] = [];
-        for (const name of this.categoryNames) {
-            const entity = await this.categoryBuilder
-                .reset()
-                .categoryName(name)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            results.push(entity);
-        }
-        return results;
+        return this.categoryNames.map((name) =>
+            this.categoryRepo.create({ name, businessId: resolvedBusinessId }),
+        );
     }
 
     /**
@@ -174,36 +149,29 @@ export class InventoryItemTestingUtil {
             resolvedBusinessId,
         );
 
+        const groups: [string[], string][] = [
+            [this.foodItemNames, CONSTANT.FOOD_CAT],
+            [this.dryItemNames, CONSTANT.DRYGOOD_CAT],
+            [this.otherItemNames, CONSTANT.OTHER_CAT],
+        ];
         const results: InventoryItem[] = [];
-        for (let i = 0; i < this.foodItemNames.length; i++) {
-            const entity = await this.itemBuilder
-                .reset()
-                .name(this.foodItemNames[i])
-                .categoryByName(CONSTANT.FOOD_CAT)
-                .vendorByName(this.vendorNames[i % this.vendorNames.length])
-                .build();
-            entity.businessId = resolvedBusinessId;
-            results.push(entity);
-        }
-        for (let i = 0; i < this.dryItemNames.length; i++) {
-            const entity = await this.itemBuilder
-                .reset()
-                .name(this.dryItemNames[i])
-                .categoryByName(CONSTANT.DRYGOOD_CAT)
-                .vendorByName(this.vendorNames[i % this.vendorNames.length])
-                .build();
-            entity.businessId = resolvedBusinessId;
-            results.push(entity);
-        }
-        for (let i = 0; i < this.otherItemNames.length; i++) {
-            const entity = await this.itemBuilder
-                .reset()
-                .name(this.otherItemNames[i])
-                .categoryByName(CONSTANT.OTHER_CAT)
-                .vendorByName(this.vendorNames[i % this.vendorNames.length])
-                .build();
-            entity.businessId = resolvedBusinessId;
-            results.push(entity);
+        for (const [names, categoryName] of groups) {
+            for (let i = 0; i < names.length; i++) {
+                results.push(
+                    this.itemRepo.create({
+                        name: names[i],
+                        businessId: resolvedBusinessId,
+                        category: await this.categoryRepo.findOneByOrFail({
+                            name: categoryName,
+                            businessId: resolvedBusinessId,
+                        }),
+                        vendor: await this.vendorRepo.findOneByOrFail({
+                            name: this.vendorNames[i % this.vendorNames.length],
+                            businessId: resolvedBusinessId,
+                        }),
+                    }),
+                );
+            }
         }
         return results;
     }
@@ -231,30 +199,29 @@ export class InventoryItemTestingUtil {
         let unitIdx = 0;
         let pkgIdx = 0;
         let costVal = 0;
-        for (let i = 0; i < this.itemNames.length; i++) {
-            const first = await this.sizeBuilder
-                .reset()
-                .inventoryItemByName(this.itemNames[i])
-                .unit(this.unitValues[unitIdx++ % this.unitValues.length])
-                .packageByName(
-                    this.packageNames[pkgIdx++ % this.packageNames.length],
-                )
-                .costByValue(costVal++)
-                .measureAmount(1)
-                .build();
-            results.push(first);
-
-            const second = await this.sizeBuilder
-                .reset()
-                .inventoryItemByName(this.itemNames[i])
-                .unit(this.unitValues[unitIdx++ % this.unitValues.length])
-                .packageByName(
-                    this.packageNames[pkgIdx++ % this.packageNames.length],
-                )
-                .costByValue(costVal++)
-                .measureAmount(1)
-                .build();
-            results.push(second);
+        for (const itemName of this.itemNames) {
+            for (let s = 0; s < 2; s++) {
+                const cost = costVal++;
+                results.push(
+                    this.sizeRepo.create({
+                        inventoryItem: await this.itemRepo.findOneByOrFail({
+                            name: itemName,
+                            businessId: resolvedBusinessId,
+                        }),
+                        unit: this.unitValues[
+                            unitIdx++ % this.unitValues.length
+                        ],
+                        package: await this.packageRepo.findOneByOrFail({
+                            name: this.packageNames[
+                                pkgIdx++ % this.packageNames.length
+                            ],
+                            businessId: resolvedBusinessId,
+                        }),
+                        cost: cost ? String(cost) : null,
+                        measureAmount: 1,
+                    }),
+                );
+            }
         }
         return results;
     }
@@ -422,13 +389,14 @@ export class InventoryItemTestingUtil {
             businessId ?? (await this.getDefaultBusinessId());
         const vendors: InventoryItemVendor[] = [];
         for (const name of this.vendorNames) {
-            const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.vendorBuilder
-                .reset()
-                .name(entityName)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            vendors.push(await this.vendorRepo.save(entity));
+            vendors.push(
+                await this.vendorRepo.save(
+                    this.vendorRepo.create({
+                        name: P ? `${P}-${name}` : name,
+                        businessId: resolvedBusinessId,
+                    }),
+                ),
+            );
         }
         return { vendors };
     }
@@ -441,13 +409,14 @@ export class InventoryItemTestingUtil {
             businessId ?? (await this.getDefaultBusinessId());
         const packages: InventoryItemPackage[] = [];
         for (const name of this.packageNames) {
-            const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.packageBuilder
-                .reset()
-                .name(entityName)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            packages.push(await this.packageRepo.save(entity));
+            packages.push(
+                await this.packageRepo.save(
+                    this.packageRepo.create({
+                        name: P ? `${P}-${name}` : name,
+                        businessId: resolvedBusinessId,
+                    }),
+                ),
+            );
         }
         return { packages };
     }
@@ -460,13 +429,14 @@ export class InventoryItemTestingUtil {
             businessId ?? (await this.getDefaultBusinessId());
         const categories: InventoryItemCategory[] = [];
         for (const name of this.categoryNames) {
-            const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.categoryBuilder
-                .reset()
-                .categoryName(entityName)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            categories.push(await this.categoryRepo.save(entity));
+            categories.push(
+                await this.categoryRepo.save(
+                    this.categoryRepo.create({
+                        name: P ? `${P}-${name}` : name,
+                        businessId: resolvedBusinessId,
+                    }),
+                ),
+            );
         }
         return { categories };
     }
@@ -492,45 +462,25 @@ export class InventoryItemTestingUtil {
         const dryGoodCat = categories[1];
         const foodCat = categories[3];
 
+        const groups: [string[], InventoryItemCategory][] = [
+            [this.foodItemNames, foodCat],
+            [this.dryItemNames, dryGoodCat],
+            [this.otherItemNames, otherCat],
+        ];
         const items: InventoryItem[] = [];
-        for (let i = 0; i < this.foodItemNames.length; i++) {
-            const name = P
-                ? `${P}-${this.foodItemNames[i]}`
-                : this.foodItemNames[i];
-            const entity = await this.itemBuilder
-                .reset()
-                .name(name)
-                .categoryById(foodCat.id)
-                .vendorById(vendors[i % vendors.length].id)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            items.push(await this.itemRepo.save(entity));
-        }
-        for (let i = 0; i < this.dryItemNames.length; i++) {
-            const name = P
-                ? `${P}-${this.dryItemNames[i]}`
-                : this.dryItemNames[i];
-            const entity = await this.itemBuilder
-                .reset()
-                .name(name)
-                .categoryById(dryGoodCat.id)
-                .vendorById(vendors[i % vendors.length].id)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            items.push(await this.itemRepo.save(entity));
-        }
-        for (let i = 0; i < this.otherItemNames.length; i++) {
-            const name = P
-                ? `${P}-${this.otherItemNames[i]}`
-                : this.otherItemNames[i];
-            const entity = await this.itemBuilder
-                .reset()
-                .name(name)
-                .categoryById(otherCat.id)
-                .vendorById(vendors[i % vendors.length].id)
-                .build();
-            entity.businessId = resolvedBusinessId;
-            items.push(await this.itemRepo.save(entity));
+        for (const [names, category] of groups) {
+            for (let i = 0; i < names.length; i++) {
+                items.push(
+                    await this.itemRepo.save(
+                        this.itemRepo.create({
+                            name: P ? `${P}-${names[i]}` : names[i],
+                            businessId: resolvedBusinessId,
+                            category,
+                            vendor: vendors[i % vendors.length],
+                        }),
+                    ),
+                );
+            }
         }
 
         return { categories, vendors, items };
@@ -563,15 +513,20 @@ export class InventoryItemTestingUtil {
 
         for (const item of items) {
             for (let s = 0; s < 2; s++) {
-                const entity = await this.sizeBuilder
-                    .reset()
-                    .inventoryItemById(item.id)
-                    .unit(this.unitValues[unitIdx++ % this.unitValues.length])
-                    .packageById(packages[pkgIdx++ % packages.length].id)
-                    .costByValue(costVal++)
-                    .measureAmount(1)
-                    .build();
-                sizes.push(await this.sizeRepo.save(entity));
+                const cost = costVal++;
+                sizes.push(
+                    await this.sizeRepo.save(
+                        this.sizeRepo.create({
+                            inventoryItem: item,
+                            unit: this.unitValues[
+                                unitIdx++ % this.unitValues.length
+                            ],
+                            package: packages[pkgIdx++ % packages.length],
+                            cost: cost ? String(cost) : null,
+                            measureAmount: 1,
+                        }),
+                    ),
+                );
             }
         }
 
