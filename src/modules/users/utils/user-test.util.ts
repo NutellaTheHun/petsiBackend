@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, Repository } from 'typeorm';
-import { UserBuilder } from '../builders/user.builder';
+import { hashPassword } from '../../auth/utils/hash';
 import { User } from '../entities/user.entities';
 
 @Injectable()
@@ -9,7 +9,6 @@ export class UserTestUtil {
     constructor(
         @InjectRepository(User)
         private readonly userRepo: Repository<User>,
-        private readonly userBuilder: UserBuilder,
     ) {}
 
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
@@ -21,12 +20,11 @@ export class UserTestUtil {
         const users: User[] = [];
         for (let i = 0; i < names.length; i++) {
             const entityName = P ? `${P}-${names[i]}` : names[i];
-            const entity = await this.userBuilder
-                .reset()
-                .email(`${entityName}@example.com`)
-                .password(`password${i}`)
-                .name(entityName)
-                .build();
+            const entity = this.userRepo.create({
+                email: `${entityName}@example.com`,
+                password: await hashPassword(`password${i}`),
+                name: entityName,
+            });
             users.push(await this.userRepo.save(entity));
         }
         return { users };

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { RoleBuilder } from '../builders/role.builder';
 import { Role } from '../entities/role.entity';
 
 @Injectable()
@@ -9,7 +8,6 @@ export class RoleTestUtil {
     constructor(
         @InjectRepository(Role)
         private readonly roleRepo: Repository<Role>,
-        private readonly roleBuilder: RoleBuilder,
     ) {}
 
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
@@ -21,10 +19,7 @@ export class RoleTestUtil {
         const roles: Role[] = [];
         for (const name of names) {
             const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.roleBuilder
-                .reset()
-                .roleName(entityName)
-                .build();
+            const entity = this.roleRepo.create({ name: entityName });
             roles.push(await this.roleRepo.save(entity));
         }
         return { roles };
