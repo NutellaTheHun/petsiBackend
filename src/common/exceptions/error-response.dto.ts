@@ -24,7 +24,6 @@ export const ERROR_RESPONSE_CODES = [
     'ALREADY_EXISTS',
     'REFERENCE_CONFLICT',
     'INTERNAL_ERROR',
-    'REFERENCE_NOT_FOUND',
     // Square integration (src/modules/square/client/square-error-boundary.ts)
     'SQUARE_NOT_CONNECTED',
     'SQUARE_REAUTH_REQUIRED',

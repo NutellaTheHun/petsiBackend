@@ -5,8 +5,6 @@ import { Business } from '../businesses/entities/business.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { TemplateMenuItemBuilder } from './builders/template-menu-item.builder';
-import { TemplateBuilder } from './builders/template.builder';
 import { TemplateMenuItemController } from './controllers/template-menu-item.controller';
 import { TemplateController } from './controllers/template.controller';
 import { TemplateMenuItem } from './entities/template-menu-item.entity';
@@ -32,9 +30,6 @@ import { TemplateValidator } from './validators/template.validator';
     providers: [
         TemplateService,
         TemplateMenuItemService,
-
-        TemplateBuilder,
-        TemplateMenuItemBuilder,
 
         TemplateValidator,
 

@@ -13,8 +13,6 @@ import { SquareOrderLink } from '../square/entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../square/entities/square-unresolved-line.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { RevisionHistoryModule } from '../revision-history/revision-history.module';
-import { OrderCategoryBuilder } from './builders/order-category.builder';
-import { OrderBuilder } from './builders/order.builder';
 import { OrderCategoryController } from './controllers/order-category.controller';
 import { OrderContainerItemController } from './controllers/order-container-item.controller';
 import { OrderMenuItemController } from './controllers/order-menu-item.controller';
@@ -75,9 +73,6 @@ import { OrderValidator } from './validators/order.validator';
         OrderRecurrenceService,
         OrderSquareStatusService,
         OrderWriteHooks,
-
-        OrderBuilder,
-        OrderCategoryBuilder,
 
         OrderValidator,
         OrderCategoryValidator,

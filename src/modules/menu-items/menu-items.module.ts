@@ -10,10 +10,6 @@ import { Order } from '../orders/entities/order.entity';
 import { RecurringOrderSchedule } from '../orders/entities/recurring-order-schedule.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { RevisionHistoryModule } from '../revision-history/revision-history.module';
-import { MenuItemCategoryBuilder } from './builders/menu-item-category.builder';
-import { MenuItemContainerItemBuilder } from './builders/menu-item-container-item.builder';
-import { MenuItemSizeBuilder } from './builders/menu-item-size.builder';
-import { MenuItemBuilder } from './builders/menu-item.builder';
 import { MenuItemCategoryController } from './controllers/menu-item-category.controller';
 import { MenuItemContainerItemController } from './controllers/menu-item-container-item.controller';
 import { MenuItemSizeController } from './controllers/menu-item-size.controller';
@@ -65,11 +61,6 @@ import { MenuItemValidator } from './validators/menu-item.validator';
         MenuItemSizeService,
         MenuItemService,
         MenuItemContainerItemService,
-
-        MenuItemCategoryBuilder,
-        MenuItemSizeBuilder,
-        MenuItemBuilder,
-        MenuItemContainerItemBuilder,
 
         MenuItemCategoryValidator,
         MenuItemSizeValidator,

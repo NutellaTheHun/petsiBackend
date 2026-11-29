@@ -5,8 +5,6 @@ import { Business } from '../businesses/entities/business.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { LabelTypeBuilder } from './builders/label-type.builder';
-import { LabelBuilder } from './builders/label.builder';
 import { LabelTypeController } from './controllers/label-type.controller';
 import { LabelController } from './controllers/label.controller';
 import { LabelType } from './entities/label-type.entity';
@@ -30,9 +28,6 @@ import { LabelValidator } from './validators/label.validator';
     providers: [
         LabelService,
         LabelTypeService,
-
-        LabelBuilder,
-        LabelTypeBuilder,
 
         LabelValidator,
         LabelTypeValidator,

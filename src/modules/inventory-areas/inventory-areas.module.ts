@@ -8,9 +8,6 @@ import { InventoryItemsModule } from '../inventory-items/inventory-items.module'
 import { Location } from '../locations/entities/location.entity';
 import { LocationsModule } from '../locations/locations.module';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { InventoryAreaCountBuilder } from './builders/inventory-area-count.builder';
-import { InventoryAreaItemBuilder } from './builders/inventory-area-item.builder';
-import { InventoryAreaBuilder } from './builders/inventory-area.builder';
 import { InventoryAreaCountController } from './controllers/inventory-area-count.controller';
 import { InventoryAreaItemController } from './controllers/inventory-area-item.controller';
 import { InventoryAreaController } from './controllers/inventory-area.controller';
@@ -49,10 +46,6 @@ import { InventoryAreaValidator } from './validators/inventory-area.validator';
         InventoryAreaService,
         InventoryAreaCountService,
         InventoryAreaItemService,
-
-        InventoryAreaBuilder,
-        InventoryAreaCountBuilder,
-        InventoryAreaItemBuilder,
 
         InventoryAreaValidator,
         InventoryAreaCountValidator,

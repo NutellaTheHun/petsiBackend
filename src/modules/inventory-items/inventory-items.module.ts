@@ -3,11 +3,6 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Business } from '../businesses/entities/business.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { InventoryItemCategoryBuilder } from './builders/inventory-item-category.builder';
-import { InventoryItemPackageBuilder } from './builders/inventory-item-package.builder';
-import { InventoryItemSizeBuilder } from './builders/inventory-item-size.builder';
-import { InventoryItemVendorBuilder } from './builders/inventory-item-vendor.builder';
-import { InventoryItemBuilder } from './builders/inventory-item.builder';
 import { InventoryItemCategoryController } from './controllers/inventory-item-category.controller';
 import { InventoryItemPackageController } from './controllers/inventory-item-package.controller';
 import { InventoryItemSizeController } from './controllers/inventory-item-size.controller';
@@ -59,12 +54,6 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
         InventoryItemSizeService,
         InventoryItemVendorService,
 
-        InventoryItemBuilder,
-        InventoryItemCategoryBuilder,
-        InventoryItemPackageBuilder,
-        InventoryItemSizeBuilder,
-        InventoryItemVendorBuilder,
-
         InventoryItemValidator,
         InventoryItemCategoryValidator,
         InventoryItemPackageValidator,
@@ -80,7 +69,6 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
         InventoryItemSizeService,
         InventoryItemVendorService,
 
-        InventoryItemSizeBuilder,
         InventoryItemTestingUtil,
     ],
 })

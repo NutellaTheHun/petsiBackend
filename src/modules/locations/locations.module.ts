@@ -7,7 +7,6 @@ import { Role } from '../roles/entities/role.entity';
 import { RoleModule } from '../roles/role.module';
 import { User } from '../users/entities/user.entities';
 import { UserModule } from '../users/user.module';
-import { LocationBuilder } from './builders/location.builder';
 import { LocationController } from './controllers/location.controller';
 import { UserLocationController } from './controllers/user-location.controller';
 import { Location } from './entities/location.entity';
@@ -36,7 +35,6 @@ import { UserLocationValidator } from './validators/user-location.validator';
     controllers: [LocationController, UserLocationController],
     providers: [
         LocationService,
-        LocationBuilder,
         LocationValidator,
         LocationTestUtil,
         UserLocationService,

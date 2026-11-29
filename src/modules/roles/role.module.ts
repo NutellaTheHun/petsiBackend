@@ -2,7 +2,6 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RequestContextModule } from '../request-context/request-context.module';
-import { RoleBuilder } from './builders/role.builder';
 import { RoleController } from './controllers/role.controller';
 import { Role } from './entities/role.entity';
 import { RoleService } from './services/role.service';
@@ -16,7 +15,7 @@ import { RoleValidator } from './validators/role.validator';
         RequestContextModule,
     ],
     controllers: [RoleController],
-    providers: [RoleService, RoleBuilder, RoleValidator, RoleTestUtil],
+    providers: [RoleService, RoleValidator, RoleTestUtil],
     exports: [RoleService, RoleTestUtil, TypeOrmModule],
 })
 export class RoleModule {}

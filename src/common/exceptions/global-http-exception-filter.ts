@@ -12,11 +12,9 @@ import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { resolveRequestId } from '../middleware/request-id';
 import { ValidationException } from '../validation/validation-exception';
-import { AppHttpException } from './app-http-exception';
 import { PgDriverError, pgDriverErrorOf } from './database-error';
 import { DatabaseException } from './database-exception';
 import { DtoValidationException } from './dto-validation-exception';
-import { REFERENCE_NOT_FOUND } from './error_constants';
 
 /**
  * The subset of nestjs-pino's `PinoLogger` the filter uses. Tests inject a
@@ -159,21 +157,6 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
                 message: body.message ?? '',
                 code: body.code,
                 details: body.details,
-                log:
-                    exception instanceof AppHttpException &&
-                    exception.code === REFERENCE_NOT_FOUND
-                        ? {
-                              level: 'warn',
-                              // ids only; a by-name lookup's name is not logged
-                              fields: {
-                                  source: 'business',
-                                  code: REFERENCE_NOT_FOUND,
-                                  id: exception.details?.id,
-                                  ids: exception.details?.ids,
-                              },
-                              msg: 'Referenced entity not found',
-                          }
-                        : undefined,
             };
         }
 
