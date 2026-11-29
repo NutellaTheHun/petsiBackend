@@ -9,7 +9,7 @@ import { MenuItemCategory } from '../../modules/menu-items/entities/menu-item-ca
 import { MenuItem } from '../../modules/menu-items/entities/menu-item.entity';
 import { MenuItemSize } from '../../modules/menu-items/entities/menu-item-size.entity';
 import { MenuItemCategoryService } from '../../modules/menu-items/services/menu-item-category.service';
-import { MenuItemCategoryValidator } from '../../modules/menu-items/validators/menu-item-category.validator';
+import { NamedLookupValidator } from '../base/named-lookup.validator';
 import { AppHttpException } from './app-http-exception';
 import { DatabaseError } from './database-error';
 import { getMenuItemTestingModule } from '../../modules/menu-items/utils/menu-item-testing.module';
@@ -110,7 +110,6 @@ describe('database and server error mapping (HTTP)', () => {
     let logger: RecordingLogger;
     let categoryRepo: Repository<MenuItemCategory>;
     let categoryService: MenuItemCategoryService;
-    let categoryValidator: MenuItemCategoryValidator;
     let business: Business;
     let existingCategory: MenuItemCategory;
     const userId = 4242;
@@ -134,7 +133,6 @@ describe('database and server error mapping (HTTP)', () => {
         const module: TestingModule = await getMenuItemTestingModule();
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         categoryService = module.get(MenuItemCategoryService);
-        categoryValidator = module.get(MenuItemCategoryValidator);
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
@@ -164,7 +162,10 @@ describe('database and server error mapping (HTTP)', () => {
 
     it('maps a unique violation that slipped past the validator to 409 ALREADY_EXISTS', async () => {
         // Simulates the race where a concurrent request inserted the name after validation
-        jest.spyOn(categoryValidator, 'validate').mockResolvedValueOnce(null);
+        jest.spyOn(
+            NamedLookupValidator.prototype,
+            'validate',
+        ).mockResolvedValueOnce(null);
 
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
@@ -344,7 +345,11 @@ describe('database and server error mapping (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .put(`/menu-item-categories/${existingCategory.id}`)
-            .send({ name: `${P}-conflict` })
+            .send({
+                name: `${P}-conflict`,
+                businessId: business.id,
+                version: 1,
+            })
             .expect(409);
 
         expect(res.body).toEqual<Record<string, unknown>>({
@@ -361,7 +366,11 @@ describe('database and server error mapping (HTTP)', () => {
     it('returns 404 without logging when updating a missing id', async () => {
         const res = await request(app.getHttpServer())
             .put('/menu-item-categories/9999999')
-            .send({ name: `${P}-missing` })
+            .send({
+                name: `${P}-missing`,
+                businessId: business.id,
+                version: 1,
+            })
             .expect(404);
 
         expect(bodyOf(res).requestId).toBe(res.headers['x-request-id']);

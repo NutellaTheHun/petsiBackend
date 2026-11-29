@@ -9,16 +9,16 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
-import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
-import { UpdateMenuItemCategoryDto } from '../dto/menu-item-category/update-menu-item-category.dto';
+import { MenuItemCategoryDto } from '../dto/menu-item-category/menu-item-category.dto';
 import { MenuItem } from './menu-item.entity';
 
 export type MenuItemCategoryEntity = EntityBase<
     MenuItemCategory,
-    CreateMenuItemCategoryDto,
-    UpdateMenuItemCategoryDto
+    MenuItemCategoryDto,
+    MenuItemCategoryDto
 >;
 
 /**
@@ -67,4 +67,8 @@ export class MenuItemCategory {
     })
     @OneToMany(() => MenuItem, (item) => item.category)
     menuItems: MenuItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

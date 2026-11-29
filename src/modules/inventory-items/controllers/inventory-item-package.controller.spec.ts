@@ -11,7 +11,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
+import { InventoryItemPackageDto } from '../dto/inventory-item-package/inventory-item-package.dto';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
@@ -59,7 +59,7 @@ describe('Inventory Item Package Controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateInventoryItemPackageDto, {
+        const dto = plainToInstance(InventoryItemPackageDto, {
             name: packages[0].name,
             businessId: business.id,
         });
@@ -81,7 +81,7 @@ describe('Inventory Item Package Controller', () => {
 
     it('remove deletes created package then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateInventoryItemPackageDto, {
+            plainToInstance(InventoryItemPackageDto, {
                 name: `${P}-to-remove`,
                 businessId: business.id,
             }),

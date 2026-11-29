@@ -19,9 +19,6 @@ import { InventoryItemSizeService } from './services/inventory-item-size.service
 import { InventoryItemVendorService } from './services/inventory-item-vendor.service';
 import { InventoryItemService } from './services/inventory-item.service';
 import { InventoryItemTestingUtil } from './utils/inventory-item-testing.util';
-import { InventoryItemCategoryValidator } from './validators/inventory-item-category.validator';
-import { InventoryItemPackageValidator } from './validators/inventory-item-package.validator';
-import { InventoryItemVendorValidator } from './validators/inventory-item-vendor.validator';
 import { InventoryItemValidator } from './validators/inventory-item.validator';
 
 @Module({
@@ -55,9 +52,6 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
         InventoryItemVendorService,
 
         InventoryItemValidator,
-        InventoryItemCategoryValidator,
-        InventoryItemPackageValidator,
-        InventoryItemVendorValidator,
 
         InventoryItemTestingUtil,
     ],

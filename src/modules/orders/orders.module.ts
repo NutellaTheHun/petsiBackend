@@ -30,7 +30,6 @@ import { OrderService } from './services/order.service';
 import { OrderSquareStatusService } from './services/order-square-status.service';
 import { OrderWriteHooks } from './services/order-write-hooks.service';
 import { OrderTestingUtil } from './utils/order-testing.util';
-import { OrderCategoryValidator } from './validators/order-category.validator';
 import { OrderValidator } from './validators/order.validator';
 
 @Module({
@@ -75,7 +74,6 @@ import { OrderValidator } from './validators/order.validator';
         OrderWriteHooks,
 
         OrderValidator,
-        OrderCategoryValidator,
 
         OrderTestingUtil,
     ],

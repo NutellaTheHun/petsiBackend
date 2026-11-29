@@ -1,13 +1,19 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateMenuItemCategoryDto } from '../../dto/menu-item-category/update-menu-item-category.dto';
+import { MenuItemCategoryDto } from '../../dto/menu-item-category/menu-item-category.dto';
 import { MenuItemCategory } from '../../entities/menu-item-category.entity';
 
-export function menuItemCategoryToUpdateDto(
-    menuItemCategory: MenuItemCategory,
-    merge: Partial<UpdateMenuItemCategoryDto> = {},
-): UpdateMenuItemCategoryDto {
-    return plainToInstance(UpdateMenuItemCategoryDto, {
-        name: menuItemCategory.name,
+/**
+ * The full DTO echoing the category, `version` included. `merge` replaces
+ * fields. Internal callers and specs build full requests through this.
+ */
+export function menuItemCategoryToDto(
+    entity: MenuItemCategory,
+    merge: Partial<MenuItemCategoryDto> = {},
+): MenuItemCategoryDto {
+    return plainToInstance(MenuItemCategoryDto, {
+        businessId: entity.businessId,
+        name: entity.name,
+        version: entity.version,
         ...merge,
     });
 }

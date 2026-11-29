@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
-import { UpdateInventoryItemPackageDto } from '../dto/inventory-item-package/update-inventory-item-package.dto';
+import { InventoryItemPackageDto } from '../dto/inventory-item-package/inventory-item-package.dto';
 import {
     InventoryItemPackage,
     InventoryItemPackageEntity,
@@ -68,9 +68,9 @@ export class InventoryItemPackageController extends ControllerBase<InventoryItem
         type: InventoryItemPackage,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryItemPackageDto })
+    @ApiBody({ type: InventoryItemPackageDto })
     async create(
-        @Body() dto: CreateInventoryItemPackageDto,
+        @Body() dto: InventoryItemPackageDto,
     ): Promise<InventoryItemPackage> {
         return super.create(dto);
     }
@@ -85,10 +85,14 @@ export class InventoryItemPackageController extends ControllerBase<InventoryItem
     @ApiNotFoundResponse({
         description: 'Inventory Item Package to update not found.',
     })
-    @ApiBody({ type: UpdateInventoryItemPackageDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryItemPackageDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryItemPackageDto,
+        @Body() dto: InventoryItemPackageDto,
     ): Promise<InventoryItemPackage> {
         return super.update(id, dto);
     }

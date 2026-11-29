@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemVendorDto } from '../dto/inventory-item-vendor/create-inventory-item-vendor.dto';
-import { UpdateInventoryItemVendorDto } from '../dto/inventory-item-vendor/update-inventory-item-vendor.dto';
+import { InventoryItemVendorDto } from '../dto/inventory-item-vendor/inventory-item-vendor.dto';
 import {
     InventoryItemVendor,
     InventoryItemVendorEntity,
@@ -68,9 +68,9 @@ export class InventoryItemVendorController extends ControllerBase<InventoryItemV
         type: InventoryItemVendor,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryItemVendorDto })
+    @ApiBody({ type: InventoryItemVendorDto })
     async create(
-        @Body() dto: CreateInventoryItemVendorDto,
+        @Body() dto: InventoryItemVendorDto,
     ): Promise<InventoryItemVendor> {
         return super.create(dto);
     }
@@ -85,10 +85,14 @@ export class InventoryItemVendorController extends ControllerBase<InventoryItemV
     @ApiNotFoundResponse({
         description: 'Inventory Item Vendor to update not found.',
     })
-    @ApiBody({ type: UpdateInventoryItemVendorDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryItemVendorDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryItemVendorDto,
+        @Body() dto: InventoryItemVendorDto,
     ): Promise<InventoryItemVendor> {
         return super.update(id, dto);
     }

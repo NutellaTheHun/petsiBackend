@@ -24,8 +24,6 @@ import { MenuItemContainerItemService } from './services/menu-item-container-ite
 import { MenuItemSizeService } from './services/menu-item-size.service';
 import { MenuItemService } from './services/menu-item.service';
 import { MenuItemTestingUtil } from './utils/menu-item-testing.util';
-import { MenuItemCategoryValidator } from './validators/menu-item-category.validator';
-import { MenuItemSizeValidator } from './validators/menu-item-size.validator';
 import { MenuItemValidator } from './validators/menu-item.validator';
 
 @Module({
@@ -61,9 +59,6 @@ import { MenuItemValidator } from './validators/menu-item.validator';
         MenuItemSizeService,
         MenuItemService,
         MenuItemContainerItemService,
-
-        MenuItemCategoryValidator,
-        MenuItemSizeValidator,
         MenuItemValidator,
 
         MenuItemTestingUtil,

@@ -11,7 +11,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
+import { InventoryItemCategoryDto } from '../dto/inventory-item-category/inventory-item-category.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
@@ -59,7 +59,7 @@ describe('Inventory Item Category Controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateInventoryItemCategoryDto, {
+        const dto = plainToInstance(InventoryItemCategoryDto, {
             name: categories[0].name,
             businessId: business.id,
         });
@@ -81,7 +81,7 @@ describe('Inventory Item Category Controller', () => {
 
     it('remove deletes created category then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateInventoryItemCategoryDto, {
+            plainToInstance(InventoryItemCategoryDto, {
                 name: `${P}-to-remove`,
                 businessId: business.id,
             }),

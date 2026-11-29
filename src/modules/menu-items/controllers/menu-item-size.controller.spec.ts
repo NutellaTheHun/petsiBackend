@@ -10,7 +10,7 @@ import {
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
+import { MenuItemSizeDto } from '../dto/menu-item-size/menu-item-size.dto';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
@@ -46,7 +46,7 @@ describe('menu item size controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateMenuItemSizeDto, {
+        const dto = plainToInstance(MenuItemSizeDto, {
             name: sizes[0].name,
             businessId: business.id,
         });
@@ -68,7 +68,7 @@ describe('menu item size controller', () => {
 
     it('remove deletes created size then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateMenuItemSizeDto, {
+            plainToInstance(MenuItemSizeDto, {
                 name: `${P}-to-remove`,
                 businessId: business.id,
             }),

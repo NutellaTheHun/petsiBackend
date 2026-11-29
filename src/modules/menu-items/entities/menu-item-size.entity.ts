@@ -8,14 +8,14 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
-import { UpdateMenuItemSizeDto } from '../dto/menu-item-size/update-menu-item-size.dto';
+import { MenuItemSizeDto } from '../dto/menu-item-size/menu-item-size.dto';
 
 export type MenuItemSizeEntity = EntityBase<
     MenuItemSize,
-    CreateMenuItemSizeDto,
-    UpdateMenuItemSizeDto
+    MenuItemSizeDto,
+    MenuItemSizeDto
 >;
 
 /**
@@ -59,4 +59,8 @@ export class MenuItemSize {
     })
     @Column()
     name: string;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

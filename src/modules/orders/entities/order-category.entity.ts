@@ -9,16 +9,16 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
 import { orderExample } from '../../../common/swagger/examples/orders/order.example';
-import { CreateOrderCategoryDto } from '../dto/order-category/create-order-category.dto';
-import { UpdateOrderCategoryDto } from '../dto/order-category/update-order-category.dto';
+import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import { Order } from './order.entity';
 
 export type OrderCategoryEntity = EntityBase<
     OrderCategory,
-    CreateOrderCategoryDto,
-    UpdateOrderCategoryDto
+    OrderCategoryDto,
+    OrderCategoryDto
 >;
 
 /**
@@ -67,4 +67,8 @@ export class OrderCategory {
     })
     @OneToMany(() => Order, (order) => order.category)
     orders: Order[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

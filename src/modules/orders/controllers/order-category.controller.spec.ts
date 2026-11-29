@@ -12,7 +12,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateOrderCategoryDto } from '../dto/order-category/create-order-category.dto';
+import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderTestingUtil } from '../utils/order-testing.util';
@@ -57,7 +57,7 @@ describe('order category controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateOrderCategoryDto, {
+        const dto = plainToInstance(OrderCategoryDto, {
             name: categories[0].name,
             businessId: business.id,
         });
@@ -80,7 +80,7 @@ describe('order category controller', () => {
 
     it('remove deletes a category then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateOrderCategoryDto, {
+            plainToInstance(OrderCategoryDto, {
                 name: `${P}-to-remove`,
                 businessId: business.id,
             }),

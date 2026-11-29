@@ -7,6 +7,7 @@ import { Business } from '../../modules/businesses/entities/business.entity';
 import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
 import { InventoryItemVendor } from '../../modules/inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItemVendorService } from '../../modules/inventory-items/services/inventory-item-vendor.service';
+import { inventoryItemVendorToDto } from '../../modules/inventory-items/utils/entity-transformers/inventory-item-vendor.dto.transformer';
 import { getInventoryItemTestingModule } from '../../modules/inventory-items/utils/inventory-item-testing-module';
 import { DatabaseTestContext } from '../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../test/http-test-app';
@@ -97,7 +98,10 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         const vendor = await seedVendor('one');
         expect((await getOne(vendor.id)).name).toBe(`${P}-one`);
 
-        await service.update(vendor.id, { name: `${P}-one-renamed` });
+        await service.update(
+            vendor.id,
+            inventoryItemVendorToDto(vendor, { name: `${P}-one-renamed` }),
+        );
 
         expect((await getOne(vendor.id)).name).toBe(`${P}-one-renamed`);
     });
@@ -107,7 +111,10 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         expect(nameIn(await list(), vendor.id)).toBe(`${P}-list`);
         expect(nameIn(await list(business.id), vendor.id)).toBe(`${P}-list`);
 
-        await service.update(vendor.id, { name: `${P}-list-renamed` });
+        await service.update(
+            vendor.id,
+            inventoryItemVendorToDto(vendor, { name: `${P}-list-renamed` }),
+        );
 
         expect(nameIn(await list(), vendor.id)).toBe(`${P}-list-renamed`);
         expect(nameIn(await list(business.id), vendor.id)).toBe(

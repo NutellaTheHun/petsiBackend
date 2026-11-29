@@ -1,13 +1,19 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateInventoryItemPackageDto } from '../../dto/inventory-item-package/update-inventory-item-package.dto';
+import { InventoryItemPackageDto } from '../../dto/inventory-item-package/inventory-item-package.dto';
 import { InventoryItemPackage } from '../../entities/inventory-item-package.entity';
 
-export function inventoryItemPackageToUpdateDto(
-    inventoryItemPackage: InventoryItemPackage,
-    merge: Partial<UpdateInventoryItemPackageDto> = {},
-): UpdateInventoryItemPackageDto {
-    return plainToInstance(UpdateInventoryItemPackageDto, {
-        name: inventoryItemPackage.name,
+/**
+ * The full DTO echoing the package, `version` included. `merge` replaces
+ * fields. Internal callers and specs build full requests through this.
+ */
+export function inventoryItemPackageToDto(
+    entity: InventoryItemPackage,
+    merge: Partial<InventoryItemPackageDto> = {},
+): InventoryItemPackageDto {
+    return plainToInstance(InventoryItemPackageDto, {
+        businessId: entity.businessId,
+        name: entity.name,
+        version: entity.version,
         ...merge,
     });
 }

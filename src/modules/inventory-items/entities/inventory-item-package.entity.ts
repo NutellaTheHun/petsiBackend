@@ -8,14 +8,14 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
-import { UpdateInventoryItemPackageDto } from '../dto/inventory-item-package/update-inventory-item-package.dto';
+import { InventoryItemPackageDto } from '../dto/inventory-item-package/inventory-item-package.dto';
 
 export type InventoryItemPackageEntity = EntityBase<
     InventoryItemPackage,
-    CreateInventoryItemPackageDto,
-    UpdateInventoryItemPackageDto
+    InventoryItemPackageDto,
+    InventoryItemPackageDto
 >;
 
 /**
@@ -56,4 +56,8 @@ export class InventoryItemPackage {
     })
     @Column()
     name: string;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

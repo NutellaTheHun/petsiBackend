@@ -2028,7 +2028,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInventoryItemDto"
+                "$ref": "#/components/schemas/InventoryItemDto"
               }
             }
           }
@@ -2218,7 +2218,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInventoryItemDto"
+                "$ref": "#/components/schemas/InventoryItemDto"
               }
             }
           }
@@ -2239,6 +2239,9 @@
           },
           "404": {
             "description": "Inventory Item to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -2328,7 +2331,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInventoryItemCategoryDto"
+                "$ref": "#/components/schemas/InventoryItemCategoryDto"
               }
             }
           }
@@ -2516,7 +2519,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInventoryItemCategoryDto"
+                "$ref": "#/components/schemas/InventoryItemCategoryDto"
               }
             }
           }
@@ -2537,6 +2540,9 @@
           },
           "404": {
             "description": "Inventory Item Category to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -2626,7 +2632,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInventoryItemPackageDto"
+                "$ref": "#/components/schemas/InventoryItemPackageDto"
               }
             }
           }
@@ -2814,7 +2820,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInventoryItemPackageDto"
+                "$ref": "#/components/schemas/InventoryItemPackageDto"
               }
             }
           }
@@ -2835,6 +2841,9 @@
           },
           "404": {
             "description": "Inventory Item Package to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -3104,7 +3113,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInventoryItemVendorDto"
+                "$ref": "#/components/schemas/InventoryItemVendorDto"
               }
             }
           }
@@ -3292,7 +3301,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInventoryItemVendorDto"
+                "$ref": "#/components/schemas/InventoryItemVendorDto"
               }
             }
           }
@@ -3313,6 +3322,9 @@
           },
           "404": {
             "description": "Inventory Item Vendor to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -4000,7 +4012,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateMenuItemCategoryDto"
+                "$ref": "#/components/schemas/MenuItemCategoryDto"
               }
             }
           }
@@ -4188,7 +4200,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateMenuItemCategoryDto"
+                "$ref": "#/components/schemas/MenuItemCategoryDto"
               }
             }
           }
@@ -4209,6 +4221,9 @@
           },
           "404": {
             "description": "Menu Item Category to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -4298,7 +4313,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateMenuItemSizeDto"
+                "$ref": "#/components/schemas/MenuItemSizeDto"
               }
             }
           }
@@ -4486,7 +4501,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateMenuItemSizeDto"
+                "$ref": "#/components/schemas/MenuItemSizeDto"
               }
             }
           }
@@ -4507,6 +4522,9 @@
           },
           "404": {
             "description": "Menu Item Size to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -5909,7 +5927,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateOrderCategoryDto"
+                "$ref": "#/components/schemas/OrderCategoryDto"
               }
             }
           }
@@ -6097,7 +6115,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateOrderCategoryDto"
+                "$ref": "#/components/schemas/OrderCategoryDto"
               }
             }
           }
@@ -6118,6 +6136,9 @@
           },
           "404": {
             "description": "Order Type to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -10824,8 +10845,8 @@
           "user": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.121Z",
-              "updatedAt": "2026-11-28T21:47:26.121Z",
+              "createdAt": "2026-11-29T22:35:05.848Z",
+              "updatedAt": "2026-11-29T22:35:05.848Z",
               "name": "jim",
               "email": "jim@email.com"
             },
@@ -11090,7 +11111,7 @@
           "inventoryCounts": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-28T21:47:26.348Z",
+              "countDate": "2026-11-29T22:35:06.066Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11145,13 +11166,19 @@
             "items": {
               "$ref": "#/components/schemas/InventoryItem"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
           "name",
-          "inventoryItems"
+          "inventoryItems",
+          "version"
         ]
       },
       "InventoryItemVendor": {
@@ -11189,13 +11216,19 @@
             "items": {
               "$ref": "#/components/schemas/InventoryItem"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
           "name",
-          "inventoryItems"
+          "inventoryItems",
+          "version"
         ]
       },
       "InventoryItemPackage": {
@@ -11215,12 +11248,18 @@
             "type": "string",
             "example": "Box",
             "description": "Name description of a package type"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
-          "name"
+          "name",
+          "version"
         ]
       },
       "InventoryItemSize": {
@@ -11355,6 +11394,11 @@
             "items": {
               "$ref": "#/components/schemas/InventoryItemSize"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -11363,7 +11407,8 @@
           "name",
           "category",
           "vendor",
-          "sizes"
+          "sizes",
+          "version"
         ]
       },
       "InventoryAreaItem": {
@@ -11423,7 +11468,7 @@
           "parentInventoryCount": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-28T21:47:26.348Z",
+              "countDate": "2026-11-29T22:35:06.066Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11738,12 +11783,12 @@
           "cost"
         ]
       },
-      "CreateInventoryItemDto": {
+      "InventoryItemDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the item belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the item belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
@@ -11753,60 +11798,18 @@
           },
           "categoryId": {
             "type": "number",
-            "description": "Id of InventoryItemCategory entity.",
+            "description": "Id of InventoryItemCategory entity. Required; `null` for none.",
             "example": 1,
             "nullable": true
           },
           "vendorId": {
             "type": "number",
-            "description": "Id of InventoryItemVendor entity.",
+            "description": "Id of InventoryItemVendor entity. Required; `null` for none.",
             "example": 2,
             "nullable": true
           },
           "sizes": {
-            "description": "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). Existing sizes missing from the array are deleted, `[]` deletes all of them, and omitting `sizes` leaves them unchanged. A size counted in an inventory count can't be removed (`IN_USE`). On create, rows have no `id`.",
-            "example": [
-              {
-                "unit": "lb",
-                "measureAmount": 2,
-                "packageId": 3,
-                "cost": 4.99
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InventoryItemSizeRowDto"
-            }
-          }
-        },
-        "required": [
-          "businessId",
-          "name",
-          "sizes"
-        ]
-      },
-      "UpdateInventoryItemDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of InventoryItem entity.",
-            "example": "Sliced Almonds"
-          },
-          "categoryId": {
-            "type": "number",
-            "description": "Id of InventoryItemCategory entity.",
-            "example": 1,
-            "nullable": true
-          },
-          "vendorId": {
-            "type": "number",
-            "example": 2,
-            "description": "Id of InventoryItemVendor entity.",
-            "nullable": true
-          },
-          "sizes": {
-            "description": "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). Existing sizes missing from the array are deleted, `[]` deletes all of them, and omitting `sizes` leaves them unchanged. A size counted in an inventory count can't be removed (`IN_USE`).",
+            "description": "The full set of the item's sizes. A row without `id` creates a size; a row with `id` updates that size of this item (every field is required either way). The array is required. Existing sizes missing from it are deleted, and `[]` deletes all of them. A size counted in an inventory count can't be removed (`IN_USE`). On create, rows have no `id`.",
             "example": [
               {
                 "id": 1,
@@ -11826,26 +11829,38 @@
             "items": {
               "$ref": "#/components/schemas/InventoryItemSizeRowDto"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
+          "businessId",
           "name",
           "categoryId",
-          "vendorId"
+          "vendorId",
+          "sizes"
         ]
       },
-      "CreateInventoryItemCategoryDto": {
+      "InventoryItemCategoryDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the category belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
             "type": "string",
             "example": "Dairy",
             "description": "Name of InventoryItemCategory entity."
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -11853,31 +11868,23 @@
           "name"
         ]
       },
-      "UpdateInventoryItemCategoryDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Dry Goods",
-            "description": "Name of InventoryItemCategory entity."
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "CreateInventoryItemPackageDto": {
+      "InventoryItemPackageDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the package belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the package belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
             "type": "string",
             "example": "Box",
             "description": "Name for InventoryItemPackage entity."
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -11885,48 +11892,27 @@
           "name"
         ]
       },
-      "UpdateInventoryItemPackageDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Can",
-            "description": "Name for InventoryItemPackage entity."
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "CreateInventoryItemVendorDto": {
+      "InventoryItemVendorDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the vendor belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the vendor belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
             "type": "string",
             "description": "Name of InventoryItemVendor entity.",
             "example": "Cysco"
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "businessId",
-          "name"
-        ]
-      },
-      "UpdateInventoryItemVendorDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of InventoryItemVendor entity.",
-            "example": "Driscols"
-          }
-        },
-        "required": [
           "name"
         ]
       },
@@ -11952,8 +11938,8 @@
             "example": [
               {
                 "id": 1,
-                "createdAt": "2026-11-28T21:47:26.274Z",
-                "updatedAt": "2026-11-28T21:47:26.274Z",
+                "createdAt": "2026-11-29T22:35:05.996Z",
+                "updatedAt": "2026-11-29T22:35:05.996Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -11974,13 +11960,19 @@
             "items": {
               "$ref": "#/components/schemas/MenuItem"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
           "name",
-          "menuItems"
+          "menuItems",
+          "version"
         ]
       },
       "MenuItemSize": {
@@ -12000,12 +11992,18 @@
             "type": "string",
             "example": "medium",
             "description": "The naming identifier of the size."
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
-          "name"
+          "name",
+          "version"
         ]
       },
       "MenuItem": {
@@ -12139,8 +12137,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.395Z",
-              "updatedAt": "2026-11-28T21:47:26.395Z",
+              "createdAt": "2026-11-29T22:35:06.112Z",
+              "updatedAt": "2026-11-29T22:35:06.112Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12290,18 +12288,23 @@
           "width"
         ]
       },
-      "CreateMenuItemCategoryDto": {
+      "MenuItemCategoryDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the category belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
             "type": "string",
             "example": "Pastry",
             "description": "Name of the MenuItemCategory."
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -12309,47 +12312,29 @@
           "name"
         ]
       },
-      "UpdateMenuItemCategoryDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Pie",
-            "description": "Name of the MenuItemCategory."
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "CreateMenuItemSizeDto": {
+      "MenuItemSizeDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the size belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the size belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
             "type": "string",
             "description": "Name of MenuItemSize entity.",
             "example": "medium"
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "businessId",
           "name"
         ]
-      },
-      "UpdateMenuItemSizeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of MenuItemSize entity.",
-            "example": "medium"
-          }
-        }
       },
       "ScalarChangeDto": {
         "type": "object",
@@ -12809,8 +12794,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.273Z",
-              "updatedAt": "2026-11-28T21:47:26.273Z",
+              "createdAt": "2026-11-29T22:35:05.995Z",
+              "updatedAt": "2026-11-29T22:35:05.995Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12852,8 +12837,8 @@
           "parentMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.273Z",
-              "updatedAt": "2026-11-28T21:47:26.273Z",
+              "createdAt": "2026-11-29T22:35:05.995Z",
+              "updatedAt": "2026-11-29T22:35:05.995Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13046,8 +13031,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.365Z",
-              "updatedAt": "2026-11-28T21:47:26.365Z",
+              "createdAt": "2026-11-29T22:35:06.079Z",
+              "updatedAt": "2026-11-29T22:35:06.079Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13092,8 +13077,8 @@
               "parentOrder": {},
               "menuItem": {
                 "id": 1,
-                "createdAt": "2026-11-28T21:47:26.365Z",
-                "updatedAt": "2026-11-28T21:47:26.365Z",
+                "createdAt": "2026-11-29T22:35:06.079Z",
+                "updatedAt": "2026-11-29T22:35:06.079Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -13150,8 +13135,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.365Z",
-              "updatedAt": "2026-11-28T21:47:26.365Z",
+              "createdAt": "2026-11-29T22:35:06.079Z",
+              "updatedAt": "2026-11-29T22:35:06.079Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13197,8 +13182,8 @@
                 "parentOrderMenuItem": {},
                 "containedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-28T21:47:26.365Z",
-                  "updatedAt": "2026-11-28T21:47:26.365Z",
+                  "createdAt": "2026-11-29T22:35:06.079Z",
+                  "updatedAt": "2026-11-29T22:35:06.079Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13231,9 +13216,9 @@
               "id": 1,
               "category": {},
               "recipient": "alberto",
-              "createdAt": "2026-11-28T21:47:26.365Z",
-              "updatedAt": "2026-11-28T21:47:26.365Z",
-              "fulfillmentDate": "2026-11-28T21:47:26.365Z",
+              "createdAt": "2026-11-29T22:35:06.080Z",
+              "updatedAt": "2026-11-29T22:35:06.080Z",
+              "fulfillmentDate": "2026-11-29T22:35:06.080Z",
               "fulfilllmentType": "delivery",
               "fulfillmentContactName": "not alberto",
               "deliveryAddress": "123 main st",
@@ -13422,8 +13407,8 @@
                 "parentOrder": {},
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-28T21:47:26.366Z",
-                  "updatedAt": "2026-11-28T21:47:26.366Z",
+                  "createdAt": "2026-11-29T22:35:06.081Z",
+                  "updatedAt": "2026-11-29T22:35:06.081Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13449,8 +13434,8 @@
                     "parentOrderMenuItem": {},
                     "containedMenuItem": {
                       "id": 1,
-                      "createdAt": "2026-11-28T21:47:26.366Z",
-                      "updatedAt": "2026-11-28T21:47:26.366Z",
+                      "createdAt": "2026-11-29T22:35:06.081Z",
+                      "updatedAt": "2026-11-29T22:35:06.081Z",
                       "type": "container",
                       "name": "Classic Apple",
                       "category": {},
@@ -13485,8 +13470,8 @@
               "id": 1,
               "order": {},
               "rrule": "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR",
-              "startDate": "2026-11-28T21:47:26.367Z",
-              "endDate": "2026-11-28T21:47:26.367Z"
+              "startDate": "2026-11-29T22:35:06.082Z",
+              "endDate": "2026-11-29T22:35:06.082Z"
             },
             "description": "The schedule of the recurring order",
             "nullable": true,
@@ -13565,9 +13550,9 @@
                 "id": 1,
                 "category": {},
                 "recipient": "alberto",
-                "createdAt": "2026-11-28T21:47:26.367Z",
-                "updatedAt": "2026-11-28T21:47:26.367Z",
-                "fulfillmentDate": "2026-11-28T21:47:26.367Z",
+                "createdAt": "2026-11-29T22:35:06.082Z",
+                "updatedAt": "2026-11-29T22:35:06.082Z",
+                "fulfillmentDate": "2026-11-29T22:35:06.082Z",
                 "fulfilllmentType": "delivery",
                 "fulfillmentContactName": "not alberto",
                 "deliveryAddress": "123 main st",
@@ -13588,13 +13573,19 @@
             "items": {
               "$ref": "#/components/schemas/Order"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
           "name",
-          "orders"
+          "orders",
+          "version"
         ]
       },
       "OrderContainerItemRowDto": {
@@ -14466,35 +14457,27 @@
           "occurrenceState"
         ]
       },
-      "CreateOrderCategoryDto": {
+      "OrderCategoryDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the category belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
             "type": "string",
             "description": "Name of the OrderCategory entity.",
             "example": "Wholesale"
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "businessId",
-          "name"
-        ]
-      },
-      "UpdateOrderCategoryDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the OrderCategory entity.",
-            "example": "Wholesale"
-          }
-        },
-        "required": [
           "name"
         ]
       },
@@ -14550,8 +14533,8 @@
               "name": "Classic Apple Pie",
               "producedMenuItem": {
                 "id": 1,
-                "createdAt": "2026-11-28T21:47:26.454Z",
-                "updatedAt": "2026-11-28T21:47:26.454Z",
+                "createdAt": "2026-11-29T22:35:06.166Z",
+                "updatedAt": "2026-11-29T22:35:06.166Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -14616,8 +14599,8 @@
           "producedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.454Z",
-              "updatedAt": "2026-11-28T21:47:26.454Z",
+              "createdAt": "2026-11-29T22:35:06.166Z",
+              "updatedAt": "2026-11-29T22:35:06.166Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -14781,8 +14764,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-28T21:47:26.455Z",
-                  "updatedAt": "2026-11-28T21:47:26.455Z",
+                  "createdAt": "2026-11-29T22:35:06.169Z",
+                  "updatedAt": "2026-11-29T22:35:06.169Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14885,8 +14868,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-28T21:47:26.455Z",
-                  "updatedAt": "2026-11-28T21:47:26.455Z",
+                  "createdAt": "2026-11-29T22:35:06.170Z",
+                  "updatedAt": "2026-11-29T22:35:06.170Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -15268,8 +15251,8 @@
                 "displayName": "CLAPPLE",
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-28T21:47:26.491Z",
-                  "updatedAt": "2026-11-28T21:47:26.491Z",
+                  "createdAt": "2026-11-29T22:35:06.205Z",
+                  "updatedAt": "2026-11-29T22:35:06.205Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -15323,8 +15306,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-28T21:47:26.491Z",
-              "updatedAt": "2026-11-28T21:47:26.491Z",
+              "createdAt": "2026-11-29T22:35:06.205Z",
+              "updatedAt": "2026-11-29T22:35:06.205Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -16843,8 +16826,8 @@
           "INVALID_REQUEST",
           "ALREADY_EXISTS",
           "REFERENCE_CONFLICT",
+          "VERSION_CONFLICT",
           "INTERNAL_ERROR",
-          "REFERENCE_NOT_FOUND",
           "SQUARE_NOT_CONNECTED",
           "SQUARE_REAUTH_REQUIRED",
           "SQUARE_NOT_FOUND",

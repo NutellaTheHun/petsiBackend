@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
-import { UpdateMenuItemSizeDto } from '../dto/menu-item-size/update-menu-item-size.dto';
+import { MenuItemSizeDto } from '../dto/menu-item-size/menu-item-size.dto';
 import {
     MenuItemSize,
     MenuItemSizeEntity,
@@ -68,8 +68,8 @@ export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
         type: MenuItemSize,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateMenuItemSizeDto })
-    async create(@Body() dto: CreateMenuItemSizeDto): Promise<MenuItemSize> {
+    @ApiBody({ type: MenuItemSizeDto })
+    async create(@Body() dto: MenuItemSizeDto): Promise<MenuItemSize> {
         return super.create(dto);
     }
 
@@ -81,10 +81,14 @@ export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Menu Item Size to update not found.' })
-    @ApiBody({ type: UpdateMenuItemSizeDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: MenuItemSizeDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateMenuItemSizeDto,
+        @Body() dto: MenuItemSizeDto,
     ): Promise<MenuItemSize> {
         return super.update(id, dto);
     }

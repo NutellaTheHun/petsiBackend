@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderCategoryDto } from '../dto/order-category/create-order-category.dto';
-import { UpdateOrderCategoryDto } from '../dto/order-category/update-order-category.dto';
+import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import {
     OrderCategory,
     OrderCategoryEntity,
@@ -68,8 +68,8 @@ export class OrderCategoryController extends ControllerBase<OrderCategoryEntity>
         type: OrderCategory,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateOrderCategoryDto })
-    async create(@Body() dto: CreateOrderCategoryDto): Promise<OrderCategory> {
+    @ApiBody({ type: OrderCategoryDto })
+    async create(@Body() dto: OrderCategoryDto): Promise<OrderCategory> {
         return super.create(dto);
     }
 
@@ -81,10 +81,14 @@ export class OrderCategoryController extends ControllerBase<OrderCategoryEntity>
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Order Type to update not found.' })
-    @ApiBody({ type: UpdateOrderCategoryDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: OrderCategoryDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateOrderCategoryDto,
+        @Body() dto: OrderCategoryDto,
     ): Promise<OrderCategory> {
         return super.update(id, dto);
     }

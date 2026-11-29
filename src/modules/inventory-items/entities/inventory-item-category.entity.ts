@@ -9,16 +9,16 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
-import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
-import { UpdateInventoryItemCategoryDto } from '../dto/inventory-item-category/update-inventory-item-category.dto';
+import { InventoryItemCategoryDto } from '../dto/inventory-item-category/inventory-item-category.dto';
 import { InventoryItem } from './inventory-item.entity';
 
 export type InventoryItemCategoryEntity = EntityBase<
     InventoryItemCategory,
-    CreateInventoryItemCategoryDto,
-    UpdateInventoryItemCategoryDto
+    InventoryItemCategoryDto,
+    InventoryItemCategoryDto
 >;
 
 /**
@@ -70,4 +70,8 @@ export class InventoryItemCategory {
     })
     @OneToMany(() => InventoryItem, (item) => item.category)
     inventoryItems: InventoryItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

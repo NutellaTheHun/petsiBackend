@@ -11,7 +11,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateInventoryItemVendorDto } from '../dto/inventory-item-vendor/create-inventory-item-vendor.dto';
+import { InventoryItemVendorDto } from '../dto/inventory-item-vendor/inventory-item-vendor.dto';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
@@ -59,7 +59,7 @@ describe('Inventory Item Vendor Controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateInventoryItemVendorDto, {
+        const dto = plainToInstance(InventoryItemVendorDto, {
             name: vendors[0].name,
             businessId: business.id,
         });
@@ -81,7 +81,7 @@ describe('Inventory Item Vendor Controller', () => {
 
     it('remove deletes created vendor then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateInventoryItemVendorDto, {
+            plainToInstance(InventoryItemVendorDto, {
                 name: `${P}-to-remove`,
                 businessId: business.id,
             }),

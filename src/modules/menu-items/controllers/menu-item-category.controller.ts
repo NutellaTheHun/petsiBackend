@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
-import { UpdateMenuItemCategoryDto } from '../dto/menu-item-category/update-menu-item-category.dto';
+import { MenuItemCategoryDto } from '../dto/menu-item-category/menu-item-category.dto';
 import {
     MenuItemCategory,
     MenuItemCategoryEntity,
@@ -68,10 +68,8 @@ export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryE
         type: MenuItemCategory,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateMenuItemCategoryDto })
-    async create(
-        @Body() dto: CreateMenuItemCategoryDto,
-    ): Promise<MenuItemCategory> {
+    @ApiBody({ type: MenuItemCategoryDto })
+    async create(@Body() dto: MenuItemCategoryDto): Promise<MenuItemCategory> {
         return super.create(dto);
     }
 
@@ -85,10 +83,14 @@ export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryE
     @ApiNotFoundResponse({
         description: 'Menu Item Category to update not found.',
     })
-    @ApiBody({ type: UpdateMenuItemCategoryDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: MenuItemCategoryDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateMenuItemCategoryDto,
+        @Body() dto: MenuItemCategoryDto,
     ): Promise<MenuItemCategory> {
         return super.update(id, dto);
     }
