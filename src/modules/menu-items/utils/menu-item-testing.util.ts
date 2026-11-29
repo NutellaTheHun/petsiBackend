@@ -4,10 +4,6 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { ensureBusiness } from '../../businesses/utils/business-test.util';
-import { MenuItemCategoryBuilder } from '../builders/menu-item-category.builder';
-import { MenuItemContainerItemBuilder } from '../builders/menu-item-container-item.builder';
-import { MenuItemSizeBuilder } from '../builders/menu-item-size.builder';
-import { MenuItemBuilder } from '../builders/menu-item.builder';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
@@ -37,11 +33,6 @@ export class MenuItemTestingUtil {
         private readonly categoryRepo: Repository<MenuItemCategory>,
         @InjectRepository(MenuItemContainerItem)
         private readonly containerItemRepo: Repository<MenuItemContainerItem>,
-
-        private readonly itemBuilder: MenuItemBuilder,
-        private readonly sizeBuilder: MenuItemSizeBuilder,
-        private readonly categoryBuilder: MenuItemCategoryBuilder,
-        private readonly containerItemBuilder: MenuItemContainerItemBuilder,
 
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
@@ -85,9 +76,9 @@ export class MenuItemTestingUtil {
                 continue;
             }
 
-            const entity = await this.sizeBuilder.reset().name(name).build();
-            entity.businessId = effectiveBusinessId;
-            results.push(entity);
+            results.push(
+                this.sizeRepo.create({ name, businessId: effectiveBusinessId }),
+            );
         }
         return results;
     }
@@ -137,12 +128,12 @@ export class MenuItemTestingUtil {
                 continue;
             }
 
-            const entity = await this.categoryBuilder
-                .reset()
-                .name(name)
-                .build();
-            entity.businessId = effectiveBusinessId;
-            results.push(entity);
+            results.push(
+                this.categoryRepo.create({
+                    name,
+                    businessId: effectiveBusinessId,
+                }),
+            );
         }
         return results;
     }
@@ -201,11 +192,9 @@ export class MenuItemTestingUtil {
             effectiveBusinessId,
         );
 
-        const categoryIds = (await this.categoryRepo.find()).map(
-            (cat) => cat.id,
-        );
+        const categories = await this.categoryRepo.find();
         let catIdx = 0;
-        const sizeIds = (await this.sizeRepo.find()).map((size) => size.id);
+        const sizes = await this.sizeRepo.find();
         let sizeIdx = 0;
         const results: MenuItem[] = [];
 
@@ -222,16 +211,15 @@ export class MenuItemTestingUtil {
             const type = MENU_ITEM_TYPES.SINGLE;
 
             results.push(
-                await this.itemBuilder
-                    .reset()
-                    .categorybyId(categoryIds[catIdx++ % categoryIds.length])
-                    .name(itemName)
-                    .validSizesById([
-                        sizeIds[sizeIdx++ % sizeIds.length],
-                        sizeIds[sizeIdx++ % sizeIds.length],
-                    ])
-                    .type(type)
-                    .build(),
+                this.itemRepo.create({
+                    category: categories[catIdx++ % categories.length],
+                    name: itemName,
+                    sizes: [
+                        sizes[sizeIdx++ % sizes.length],
+                        sizes[sizeIdx++ % sizes.length],
+                    ],
+                    type,
+                }),
             );
         }
 
@@ -246,16 +234,15 @@ export class MenuItemTestingUtil {
             }
 
             results.push(
-                await this.itemBuilder
-                    .reset()
-                    .name(containerName)
-                    .type(MENU_ITEM_TYPES.CONTAINER)
-                    .categorybyId(categoryIds[catIdx++ % categoryIds.length])
-                    .validSizesById([
-                        sizeIds[sizeIdx++ % sizeIds.length],
-                        sizeIds[sizeIdx++ % sizeIds.length],
-                    ])
-                    .build(),
+                this.itemRepo.create({
+                    name: containerName,
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    category: categories[catIdx++ % categories.length],
+                    sizes: [
+                        sizes[sizeIdx++ % sizes.length],
+                        sizes[sizeIdx++ % sizes.length],
+                    ],
+                }),
             );
         }
 
@@ -270,14 +257,13 @@ export class MenuItemTestingUtil {
             }
 
             results.push(
-                await this.itemBuilder
-                    .reset()
-                    .name(containerName)
-                    .type(MENU_ITEM_TYPES.CONTAINER)
-                    .variableMaxAmount(6)
-                    .categorybyId(categoryIds[catIdx++ % categoryIds.length])
-                    .validSizesById([sizeIds[sizeIdx++ % sizeIds.length]])
-                    .build(),
+                this.itemRepo.create({
+                    name: containerName,
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    variableMaxAmount: 6,
+                    category: categories[catIdx++ % categories.length],
+                    sizes: [sizes[sizeIdx++ % sizes.length]],
+                }),
             );
         }
 
@@ -353,14 +339,13 @@ export class MenuItemTestingUtil {
                             singleItemSizeIdx++ % containedItem.sizes.length
                         ];
                     results.push(
-                        await this.containerItemBuilder
-                            .reset()
-                            .parentContainerById(container.id)
-                            .parentContainerSizeById(container.sizes[0].id)
-                            .containedItemById(containedItem.id)
-                            .containedItemSizeById(containedItemSize.id)
-                            .quantity(container.variableMaxAmount)
-                            .build(),
+                        this.containerItemRepo.create({
+                            parentMenuItem: container,
+                            parentItemSize: container.sizes[0],
+                            containedMenuItem: containedItem,
+                            containedItemSize,
+                            quantity: container.variableMaxAmount,
+                        }),
                     );
                 }
             } else {
@@ -373,14 +358,13 @@ export class MenuItemTestingUtil {
                                 singleItemSizeIdx++ % containedItem.sizes.length
                             ];
                         results.push(
-                            await this.containerItemBuilder
-                                .reset()
-                                .parentContainerById(container.id)
-                                .parentContainerSizeById(containerSize.id)
-                                .containedItemById(containedItem.id)
-                                .containedItemSizeById(containedItemSize.id)
-                                .quantity(1)
-                                .build(),
+                            this.containerItemRepo.create({
+                                parentMenuItem: container,
+                                parentItemSize: containerSize,
+                                containedMenuItem: containedItem,
+                                containedItemSize,
+                                quantity: 1,
+                            }),
                         );
                     }
                 }
@@ -454,12 +438,14 @@ export class MenuItemTestingUtil {
         const categories: MenuItemCategory[] = [];
         for (const name of names) {
             const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.categoryBuilder
-                .reset()
-                .name(entityName)
-                .build();
-            entity.businessId = effectiveBusinessId;
-            categories.push(await this.categoryRepo.save(entity));
+            categories.push(
+                await this.categoryRepo.save(
+                    this.categoryRepo.create({
+                        name: entityName,
+                        businessId: effectiveBusinessId,
+                    }),
+                ),
+            );
         }
         return { categories };
     }
@@ -474,12 +460,14 @@ export class MenuItemTestingUtil {
         const sizes: MenuItemSize[] = [];
         for (const name of names) {
             const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.sizeBuilder
-                .reset()
-                .name(entityName)
-                .build();
-            entity.businessId = effectiveBusinessId;
-            sizes.push(await this.sizeRepo.save(entity));
+            sizes.push(
+                await this.sizeRepo.save(
+                    this.sizeRepo.create({
+                        name: entityName,
+                        businessId: effectiveBusinessId,
+                    }),
+                ),
+            );
         }
         return { sizes };
     }
@@ -514,15 +502,15 @@ export class MenuItemTestingUtil {
         const singleItems: MenuItem[] = [];
         for (let i = 0; i < singleNames.length; i++) {
             const name = P ? `${P}-${singleNames[i]}` : singleNames[i];
-            const entity = await this.itemBuilder
-                .reset()
-                .name(name)
-                .type(MENU_ITEM_TYPES.SINGLE)
-                .categorybyId(categories[i % categories.length].id)
-                .validSizesById([sizes[0].id, sizes[1].id])
-                .build();
-            entity.businessId = effectiveBusinessId;
-            const saved = await this.itemRepo.save(entity);
+            const saved = await this.itemRepo.save(
+                this.itemRepo.create({
+                    name,
+                    type: MENU_ITEM_TYPES.SINGLE,
+                    category: categories[i % categories.length],
+                    sizes: [sizes[0], sizes[1]],
+                    businessId: effectiveBusinessId,
+                }),
+            );
             singleItems.push(
                 await this.itemRepo.findOneOrFail({
                     where: { id: saved.id },
@@ -535,15 +523,15 @@ export class MenuItemTestingUtil {
         const fixedContainerItems: MenuItem[] = [];
         for (const containerName of fixedContainerNames) {
             const name = P ? `${P}-${containerName}` : containerName;
-            const entity = await this.itemBuilder
-                .reset()
-                .name(name)
-                .type(MENU_ITEM_TYPES.CONTAINER)
-                .categorybyId(categories[0].id)
-                .validSizesById([sizes[2].id, sizes[3].id])
-                .build();
-            entity.businessId = effectiveBusinessId;
-            const saved = await this.itemRepo.save(entity);
+            const saved = await this.itemRepo.save(
+                this.itemRepo.create({
+                    name,
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    category: categories[0],
+                    sizes: [sizes[2], sizes[3]],
+                    businessId: effectiveBusinessId,
+                }),
+            );
             fixedContainerItems.push(
                 await this.itemRepo.findOneOrFail({
                     where: { id: saved.id },
@@ -556,16 +544,16 @@ export class MenuItemTestingUtil {
         const varContainerItems: MenuItem[] = [];
         for (const containerName of varContainerNames) {
             const name = P ? `${P}-${containerName}` : containerName;
-            const entity = await this.itemBuilder
-                .reset()
-                .name(name)
-                .type(MENU_ITEM_TYPES.CONTAINER)
-                .variableMaxAmount(6)
-                .categorybyId(categories[1].id)
-                .validSizesById([sizes[0].id])
-                .build();
-            entity.businessId = effectiveBusinessId;
-            const saved = await this.itemRepo.save(entity);
+            const saved = await this.itemRepo.save(
+                this.itemRepo.create({
+                    name,
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    variableMaxAmount: 6,
+                    category: categories[1],
+                    sizes: [sizes[0]],
+                    businessId: effectiveBusinessId,
+                }),
+            );
             varContainerItems.push(
                 await this.itemRepo.findOneOrFail({
                     where: { id: saved.id },
@@ -616,15 +604,17 @@ export class MenuItemTestingUtil {
             for (const containerSize of container.sizes) {
                 for (let i = 0; i < Math.min(2, singleItems.length); i++) {
                     const containedItem = singleItems[i];
-                    const line = await this.containerItemBuilder
-                        .reset()
-                        .parentContainerById(container.id)
-                        .parentContainerSizeById(containerSize.id)
-                        .containedItemById(containedItem.id)
-                        .containedItemSizeById(sizes[0].id)
-                        .quantity(1)
-                        .build();
-                    rawLines.push(await this.containerItemRepo.save(line));
+                    rawLines.push(
+                        await this.containerItemRepo.save(
+                            this.containerItemRepo.create({
+                                parentMenuItem: container,
+                                parentItemSize: containerSize,
+                                containedMenuItem: containedItem,
+                                containedItemSize: sizes[0],
+                                quantity: 1,
+                            }),
+                        ),
+                    );
                 }
             }
         }
@@ -633,15 +623,17 @@ export class MenuItemTestingUtil {
             const containerSize = container.sizes[0];
             for (let i = 2; i < Math.min(4, singleItems.length); i++) {
                 const containedItem = singleItems[i];
-                const line = await this.containerItemBuilder
-                    .reset()
-                    .parentContainerById(container.id)
-                    .parentContainerSizeById(containerSize.id)
-                    .containedItemById(containedItem.id)
-                    .containedItemSizeById(sizes[0].id)
-                    .quantity(6)
-                    .build();
-                rawLines.push(await this.containerItemRepo.save(line));
+                rawLines.push(
+                    await this.containerItemRepo.save(
+                        this.containerItemRepo.create({
+                            parentMenuItem: container,
+                            parentItemSize: containerSize,
+                            containedMenuItem: containedItem,
+                            containedItemSize: sizes[0],
+                            quantity: 6,
+                        }),
+                    ),
+                );
             }
         }
 
