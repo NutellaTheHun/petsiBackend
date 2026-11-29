@@ -11,9 +11,31 @@ import {
     ValidatorIdentityBaseInterface,
 } from './validator-identity.base.interface';
 
+/**
+ * What a validator checks a request against. `ServiceBase.update` loads the
+ * stored entity (with its update relations) before validating and passes it
+ * in as `stored`; on create there is none. A validator's `loadContext` hook
+ * extends this with lookups the stored tree doesn't cover.
+ */
+export interface ValidatorContext<TStored> {
+    /** The stored entity on update; `undefined` on create. */
+    readonly stored?: TStored;
+}
+
+/**
+ * Business-rule validation of a create/update request.
+ *
+ * Two shapes, picked per validator:
+ * - **Context shape** (new): override `validateRequest(dto, ctx)`, and
+ *   optionally `loadContext` for extra lookups.
+ * - **Identity shape** (adapter, removed once every validator has moved):
+ *   implement `resolveIdentity` + `validateIdentity`. When both are present
+ *   `validate` runs them instead of the context shape, ignoring `stored`.
+ */
 export abstract class ValidatorBase<
     T extends EntityBase<any, any, any>,
-    I extends ValidatorIdentityBaseInterface,
+    I extends ValidatorIdentityBaseInterface = ValidatorIdentityBaseInterface,
+    C extends ValidatorContext<T['__Entity']> = ValidatorContext<T['__Entity']>,
 > {
     protected helper: ValidatorHelper<T['__Entity'], I>;
 
@@ -28,31 +50,71 @@ export abstract class ValidatorBase<
     public async validateDto(
         dto: T['__CDto'] | T['__UDto'],
         id: number | string,
+        stored?: T['__Entity'],
     ): Promise<ValidationErrorResponse | null> {
-        const result = await this.validate(dto, id);
+        const result = await this.validate(dto, id, stored);
         return result ? this.getValidateResponse(result) : null;
     }
 
     /**
      * Same as `validateDto`, but returns the error map itself (with log-only context)
      * so `ServiceBase` can hand it to `ValidationException`. Null when there are no errors.
+     *
+     * @param id the entity id on update, `'root'` on create
+     * @param stored the stored entity on update, already loaded by the caller
      */
     public async validate(
         dto: T['__CDto'] | T['__UDto'],
         id: number | string,
+        stored?: T['__Entity'],
     ): Promise<ValidationErrorMap | null> {
-        const resolvedIdentity = await this.resolveIdentity(dto, id);
-
-        const result = await this.validateIdentity(resolvedIdentity, id);
+        let result: ValidationErrorMap;
+        if (this.resolveIdentity && this.validateIdentity) {
+            // Identity adapter: the validator resolves its own stored state.
+            const identity = await this.resolveIdentity(dto, id);
+            result = await this.validateIdentity(identity, id);
+        } else {
+            const ctx = await this.loadContext(dto, { stored });
+            result = await this.validateRequest(dto, ctx);
+        }
         return result.isEmpty() ? null : result;
     }
 
-    protected abstract validateIdentity(
+    /**
+     * Optional hook: extend the base context (`stored`) with lookups the
+     * stored tree doesn't cover, such as Square link and line ids, in-use
+     * counts, or a location's business on create. The default returns the
+     * base context unchanged, so a validator that adds nothing needs no
+     * override (and `C` stays `ValidatorContext`).
+     */
+    protected async loadContext(
+        _dto: T['__CDto'] | T['__UDto'],
+        base: ValidatorContext<T['__Entity']>,
+    ): Promise<C> {
+        return base as C;
+    }
+
+    /**
+     * The business rules of a context-shape validator. The error map's root
+     * id is `ctx.stored?.id ?? 'root'`.
+     */
+    protected validateRequest(
+        _dto: T['__CDto'] | T['__UDto'],
+        _ctx: C,
+    ): Promise<ValidationErrorMap> {
+        throw new Error(
+            `${this.validationPrefix} validator implements neither validateRequest nor resolveIdentity/validateIdentity`,
+        );
+    }
+
+    /** Identity adapter: the rules, checked against a resolved identity. */
+    protected validateIdentity?(
         identity: I,
         id?: number | string,
     ): Promise<ValidationErrorMap>;
 
-    public abstract resolveIdentity(
+    /** Identity adapter: turns the DTO plus its id into an identity. */
+    public resolveIdentity?(
         dto: T['__CDto'] | T['__UDto'],
         id: number | string,
     ): Promise<I>;

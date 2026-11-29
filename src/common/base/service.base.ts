@@ -73,25 +73,33 @@ export abstract class ServiceBase<
     }
 
     /**
+     * Load-first update:
+     * 1. load the stored entity with `getUpdateDiffRelations()` through
+     *    `findOne`, so not-found and location scoping come before validation
+     * 2. validate the request against the stored entity
+     * 3. in one transaction: apply (`updateEntity`), save, in-transaction hooks
+     * 4. after-commit hook, then cache invalidation
+     *
      * @returns Updated entity or throws AppHttpException if validation fails, or NotFoundException if the supplied ID doesn't aquire an entity.
      */
     async update(id: number, updateDto: any): Promise<TEntity['__Entity']> {
+        // Not wrapped: findOne already converts DB errors, and its
+        // NotFoundException must surface as a 404, not a DatabaseException.
+        const toUpdate: TEntity['__Entity'] = await this.findOne(
+            id,
+            this.getUpdateDiffRelations(),
+        );
+
         if (this.validator) {
             const validationErrors = await this.validator.validate(
                 updateDto,
                 id,
+                toUpdate,
             );
             if (validationErrors) {
                 throw new ValidationException(validationErrors);
             }
         }
-
-        // retrieve entity from DB. Not wrapped: findOne already converts DB errors,
-        // and its NotFoundException must surface as a 404, not a DatabaseException.
-        const toUpdate: TEntity['__Entity'] = await this.findOne(
-            id,
-            this.getUpdateDiffRelations(),
-        );
 
         // captured before updateEntity mutates the loaded tree
         const before = this.captureBeforeUpdate(toUpdate);

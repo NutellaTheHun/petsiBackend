@@ -12,6 +12,7 @@ import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { inventoryItemVendorToUpdateDto } from '../utils/entity-transformers/inventory-item-vendor.dto.transformer';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
+import { InventoryItemVendorValidator } from '../validators/inventory-item-vendor.validator';
 import { InventoryItemVendorService } from './inventory-item-vendor.service';
 
 class TestableInventoryItemVendorService extends InventoryItemVendorService {
@@ -39,6 +40,7 @@ describe('Inventory Item Vendor Service', () => {
     let dataSource: DataSource;
     let repo: Repository<InventoryItemVendor>;
     let businessRepo: Repository<Business>;
+    let validator: InventoryItemVendorValidator;
 
     let business: Business;
     let vendors: InventoryItemVendor[];
@@ -56,6 +58,7 @@ describe('Inventory Item Vendor Service', () => {
         dataSource = module.get(DataSource);
         repo = module.get(getRepositoryToken(InventoryItemVendor));
         businessRepo = module.get(getRepositoryToken(Business));
+        validator = module.get(InventoryItemVendorValidator);
 
         business = await seedBusiness(businessRepo, P);
         ({ vendors } = await testingUtil.seedVendors(P, business.id));
@@ -141,6 +144,24 @@ describe('Inventory Item Vendor Service', () => {
         await expect(service.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
+    });
+
+    it('update throws NotFoundException for a nonexistent id before validating', async () => {
+        const validateSpy = jest.spyOn(validator, 'validate');
+        try {
+            // A duplicate name: would be a VALIDATION_ERROR if validation ran.
+            await expect(
+                service.update(
+                    9_999_999,
+                    plainToInstance(UpdateInventoryItemVendorDto, {
+                        name: vendors[0].name,
+                    }),
+                ),
+            ).rejects.toThrow(NotFoundException);
+            expect(validateSpy).not.toHaveBeenCalled();
+        } finally {
+            validateSpy.mockRestore();
+        }
     });
 
     describe('update', () => {
