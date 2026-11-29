@@ -32,8 +32,7 @@ import {
 import { getRevisionActor } from '../../revision-history/utils/revision-actor.util';
 import { diffSnapshots } from '../../revision-history/utils/snapshot-diff';
 import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemDynamicPropertyValue } from '../entities/menu-item-dynamic-property-value.entity';
@@ -89,26 +88,20 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
     }
 
     protected async createEntity(
-        dto: CreateMenuItemDto,
+        dto: MenuItemDto,
         manager: EntityManager,
     ): Promise<MenuItem> {
-        const category =
-            dto.categoryId != null
-                ? await manager.findOne(MenuItemCategory, {
-                      where: { id: dto.categoryId },
-                  })
-                : null;
-
         const entity = manager.create(MenuItem, {
             type: dto.type,
-            category: category
-                ? manager.create(MenuItemCategory, { id: dto.categoryId! })
-                : null,
+            category:
+                dto.categoryId === null
+                    ? null
+                    : manager.create(MenuItemCategory, { id: dto.categoryId }),
             name: dto.name,
             sizes: dto.sizeIds.map((id) =>
                 manager.create(MenuItemSize, { id }),
             ),
-            variableMaxAmount: dto.variableMaxAmount ?? null,
+            variableMaxAmount: dto.variableMaxAmount,
             businessId: dto.businessId,
         });
 
@@ -118,89 +111,68 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             manager,
             savedResult,
             [],
-            dto.containerMenuItems ?? [],
+            dto.containerMenuItems,
         );
         const saved = await manager.save(savedResult);
 
-        if (dto.dynamicProperties?.length) {
-            await this.persistDynamicPropertyValues(
-                manager,
-                saved.id,
-                dto.dynamicProperties,
-                'create',
-            );
-        }
+        await this.syncDynamicPropertyValues(
+            manager,
+            saved.id,
+            [],
+            dto.dynamicProperties,
+        );
 
         return saved;
     }
 
+    /**
+     * Applies the full DTO: every field is present (`null` clears category
+     * or `variableMaxAmount`), and `sizeIds`, `containerMenuItems` and
+     * `dynamicProperties` are each the full set. `businessId` never changes
+     * (the validator rejects a different value), and `version` is the
+     * base's. The base saves the entity afterwards.
+     */
     protected async updateEntity(
-        dto: UpdateMenuItemDto,
+        dto: MenuItemDto,
         manager: EntityManager,
         entity: MenuItem,
     ): Promise<void> {
-        if (dto.categoryId !== undefined) {
-            if (dto.categoryId === null) {
-                entity.category = null;
-            } else {
-                const exists = await manager.findOne(MenuItemCategory, {
-                    where: { id: dto.categoryId },
-                });
-                entity.category = exists
-                    ? manager.create(MenuItemCategory, { id: dto.categoryId })
-                    : null;
-            }
-        }
-
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-
-        if (dto.variableMaxAmount !== undefined) {
-            entity.variableMaxAmount = dto.variableMaxAmount;
-        }
+        entity.name = dto.name;
+        entity.category =
+            dto.categoryId === null
+                ? null
+                : manager.create(MenuItemCategory, { id: dto.categoryId });
+        entity.variableMaxAmount = dto.variableMaxAmount;
+        entity.sizes = dto.sizeIds.map((id) =>
+            manager.create(MenuItemSize, { id }),
+        );
 
         // A container turned single loses its lines and variableMaxAmount,
         // and pending orders of it lose their container breakdown.
         let containerRows = dto.containerMenuItems;
-        if (dto.type !== undefined) {
-            const becomesSingle =
-                dto.type === MENU_ITEM_TYPES.SINGLE &&
-                entity.type !== MENU_ITEM_TYPES.SINGLE;
-            entity.type = dto.type;
-            if (becomesSingle) {
-                containerRows = [];
-                entity.variableMaxAmount = null;
-                await this.syncOrderMenuItems(entity.id);
-            }
+        const becomesSingle =
+            dto.type === MENU_ITEM_TYPES.SINGLE &&
+            entity.type !== MENU_ITEM_TYPES.SINGLE;
+        entity.type = dto.type;
+        if (becomesSingle) {
+            containerRows = [];
+            entity.variableMaxAmount = null;
+            await this.syncOrderMenuItems(entity.id);
         }
 
-        if (dto.sizeIds !== undefined) {
-            entity.sizes = dto.sizeIds.map((id) =>
-                manager.create(MenuItemSize, { id }),
-            );
-        }
+        await this.syncContainerMenuItems(
+            manager,
+            entity,
+            entity.containerMenuItems ?? [],
+            containerRows,
+        );
 
-        // A present array is the full set; omitted leaves the lines alone.
-        if (containerRows !== undefined) {
-            await this.syncContainerMenuItems(
-                manager,
-                entity,
-                entity.containerMenuItems ?? [],
-                containerRows,
-            );
-        }
-
-        if (dto.dynamicProperties !== undefined) {
-            await this.persistDynamicPropertyValues(
-                manager,
-                entity.id,
-                dto.dynamicProperties,
-                'update',
-            );
-        }
-
-        await manager.save(entity);
+        await this.syncDynamicPropertyValues(
+            manager,
+            entity.id,
+            entity.dynamicPropertyValues ?? [],
+            dto.dynamicProperties,
+        );
     }
 
     private async syncContainerMenuItems(
@@ -221,43 +193,50 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
         });
     }
 
-    private async persistDynamicPropertyValues(
+    /**
+     * Applies `entries` as the full set of the menu item's dynamic property
+     * values: an entry with a value upserts that config's row (keeping its
+     * id), and a stored row whose config is left out or sent with
+     * `value: null` is deleted.
+     *
+     * @param current the stored value rows (`dynamicPropertyValues`, with
+     * `config`); `[]` on create
+     */
+    private async syncDynamicPropertyValues(
         manager: EntityManager,
         menuItemId: number,
+        current: MenuItemDynamicPropertyValue[],
         entries: { configId: number; value: string | null }[],
-        mode: 'create' | 'update',
     ): Promise<void> {
-        for (const dp of entries) {
-            if (dp.value === null) {
-                if (mode === 'update') {
-                    await manager.delete(MenuItemDynamicPropertyValue, {
-                        menuItem: { id: menuItemId },
-                        config: { id: dp.configId },
-                    });
-                }
-                continue;
-            }
+        const kept = entries.filter(
+            (dp): dp is { configId: number; value: string } =>
+                dp.value !== null,
+        );
+        const keptConfigIds = new Set(kept.map((dp) => dp.configId));
+        const removedIds = current
+            .filter((row) => !keptConfigIds.has(row.config.id))
+            .map((row) => row.id);
+        if (removedIds.length) {
+            await manager.delete(MenuItemDynamicPropertyValue, removedIds);
+        }
 
+        const currentByConfig = new Map(
+            current.map((row) => [row.config.id, row]),
+        );
+        for (const dp of kept) {
             const config = await manager.findOne(DynamicPropertyConfig, {
                 where: { id: dp.configId },
             });
             if (!config) continue;
 
-            let row = await manager.findOne(MenuItemDynamicPropertyValue, {
-                where: {
-                    menuItem: { id: menuItemId },
-                    config: { id: dp.configId },
-                },
-            });
-
-            if (!row) {
-                row = manager.create(MenuItemDynamicPropertyValue, {
+            const row =
+                currentByConfig.get(dp.configId) ??
+                manager.create(MenuItemDynamicPropertyValue, {
                     menuItem: manager.create(MenuItem, { id: menuItemId }),
                     config: manager.create(DynamicPropertyConfig, {
                         id: dp.configId,
                     }),
                 });
-            }
 
             if (config.valueType === ValueType.EntityReference) {
                 row.valueText = null;
@@ -438,6 +417,12 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
         }
     }
 
+    /**
+     * Restores a prior snapshot wholesale and records a `reverted` revision.
+     * It bumps the version through `bumpVersion` (no compare: a revert
+     * carries no body), so a PUT with the pre-revert version then conflicts,
+     * and the bump invalidates the item's cache keys after commit.
+     */
     async revertToRevision(
         menuItemId: number,
         targetRevisionNumber: number,
@@ -466,7 +451,7 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
             );
         }
 
-        await this.entityRepo.manager.transaction(async (manager) => {
+        await this.bumpVersion([menuItemId], async (manager) => {
             const entity = await this.loadSnapshotTree(manager, menuItemId);
             if (!entity) {
                 throw new NotFoundException();
@@ -494,7 +479,6 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
                 ),
             );
         });
-        await this.invalidateCache([menuItemId]);
 
         const result = await this.entityRepo.findOne({
             where: { id: menuItemId },

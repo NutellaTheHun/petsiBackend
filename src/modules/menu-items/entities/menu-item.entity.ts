@@ -14,6 +14,7 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { menuItemCategoryExample } from '../../../common/swagger/examples/menu-items/menu-item-category.example';
 import { menuItemSizeExample } from '../../../common/swagger/examples/menu-items/menu-item-size.example';
 import {
@@ -22,8 +23,7 @@ import {
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MENU_ITEM_TYPES, MenuItemType } from '../utils/menu-item-type';
 import { MenuItemCategory } from './menu-item-category.entity';
 import { MenuItemContainerItem } from './menu-item-container-item.entity';
@@ -40,11 +40,7 @@ export interface DynamicPropertyResponseItem {
     value: string | null;
 }
 
-export type MenuItemEntity = EntityBase<
-    MenuItem,
-    CreateMenuItemDto,
-    UpdateMenuItemDto
->;
+export type MenuItemEntity = EntityBase<MenuItem, MenuItemDto, MenuItemDto>;
 
 /**
  * An item that is a product to be sold.
@@ -182,6 +178,13 @@ export class MenuItem {
     dynamicPropertyValues: MenuItemDynamicPropertyValue[];
 
     dynamicProperties: DynamicPropertyResponseItem[] = [];
+
+    /**
+     * Optimistic version (`ServiceBase` compare-and-set). Also bumped by a
+     * revert (`MenuItemService.revertToRevision`).
+     */
+    @EntityVersionColumn()
+    version: number;
 
     @AfterLoad()
     computeDynamicProperties(): void {

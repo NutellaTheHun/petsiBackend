@@ -16,14 +16,13 @@ import {
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
 import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemDynamicPropertyValue } from '../entities/menu-item-dynamic-property-value.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem } from '../entities/menu-item.entity';
-import { menuItemToUpdateDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
+import { menuItemToDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
@@ -112,12 +111,43 @@ describe('menu item validator', () => {
         await testCtx.executeCleanupFunctions();
     });
 
+    /** A full create DTO: `fields` over empty arrays and `null` nullables. */
+    const full = (fields: Record<string, unknown>) =>
+        plainToInstance(MenuItemDto, {
+            businessId: business.id,
+            categoryId: null,
+            variableMaxAmount: null,
+            containerMenuItems: [],
+            dynamicProperties: [],
+            ...fields,
+        });
+
+    /** The stored item as `ServiceBase.update` loads it (the validator's `stored`). */
+    const loadItem = (id: number) =>
+        itemRepo.findOneOrFail({
+            where: { id },
+            relations: [
+                'category',
+                'sizes',
+                'containerMenuItems',
+                'containerMenuItems.containedMenuItem',
+                'containerMenuItems.containedItemSize',
+                'containerMenuItems.parentItemSize',
+                'dynamicPropertyValues',
+                'dynamicPropertyValues.config',
+            ],
+        });
+
+    /** The full DTO echoing `stored`, with `fields` replaced. */
+    const updateOf = (stored: MenuItem, fields: Record<string, unknown>) =>
+        menuItemToDto(stored, fields);
+
     it('successfully validate create: no validation errors', async () => {
         const category = categories[0];
         const containedItem1 = singleItems[0];
         const containedItem2 = singleItems[1];
 
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-container`,
             type: MENU_ITEM_TYPES.CONTAINER,
@@ -144,7 +174,7 @@ describe('menu item validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: singleItems[0].name,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -164,7 +194,7 @@ describe('menu item validator', () => {
     it('fail validate create: containerMenuItems and not set to type container', async () => {
         const containedItem = singleItems[0];
 
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-item`,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -192,7 +222,7 @@ describe('menu item validator', () => {
     });
 
     it('fail validate create: variableMaxAmount with value 0', async () => {
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-item`,
             type: MENU_ITEM_TYPES.CONTAINER,
@@ -215,7 +245,7 @@ describe('menu item validator', () => {
     it('fail validate create: containerMenuItems errors: duplicate container item', async () => {
         const containedItem = singleItems[0];
 
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-container`,
             type: MENU_ITEM_TYPES.CONTAINER,
@@ -254,7 +284,7 @@ describe('menu item validator', () => {
     it('fail validate create: nested containerMenuItems validator errors: contained item not of type single', async () => {
         const containerItem = fixedContainerItems[0];
 
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-container`,
             type: MENU_ITEM_TYPES.CONTAINER,
@@ -286,7 +316,7 @@ describe('menu item validator', () => {
         // singleItems[0] has sizes[0] and sizes[1]; sizes[2] is invalid
         const invalidSize = sizes[2];
 
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-container`,
             type: MENU_ITEM_TYPES.CONTAINER,
@@ -316,7 +346,7 @@ describe('menu item validator', () => {
     it('fail validate create: nested containerMenuItems validator errors: quantity with value 0', async () => {
         const containedItem = singleItems[0];
 
-        const dto: CreateMenuItemDto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-container`,
             type: MENU_ITEM_TYPES.CONTAINER,
@@ -345,23 +375,13 @@ describe('menu item validator', () => {
 
     it('successfully validate update with no validation errors', async () => {
         // varContainerItems[1] = container_d which has containerLines with singleItems[2] and singleItems[3]
-        const itemToUpdate = await itemRepo.findOneOrFail({
-            where: { id: varContainerItems[1].id },
-            relations: [
-                'sizes',
-                'containerMenuItems',
-                'containerMenuItems.containedMenuItem',
-                'containerMenuItems.containedItemSize',
-                'containerMenuItems.parentItemSize',
-                'category',
-            ],
-        });
+        const itemToUpdate = await loadItem(varContainerItems[1].id);
         if (!itemToUpdate.containerMenuItems?.length) {
             throw new Error('item container menu items not found');
         }
         const containedItem = singleItems[0];
 
-        const dto: UpdateMenuItemDto = plainToInstance(UpdateMenuItemDto, {
+        const dto = updateOf(itemToUpdate, {
             name: `${P}-updated-container`,
             type: MENU_ITEM_TYPES.CONTAINER,
             categoryId: categories[0].id,
@@ -387,26 +407,25 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, itemToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            itemToUpdate.id,
+            itemToUpdate,
+        );
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const itemToUpdate = await itemRepo.findOneOrFail({
-            where: { id: singleItems[0].id },
-            relations: [
-                'category',
-                'sizes',
-                'containerMenuItems',
-                'containerMenuItems.containedMenuItem',
-                'containerMenuItems.containedItemSize',
-            ],
-        });
-        const dto = menuItemToUpdateDto(itemToUpdate, {
+        const itemToUpdate = await loadItem(singleItems[0].id);
+        const dto = menuItemToDto(itemToUpdate, {
             name: singleItems[1].name,
         });
 
-        const errors = await validator.validateDto(dto, itemToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            itemToUpdate.id,
+            itemToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -416,13 +435,10 @@ describe('menu item validator', () => {
     });
 
     it('fail validate update: containerMenuItems and not set to type container', async () => {
-        const singleItem = await itemRepo.findOneOrFail({
-            where: { id: singleItems[0].id },
-            relations: ['category', 'sizes'],
-        });
+        const singleItem = await loadItem(singleItems[0].id);
         const containedItem = singleItems[1];
 
-        const dto = menuItemToUpdateDto(singleItem, {
+        const dto = menuItemToDto(singleItem, {
             containerMenuItems: [
                 plainToInstance(MenuItemContainerItemRowDto, {
                     containedMenuItemId: containedItem.id,
@@ -433,7 +449,11 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, singleItem.id);
+        const errors = await validator.validateDto(
+            dto,
+            singleItem.id,
+            singleItem,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -445,13 +465,10 @@ describe('menu item validator', () => {
     });
 
     it('fail validate update: containerMenuItems errors: duplicate container item', async () => {
-        const containerItem = await itemRepo.findOneOrFail({
-            where: { id: fixedContainerItems[0].id },
-            relations: ['category', 'sizes'],
-        });
+        const containerItem = await loadItem(fixedContainerItems[0].id);
         const containedItem = singleItems[0];
 
-        const dto = plainToInstance(UpdateMenuItemDto, {
+        const dto = updateOf(containerItem, {
             name: containerItem.name,
             type: containerItem.type,
             categoryId: containerItem.category?.id ?? null,
@@ -472,7 +489,11 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, containerItem.id);
+        const errors = await validator.validateDto(
+            dto,
+            containerItem.id,
+            containerItem,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -487,13 +508,10 @@ describe('menu item validator', () => {
     });
 
     it('fail validate update: nested containerMenuItems validator errors: contained item not of type single', async () => {
-        const containerItem = await itemRepo.findOneOrFail({
-            where: { id: fixedContainerItems[1].id },
-            relations: ['category', 'sizes'],
-        });
+        const containerItem = await loadItem(fixedContainerItems[1].id);
         const anotherContainer = fixedContainerItems[0];
 
-        const dto = plainToInstance(UpdateMenuItemDto, {
+        const dto = updateOf(containerItem, {
             name: containerItem.name,
             type: containerItem.type,
             categoryId: containerItem.category?.id ?? null,
@@ -508,7 +526,11 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, containerItem.id);
+        const errors = await validator.validateDto(
+            dto,
+            containerItem.id,
+            containerItem,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -520,15 +542,12 @@ describe('menu item validator', () => {
     });
 
     it('fail validate update: nested containerMenuItems validator errors: contained item size not valid', async () => {
-        const containerItem = await itemRepo.findOneOrFail({
-            where: { id: fixedContainerItems[0].id },
-            relations: ['category', 'sizes'],
-        });
+        const containerItem = await loadItem(fixedContainerItems[0].id);
         const containedItem = singleItems[0];
         // singleItems[0] has sizes[0] and sizes[1]; sizes[2] is invalid
         const invalidSize = sizes[2];
 
-        const dto = plainToInstance(UpdateMenuItemDto, {
+        const dto = updateOf(containerItem, {
             name: containerItem.name,
             type: containerItem.type,
             categoryId: containerItem.category?.id ?? null,
@@ -543,7 +562,11 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, containerItem.id);
+        const errors = await validator.validateDto(
+            dto,
+            containerItem.id,
+            containerItem,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -555,13 +578,10 @@ describe('menu item validator', () => {
     });
 
     it('fail validate update: nested containerMenuItems validator errors: quantity with value 0', async () => {
-        const containerItem = await itemRepo.findOneOrFail({
-            where: { id: fixedContainerItems[0].id },
-            relations: ['category', 'sizes'],
-        });
+        const containerItem = await loadItem(fixedContainerItems[0].id);
         const containedItem = singleItems[0];
 
-        const dto = plainToInstance(UpdateMenuItemDto, {
+        const dto = updateOf(containerItem, {
             name: containerItem.name,
             type: containerItem.type,
             categoryId: containerItem.category?.id ?? null,
@@ -576,7 +596,11 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, containerItem.id);
+        const errors = await validator.validateDto(
+            dto,
+            containerItem.id,
+            containerItem,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -588,16 +612,13 @@ describe('menu item validator', () => {
     });
 
     it('fail validate update: nested containerMenuItems validator errors: parent with variable max amount and quantity not equal to variable max amount', async () => {
-        const varContainer = await itemRepo.findOneOrFail({
-            where: { id: varContainerItems[0].id },
-            relations: ['category', 'sizes'],
-        });
+        const varContainer = await loadItem(varContainerItems[0].id);
         if (!varContainer.variableMaxAmount)
             throw new Error('variable max amount not found');
 
         const containedItem = singleItems[0];
 
-        const dto = plainToInstance(UpdateMenuItemDto, {
+        const dto = updateOf(varContainer, {
             name: varContainer.name,
             type: varContainer.type,
             categoryId: varContainer.category?.id ?? null,
@@ -613,7 +634,11 @@ describe('menu item validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, varContainer.id);
+        const errors = await validator.validateDto(
+            dto,
+            varContainer.id,
+            varContainer,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -637,7 +662,7 @@ describe('menu item validator', () => {
             await configRepo.delete(config.id);
         });
 
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-new-item-with-dp`,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -653,7 +678,7 @@ describe('menu item validator', () => {
     });
 
     it('fail validate create: dynamicProperties unknown configId returns validation error', async () => {
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-unknown-config-item`,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -689,7 +714,7 @@ describe('menu item validator', () => {
             await configRepo.delete(config.id);
         });
 
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-category-mismatch-item`,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -729,7 +754,7 @@ describe('menu item validator', () => {
             await configRepo.delete(config.id);
         });
 
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             businessId: business.id,
             name: `${P}-value-cat-mismatch`,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -781,14 +806,11 @@ describe('menu item validator', () => {
             await dynPropValueRepo.delete(dpValue.id);
         });
 
-        const dto = plainToInstance(UpdateMenuItemDto, {
-            name: menuItem.name,
-            type: menuItem.type,
-            categoryId: catB.id,
-            sizeIds: [sizes[0].id],
-        });
+        const stored = await loadItem(menuItem.id);
+        // the echo keeps the category-scoped value while changing the category
+        const dto = updateOf(stored, { categoryId: catB.id });
 
-        const errors = await validator.validateDto(dto, menuItem.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -797,6 +819,15 @@ describe('menu item validator', () => {
                 'categoryId',
             ]),
         );
+
+        // leaving the stale value out in the same request passes
+        const cleared = updateOf(stored, {
+            categoryId: catB.id,
+            dynamicProperties: [],
+        });
+        expect(
+            await validator.validateDto(cleared, stored.id, stored),
+        ).toBeNull();
     });
 
     describe('container line rows (errors at the row index)', () => {
@@ -809,14 +840,21 @@ describe('menu item validator', () => {
                 ...fields,
             });
 
-        const updateOf = (rows: object[]) =>
-            plainToInstance(UpdateMenuItemDto, {
-                type: MENU_ITEM_TYPES.CONTAINER,
-                containerMenuItems: rows,
-            });
+        /** Validates the stored item's echo as a container with `rows` as its lines. */
+        const validateLines = async (id: number, rows: object[]) => {
+            const stored = await loadItem(id);
+            return validator.validateDto(
+                updateOf(stored, {
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    containerMenuItems: rows,
+                }),
+                id,
+                stored,
+            );
+        };
 
         it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
-            const dto = plainToInstance(CreateMenuItemDto, {
+            const dto = full({
                 businessId: business.id,
                 name: `${P}-row-id-on-create`,
                 type: MENU_ITEM_TYPES.CONTAINER,
@@ -848,21 +886,18 @@ describe('menu item validator', () => {
             const foreign = containerLines.find(
                 (l) => l.parentMenuItem.id !== container.id,
             )!;
-            const errors = await validator.validateDto(
-                updateOf([
-                    row({
-                        id: own[0].id,
-                        parentItemSizeId: own[0].parentItemSize.id,
-                        containedMenuItemId: own[0].containedMenuItem.id,
-                        containedItemSizeId: own[0].containedItemSize.id,
-                    }),
-                    row({
-                        id: foreign.id,
-                        containedMenuItemId: singleItems[4].id,
-                    }),
-                ]),
-                container.id,
-            );
+            const errors = await validateLines(container.id, [
+                row({
+                    id: own[0].id,
+                    parentItemSizeId: own[0].parentItemSize.id,
+                    containedMenuItemId: own[0].containedMenuItem.id,
+                    containedItemSizeId: own[0].containedItemSize.id,
+                }),
+                row({
+                    id: foreign.id,
+                    containedMenuItemId: singleItems[4].id,
+                }),
+            ]);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -875,17 +910,14 @@ describe('menu item validator', () => {
 
         it('fail validate update: a parent size outside the menu item sizes is INVALID_REFERENCE', async () => {
             const container = fixedContainerItems[1];
-            const errors = await validator.validateDto(
-                updateOf([
-                    row({ containedMenuItemId: singleItems[4].id }),
-                    // fixed containers have sizes[2] and sizes[3]
-                    row({
-                        parentItemSizeId: sizes[0].id,
-                        containedMenuItemId: singleItems[5].id,
-                    }),
-                ]),
-                container.id,
-            );
+            const errors = await validateLines(container.id, [
+                row({ containedMenuItemId: singleItems[4].id }),
+                // fixed containers have sizes[2] and sizes[3]
+                row({
+                    parentItemSizeId: sizes[0].id,
+                    containedMenuItemId: singleItems[5].id,
+                }),
+            ]);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -899,18 +931,12 @@ describe('menu item validator', () => {
         it('fail validate update: a line containing the menu item itself is INCONSISTENT_STATE', async () => {
             // a single turned container, containing itself
             const item = singleItems[5];
-            const errors = await validator.validateDto(
-                plainToInstance(UpdateMenuItemDto, {
-                    type: MENU_ITEM_TYPES.CONTAINER,
-                    containerMenuItems: [
-                        row({
-                            parentItemSizeId: sizes[0].id,
-                            containedMenuItemId: item.id,
-                        }),
-                    ],
+            const errors = await validateLines(item.id, [
+                row({
+                    parentItemSizeId: sizes[0].id,
+                    containedMenuItemId: item.id,
                 }),
-                item.id,
-            );
+            ]);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -924,7 +950,7 @@ describe('menu item validator', () => {
 
     describe('business partitioning', () => {
         const createDto = (overrides: Record<string, unknown>) =>
-            plainToInstance(CreateMenuItemDto, {
+            full({
                 businessId: business.id,
                 name: `${P}-partition-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
@@ -957,11 +983,20 @@ describe('menu item validator', () => {
             );
         });
 
+        it('successfully validate update: an echoed businessId passes', async () => {
+            const stored = await loadItem(singleItems[0].id);
+            const errors = await validator.validateDto(
+                updateOf(stored, {}),
+                stored.id,
+                stored,
+            );
+            expect(errors).toBeNull();
+        });
+
         it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-            const dto = plainToInstance(UpdateMenuItemDto, {
-                businessId: otherBusiness.id,
-            });
-            const errors = await validator.validateDto(dto, singleItems[0].id);
+            const stored = await loadItem(singleItems[0].id);
+            const dto = updateOf(stored, { businessId: otherBusiness.id });
+            const errors = await validator.validateDto(dto, stored.id, stored);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -1028,9 +1063,8 @@ describe('menu item validator', () => {
         it('fail validate update: container line contained size from another business', async () => {
             // The foreign size isn't one of the contained item's sizes either,
             // so enforceValidSize adds INVALID_REFERENCE on containedItemSize.
-            const container = fixedContainerItems[0];
-            const dto = plainToInstance(UpdateMenuItemDto, {
-                type: MENU_ITEM_TYPES.CONTAINER,
+            const container = await loadItem(fixedContainerItems[0].id);
+            const dto = updateOf(container, {
                 containerMenuItems: [
                     plainToInstance(MenuItemContainerItemRowDto, {
                         containedMenuItemId: singleItems[4].id,
@@ -1040,7 +1074,11 @@ describe('menu item validator', () => {
                     }),
                 ],
             });
-            const errors = await validator.validateDto(dto, container.id);
+            const errors = await validator.validateDto(
+                dto,
+                container.id,
+                container,
+            );
             expectValidationErrorSize(errors, 2);
             expectValidationErrorPayload(
                 errors,

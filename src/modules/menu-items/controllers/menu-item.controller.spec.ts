@@ -12,7 +12,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem } from '../entities/menu-item.entity';
@@ -79,8 +79,11 @@ describe('menu item controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = plainToInstance(MenuItemDto, {
             businessId: business.id,
+            variableMaxAmount: null,
+            containerMenuItems: [],
+            dynamicProperties: [],
             name: singleItems[0].name,
             type: MENU_ITEM_TYPES.SINGLE,
             categoryId: null,
@@ -105,8 +108,11 @@ describe('menu item controller', () => {
 
     it('remove deletes a created item then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateMenuItemDto, {
+            plainToInstance(MenuItemDto, {
                 businessId: business.id,
+                variableMaxAmount: null,
+                containerMenuItems: [],
+                dynamicProperties: [],
                 name: `${P}-ctrl-remove-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,

@@ -454,6 +454,9 @@ describe('business validation logging (HTTP)', () => {
                 type: 'single',
                 categoryId: 9_999_999,
                 sizeIds: [size.id],
+                variableMaxAmount: null,
+                containerMenuItems: [],
+                dynamicProperties: [],
             })
             .expect(400);
 
@@ -509,7 +512,10 @@ describe('business validation logging (HTTP)', () => {
                 businessId: business.id,
                 name: `${P}-bv-container`,
                 type: 'container',
+                categoryId: null,
                 sizeIds: [size.id],
+                variableMaxAmount: null,
+                dynamicProperties: [],
                 containerMenuItems: [
                     {
                         containedMenuItemId: 9_999_999,
@@ -562,7 +568,10 @@ describe('business validation logging (HTTP)', () => {
                 businessId: business.id,
                 name: `${P}-bv-not-a-container`,
                 type: 'single',
+                categoryId: null,
                 sizeIds: [size.id],
+                variableMaxAmount: null,
+                dynamicProperties: [],
                 containerMenuItems: [
                     {
                         containedMenuItemId: singleItem.id,
@@ -599,8 +608,10 @@ describe('business validation logging (HTTP)', () => {
                 businessId: business.id,
                 name: `${P}-bv-variable-container`,
                 type: 'container',
+                categoryId: null,
                 sizeIds: [size.id],
                 variableMaxAmount: 2,
+                dynamicProperties: [],
                 containerMenuItems: [
                     {
                         containedMenuItemId: singleItem.id,

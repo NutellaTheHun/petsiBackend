@@ -19,6 +19,7 @@ import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem } from '../entities/menu-item.entity';
+import { menuItemToDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
@@ -61,7 +62,9 @@ describe('menu item container-menu-items (HTTP)', () => {
                 type: MENU_ITEM_TYPES.CONTAINER,
                 categoryId: seeded.categories[0].id,
                 sizeIds: [seeded.sizes[2].id, seeded.sizes[3].id],
+                variableMaxAmount: null,
                 containerMenuItems,
+                dynamicProperties: [],
             });
         if (res.status === 201) {
             createdItemIds.push((res.body as MenuItem).id);
@@ -88,13 +91,23 @@ describe('menu item container-menu-items (HTTP)', () => {
         quantity: l.quantity,
     });
 
-    const putLines = (item: MenuItem, containerMenuItems: object[]) =>
-        request(app.getHttpServer()).put(`/menu-items/${item.id}`).send({
-            name: item.name,
-            type: MENU_ITEM_TYPES.CONTAINER,
-            categoryId: seeded.categories[0].id,
-            containerMenuItems,
+    /** PUTs the stored item's full DTO (current version) with `containerMenuItems` replaced. */
+    async function putLines(item: MenuItem, containerMenuItems: object[]) {
+        const stored = await itemRepo.findOneOrFail({
+            where: { id: item.id },
+            relations: [
+                'category',
+                'sizes',
+                'containerMenuItems',
+                'containerMenuItems.parentItemSize',
+                'containerMenuItems.containedMenuItem',
+                'containerMenuItems.containedItemSize',
+            ],
         });
+        return request(app.getHttpServer())
+            .put(`/menu-items/${item.id}`)
+            .send({ ...menuItemToDto(stored), containerMenuItems });
+    }
 
     function validationErrors(res: request.Response): ValidationErrorResponse {
         return (

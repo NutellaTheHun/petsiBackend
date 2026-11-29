@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItem, MenuItemEntity } from '../entities/menu-item.entity';
 import { MenuItemService } from '../services/menu-item.service';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
@@ -70,8 +70,8 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
         type: MenuItem,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateMenuItemDto })
-    async create(@Body() dto: CreateMenuItemDto): Promise<MenuItem> {
+    @ApiBody({ type: MenuItemDto })
+    async create(@Body() dto: MenuItemDto): Promise<MenuItem> {
         return super.create(dto);
     }
 
@@ -83,10 +83,14 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Menu Item to update not found.' })
-    @ApiBody({ type: UpdateMenuItemDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: MenuItemDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateMenuItemDto,
+        @Body() dto: MenuItemDto,
     ): Promise<MenuItem> {
         return super.update(id, dto);
     }

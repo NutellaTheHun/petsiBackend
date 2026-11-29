@@ -64,11 +64,11 @@ export interface ValidateMenuItemContainerItemRowArgs {
      */
     businessId?: number | null;
     /**
-     * The menu item's sizes after the write (`sizeIds` if sent, else the
-     * stored ones). `parentItemSizeId` must be one of them.
+     * The menu item's sizes after the write (the request's `sizeIds`).
+     * `parentItemSizeId` must be one of them.
      */
     parentSizeIds: number[];
-    /** The menu item's `variableMaxAmount` after the write, if any. */
+    /** The menu item's `variableMaxAmount` after the write (the request's). */
     variableMaxAmount?: number | null;
     menuItemRepo: Repository<MenuItem>;
     menuItemSizeRepo: Repository<MenuItemSize>;

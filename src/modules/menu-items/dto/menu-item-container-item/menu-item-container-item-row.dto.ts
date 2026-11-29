@@ -59,4 +59,4 @@ export class MenuItemContainerItemRowDto {
 }
 
 export const CONTAINER_MENU_ITEMS_DESCRIPTION =
-    "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). Existing lines missing from the array are deleted, `[]` deletes all of them, and omitting `containerMenuItems` (update) leaves them unchanged. Only a container may have lines.";
+    "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). The array is required. Existing lines missing from it are deleted, and `[]` deletes all of them. Only a container may have lines.";

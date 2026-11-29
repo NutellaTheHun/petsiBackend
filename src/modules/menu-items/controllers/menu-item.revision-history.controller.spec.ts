@@ -6,11 +6,11 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem } from '../entities/menu-item.entity';
-import { menuItemToUpdateDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
+import { menuItemToDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
@@ -82,8 +82,11 @@ describe('menu item revision history (controller)', () => {
             typeof (rhs as unknown as Record<string, unknown>).listRevisions,
         ).toEqual('function');
 
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = plainToInstance(MenuItemDto, {
             businessId: business.id,
+            variableMaxAmount: null,
+            containerMenuItems: [],
+            dynamicProperties: [],
             name: `${P}-revision-item`,
             categoryId: categories[0].id,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -110,7 +113,7 @@ describe('menu item revision history (controller)', () => {
                 'containerMenuItems.containedItemSize',
             ],
         });
-        const updateDto = menuItemToUpdateDto(row, {
+        const updateDto = menuItemToDto(row, {
             name: `${P}-revision-item-v2`,
         });
         await controller.update(created.id, updateDto);
@@ -127,9 +130,11 @@ describe('menu item revision history (controller)', () => {
 
         const reverted = await controller.revertMenuItem(created.id, 1);
         expect(reverted.name).toEqual(`${P}-revision-item`);
-        expect((await controller.findOne(created.id)).name).toEqual(
-            `${P}-revision-item`,
-        );
+        expect(reverted.version).toEqual(3);
+        // the revert's bump dropped the cached read
+        const afterRevertRead = await controller.findOne(created.id);
+        expect(afterRevertRead.name).toEqual(`${P}-revision-item`);
+        expect(afterRevertRead.version).toEqual(3);
 
         const afterRevert = await rhs.listRevisions('menu_item', created.id);
         expect(afterRevert[0].revisionNumber).toEqual(3);
@@ -140,8 +145,11 @@ describe('menu item revision history (controller)', () => {
         const rhs = module.get(RevisionHistoryService);
 
         const created = await controller.create(
-            plainToInstance(CreateMenuItemDto, {
+            plainToInstance(MenuItemDto, {
                 businessId: business.id,
+                variableMaxAmount: null,
+                containerMenuItems: [],
+                dynamicProperties: [],
                 name: `${P}-revision-detail-item`,
                 categoryId: categories[0].id,
                 type: MENU_ITEM_TYPES.SINGLE,
