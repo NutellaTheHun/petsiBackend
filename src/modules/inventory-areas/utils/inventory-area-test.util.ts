@@ -9,9 +9,6 @@ import { InventoryItemVendor } from '../../inventory-items/entities/inventory-it
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
 import { Location } from '../../locations/entities/location.entity';
-import { InventoryAreaCountBuilder } from '../builders/inventory-area-count.builder';
-import { InventoryAreaItemBuilder } from '../builders/inventory-area-item.builder';
-import { InventoryAreaBuilder } from '../builders/inventory-area.builder';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -27,15 +24,12 @@ export class InventoryAreaTestUtil {
     constructor(
         @InjectRepository(InventoryArea)
         private readonly areaRepo: Repository<InventoryArea>,
-        private readonly areaBuilder: InventoryAreaBuilder,
 
         @InjectRepository(InventoryAreaCount)
         private readonly areaCountRepo: Repository<InventoryAreaCount>,
-        private readonly areaCountBuilder: InventoryAreaCountBuilder,
 
         @InjectRepository(InventoryAreaItem)
         private readonly areaItemRepo: Repository<InventoryAreaItem>,
-        private readonly areaItemBuilder: InventoryAreaItemBuilder,
 
         @InjectRepository(InventoryItem)
         private readonly inventoryItemRepo: Repository<InventoryItem>,
@@ -89,11 +83,7 @@ export class InventoryAreaTestUtil {
 
         for (const name of names) {
             results.push(
-                await this.areaBuilder
-                    .reset()
-                    .areaName(name)
-                    .locationId(location.id)
-                    .build(),
+                this.areaRepo.create({ name, locationId: location.id }),
             );
         }
         return results;
@@ -108,16 +98,20 @@ export class InventoryAreaTestUtil {
         testContext: DatabaseTestContext,
     ): Promise<InventoryAreaCount[]> {
         await this.initInventoryAreaTestDatabase(testContext);
+        const location = await this.getDefaultLocation();
 
+        // Area names are unique per location, so the lookup is scoped to the
+        // fixture location the areas were seeded in.
         const buildForArea = async (
             name: string,
         ): Promise<InventoryAreaCount> => {
-            const area = await this.areaRepo.findOneOrFail({ where: { name } });
-            return this.areaCountBuilder
-                .reset()
-                .inventoryAreaById(area.id)
-                .locationId(area.locationId)
-                .build();
+            const area = await this.areaRepo.findOneOrFail({
+                where: { name, locationId: location.id },
+            });
+            return this.areaCountRepo.create({
+                inventoryArea: area,
+                locationId: area.locationId,
+            });
         };
 
         return [
@@ -163,14 +157,13 @@ export class InventoryAreaTestUtil {
             }
             const sizeA = itemA.sizes[0];
             results.push(
-                await this.areaItemBuilder
-                    .reset()
-                    .parentInventoryCountById(counts[i].id)
-                    .countedItemById(itemA.id)
-                    .countedItemSizeById(sizeA.id)
-                    .amount(1)
-                    .locationId(counts[i].locationId)
-                    .build(),
+                this.areaItemRepo.create({
+                    parentInventoryCount: counts[i],
+                    countedInventoryItem: itemA,
+                    countedItemSize: sizeA,
+                    amount: 1,
+                    locationId: counts[i].locationId,
+                }),
             );
 
             const itemB = items[itemPtr++ % items.length];
@@ -179,14 +172,13 @@ export class InventoryAreaTestUtil {
             }
             const sizeB = itemB.sizes[0];
             results.push(
-                await this.areaItemBuilder
-                    .reset()
-                    .parentInventoryCountById(counts[i].id)
-                    .countedItemById(itemB.id)
-                    .countedItemSizeById(sizeB.id)
-                    .amount(1)
-                    .locationId(counts[i].locationId)
-                    .build(),
+                this.areaItemRepo.create({
+                    parentInventoryCount: counts[i],
+                    countedInventoryItem: itemB,
+                    countedItemSize: sizeB,
+                    amount: 1,
+                    locationId: counts[i].locationId,
+                }),
             );
         }
         return results;
@@ -212,7 +204,11 @@ export class InventoryAreaTestUtil {
 
         const areas = await this.getTestInventoryAreaEntities(testContext);
         for (const area of areas) {
-            if (await this.areaRepo.findOne({ where: { name: area.name } })) {
+            if (
+                await this.areaRepo.findOne({
+                    where: { name: area.name, locationId: area.locationId },
+                })
+            ) {
                 continue;
             }
             await this.areaRepo.save(area);
@@ -312,12 +308,14 @@ export class InventoryAreaTestUtil {
         const areas: InventoryArea[] = [];
         for (const name of names) {
             const areaName = P ? `${P}-${name}` : name;
-            const entity = await this.areaBuilder
-                .reset()
-                .areaName(areaName)
-                .locationId(effectiveLocationId)
-                .build();
-            areas.push(await this.areaRepo.save(entity));
+            areas.push(
+                await this.areaRepo.save(
+                    this.areaRepo.create({
+                        name: areaName,
+                        locationId: effectiveLocationId,
+                    }),
+                ),
+            );
         }
         return { areas };
     }
@@ -352,12 +350,14 @@ export class InventoryAreaTestUtil {
         const counts: InventoryAreaCount[] = [];
         for (let i = 0; i < areas.length; i++) {
             for (let c = 0; c < countsPerArea[i]; c++) {
-                const entity = await this.areaCountBuilder
-                    .reset()
-                    .inventoryAreaById(areas[i].id)
-                    .locationId(areas[i].locationId)
-                    .build();
-                counts.push(await this.areaCountRepo.save(entity));
+                counts.push(
+                    await this.areaCountRepo.save(
+                        this.areaCountRepo.create({
+                            inventoryArea: areas[i],
+                            locationId: areas[i].locationId,
+                        }),
+                    ),
+                );
             }
         }
         return { areas, counts };
@@ -386,15 +386,17 @@ export class InventoryAreaTestUtil {
         for (const count of counts) {
             for (let j = 0; j < 2; j++) {
                 const idx = itemPtr++ % items.length;
-                const entity = await this.areaItemBuilder
-                    .reset()
-                    .parentInventoryCountById(count.id)
-                    .countedItemById(items[idx].id)
-                    .countedItemSizeById(sizes[idx * 2].id)
-                    .amount(1)
-                    .locationId(count.locationId)
-                    .build();
-                areaItems.push(await this.areaItemRepo.save(entity));
+                areaItems.push(
+                    await this.areaItemRepo.save(
+                        this.areaItemRepo.create({
+                            parentInventoryCount: count,
+                            countedInventoryItem: items[idx],
+                            countedItemSize: sizes[idx * 2],
+                            amount: 1,
+                            locationId: count.locationId,
+                        }),
+                    ),
+                );
             }
         }
 
