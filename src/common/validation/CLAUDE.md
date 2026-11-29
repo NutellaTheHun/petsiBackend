@@ -65,7 +65,7 @@ Test helpers select row entries with `{ prop, index }`, or `{ prop }` for a sing
 
 ### Validators never throw for problems with incoming data
 
-A `throw` inside a validator (or builder) only signals a bug in the validator itself. A missing or invalid reference is a validation code, not a 404/`Error`. `enforceValidSize` and `enforcePropertyState` add `REFERENCE_NOT_FOUND` when the looked-up entity is missing. `BuilderBase` not-found paths throw `AppHttpException(400, 'REFERENCE_NOT_FOUND', { id | ids | name })`, which the filter logs at `warn` with `id`/`ids` (never `name`).
+A `throw` inside a validator only signals a bug in the validator itself. A missing or invalid reference is a validation code, not a 404/`Error`. `enforceValidSize` and `enforcePropertyState` add `REFERENCE_NOT_FOUND` when the looked-up entity is missing.
 
 ### Helper checks
 
