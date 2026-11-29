@@ -1,12 +1,17 @@
-import { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
+import { ValidationError } from 'class-validator';
+import { EntityManager, FindOptionsWhere, In, Repository } from 'typeorm';
+import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import {
     invalidateFindAllCache,
     invalidateFindOneCache,
 } from '../../infrastructure/cache/cache.util';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { DatabaseError } from '../exceptions/database-error';
+import { DtoValidationException } from '../exceptions/dto-validation-exception';
+import { VersionConflictException } from '../exceptions/version-conflict.exception';
 import { ValidationException } from '../validation/validation-exception';
 import { EntityBase } from './entity.base';
+import { Versioned, VERSION_PROPERTY } from './entity-version';
 import { ReadServiceBase } from './read-service.base';
 import { ValidatorIdentityBaseInterface } from './validator-identity.base.interface';
 import { ValidatorBase } from './validator.base';
@@ -38,6 +43,11 @@ export abstract class ServiceBase<
      * @returns The created entity or throws AppHttpException from validation errors.
      */
     public async create(createDto: any): Promise<TEntity['__Entity']> {
+        if (this.isVersioned()) {
+            // create ignores `version`: a new row always starts at 1
+            createDto = withoutVersion<unknown>(createDto);
+        }
+
         if (this.validator) {
             const validationErrors = await this.validator.validate(
                 createDto,
@@ -77,12 +87,23 @@ export abstract class ServiceBase<
      * 1. load the stored entity with `getUpdateDiffRelations()` through
      *    `findOne`, so not-found and location scoping come before validation
      * 2. validate the request against the stored entity
-     * 3. in one transaction: apply (`updateEntity`), save, in-transaction hooks
+     * 3. in one transaction: compare-and-set the version (versioned entities
+     *    only), apply (`updateEntity`), save, in-transaction hooks
      * 4. after-commit hook, then cache invalidation
+     *
+     * A versioned entity (one declaring `@EntityVersionColumn()`) requires
+     * `updateDto.version` (else 400 `INVALID_REQUEST`) and throws 409
+     * `VERSION_CONFLICT` when it no longer matches the stored row. Every
+     * update bumps it, an echo included.
      *
      * @returns Updated entity or throws AppHttpException if validation fails, or NotFoundException if the supplied ID doesn't aquire an entity.
      */
     async update(id: number, updateDto: any): Promise<TEntity['__Entity']> {
+        const versioned = this.isVersioned();
+        const sentVersion = versioned
+            ? requireVersion(updateDto as Partial<Versioned> | undefined)
+            : undefined;
+
         // Not wrapped: findOne already converts DB errors, and its
         // NotFoundException must surface as a 404, not a DatabaseException.
         const toUpdate: TEntity['__Entity'] = await this.findOne(
@@ -104,11 +125,21 @@ export abstract class ServiceBase<
         // captured before updateEntity mutates the loaded tree
         const before = this.captureBeforeUpdate(toUpdate);
         await this.entityRepo.manager.transaction(async (manager) => {
+            if (sentVersion !== undefined) {
+                // First statement, outside the DB-error conversion so the
+                // 409 keeps its status
+                await this.compareAndSetVersion(manager, id, sentVersion);
+            }
             await this.updateEntity(
                 updateDto as TEntity['__UDto'],
                 manager,
                 toUpdate,
             );
+            if (sentVersion !== undefined) {
+                // the loaded tree holds the old value (and `updateEntity` may
+                // have copied the sent one); the save must keep the bump
+                (toUpdate as Versioned).version = sentVersion + 1;
+            }
             try {
                 //Save in DB
                 await manager.save(toUpdate);
@@ -203,6 +234,100 @@ export abstract class ServiceBase<
             this.cacheManager,
             this.getCacheInvalidationScope(),
         );
+    }
+
+    /**
+     * Whether this service's entity opted into optimistic versioning by
+     * declaring `@EntityVersionColumn()` (a `version` column).
+     */
+    public isVersioned(): boolean {
+        return !!this.entityRepo.metadata.findColumnWithPropertyName(
+            VERSION_PROPERTY,
+        );
+    }
+
+    /**
+     * Bumps the version of each root in `ids` for a write outside `update`
+     * (a revert, the recurrence cron): runs `work` and the increment in one
+     * transaction, then invalidates the roots' cache keys after commit. The
+     * bump has no compare: a revert or cron carries no client version.
+     *
+     * A bump from another module goes through the owning module's service.
+     * When the write already runs inside another service's transaction (an
+     * inventory count creating an item's size), use `incrementVersion` with
+     * that manager instead, and call `invalidateCache(ids)` after its commit.
+     */
+    public async bumpVersion<R = void>(
+        ids: number[],
+        work?: (manager: EntityManager) => Promise<R>,
+    ): Promise<R | undefined> {
+        let result: R | undefined;
+        try {
+            await this.entityRepo.manager.transaction(async (manager) => {
+                result = work ? await work(manager) : undefined;
+                await this.incrementVersion(manager, ids);
+            });
+        } finally {
+            await this.invalidateCache(ids);
+        }
+        return result;
+    }
+
+    /**
+     * Increments the version of each root in `ids` inside the caller's
+     * transaction, with no compare and no cache invalidation: the caller
+     * invalidates through `invalidateCache(ids)` after its commit. Prefer
+     * `bumpVersion`, which does both. Throws for an unversioned entity (a
+     * wiring mistake, not a user error).
+     */
+    public async incrementVersion(
+        manager: EntityManager,
+        ids: number[],
+    ): Promise<void> {
+        if (!this.isVersioned()) {
+            throw new Error(
+                `${this.servicePrefix}: incrementVersion on an entity without a version column`,
+            );
+        }
+        if (ids.length === 0) return;
+        await manager
+            .createQueryBuilder()
+            .update(this.entityRepo.target)
+            .set(this.versionIncrement())
+            .where({ id: In(ids) })
+            .execute();
+    }
+
+    /**
+     * The compare-and-set: increments the version where id and `version`
+     * match, else throws 409 `VERSION_CONFLICT`. The stored row is untouched
+     * on conflict (the throw rolls the transaction back).
+     */
+    private async compareAndSetVersion(
+        manager: EntityManager,
+        id: number,
+        version: number,
+    ): Promise<void> {
+        const result = await manager
+            .createQueryBuilder()
+            .update(this.entityRepo.target)
+            .set(this.versionIncrement())
+            .where({ id, [VERSION_PROPERTY]: version })
+            .execute();
+        if (!result.affected) {
+            throw new VersionConflictException();
+        }
+    }
+
+    private versionIncrement(): QueryDeepPartialEntity<TEntity['__Entity']> {
+        const column =
+            this.entityRepo.metadata.findColumnWithPropertyName(
+                VERSION_PROPERTY,
+            );
+        const name = column?.databaseName ?? VERSION_PROPERTY;
+        return {
+            [VERSION_PROPERTY]: () => `"${name}" + 1`,
+        } as QueryDeepPartialEntity<TEntity['__Entity']>;
     }
 
     async insertEntity(
@@ -307,4 +432,40 @@ export abstract class ServiceBase<
         _entity: TEntity['__Entity'],
         _manager: EntityManager,
     ): Promise<void> {}
+}
+
+/**
+ * The create DTO without `version` (create ignores it), keeping its class so
+ * domain code that checks `instanceof` still works. The caller's object is
+ * not mutated.
+ */
+function withoutVersion<T>(dto: T): T {
+    if (!dto || typeof dto !== 'object' || !(VERSION_PROPERTY in dto)) {
+        return dto;
+    }
+    const copy = Object.assign(
+        Object.create(Object.getPrototypeOf(dto) as object) as object,
+        dto,
+    ) as Partial<Versioned>;
+    delete copy.version;
+    return copy as T;
+}
+
+/**
+ * The `version` a versioned update must carry. A missing or malformed value
+ * is the DTO-layer 400 `INVALID_REQUEST` on `version` (logged like any DTO
+ * shape failure), for a route and an internal caller alike.
+ */
+function requireVersion(dto: Partial<Versioned> | undefined): number {
+    const version = dto?.version;
+    if (Number.isInteger(version) && (version as number) > 0) {
+        return version as number;
+    }
+    const error = new ValidationError();
+    error.property = VERSION_PROPERTY;
+    error.children = [];
+    error.constraints = {
+        isDefined: `${VERSION_PROPERTY} must be a positive integer`,
+    };
+    throw new DtoValidationException([error], dto?.constructor?.name);
 }

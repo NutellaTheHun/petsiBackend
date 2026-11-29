@@ -61,6 +61,19 @@ Every parent writes its children with one contract (inventory item → sizes, in
 - `current` comes from the tree the update loaded; the helper loads nothing. `create`/`update` must not save: the caller's `manager.save(parent)` persists through `cascade: true`.
 - On create, save the parent first so `create` can reference its id. See `syncRecurrenceSchedule` (`src/modules/orders/utils/recurrence-schedule.ts`).
 
+## Optimistic versioning
+
+Opt-in per root entity (one with a PUT route). No entity has opted in until it migrates to the full-PUT contract; an entity without the column behaves exactly as before.
+
+- **Version column** (`entity-version.ts`): `@EntityVersionColumn() version: number;` on the root entity. A plain integer, default 1 (existing rows get 1, no migration), with its swagger `@ApiProperty`. Managed by `ServiceBase`, not TypeORM's `@VersionColumn` (that one doesn't increment when only children change). Child tables never get one. Declaring the column is the opt-in: `ServiceBase.isVersioned()` checks the entity metadata.
+- **Create** ignores a sent `version` (`createEntity` receives a copy without it); the row starts at 1.
+- **Compare-and-set** (`ServiceBase.update`, versioned entities only): `updateDto.version` must be a positive integer, else the DTO-layer 400 `INVALID_REQUEST` on `version` (a `DtoValidationException`, checked before the load, for routes and internal callers alike). The first statement of the update transaction is `UPDATE … SET version = version + 1 WHERE id = :id AND version = :sent`; no affected row throws `VersionConflictException` (409 `VERSION_CONFLICT`, not logged, like other 4xx) and rolls back. After `updateEntity` the base sets `entity.version = sent + 1`, so an `updateEntity` that copies the DTO wholesale can't undo the bump. An echo update bumps too; there's no change detection. The returned entity carries the new version.
+- **`bumpVersion(ids, work?)`** — a write to a root or its children outside `update` (order and menu item reverts, the recurrence cron advancing a template): runs `work(manager)` and an uncompared increment in one transaction, then `invalidateCache(ids)` after commit. A bump from another module goes through the owning module's service.
+- **`incrementVersion(manager, ids)`** — the increment alone, inside a transaction another service owns (an inventory count creating an item's size). No cache invalidation: the caller calls the owning service's `invalidateCache(ids)` after its commit (e.g. in `afterCreateCommitted`). Prefer `bumpVersion` whenever you own the transaction.
+- Both bump methods throw a plain `Error` on an unversioned entity (a wiring mistake).
+- **Revision history:** `version` is never part of a revision snapshot; `diffSnapshots` also ignores a top-level `version` key, so a bump alone never writes a revision.
+- **DTOs:** nullable fields of a full DTO use `@RequiredNullable()` (`src/common/decorators/RequiredNullable.ts`) instead of `@IsOptional()`.
+
 ## Enforced Patterns
 
 - **Override lifecycle hooks on `ServiceBase`, never `create`/`update` themselves.** `create`/`update` are concrete and handle validation, transaction boundaries, and the DB-exception-to-HTTP-exception mapping; only `createEntity`/`updateEntity` are abstract. Subclasses also may override `afterCreateInTransaction`, `afterCreateCommitted`, `captureBeforeUpdate`, `afterUpdateInTransaction`, `afterUpdateCommitted`, `getUpdateDiffRelations`, `beforeRemove`, `afterRemove` — all no-ops by default. Overriding `create`/`update` directly bypasses the transaction wrapper and the DB-error conversion (`DatabaseError.fromTypeOrmError`).

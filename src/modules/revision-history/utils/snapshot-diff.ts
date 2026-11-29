@@ -12,6 +12,10 @@
  * Objects inside an array must carry an `id`; a snapshot that puts id-less
  * objects in an array is a bug in its to-snapshot function and throws.
  *
+ * The root's optimistic `version` (top-level key `version`) is never compared:
+ * every write bumps it, so a bump alone must not make the diff non-empty.
+ * To-snapshot functions leave it out too; this is the backstop.
+ *
  * An empty result means nothing changed, and the caller writes no revision.
  */
 export type SnapshotChange =
@@ -30,15 +34,26 @@ export type SnapshotChange =
           updated: number;
       };
 
+/** Top-level snapshot keys `diffSnapshots` never compares. */
+const IGNORED_ROOT_KEYS = new Set(['version']);
+
 export function diffSnapshots(before: object, after: object): SnapshotChange[] {
     const changes: SnapshotChange[] = [];
     diffObjects(
-        before as Record<string, unknown>,
-        after as Record<string, unknown>,
+        withoutIgnoredRootKeys(before as Record<string, unknown>),
+        withoutIgnoredRootKeys(after as Record<string, unknown>),
         '',
         changes,
     );
     return changes;
+}
+
+function withoutIgnoredRootKeys(
+    snapshot: Record<string, unknown>,
+): Record<string, unknown> {
+    return Object.fromEntries(
+        Object.entries(snapshot).filter(([key]) => !IGNORED_ROOT_KEYS.has(key)),
+    );
 }
 
 function diffObjects(

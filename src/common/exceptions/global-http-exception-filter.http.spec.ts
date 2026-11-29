@@ -19,6 +19,10 @@ import {
     ValidationErrorResponse,
 } from '../validation/validation-error';
 import { ErrorResponseDto } from './error-response.dto';
+import {
+    VERSION_CONFLICT_MESSAGE,
+    VersionConflictException,
+} from './version-conflict.exception';
 import { createHttpTestApp, RecordingLogger } from '../../test/http-test-app';
 import { TestRequestContextService } from '../../test/mocks/test-request-context.service';
 
@@ -331,6 +335,27 @@ describe('database and server error mapping (HTTP)', () => {
         expectNoInternals(res.body);
         expect(logger.logs).toHaveLength(1);
         expect(logger.logs[0].level).toBe('error');
+    });
+
+    it('maps a version conflict to 409 VERSION_CONFLICT without logging, like other 4xx', async () => {
+        jest.spyOn(categoryService, 'update').mockRejectedValueOnce(
+            new VersionConflictException(),
+        );
+
+        const res = await request(app.getHttpServer())
+            .put(`/menu-item-categories/${existingCategory.id}`)
+            .send({ name: `${P}-conflict` })
+            .expect(409);
+
+        expect(res.body).toEqual<Record<string, unknown>>({
+            statusCode: 409,
+            timestamp: expect.any(String),
+            path: `/menu-item-categories/${existingCategory.id}`,
+            requestId: res.headers['x-request-id'],
+            message: VERSION_CONFLICT_MESSAGE,
+            code: 'VERSION_CONFLICT',
+        });
+        expect(logger.logs).toHaveLength(0);
     });
 
     it('returns 404 without logging when updating a missing id', async () => {

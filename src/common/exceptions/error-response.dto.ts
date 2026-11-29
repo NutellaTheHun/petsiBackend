@@ -23,6 +23,8 @@ export const ERROR_RESPONSE_CODES = [
     'INVALID_REQUEST',
     'ALREADY_EXISTS',
     'REFERENCE_CONFLICT',
+    // optimistic versioning (src/common/exceptions/version-conflict.exception.ts)
+    'VERSION_CONFLICT',
     'INTERNAL_ERROR',
     // Square integration (src/modules/square/client/square-error-boundary.ts)
     'SQUARE_NOT_CONNECTED',
