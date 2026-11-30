@@ -12,7 +12,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { Template } from '../entities/template.entity';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
@@ -56,9 +56,10 @@ describe('template controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: templates[0].name,
+            templateMenuItems: [],
         });
         try {
             await controller.create(dto);
@@ -78,9 +79,10 @@ describe('template controller', () => {
     });
 
     it('remove deletes a template then findOne fails', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-to-remove`,
+            templateMenuItems: [],
         });
         const created = await controller.create(dto);
         await controller.remove(created.id);

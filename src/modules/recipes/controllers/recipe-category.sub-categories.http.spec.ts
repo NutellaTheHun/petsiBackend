@@ -104,7 +104,9 @@ describe('recipe category sub-categories (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/recipe-categories/${category.id}`)
             .send({
+                businessId: category.businessId,
                 name: category.name,
+                version: category.version,
                 subCategories: [
                     { ...echo(first), name: `${P}-shape-a-renamed` },
                     { name: `${P}-shape-c` },
@@ -140,7 +142,9 @@ describe('recipe category sub-categories (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/recipe-categories/${category.id}`)
             .send({
+                businessId: category.businessId,
                 name: category.name,
+                version: category.version,
                 subCategories: [
                     echo(current[0]),
                     { ...echo(current[1]), name: category.name },
@@ -229,7 +233,9 @@ describe('recipe category sub-categories (HTTP)', () => {
         const put = await request(server)
             .put(`/recipe-categories/${category.id}`)
             .send({
+                businessId: category.businessId,
                 name: category.name,
+                version: category.version,
                 subCategories: [{ ...echo(sub), name: `${P}-uncached-new` }],
             });
         expect(put.status).toBe(200);
@@ -243,7 +249,12 @@ describe('recipe category sub-categories (HTTP)', () => {
 
         await request(server)
             .put(`/recipe-categories/${category.id}`)
-            .send({ name: category.name, subCategories: [] });
+            .send({
+                businessId: category.businessId,
+                name: category.name,
+                subCategories: [],
+                version: (put.body as RecipeCategory).version,
+            });
         const gone = await request(server).get(
             `/recipe-sub-categories/${sub.id}`,
         );

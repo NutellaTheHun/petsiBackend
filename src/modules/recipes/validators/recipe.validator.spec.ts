@@ -16,13 +16,12 @@ import { InventoryItemCategory } from '../../inventory-items/entities/inventory-
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { RecipeIngredientRowDto } from '../dto/recipe-ingredient/recipe-ingredient-row.dto';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe } from '../entities/recipe.entity';
-import { recipeToUpdateDto } from '../utils/entity-transformers/recipe.dto.transformer';
+import { recipeToDto } from '../utils/entity-transformers/recipe.dto.transformer';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
 import { getRecipeTestingModule } from '../utils/recipes-testing.module';
 import { RecipeValidator } from './recipe.valdiator';
@@ -146,7 +145,7 @@ describe('recipe validator', () => {
             relations: ['subCategories'],
         });
 
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe`,
             batchResultQuantity: 5,
@@ -176,7 +175,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: recipes[0].name,
             batchResultQuantity: 5,
@@ -197,7 +196,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: requires category if assigning sub-category', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-2`,
             batchResultQuantity: 5,
@@ -221,7 +220,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: invalid category / subcategory combination', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-3`,
             ingredients: [],
@@ -246,7 +245,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: batchResultUnit and batchResultQuantity must both be populated', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-4`,
             ingredients: [],
@@ -269,7 +268,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: servingSizeQuantity and servingSizeUnit must both be populated', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-5`,
             ingredients: [],
@@ -292,7 +291,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: serving size quantity cannot be 0', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-6`,
             ingredients: [],
@@ -315,7 +314,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: batch result quantity cannot be 0', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-7`,
             ingredients: [],
@@ -338,7 +337,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: sales price cannot be 0', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-8`,
             ingredients: [],
@@ -362,7 +361,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: duplicate ingredients', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-9`,
             batchResultQuantity: 5,
@@ -399,7 +398,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: nested ingredients validator errors: missing reference for ingredient', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-10`,
             batchResultQuantity: 5,
@@ -428,7 +427,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: nested ingredients validator errors: cannot provide both an inventory item and a recipe as an ingredient', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-11`,
             batchResultQuantity: 5,
@@ -458,7 +457,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: recipeIngredient isIngredient is false', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-12`,
             batchResultQuantity: 5,
@@ -487,7 +486,7 @@ describe('recipe validator', () => {
     });
 
     it('fail validate create: nested ingredients validator errors: quantity cannot be 0', async () => {
-        const dto: CreateRecipeDto = plainToInstance(CreateRecipeDto, {
+        const dto: RecipeDto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: `${P}-new-recipe-13`,
             batchResultQuantity: 5,
@@ -529,7 +528,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             name: `${P}-updated-recipe-name`,
             batchResultQuantity: 10,
             batchResultUnit: 'g',
@@ -548,7 +547,11 @@ describe('recipe validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expect(errors).toBeNull();
     });
 
@@ -562,11 +565,15 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             name: recipes[1].name,
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -585,12 +592,16 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             categoryId: null,
             subCategoryId: subCategories[0].id,
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -611,12 +622,16 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             categoryId: categories[0].id,
             subCategoryId: subCategories[2].id,
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -637,11 +652,15 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             batchResultQuantity: 0,
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -662,11 +681,15 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             salesPrice: -1,
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -687,7 +710,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             ingredients: [
                 plainToInstance(RecipeIngredientRowDto, {
                     ingredientInventoryItemId: invItems[2].id,
@@ -702,7 +725,11 @@ describe('recipe validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -726,7 +753,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             ingredients: [
                 plainToInstance(RecipeIngredientRowDto, {
                     quantity: 3,
@@ -735,7 +762,11 @@ describe('recipe validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -757,7 +788,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             ingredients: [
                 plainToInstance(RecipeIngredientRowDto, {
                     ingredientInventoryItemId: invItems[0].id,
@@ -768,7 +799,11 @@ describe('recipe validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -790,7 +825,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             ingredients: [
                 plainToInstance(RecipeIngredientRowDto, {
                     ingredientInventoryItemId: invItems[1].id,
@@ -800,7 +835,11 @@ describe('recipe validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -821,7 +860,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             ingredients: [
                 plainToInstance(RecipeIngredientRowDto, {
                     ingredientRecipeId: recipes[2].id,
@@ -831,7 +870,11 @@ describe('recipe validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -852,7 +895,7 @@ describe('recipe validator', () => {
             ],
         });
 
-        const dto = recipeToUpdateDto(recipeToUpdate, {
+        const dto = recipeToDto(recipeToUpdate, {
             ingredients: [
                 plainToInstance(RecipeIngredientRowDto, {
                     ingredientRecipeId: recipeToUpdate.id,
@@ -863,7 +906,11 @@ describe('recipe validator', () => {
             isIngredient: true,
         });
 
-        const errors = await validator.validateDto(dto, recipeToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            recipeToUpdate.id,
+            recipeToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -897,9 +944,9 @@ describe('recipe validator', () => {
 
         it('successfully validate update: echoed, changed and new rows', async () => {
             const recipeToUpdate = await loadRecipe(recipes[0].id);
-            const echoed = recipeToUpdateDto(recipeToUpdate).ingredients ?? [];
+            const echoed = recipeToDto(recipeToUpdate).ingredients ?? [];
             expect(echoed.length).toBeGreaterThan(1);
-            const dto = recipeToUpdateDto(recipeToUpdate, {
+            const dto = recipeToDto(recipeToUpdate, {
                 ingredients: [
                     { ...echoed[0], quantity: 9 },
                     ...echoed.slice(1),
@@ -907,12 +954,16 @@ describe('recipe validator', () => {
                 ],
             });
             expect(
-                await validator.validateDto(dto, recipeToUpdate.id),
+                await validator.validateDto(
+                    dto,
+                    recipeToUpdate.id,
+                    recipeToUpdate,
+                ),
             ).toBeNull();
         });
 
         it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
-            const dto = plainToInstance(CreateRecipeDto, {
+            const dto = plainToInstance(RecipeDto, {
                 businessId: business.id,
                 name: `${P}-row-id-on-create`,
                 isIngredient: false,
@@ -937,16 +988,20 @@ describe('recipe validator', () => {
 
         it("fail validate update: another recipe's ingredient id is INVALID_REFERENCE at its index", async () => {
             const recipeToUpdate = await loadRecipe(recipes[0].id);
-            const echoed = recipeToUpdateDto(recipeToUpdate).ingredients ?? [];
+            const echoed = recipeToDto(recipeToUpdate).ingredients ?? [];
             // ingredients[2] belongs to recipe C
             const foreign = newRow({
                 id: ingredients[2].id,
                 ingredientInventoryItemId: invItems[5].id,
             });
-            const dto = recipeToUpdateDto(recipeToUpdate, {
+            const dto = recipeToDto(recipeToUpdate, {
                 ingredients: [...echoed, foreign],
             });
-            const errors = await validator.validateDto(dto, recipeToUpdate.id);
+            const errors = await validator.validateDto(
+                dto,
+                recipeToUpdate.id,
+                recipeToUpdate,
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -960,15 +1015,19 @@ describe('recipe validator', () => {
         it('fail validate update: value errors on existing and new rows at their indexes', async () => {
             const recipeToUpdate = await loadRecipe(recipes[0].id);
             const [first, second] =
-                recipeToUpdateDto(recipeToUpdate).ingredients ?? [];
-            const dto = recipeToUpdateDto(recipeToUpdate, {
+                recipeToDto(recipeToUpdate).ingredients ?? [];
+            const dto = recipeToDto(recipeToUpdate, {
                 ingredients: [
                     first,
                     { ...second, quantity: 0 },
                     newRow({ ingredientRecipeId: recipes[2].id }),
                 ],
             });
-            const errors = await validator.validateDto(dto, recipeToUpdate.id);
+            const errors = await validator.validateDto(
+                dto,
+                recipeToUpdate.id,
+                recipeToUpdate,
+            );
             expectValidationErrorSize(errors, 2);
             expectValidationErrorPayload(
                 errors,
@@ -989,12 +1048,12 @@ describe('recipe validator', () => {
 
         it('fail validate update: duplicates among echoed and new rows report their indexes', async () => {
             const recipeToUpdate = await loadRecipe(recipes[0].id);
-            const echoed = recipeToUpdateDto(recipeToUpdate).ingredients ?? [];
+            const echoed = recipeToDto(recipeToUpdate).ingredients ?? [];
             const itemRow = echoed.findIndex(
                 (r) => r.ingredientInventoryItemId != null,
             );
             expect(itemRow).toBeGreaterThanOrEqual(0);
-            const dto = recipeToUpdateDto(recipeToUpdate, {
+            const dto = recipeToDto(recipeToUpdate, {
                 ingredients: [
                     ...echoed,
                     newRow({
@@ -1003,7 +1062,11 @@ describe('recipe validator', () => {
                     }),
                 ],
             });
-            const errors = await validator.validateDto(dto, recipeToUpdate.id);
+            const errors = await validator.validateDto(
+                dto,
+                recipeToUpdate.id,
+                recipeToUpdate,
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -1021,8 +1084,9 @@ describe('recipe validator', () => {
             const recipeToUpdate = await loadRecipe(recipes[0].id);
             expect(
                 await validator.validateDto(
-                    recipeToUpdateDto(recipeToUpdate, { ingredients: [] }),
+                    recipeToDto(recipeToUpdate, { ingredients: [] }),
                     recipeToUpdate.id,
+                    recipeToUpdate,
                 ),
             ).toBeNull();
         });
@@ -1030,7 +1094,7 @@ describe('recipe validator', () => {
 
     describe('business partitioning', () => {
         const createDto = (overrides: Record<string, unknown>) =>
-            plainToInstance(CreateRecipeDto, {
+            plainToInstance(RecipeDto, {
                 businessId: business.id,
                 name: `${P}-partition-recipe`,
                 isIngredient: false,
@@ -1060,11 +1124,33 @@ describe('recipe validator', () => {
             );
         });
 
-        it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-            const dto = plainToInstance(UpdateRecipeDto, {
-                businessId: otherBusiness.id,
+        const loadStored = (id: number) =>
+            recipeRepo.findOneOrFail({
+                where: { id },
+                relations: [
+                    'producedMenuItem',
+                    'category',
+                    'subCategory',
+                    'ingredients',
+                    'ingredients.ingredientInventoryItem',
+                    'ingredients.ingredientRecipe',
+                ],
             });
-            const errors = await validator.validateDto(dto, recipes[0].id);
+
+        it('successfully validate update: an echo passes', async () => {
+            const stored = await loadStored(recipes[0].id);
+            const errors = await validator.validateDto(
+                recipeToDto(stored),
+                stored.id,
+                stored,
+            );
+            expect(errors).toBeNull();
+        });
+
+        it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
+            const stored = await loadStored(recipes[0].id);
+            const dto = recipeToDto(stored, { businessId: otherBusiness.id });
+            const errors = await validator.validateDto(dto, stored.id, stored);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,

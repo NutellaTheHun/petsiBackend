@@ -14,10 +14,10 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template } from '../entities/template.entity';
+import { templateToDto } from '../utils/entity-transformers/template.dto.transformer';
 import { templateMenuItemToRowDto } from '../utils/entity-transformers/template-menu-item.dto.transformer';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
@@ -49,6 +49,8 @@ describe('template validator', () => {
     let otherBusiness: Business;
     let other: Awaited<ReturnType<MenuItemTestingUtil['seedItems']>>;
     let otherTemplate: Template;
+    /** Template A as `ServiceBase.update` loads it (with its items). */
+    let storedA: Template;
 
     beforeAll(async () => {
         const module: TestingModule = await getTemplateTestingModule();
@@ -82,6 +84,10 @@ describe('template validator', () => {
             name: `${P}-other-template`,
             businessId: otherBusiness.id,
         } as Template);
+        storedA = await templateRepo.findOneOrFail({
+            where: { id: templates[0].id },
+            relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
+        });
     });
 
     afterAll(async () => {
@@ -106,6 +112,10 @@ describe('template validator', () => {
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
+    /** Template A's full DTO, with `merge` applied. */
+    const updateOfA = (merge: Partial<TemplateDto> = {}) =>
+        templateToDto(storedA, merge);
+
     const row = (fields: {
         id?: number;
         displayName: string;
@@ -122,7 +132,7 @@ describe('template validator', () => {
 
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-new-template`,
             templateMenuItems: [
@@ -144,7 +154,7 @@ describe('template validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: templates[0].name,
             templateMenuItems: [],
@@ -161,7 +171,7 @@ describe('template validator', () => {
 
     it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
         const stolen = templateMenuItems[0];
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-create-with-id`,
             templateMenuItems: [
@@ -191,7 +201,7 @@ describe('template validator', () => {
     });
 
     it('fail validate create: duplicate menu items are DUPLICATE_ITEMS with indexes', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-dup-item`,
             templateMenuItems: [
@@ -228,7 +238,7 @@ describe('template validator', () => {
     });
 
     it('fail validate create: duplicate table positions are DUPLICATE_ITEMS with indexes', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-dup-pos`,
             templateMenuItems: [
@@ -260,7 +270,7 @@ describe('template validator', () => {
     });
 
     it('fail validate create: duplicate display names are DUPLICATE_ITEMS with indexes', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-dup-display`,
             templateMenuItems: [
@@ -292,7 +302,7 @@ describe('template validator', () => {
     });
 
     it('fail validate create: a non-positive table position is OUT_OF_RANGE at its index', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             businessId: business.id,
             name: `${P}-new-template-bad-pos`,
             templateMenuItems: [
@@ -322,7 +332,7 @@ describe('template validator', () => {
 
     // Update Validation Tests
     it('successfully validate update: echoed rows plus a new row', async () => {
-        const dto = plainToInstance(UpdateTemplateDto, {
+        const dto = updateOfA({
             name: `${P}-updated-template`,
             templateMenuItems: [
                 ...echoA(),
@@ -334,13 +344,13 @@ describe('template validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, templates[0].id);
+        const errors = await validator.validateDto(dto, storedA.id, storedA);
         expect(errors).toBeNull();
     });
 
     it('successfully validate update: rows may swap display names and positions within the template', async () => {
         const [a, b, c] = itemsOfA();
-        const dto = plainToInstance(UpdateTemplateDto, {
+        const dto = updateOfA({
             templateMenuItems: [
                 templateMenuItemToRowDto(a, {
                     displayName: b.displayName,
@@ -359,17 +369,17 @@ describe('template validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, templates[0].id);
+        const errors = await validator.validateDto(dto, storedA.id, storedA);
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const dto = plainToInstance(UpdateTemplateDto, {
+        const dto = updateOfA({
             name: templates[1].name,
             templateMenuItems: [],
         });
 
-        const errors = await validator.validateDto(dto, templates[0].id);
+        const errors = await validator.validateDto(dto, storedA.id, storedA);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -382,7 +392,7 @@ describe('template validator', () => {
         const [foreign] = templateMenuItems.filter(
             (t) => t.parentTemplate.id === templates[1].id,
         );
-        const dto = plainToInstance(UpdateTemplateDto, {
+        const dto = updateOfA({
             templateMenuItems: [
                 ...echoA(),
                 templateMenuItemToRowDto(foreign, {
@@ -393,7 +403,7 @@ describe('template validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, templates[0].id);
+        const errors = await validator.validateDto(dto, storedA.id, storedA);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -405,7 +415,7 @@ describe('template validator', () => {
     });
 
     it('fail validate update: a row id that does not exist is INVALID_REFERENCE at its index', async () => {
-        const dto = plainToInstance(UpdateTemplateDto, {
+        const dto = updateOfA({
             templateMenuItems: [
                 row({
                     id: 9_999_999,
@@ -416,7 +426,7 @@ describe('template validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, templates[0].id);
+        const errors = await validator.validateDto(dto, storedA.id, storedA);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -429,14 +439,14 @@ describe('template validator', () => {
 
     it('fail validate update: a field error on an existing row is reported at its index', async () => {
         const [a, b] = itemsOfA();
-        const dto = plainToInstance(UpdateTemplateDto, {
+        const dto = updateOfA({
             templateMenuItems: [
                 templateMenuItemToRowDto(a),
                 templateMenuItemToRowDto(b, { tablePosIndex: 0 }),
             ],
         });
 
-        const errors = await validator.validateDto(dto, templates[0].id);
+        const errors = await validator.validateDto(dto, storedA.id, storedA);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -449,7 +459,7 @@ describe('template validator', () => {
 
     describe('business partitioning', () => {
         it('successfully validate create: same name in another business', async () => {
-            const dto = plainToInstance(CreateTemplateDto, {
+            const dto = plainToInstance(TemplateDto, {
                 businessId: otherBusiness.id,
                 name: templates[0].name,
                 templateMenuItems: [],
@@ -459,7 +469,7 @@ describe('template validator', () => {
         });
 
         it('fail validate create: businessId missing', async () => {
-            const dto = plainToInstance(CreateTemplateDto, {
+            const dto = plainToInstance(TemplateDto, {
                 name: `${P}-no-business`,
                 templateMenuItems: [],
             });
@@ -474,11 +484,24 @@ describe('template validator', () => {
             );
         });
 
+        it('successfully validate update: an echoed businessId passes', async () => {
+            const errors = await validator.validateDto(
+                updateOfA(),
+                storedA.id,
+                storedA,
+            );
+            expect(errors).toBeNull();
+        });
+
         it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-            const dto = plainToInstance(UpdateTemplateDto, {
+            const dto = updateOfA({
                 businessId: otherBusiness.id,
             });
-            const errors = await validator.validateDto(dto, templates[0].id);
+            const errors = await validator.validateDto(
+                dto,
+                storedA.id,
+                storedA,
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -490,7 +513,7 @@ describe('template validator', () => {
         });
 
         it('fail validate create: template item menu item from another business', async () => {
-            const dto = plainToInstance(CreateTemplateDto, {
+            const dto = plainToInstance(TemplateDto, {
                 businessId: business.id,
                 name: `${P}-foreign-item-template`,
                 templateMenuItems: [
@@ -513,7 +536,7 @@ describe('template validator', () => {
         });
 
         it('fail validate update: template item menu item from another business', async () => {
-            const dto = plainToInstance(UpdateTemplateDto, {
+            const dto = updateOfA({
                 templateMenuItems: [
                     ...echoA(),
                     row({
@@ -523,7 +546,11 @@ describe('template validator', () => {
                     }),
                 ],
             });
-            const errors = await validator.validateDto(dto, templates[0].id);
+            const errors = await validator.validateDto(
+                dto,
+                storedA.id,
+                storedA,
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -535,7 +562,7 @@ describe('template validator', () => {
         });
 
         it('successfully validate create: template item display name reused in another business', async () => {
-            const dto = plainToInstance(CreateTemplateDto, {
+            const dto = plainToInstance(TemplateDto, {
                 businessId: otherBusiness.id,
                 name: `${P}-other-display-template`,
                 templateMenuItems: [
@@ -551,7 +578,7 @@ describe('template validator', () => {
         });
 
         it('fail validate create: template item display name reused in the same business', async () => {
-            const dto = plainToInstance(CreateTemplateDto, {
+            const dto = plainToInstance(TemplateDto, {
                 businessId: business.id,
                 name: `${P}-same-display-template`,
                 templateMenuItems: [

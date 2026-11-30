@@ -14,10 +14,10 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
-import { CreateLabelDto } from '../dto/label/create-label.dto';
-import { UpdateLabelDto } from '../dto/label/update-label.dto';
+import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label } from '../entities/label.entity';
+import { labelToDto } from '../utils/entity-transformers/label.dto.transformer';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
 import { LabelTestingUtil } from '../utils/label-testing.util';
 import { LabelValidator } from './label.validator';
@@ -119,10 +119,18 @@ describe('label validator', () => {
         await testCtx.executeCleanupFunctions();
     });
 
+    /** The stored label as `ServiceBase.update` loads it. */
+    async function loadLabel(id: number): Promise<Label> {
+        return labelRepo.findOneOrFail({
+            where: { id },
+            relations: ['menuItem', 'labelType'],
+        });
+    }
+
     // Create Validation Tests
     it('successfully validate create with no validation errors', async () => {
         // labels[0] pairs singleItems[0] with labelTypes[0]; labelTypes[1] is unused for singleItems[0]
-        const dto: CreateLabelDto = plainToInstance(CreateLabelDto, {
+        const dto: LabelDto = plainToInstance(LabelDto, {
             imageUrl: `${P}-new-label.png`,
             menuItemId: singleItems[0].id,
             labelTypeId: labelTypes[1].id,
@@ -133,7 +141,7 @@ describe('label validator', () => {
     });
 
     it('fail validate create: labelType does not exist', async () => {
-        const dto: CreateLabelDto = plainToInstance(CreateLabelDto, {
+        const dto: LabelDto = plainToInstance(LabelDto, {
             imageUrl: `${P}-missing-type-label.png`,
             menuItemId: singleItems[0].id,
             labelTypeId: 9_999_999,
@@ -153,7 +161,7 @@ describe('label validator', () => {
     it('fail validate create: labelType and menuItem already exists for this item.', async () => {
         const existingLabel = labels[0];
 
-        const dto: CreateLabelDto = plainToInstance(CreateLabelDto, {
+        const dto: LabelDto = plainToInstance(LabelDto, {
             imageUrl: `${P}-colliding-label.png`,
             menuItemId: existingLabel.menuItem.id,
             labelTypeId: existingLabel.labelType.id,
@@ -172,30 +180,29 @@ describe('label validator', () => {
 
     // Update Validation Tests
     it('successfully validate update with no validation errors', async () => {
-        const labelToUpdate = labels[0];
+        const stored = await loadLabel(labels[0].id);
 
         // singleItems[1] with labelTypes[2] is unused
-        const dto: UpdateLabelDto = plainToInstance(UpdateLabelDto, {
+        const dto = labelToDto(stored, {
             imageUrl: `${P}-updated-label.png`,
             menuItemId: singleItems[1].id,
             labelTypeId: labelTypes[2].id,
         });
 
-        const errors = await validator.validateDto(dto, labelToUpdate.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expect(errors).toBeNull();
     });
 
     it('fail validate update: labelType and menuItem already exists for this item.', async () => {
-        const labelToUpdate = labels[0];
+        const stored = await loadLabel(labels[0].id);
         const existingLabel = labels[1];
 
-        const dto: UpdateLabelDto = plainToInstance(UpdateLabelDto, {
+        const dto = labelToDto(stored, {
             menuItemId: existingLabel.menuItem.id,
             labelTypeId: existingLabel.labelType.id,
-            imageUrl: labelToUpdate.imageUrl,
         });
 
-        const errors = await validator.validateDto(dto, labelToUpdate.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -208,7 +215,7 @@ describe('label validator', () => {
 
     describe('same-business edges', () => {
         it('fail validate create: labelType from another business', async () => {
-            const dto = plainToInstance(CreateLabelDto, {
+            const dto = plainToInstance(LabelDto, {
                 imageUrl: `${P}-cross-type.png`,
                 menuItemId: singleItems[0].id,
                 labelTypeId: otherLabelType.id,
@@ -226,7 +233,7 @@ describe('label validator', () => {
         });
 
         it('fail validate create: menuItem from another business than the labelType', async () => {
-            const dto = plainToInstance(CreateLabelDto, {
+            const dto = plainToInstance(LabelDto, {
                 imageUrl: `${P}-cross-item.png`,
                 menuItemId: other.singleItems[0].id,
                 labelTypeId: labelTypes[0].id,
@@ -244,11 +251,10 @@ describe('label validator', () => {
         });
 
         it('fail validate update: labelType alone moved to another business', async () => {
-            const dto = plainToInstance(UpdateLabelDto, {
-                labelTypeId: otherLabelType.id,
-            });
+            const stored = await loadLabel(labels[0].id);
+            const dto = labelToDto(stored, { labelTypeId: otherLabelType.id });
 
-            const errors = await validator.validateDto(dto, labels[0].id);
+            const errors = await validator.validateDto(dto, stored.id, stored);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -260,11 +266,12 @@ describe('label validator', () => {
         });
 
         it('fail validate update: menuItem alone moved to another business', async () => {
-            const dto = plainToInstance(UpdateLabelDto, {
+            const stored = await loadLabel(labels[0].id);
+            const dto = labelToDto(stored, {
                 menuItemId: other.singleItems[0].id,
             });
 
-            const errors = await validator.validateDto(dto, labels[0].id);
+            const errors = await validator.validateDto(dto, stored.id, stored);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -278,11 +285,20 @@ describe('label validator', () => {
         it('validate update: menuItem alone moved within the business', async () => {
             // labels[0] pairs singleItems[0] with labelTypes[0]; singleItems[1]
             // is not paired with labelTypes[0] by seedLabels.
-            const dto = plainToInstance(UpdateLabelDto, {
-                menuItemId: singleItems[1].id,
-            });
+            const stored = await loadLabel(labels[0].id);
+            const dto = labelToDto(stored, { menuItemId: singleItems[1].id });
 
-            const errors = await validator.validateDto(dto, labels[0].id);
+            const errors = await validator.validateDto(dto, stored.id, stored);
+            expect(errors).toBeNull();
+        });
+
+        it('validate update: an echo passes', async () => {
+            const stored = await loadLabel(labels[0].id);
+            const errors = await validator.validateDto(
+                labelToDto(stored),
+                stored.id,
+                stored,
+            );
             expect(errors).toBeNull();
         });
     });

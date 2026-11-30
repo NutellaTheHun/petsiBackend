@@ -3,8 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType, LabelTypeEntity } from '../entities/label-type.entity';
 import { LabelTypeValidator } from '../validators/label-type.validator';
 
@@ -20,7 +19,7 @@ export class LabelTypeService extends ServiceBase<LabelTypeEntity> {
     }
 
     protected async createEntity(
-        dto: CreateLabelTypeDto,
+        dto: LabelTypeDto,
         manager: EntityManager,
     ): Promise<LabelType> {
         const result = manager.create(LabelType, {
@@ -31,21 +30,21 @@ export class LabelTypeService extends ServiceBase<LabelTypeEntity> {
         });
         return await manager.save(result);
     }
-    protected async updateEntity(
-        dto: UpdateLabelTypeDto,
-        manager: EntityManager,
+
+    /**
+     * Applies the full DTO. `businessId` never changes (the validator
+     * rejects a different value), `version` is the base's, and the base
+     * saves the entity afterwards.
+     */
+    protected updateEntity(
+        dto: LabelTypeDto,
+        _manager: EntityManager,
         entity: LabelType,
     ): Promise<void> {
-        if (dto.length !== undefined) {
-            entity.length = dto.length;
-        }
-        if (dto.width !== undefined) {
-            entity.width = dto.width;
-        }
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        entity.length = dto.length;
+        entity.width = dto.width;
+        return Promise.resolve();
     }
 
     protected applySortBy(

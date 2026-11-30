@@ -37,4 +37,4 @@ export class RecipeSubCategoryRowDto {
 }
 
 export const RECIPE_SUB_CATEGORIES_DESCRIPTION =
-    "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). Existing sub-categories missing from the array are deleted (their recipes stay, with no sub-category), `[]` deletes all of them, and omitting `subCategories` (update) leaves them unchanged.";
+    "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). The array is required. Existing sub-categories missing from it are deleted (their recipes stay, with no sub-category), and `[]` deletes all of them.";

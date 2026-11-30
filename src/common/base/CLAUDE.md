@@ -75,6 +75,7 @@ Opt-in per root entity (one with a PUT route). No entity has opted in until it m
 - **DTOs:** nullable fields of a full DTO use `@RequiredNullable()` (`src/common/decorators/RequiredNullable.ts`) instead of `@IsOptional()`.
 - **Pilot:** `InventoryItem` (`src/modules/inventory-items`) is the reference migration: one DTO, `inventoryItemToDto`, a context-shape validator, required `sizes`, and the count bump through `incrementVersion`.
 - **Named lookups** (the six named under Enforced Patterns → "Business-partitioned root entities") are versioned through `NamedLookupService`; their DTO is `{ businessId, name, version? }`.
+- **Catalog parents:** `Recipe`, `RecipeCategory`, `Template`, `Label` and `LabelType` are versioned and use context-shape validators. A `*ForTest` wrapper around `updateEntity` no longer saves (the base does), so lifecycle specs update through `service.update` with the entity's `*ToDto`.
 
 ## Enforced Patterns
 

@@ -9,18 +9,18 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
 import { recipeSubCategoryExample } from '../../../common/swagger/examples/recipes/recipe-sub-category.example';
 import { recipeExample } from '../../../common/swagger/examples/recipes/recipe.example';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
-import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategory } from './recipe-sub-category.entity';
 import { Recipe } from './recipe.entity';
 
 export type RecipeCategoryEntity = EntityBase<
     RecipeCategory,
-    CreateRecipeCategoryDto,
-    UpdateRecipeCategoryDto
+    RecipeCategoryDto,
+    RecipeCategoryDto
 >;
 
 /**
@@ -85,4 +85,8 @@ export class RecipeCategory {
     })
     @OneToMany(() => Recipe, (recipe) => recipe.category)
     recipes: Recipe[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

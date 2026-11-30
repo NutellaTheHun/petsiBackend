@@ -12,7 +12,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
@@ -66,9 +66,10 @@ describe('recipe category controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             name: categories[0].name,
             businessId: business.id,
+            subCategories: [],
         });
         try {
             await controller.create(dto);
@@ -89,9 +90,10 @@ describe('recipe category controller', () => {
 
     it('remove deletes a category then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateRecipeCategoryDto, {
+            plainToInstance(RecipeCategoryDto, {
                 name: `${P}-to-remove`,
                 businessId: business.id,
+                subCategories: [],
             }),
         );
         await controller.remove(created.id);

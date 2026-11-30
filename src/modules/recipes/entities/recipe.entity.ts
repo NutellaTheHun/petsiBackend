@@ -12,6 +12,7 @@ import {
 } from 'typeorm';
 
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/recipe-category.example';
 import { recipeIngredientExample } from '../../../common/swagger/examples/recipes/recipe-ingredient.example';
@@ -19,13 +20,12 @@ import { recipeSubCategoryExample } from '../../../common/swagger/examples/recip
 import { AppUnit } from '../../../common/units';
 import { Business } from '../../businesses/entities/business.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from './recipe-category.entity';
 import { RecipeIngredient } from './recipe-ingredient.entity';
 import { RecipeSubCategory } from './recipe-sub-category.entity';
 
-export type RecipeEntity = EntityBase<Recipe, CreateRecipeDto, UpdateRecipeDto>;
+export type RecipeEntity = EntityBase<Recipe, RecipeDto, RecipeDto>;
 
 /**
  * The list of {@link RecipeIngredient} and details of yield, cost, and sales price.
@@ -232,4 +232,8 @@ export class Recipe {
         },
     )
     ingredients: RecipeIngredient[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

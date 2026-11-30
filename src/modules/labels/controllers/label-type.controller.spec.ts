@@ -12,7 +12,7 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
 import { LabelTestingUtil } from '../utils/label-testing.util';
@@ -55,7 +55,7 @@ describe('label type controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateLabelTypeDto, {
+        const dto = plainToInstance(LabelTypeDto, {
             businessId: business.id,
             name: labelTypes[0].name,
             length: 200,
@@ -79,7 +79,7 @@ describe('label type controller', () => {
     });
 
     it('remove deletes a type then findOne fails', async () => {
-        const dto = plainToInstance(CreateLabelTypeDto, {
+        const dto = plainToInstance(LabelTypeDto, {
             businessId: business.id,
             name: `${P}-to-remove`,
             length: 120,

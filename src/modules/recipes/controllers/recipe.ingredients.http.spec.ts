@@ -49,6 +49,18 @@ describe('recipe ingredients (HTTP)', () => {
     let seeded: Awaited<ReturnType<RecipeTestUtil['seedIngredients']>>;
     const createdRecipeIds: number[] = [];
 
+    /** The nullable recipe fields, all cleared: a full body must send them. */
+    const NULL_FIELDS = {
+        producedMenuItemId: null,
+        batchResultQuantity: null,
+        batchResultUnit: null,
+        servingSizeQuantity: null,
+        servingSizeUnit: null,
+        salesPrice: null,
+        categoryId: null,
+        subCategoryId: null,
+    };
+
     const itemRow = (item: InventoryItem, quantity: number) => ({
         ingredientInventoryItemId: item.id,
         quantity,
@@ -56,12 +68,15 @@ describe('recipe ingredients (HTTP)', () => {
     });
 
     async function postRecipe(name: string, ingredients: object[]) {
-        const res = await request(app.getHttpServer()).post('/recipes').send({
-            businessId: business.id,
-            name,
-            isIngredient: false,
-            ingredients,
-        });
+        const res = await request(app.getHttpServer())
+            .post('/recipes')
+            .send({
+                ...NULL_FIELDS,
+                businessId: business.id,
+                name,
+                isIngredient: false,
+                ingredients,
+            });
         if (res.status === 201) {
             createdRecipeIds.push((res.body as Recipe).id);
         }
@@ -147,6 +162,9 @@ describe('recipe ingredients (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/recipes/${recipe.id}`)
             .send({
+                ...NULL_FIELDS,
+                businessId: recipe.businessId,
+                version: recipe.version,
                 name: recipe.name,
                 isIngredient: false,
                 ingredients: [
@@ -190,6 +208,9 @@ describe('recipe ingredients (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/recipes/${recipe.id}`)
             .send({
+                ...NULL_FIELDS,
+                businessId: recipe.businessId,
+                version: recipe.version,
                 name: recipe.name,
                 isIngredient: recipe.isIngredient,
                 ingredients: [
@@ -274,6 +295,9 @@ describe('recipe ingredients (HTTP)', () => {
         const put = await request(server)
             .put(`/recipes/${recipe.id}`)
             .send({
+                ...NULL_FIELDS,
+                businessId: recipe.businessId,
+                version: recipe.version,
                 name: recipe.name,
                 isIngredient: false,
                 ingredients: [{ ...echo(ingredient), quantity: 7 }],
@@ -287,7 +311,14 @@ describe('recipe ingredients (HTTP)', () => {
 
         await request(server)
             .put(`/recipes/${recipe.id}`)
-            .send({ name: recipe.name, isIngredient: false, ingredients: [] });
+            .send({
+                ...NULL_FIELDS,
+                businessId: recipe.businessId,
+                version: (put.body as Recipe).version,
+                name: recipe.name,
+                isIngredient: false,
+                ingredients: [],
+            });
         const gone = await request(server).get(
             `/recipe-ingredients/${ingredient.id}`,
         );

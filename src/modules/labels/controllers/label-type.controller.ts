@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType, LabelTypeEntity } from '../entities/label-type.entity';
 import { LabelTypeService } from '../services/label-type.service';
 
@@ -65,8 +65,8 @@ export class LabelTypeController extends ControllerBase<LabelTypeEntity> {
         type: LabelType,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateLabelTypeDto })
-    async create(@Body() dto: CreateLabelTypeDto): Promise<LabelType> {
+    @ApiBody({ type: LabelTypeDto })
+    async create(@Body() dto: LabelTypeDto): Promise<LabelType> {
         return super.create(dto);
     }
 
@@ -78,10 +78,14 @@ export class LabelTypeController extends ControllerBase<LabelTypeEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Label Type to update not found.' })
-    @ApiBody({ type: UpdateLabelTypeDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: LabelTypeDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateLabelTypeDto,
+        @Body() dto: LabelTypeDto,
     ): Promise<LabelType> {
         return super.update(id, dto);
     }

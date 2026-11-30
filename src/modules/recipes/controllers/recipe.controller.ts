@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { Recipe, RecipeEntity } from '../entities/recipe.entity';
 import { RecipeService } from '../services/recipe.service';
 
@@ -65,8 +65,8 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
         type: Recipe,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateRecipeDto })
-    async create(@Body() dto: CreateRecipeDto): Promise<Recipe> {
+    @ApiBody({ type: RecipeDto })
+    async create(@Body() dto: RecipeDto): Promise<Recipe> {
         return super.create(dto);
     }
 
@@ -75,10 +75,14 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
     @ApiOkResponse({ description: 'Recipe successfully updated', type: Recipe })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Recipe to update not found.' })
-    @ApiBody({ type: UpdateRecipeDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: RecipeDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateRecipeDto,
+        @Body() dto: RecipeDto,
     ): Promise<Recipe> {
         return super.update(id, dto);
     }

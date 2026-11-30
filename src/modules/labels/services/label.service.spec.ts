@@ -9,27 +9,21 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateLabelDto } from '../dto/label/create-label.dto';
-import { UpdateLabelDto } from '../dto/label/update-label.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label } from '../entities/label.entity';
+import { labelToDto } from '../utils/entity-transformers/label.dto.transformer';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
 import { LabelTestingUtil } from '../utils/label-testing.util';
 import { LabelService } from './label.service';
 
 class TestableLabelService extends LabelService {
     async createEntityForTest(
-        dto: CreateLabelDto,
+        dto: LabelDto,
         manager: EntityManager,
     ): Promise<Label> {
         return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateLabelDto,
-        entity: Label,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
     }
 }
 
@@ -105,13 +99,21 @@ describe('Label Service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
+    async function loadLabel(id: number): Promise<Label> {
+        return labelRepo.findOneOrFail({
+            where: { id },
+            relations: ['menuItem', 'labelType'],
+        });
+    }
+
     describe('label lifecycle', () => {
         let label: Label;
 
         it('should create label', async () => {
-            const dto = plainToInstance(CreateLabelDto, {
+            const dto = plainToInstance(LabelDto, {
                 menuItemId: singleItems[0].id,
-                labelTypeId: labelTypes[0].id,
+                // singleItems[0] is paired with labelTypes[0] by seedLabels
+                labelTypeId: labelTypes[1].id,
                 imageUrl: `${P}-lifecycle-label.png`,
             });
 
@@ -121,22 +123,34 @@ describe('Label Service', () => {
             expect(label.id).toBeDefined();
             expect(label.imageUrl).toBe(dto.imageUrl);
             expect(label.menuItem.id).toBe(singleItems[0].id);
-            expect(label.labelType.id).toBe(labelTypes[0].id);
+            expect(label.labelType.id).toBe(labelTypes[1].id);
         });
 
-        it('should update label', async () => {
-            const dto = plainToInstance(UpdateLabelDto, {
-                imageUrl: `${P}-lifecycle-label-updated.png`,
-            });
+        it('starts at version 1, and an update returns the next version', async () => {
+            const stored = await loadLabel(label.id);
+            expect(stored.version).toBe(1);
 
-            await dataSource.transaction(async (manager) => {
-                await labelService.updateEntityForTest(dto, label, manager);
-            });
+            const updated = await labelService.update(
+                label.id,
+                labelToDto(stored, { imageUrl: `${P}-lifecycle-v2.png` }),
+            );
+            expect(updated.version).toBe(2);
+        });
 
-            const reloaded = await labelRepo.findOneOrFail({
-                where: { id: label.id },
-            });
-            expect(reloaded.imageUrl).toBe(dto.imageUrl);
+        it('a stale version is VERSION_CONFLICT and leaves the row untouched', async () => {
+            const stored = await loadLabel(label.id);
+            await expect(
+                labelService.update(
+                    label.id,
+                    labelToDto(stored, {
+                        imageUrl: `${P}-stale.png`,
+                        version: 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await loadLabel(label.id);
+            expect(after.imageUrl).toBe(`${P}-lifecycle-v2.png`);
+            expect(after.version).toBe(2);
         });
 
         it('should remove label', async () => {
@@ -202,7 +216,7 @@ describe('Label Service', () => {
                 where: { id: labels[2].id },
                 relations: ['menuItem', 'labelType'],
             });
-            const dto = plainToInstance(UpdateLabelDto, {
+            const dto = labelToDto(label, {
                 imageUrl: `${P}-label-renamed.png`,
             });
             await labelService.update(label.id, dto);

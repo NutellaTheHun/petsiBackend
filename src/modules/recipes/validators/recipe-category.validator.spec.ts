@@ -9,11 +9,11 @@ import {
 } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
-import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
+import { recipeCategoryToDto } from '../utils/entity-transformers/recipe-category.dto.transformer';
 import { recipeSubCategoryToRowDto } from '../utils/entity-transformers/recipe-sub-category.dto.transformer';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
 import { getRecipeTestingModule } from '../utils/recipes-testing.module';
@@ -33,6 +33,8 @@ describe('recipe category validator', () => {
     let otherBusiness: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
+    /** The seeded categories as `ServiceBase.update` loads them (with sub-categories). */
+    let stored: RecipeCategory[];
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule();
@@ -50,6 +52,14 @@ describe('recipe category validator', () => {
             P,
             business.id,
         ));
+        stored = await Promise.all(
+            categories.map((c) =>
+                categoryRepo.findOneOrFail({
+                    where: { id: c.id },
+                    relations: ['subCategories'],
+                }),
+            ),
+        );
     });
 
     afterAll(async () => {
@@ -57,6 +67,10 @@ describe('recipe category validator', () => {
         await categoryRepo.delete(categories.map((c) => c.id));
         await businessRepo.delete([business.id, otherBusiness.id]);
     });
+
+    /** The full DTO of seeded category `index`, with `merge` applied. */
+    const updateOf = (index: number, merge: Partial<RecipeCategoryDto> = {}) =>
+        recipeCategoryToDto(stored[index], merge);
 
     const row = (fields: { id?: number; name: string }) =>
         plainToInstance(RecipeSubCategoryRowDto, fields);
@@ -67,7 +81,7 @@ describe('recipe category validator', () => {
 
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             businessId: business.id,
             name: `${P}-new-category`,
             subCategories: [
@@ -81,7 +95,7 @@ describe('recipe category validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             businessId: business.id,
             name: categories[0].name,
         });
@@ -96,7 +110,7 @@ describe('recipe category validator', () => {
     });
 
     it('successfully validate create: same name in another business', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             name: categories[0].name,
             businessId: otherBusiness.id,
         });
@@ -105,7 +119,7 @@ describe('recipe category validator', () => {
     });
 
     it('fail validate create: businessId missing', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             name: `${P}-no-business`,
         });
         const errors = await validator.validateDto(dto, 'root');
@@ -120,7 +134,7 @@ describe('recipe category validator', () => {
     });
 
     it('fail validate create: business does not exist', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             name: `${P}-unknown-business`,
             businessId: 9_999_999,
         });
@@ -136,7 +150,7 @@ describe('recipe category validator', () => {
     });
 
     it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             businessId: business.id,
             name: `${P}-create-with-id`,
             subCategories: [
@@ -157,7 +171,7 @@ describe('recipe category validator', () => {
     });
 
     it('fail validate create: duplicate names are DUPLICATE_ITEMS with indexes', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             businessId: business.id,
             name: `${P}-new-category-2`,
             subCategories: [
@@ -182,7 +196,7 @@ describe('recipe category validator', () => {
     });
 
     it('fail validate create: a row named like the category is CONFLICTING_VALUES at its index', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             businessId: business.id,
             name: `${P}-same-name`,
             subCategories: [
@@ -203,7 +217,7 @@ describe('recipe category validator', () => {
     });
 
     it('successfully validate create: subCategory name may match other categories', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
+        const dto = plainToInstance(RecipeCategoryDto, {
             businessId: business.id,
             name: `${P}-new-category-3`,
             subCategories: [row({ name: subCategories[0].name })],
@@ -215,32 +229,44 @@ describe('recipe category validator', () => {
 
     // Update Validation Tests
     it('successfully validate update: echoed rows plus a new row', async () => {
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(0, {
             name: `${P}-updated-category`,
             subCategories: [...echoA(), row({ name: `${P}-updated-new-sub` })],
         });
 
-        const errors = await validator.validateDto(dto, categories[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[0].id,
+            stored[0],
+        );
         expect(errors).toBeNull();
     });
 
     it('successfully validate update: a new row may take the name of a sub-category it removes', async () => {
         const [, second] = echoA();
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(0, {
             subCategories: [second, row({ name: subCategories[0].name })],
         });
 
-        const errors = await validator.validateDto(dto, categories[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[0].id,
+            stored[0],
+        );
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(0, {
             name: categories[1].name,
             subCategories: [],
         });
 
-        const errors = await validator.validateDto(dto, categories[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[0].id,
+            stored[0],
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -249,11 +275,24 @@ describe('recipe category validator', () => {
         );
     });
 
+    it('successfully validate update: an echo passes', async () => {
+        const errors = await validator.validateDto(
+            updateOf(0),
+            stored[0].id,
+            stored[0],
+        );
+        expect(errors).toBeNull();
+    });
+
     it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(2, {
             businessId: otherBusiness.id,
         });
-        const errors = await validator.validateDto(dto, categories[2].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[2].id,
+            stored[2],
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -266,7 +305,7 @@ describe('recipe category validator', () => {
 
     it("fail validate update: another category's sub-category id is INVALID_REFERENCE at its index", async () => {
         const echoed = echoA();
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(0, {
             subCategories: [
                 ...echoed,
                 // sub3 belongs to category B
@@ -274,7 +313,11 @@ describe('recipe category validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, categories[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[0].id,
+            stored[0],
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -287,11 +330,15 @@ describe('recipe category validator', () => {
 
     it('fail validate update: duplicate names across existing and new rows report their indexes', async () => {
         const [first, second] = echoA();
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(0, {
             subCategories: [first, second, row({ name: first.name })],
         });
 
-        const errors = await validator.validateDto(dto, categories[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[0].id,
+            stored[0],
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -305,9 +352,9 @@ describe('recipe category validator', () => {
         );
     });
 
-    it("fail validate update: an existing row renamed to the category's stored name is CONFLICTING_VALUES at its index", async () => {
+    it("fail validate update: an existing row renamed to the category's name is CONFLICTING_VALUES at its index", async () => {
         const [first] = echoA();
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
+        const dto = updateOf(0, {
             subCategories: [
                 first,
                 recipeSubCategoryToRowDto(subCategories[1], {
@@ -316,7 +363,11 @@ describe('recipe category validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, categories[0].id);
+        const errors = await validator.validateDto(
+            dto,
+            stored[0].id,
+            stored[0],
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,

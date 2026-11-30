@@ -10,9 +10,9 @@ import {
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
+import { labelTypeToDto } from '../utils/entity-transformers/label-type.dto.transformer';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
 import { LabelTestingUtil } from '../utils/label-testing.util';
 import { LabelTypeValidator } from './label-type.validator';
@@ -58,7 +58,7 @@ describe('label type validator', () => {
 
     // Create Validation Tests
     it('successfully validate create with no validation errors', async () => {
-        const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+        const dto: LabelTypeDto = plainToInstance(LabelTypeDto, {
             businessId: business.id,
             name: `${P}-new-type`,
             length: 400,
@@ -70,7 +70,7 @@ describe('label type validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+        const dto: LabelTypeDto = plainToInstance(LabelTypeDto, {
             businessId: business.id,
             name: labelTypes[0].name,
             length: 400,
@@ -87,7 +87,7 @@ describe('label type validator', () => {
     });
 
     it('successfully validate create: same name in another business', async () => {
-        const dto = plainToInstance(CreateLabelTypeDto, {
+        const dto = plainToInstance(LabelTypeDto, {
             businessId: otherBusiness.id,
             name: labelTypes[0].name,
             length: 400,
@@ -98,7 +98,7 @@ describe('label type validator', () => {
     });
 
     it('fail validate create: businessId missing', async () => {
-        const dto = plainToInstance(CreateLabelTypeDto, {
+        const dto = plainToInstance(LabelTypeDto, {
             name: `${P}-no-business`,
             length: 400,
             width: 200,
@@ -115,7 +115,7 @@ describe('label type validator', () => {
     });
 
     it('fail validate create: length with value 0', async () => {
-        const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+        const dto: LabelTypeDto = plainToInstance(LabelTypeDto, {
             businessId: business.id,
             name: `${P}-new-type`,
             length: 0,
@@ -132,7 +132,7 @@ describe('label type validator', () => {
     });
 
     it('fail validate create: width with value 0', async () => {
-        const dto: CreateLabelTypeDto = plainToInstance(CreateLabelTypeDto, {
+        const dto: LabelTypeDto = plainToInstance(LabelTypeDto, {
             businessId: business.id,
             name: `${P}-new-type`,
             length: 400,
@@ -148,31 +148,24 @@ describe('label type validator', () => {
         );
     });
 
-    // Update Validation Tests
+    // Update Validation Tests: the full DTO against the stored label type
     it('successfully validate update with no validation errors', async () => {
-        const typeToUpdate = labelTypes[0];
-
-        const dto: UpdateLabelTypeDto = plainToInstance(UpdateLabelTypeDto, {
+        const stored = labelTypes[0];
+        const dto = labelTypeToDto(stored, {
             name: `${P}-type-updated`,
             length: 500,
             width: 300,
         });
 
-        const errors = await validator.validateDto(dto, typeToUpdate.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const typeToUpdate = labelTypes[0];
-        const existingType = labelTypes[1];
+        const stored = labelTypes[0];
+        const dto = labelTypeToDto(stored, { name: labelTypes[1].name });
 
-        const dto: UpdateLabelTypeDto = plainToInstance(UpdateLabelTypeDto, {
-            name: existingType.name,
-            length: typeToUpdate.length,
-            width: typeToUpdate.width,
-        });
-
-        const errors = await validator.validateDto(dto, typeToUpdate.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -182,15 +175,10 @@ describe('label type validator', () => {
     });
 
     it('fail validate update: length with value 0', async () => {
-        const typeToUpdate = labelTypes[0];
+        const stored = labelTypes[0];
+        const dto = labelTypeToDto(stored, { length: 0 });
 
-        const dto: UpdateLabelTypeDto = plainToInstance(UpdateLabelTypeDto, {
-            length: 0,
-            width: typeToUpdate.width,
-            name: typeToUpdate.name,
-        });
-
-        const errors = await validator.validateDto(dto, typeToUpdate.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -200,15 +188,10 @@ describe('label type validator', () => {
     });
 
     it('fail validate update: width with value 0', async () => {
-        const typeToUpdate = labelTypes[0];
+        const stored = labelTypes[0];
+        const dto = labelTypeToDto(stored, { width: 0 });
 
-        const dto: UpdateLabelTypeDto = plainToInstance(UpdateLabelTypeDto, {
-            width: 0,
-            length: typeToUpdate.length,
-            name: typeToUpdate.name,
-        });
-
-        const errors = await validator.validateDto(dto, typeToUpdate.id);
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -217,11 +200,20 @@ describe('label type validator', () => {
         );
     });
 
+    it('successfully validate update: an echoed businessId passes', async () => {
+        const stored = labelTypes[2];
+        const errors = await validator.validateDto(
+            labelTypeToDto(stored),
+            stored.id,
+            stored,
+        );
+        expect(errors).toBeNull();
+    });
+
     it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-        const dto = plainToInstance(UpdateLabelTypeDto, {
-            businessId: otherBusiness.id,
-        });
-        const errors = await validator.validateDto(dto, labelTypes[2].id);
+        const stored = labelTypes[2];
+        const dto = labelTypeToDto(stored, { businessId: otherBusiness.id });
+        const errors = await validator.validateDto(dto, stored.id, stored);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,

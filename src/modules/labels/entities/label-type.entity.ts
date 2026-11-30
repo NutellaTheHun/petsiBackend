@@ -8,15 +8,11 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 
-export type LabelTypeEntity = EntityBase<
-    LabelType,
-    CreateLabelTypeDto,
-    UpdateLabelTypeDto
->;
+export type LabelTypeEntity = EntityBase<LabelType, LabelTypeDto, LabelTypeDto>;
 /**
  * Specifies the size of a {@link Label} with a name.
  * - Example: a 4"x2" label for wholesale, or a 2"x1" cutie label, or a 4"x6" pot pie sticker.
@@ -74,4 +70,8 @@ export class LabelType {
     })
     @Column()
     width: number;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

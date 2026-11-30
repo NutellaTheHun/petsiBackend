@@ -74,4 +74,4 @@ export class RecipeIngredientRowDto {
 }
 
 export const RECIPE_INGREDIENTS_DESCRIPTION =
-    "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). Existing ingredients missing from the array are deleted, `[]` deletes all of them, and omitting `ingredients` (update) leaves them unchanged.";
+    "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). The array is required. Existing ingredients missing from it are deleted, and `[]` deletes all of them.";

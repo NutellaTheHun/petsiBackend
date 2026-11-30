@@ -10,10 +10,11 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template } from '../entities/template.entity';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { templateToDto } from '../utils/entity-transformers/template.dto.transformer';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
 import { TemplateService } from './template.service';
@@ -96,6 +97,19 @@ describe('Template Service', () => {
             order: { id: 'ASC' },
         });
 
+    /** The stored template as its full DTO (current version), with `merge` applied. */
+    const dtoOf = async (
+        templateId: number,
+        merge: Partial<TemplateDto> = {},
+    ) =>
+        templateToDto(
+            await templateRepo.findOneOrFail({
+                where: { id: templateId },
+                relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
+            }),
+            merge,
+        );
+
     const row = (fields: {
         id?: number;
         displayName: string;
@@ -110,7 +124,7 @@ describe('Template Service', () => {
 
         it('creates the template with its items, returned in incoming order', async () => {
             template = await templateService.create(
-                plainToInstance(CreateTemplateDto, {
+                plainToInstance(TemplateDto, {
                     businessId: business.id,
                     name: `${P}-lifecycle-template`,
                     templateMenuItems: [
@@ -133,6 +147,7 @@ describe('Template Service', () => {
                 }),
             );
             expect(template.id).toBeDefined();
+            expect(template.version).toBe(1);
             expect(template.businessId).toBe(business.id);
             expect(
                 template.templateMenuItems.map((t) => t.displayName),
@@ -147,10 +162,9 @@ describe('Template Service', () => {
 
         it('updates kept items by id, creates new rows and deletes the ones left out', async () => {
             const [first, second, third] = createdIds;
-            await templateService.update(
+            const updated = await templateService.update(
                 template.id,
-                plainToInstance(UpdateTemplateDto, {
-                    name: template.name,
+                await dtoOf(template.id, {
                     templateMenuItems: [
                         row({
                             id: second,
@@ -172,6 +186,8 @@ describe('Template Service', () => {
                     ],
                 }),
             );
+            // an items-only change bumps the root's version
+            expect(updated.version).toBe(2);
             const stored = await itemsOf(template.id);
             expect(stored).toHaveLength(3);
             const byId = new Map(stored.map((t) => [t.id, t]));
@@ -191,14 +207,15 @@ describe('Template Service', () => {
             ).toBeNull();
         });
 
-        it('leaves the items untouched when the array is omitted', async () => {
+        it('a name change keeps the echoed items and bumps the version', async () => {
             const before = await itemsOf(template.id);
-            await templateService.update(
+            const updated = await templateService.update(
                 template.id,
-                plainToInstance(UpdateTemplateDto, {
+                await dtoOf(template.id, {
                     name: `${P}-lifecycle-template-renamed`,
                 }),
             );
+            expect(updated.version).toBe(3);
             const reloaded = await templateRepo.findOneOrFail({
                 where: { id: template.id },
             });
@@ -206,12 +223,30 @@ describe('Template Service', () => {
             expect(await itemsOf(template.id)).toEqual(before);
         });
 
+        it('a stale version is VERSION_CONFLICT and leaves the template and its items untouched', async () => {
+            const before = await itemsOf(template.id);
+            await expect(
+                templateService.update(
+                    template.id,
+                    await dtoOf(template.id, {
+                        name: `${P}-stale`,
+                        templateMenuItems: [],
+                        version: 2,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await templateRepo.findOneOrFail({
+                where: { id: template.id },
+            });
+            expect(after.name).toBe(`${P}-lifecycle-template-renamed`);
+            expect(after.version).toBe(3);
+            expect(await itemsOf(template.id)).toEqual(before);
+        });
+
         it('deletes every item for []', async () => {
             await templateService.update(
                 template.id,
-                plainToInstance(UpdateTemplateDto, {
-                    templateMenuItems: [],
-                }),
+                await dtoOf(template.id, { templateMenuItems: [] }),
             );
             expect(await itemsOf(template.id)).toHaveLength(0);
         });

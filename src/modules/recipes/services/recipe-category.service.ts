@@ -4,8 +4,7 @@ import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
-import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import {
     RecipeCategory,
@@ -37,7 +36,7 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
     }
 
     protected async createEntity(
-        dto: CreateRecipeCategoryDto,
+        dto: RecipeCategoryDto,
         manager: EntityManager,
     ): Promise<RecipeCategory> {
         const result = manager.create(RecipeCategory, {
@@ -51,31 +50,28 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
             manager,
             savedEntity,
             [],
-            dto.subCategories ?? [],
+            dto.subCategories,
         );
         return await manager.save(savedEntity);
     }
 
+    /**
+     * Applies the full DTO: `subCategories` is the full set. `businessId`
+     * never changes (the validator rejects a different value), and
+     * `version` is the base's. The base saves the entity afterwards.
+     */
     protected async updateEntity(
-        dto: UpdateRecipeCategoryDto,
+        dto: RecipeCategoryDto,
         manager: EntityManager,
         entity: RecipeCategory,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-
-        // A present array is the full set; omitted leaves the sub-categories alone.
-        if (dto.subCategories !== undefined) {
-            await this.syncSubCategories(
-                manager,
-                entity,
-                entity.subCategories ?? [],
-                dto.subCategories,
-            );
-        }
-
-        await manager.save(entity);
+        entity.name = dto.name;
+        await this.syncSubCategories(
+            manager,
+            entity,
+            entity.subCategories ?? [],
+            dto.subCategories,
+        );
     }
 
     private async syncSubCategories(

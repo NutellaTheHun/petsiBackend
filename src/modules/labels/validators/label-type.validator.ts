@@ -1,25 +1,27 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType, LabelTypeEntity } from '../entities/label-type.entity';
-import { LabelTypeValidatorIdentity } from './identities/label-type.validator.identity.interface';
 
 /**
+ * Validates the full `LabelTypeDto` against the stored label type
+ * (`ctx.stored`; none on create).
+ *
  * A label type belongs to one business, permanently
- * (`helper.enforceBusinessScope`), and its name is unique within that
- * business.
+ * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
+ * one is `IMMUTABLE_FIELD`), its name is unique within that business, and
+ * its `length` and `width` are positive (`OUT_OF_RANGE`).
  */
 @Injectable()
-export class LabelTypeValidator extends ValidatorBase<
-    LabelTypeEntity,
-    LabelTypeValidatorIdentity
-> {
+export class LabelTypeValidator extends ValidatorBase<LabelTypeEntity> {
     constructor(
         @InjectRepository(LabelType)
         private readonly repo: Repository<LabelType>,
@@ -31,22 +33,28 @@ export class LabelTypeValidator extends ValidatorBase<
         super(repo, 'LabelType', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: LabelTypeValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: LabelTypeDto,
+        ctx: ValidatorContext<LabelType>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
         await this.helper.enforceBusinessScope(
-            identity,
+            {
+                businessId: dto.businessId,
+                existingBusinessId: stored?.businessId,
+                isCreate: !stored,
+            },
             this.businessRepo,
             errorMap,
         );
 
-        const businessId = identity.existingBusinessId ?? identity.businessId;
-        if (identity.name && businessId != null) {
+        const businessId = stored?.businessId ?? dto.businessId;
+        if (businessId != null) {
             await this.helper.enforceUnique(
-                identity.name,
+                dto.name,
                 this.repo,
                 'name',
                 errorMap,
@@ -55,24 +63,8 @@ export class LabelTypeValidator extends ValidatorBase<
             );
         }
 
-        if (identity.length !== undefined) {
-            this.helper.enforcePositive(identity.length, 'length', errorMap);
-        }
-        if (identity.width !== undefined) {
-            this.helper.enforcePositive(identity.width, 'width', errorMap);
-        }
+        this.helper.enforcePositive(dto.length, 'length', errorMap);
+        this.helper.enforcePositive(dto.width, 'width', errorMap);
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateLabelTypeDto | UpdateLabelTypeDto,
-        id: number | string,
-    ): Promise<LabelTypeValidatorIdentity> {
-        return {
-            ...(await this.resolveBusinessScope(dto, id)),
-            name: dto.name,
-            length: dto.length,
-            width: dto.width,
-        };
     }
 }

@@ -15,7 +15,7 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -94,7 +94,7 @@ describe('recipe controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateRecipeDto, {
+        const dto = plainToInstance(RecipeDto, {
             businessId: business.id,
             name: recipes[0].name,
             batchResultQuantity: 5,
@@ -123,13 +123,17 @@ describe('recipe controller', () => {
 
     it('remove deletes a created recipe then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateRecipeDto, {
+            plainToInstance(RecipeDto, {
                 businessId: business.id,
                 name: `${P}-controller-remove`,
                 batchResultQuantity: 1,
                 batchResultUnit: 'lb',
                 servingSizeQuantity: 1,
                 servingSizeUnit: 'oz',
+                producedMenuItemId: null,
+                salesPrice: null,
+                categoryId: null,
+                subCategoryId: null,
                 isIngredient: false,
                 ingredients: [],
             }),

@@ -1,13 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template, TemplateEntity } from '../entities/template.entity';
 import {
@@ -16,11 +19,15 @@ import {
     templateMenuItemPositionKey,
     validateTemplateMenuItemRow,
 } from '../utils/template-menu-item-row';
-import { TemplateValidatorIdentity } from './identities/template.validator.identities.interface';
 
 /**
+ * Validates the full `TemplateDto` against the stored template
+ * (`ctx.stored`, loaded with its template items by `ServiceBase.update`;
+ * none on create).
+ *
  * A template belongs to one business, permanently
- * (`helper.enforceBusinessScope`), and its name is unique within that
+ * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
+ * one is `IMMUTABLE_FIELD`), and its name is unique within that
  * business. Its template items take the template's business.
  *
  * `templateMenuItems` is the full set (see `TemplateMenuItemRowDto`). Each row
@@ -31,10 +38,7 @@ import { TemplateValidatorIdentity } from './identities/template.validator.ident
  * `indexes`.
  */
 @Injectable()
-export class TemplateValidator extends ValidatorBase<
-    TemplateEntity,
-    TemplateValidatorIdentity
-> {
+export class TemplateValidator extends ValidatorBase<TemplateEntity> {
     constructor(
         @InjectRepository(Template)
         private readonly repo: Repository<Template>,
@@ -49,22 +53,30 @@ export class TemplateValidator extends ValidatorBase<
         super(repo, 'Template', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: TemplateValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: TemplateDto,
+        ctx: ValidatorContext<Template>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
         await this.helper.enforceBusinessScope(
-            identity,
+            {
+                businessId: dto.businessId,
+                existingBusinessId: stored?.businessId,
+                isCreate: !stored,
+            },
             this.businessRepo,
             errorMap,
         );
 
-        const businessId = identity.existingBusinessId ?? identity.businessId;
-        if (identity.name && businessId != null) {
+        // the stored business on update, so a rejected change can't widen
+        // the checks below to another business
+        const businessId = stored?.businessId ?? dto.businessId;
+        if (businessId != null) {
             await this.helper.enforceUnique(
-                identity.name,
+                dto.name,
                 this.repo,
                 'name',
                 errorMap,
@@ -73,26 +85,29 @@ export class TemplateValidator extends ValidatorBase<
             );
         }
 
-        if (identity.templateMenuItems !== undefined) {
-            await this.validateTemplateMenuItems(
-                identity,
-                businessId,
-                typeof id === 'number' ? id : undefined,
-                errorMap,
-            );
-        }
+        await this.validateTemplateMenuItems(
+            dto.templateMenuItems ?? [],
+            stored,
+            businessId,
+            errorMap,
+        );
 
         return errorMap;
     }
 
+    /**
+     * @param rows the incoming template item rows, in the order received
+     * @param stored the stored template with its items; `undefined` on create
+     */
     private async validateTemplateMenuItems(
-        identity: TemplateValidatorIdentity,
-        businessId: number | null | undefined,
-        templateId: number | undefined,
+        rows: TemplateMenuItemRowDto[],
+        stored: Template | undefined,
+        businessId: number | undefined,
         errorMap: ValidationErrorMap,
     ): Promise<void> {
-        const rows = identity.templateMenuItems ?? [];
-        const currentIds = new Set(identity.currentTemplateMenuItemIds);
+        const currentIds = new Set(
+            (stored?.templateMenuItems ?? []).map((t) => t.id),
+        );
 
         // walk the rows in the order received: errors are keyed by index
         for (const [index, row] of rows.entries()) {
@@ -101,9 +116,7 @@ export class TemplateValidator extends ValidatorBase<
             if (row.id != null && ownedId === undefined) {
                 const rowErrors = ValidationErrorMap.forRow(index, row.id);
                 rowErrors.addError(
-                    identity.isCreate
-                        ? 'INCONSISTENT_STATE'
-                        : 'INVALID_REFERENCE',
+                    stored ? 'INVALID_REFERENCE' : 'INCONSISTENT_STATE',
                     undefined,
                     ['id'],
                     { value: row.id },
@@ -117,7 +130,7 @@ export class TemplateValidator extends ValidatorBase<
                 row,
                 current: ownedId !== undefined ? { id: ownedId } : undefined,
                 businessId,
-                templateId,
+                templateId: stored?.id,
                 templateItemRepo: this.templateItemRepo,
                 menuItemRepo: this.menuItemRepo,
                 errorMap,
@@ -136,28 +149,5 @@ export class TemplateValidator extends ValidatorBase<
                 errorMap,
             );
         }
-    }
-
-    public async resolveIdentity(
-        dto: CreateTemplateDto | UpdateTemplateDto,
-        id: number | string,
-    ): Promise<TemplateValidatorIdentity> {
-        const currentTemplateMenuItemIds =
-            typeof id === 'number' && dto.templateMenuItems !== undefined
-                ? (
-                      await this.templateItemRepo.find({
-                          where: { parentTemplate: { id } },
-                          select: { id: true },
-                          loadEagerRelations: false,
-                      })
-                  ).map((t) => t.id)
-                : [];
-
-        return {
-            ...(await this.resolveBusinessScope(dto, id)),
-            name: dto.name,
-            templateMenuItems: dto.templateMenuItems,
-            currentTemplateMenuItemIds,
-        };
     }
 }

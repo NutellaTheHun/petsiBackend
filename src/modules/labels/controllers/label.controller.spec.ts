@@ -15,7 +15,7 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateLabelDto } from '../dto/label/create-label.dto';
+import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label } from '../entities/label.entity';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
@@ -91,7 +91,7 @@ describe('label controller', () => {
     it('create throws ValidationException when labelType and menuItem pair already exists', async () => {
         const existingLabel = labels[0];
 
-        const dto = plainToInstance(CreateLabelDto, {
+        const dto = plainToInstance(LabelDto, {
             imageUrl: `${P}-colliding-label.png`,
             menuItemId: existingLabel.menuItem.id,
             labelTypeId: existingLabel.labelType.id,
@@ -124,7 +124,7 @@ describe('label controller', () => {
         } as LabelType);
 
         const created = await controller.create(
-            plainToInstance(CreateLabelDto, {
+            plainToInstance(LabelDto, {
                 menuItemId: singleItems[0].id,
                 labelTypeId: freshType.id,
                 imageUrl: `${P}-to-remove.png`,

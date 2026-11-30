@@ -6,13 +6,14 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
-import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe } from '../entities/recipe.entity';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { recipeCategoryToDto } from '../utils/entity-transformers/recipe-category.dto.transformer';
 import { getRecipeTestingModule } from '../utils/recipes-testing.module';
 import { RecipeCategoryService } from './recipe-category.service';
 
@@ -70,6 +71,19 @@ describe('recipe category service', () => {
             order: { id: 'ASC' },
         });
 
+    /** The stored category as its full DTO (current version), with `merge` applied. */
+    const dtoOf = async (
+        categoryId: number,
+        merge: Partial<RecipeCategoryDto> = {},
+    ) =>
+        recipeCategoryToDto(
+            await categoryRepo.findOneOrFail({
+                where: { id: categoryId },
+                relations: ['subCategories'],
+            }),
+            merge,
+        );
+
     const row = (fields: { id?: number; name: string }) =>
         plainToInstance(RecipeSubCategoryRowDto, fields);
 
@@ -80,7 +94,7 @@ describe('recipe category service', () => {
 
         it('creates the category with its sub-categories, returned in incoming order', async () => {
             category = await categoryService.create(
-                plainToInstance(CreateRecipeCategoryDto, {
+                plainToInstance(RecipeCategoryDto, {
                     businessId: business.id,
                     name: `${P}-lifecycle-category`,
                     subCategories: [
@@ -91,6 +105,7 @@ describe('recipe category service', () => {
                 }),
             );
             expect(category.id).toBeDefined();
+            expect(category.version).toBe(1);
             expect(category.businessId).toBe(business.id);
             expect(category.subCategories.map((s) => s.name)).toEqual([
                 `${P}-sub-c`,
@@ -111,10 +126,9 @@ describe('recipe category service', () => {
 
         it('updates kept sub-categories by id, creates new rows and deletes the ones left out', async () => {
             const [first, second, third] = createdIds;
-            await categoryService.update(
+            const updated = await categoryService.update(
                 category.id,
-                plainToInstance(UpdateRecipeCategoryDto, {
-                    name: category.name,
+                await dtoOf(category.id, {
                     subCategories: [
                         row({ id: second, name: `${P}-sub-a-renamed` }),
                         row({ name: `${P}-sub-new` }),
@@ -122,6 +136,8 @@ describe('recipe category service', () => {
                     ],
                 }),
             );
+            // a sub-categories-only change bumps the root's version
+            expect(updated.version).toBe(2);
 
             const stored = await subCategoriesOf(category.id);
             expect(stored).toHaveLength(3);
@@ -136,14 +152,15 @@ describe('recipe category service', () => {
             ).toBeNull();
         });
 
-        it('leaves the sub-categories untouched when the array is omitted', async () => {
+        it('a name change keeps the echoed sub-categories and bumps the version', async () => {
             const before = await subCategoriesOf(category.id);
-            await categoryService.update(
+            const updated = await categoryService.update(
                 category.id,
-                plainToInstance(UpdateRecipeCategoryDto, {
+                await dtoOf(category.id, {
                     name: `${P}-lifecycle-category-renamed`,
                 }),
             );
+            expect(updated.version).toBe(3);
             const reloaded = await categoryRepo.findOneOrFail({
                 where: { id: category.id },
             });
@@ -151,12 +168,30 @@ describe('recipe category service', () => {
             expect(await subCategoriesOf(category.id)).toEqual(before);
         });
 
+        it('a stale version is VERSION_CONFLICT and leaves the category and its sub-categories untouched', async () => {
+            const before = await subCategoriesOf(category.id);
+            await expect(
+                categoryService.update(
+                    category.id,
+                    await dtoOf(category.id, {
+                        name: `${P}-stale`,
+                        subCategories: [],
+                        version: 2,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await categoryRepo.findOneOrFail({
+                where: { id: category.id },
+            });
+            expect(after.name).toBe(`${P}-lifecycle-category-renamed`);
+            expect(after.version).toBe(3);
+            expect(await subCategoriesOf(category.id)).toEqual(before);
+        });
+
         it('deletes every sub-category for []', async () => {
             await categoryService.update(
                 category.id,
-                plainToInstance(UpdateRecipeCategoryDto, {
-                    subCategories: [],
-                }),
+                await dtoOf(category.id, { subCategories: [] }),
             );
             expect(await subCategoriesOf(category.id)).toHaveLength(0);
         });
@@ -171,7 +206,7 @@ describe('recipe category service', () => {
 
     it('removing a sub-category through its category leaves its recipes with no sub-category', async () => {
         const category = await categoryService.create(
-            plainToInstance(CreateRecipeCategoryDto, {
+            plainToInstance(RecipeCategoryDto, {
                 businessId: business.id,
                 name: `${P}-nullify-category`,
                 subCategories: [
@@ -200,7 +235,7 @@ describe('recipe category service', () => {
 
         await categoryService.update(
             category.id,
-            plainToInstance(UpdateRecipeCategoryDto, {
+            await dtoOf(category.id, {
                 subCategories: [row({ id: keep.id, name: keep.name })],
             }),
         );

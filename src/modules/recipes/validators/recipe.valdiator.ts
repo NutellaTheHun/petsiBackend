@@ -1,27 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeIngredientRowDto } from '../dto/recipe-ingredient/recipe-ingredient-row.dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
-import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe, RecipeEntity } from '../entities/recipe.entity';
 import {
     recipeIngredientKey,
     validateRecipeIngredientRow,
 } from '../utils/recipe-ingredient-row';
-import { RecipeValidatorIdentity } from './identities/recipe.validator.identity.interface';
 
 /**
+ * Validates the full `RecipeDto` against the stored recipe (`ctx.stored`,
+ * loaded with its ingredients by `ServiceBase.update`; none on create).
+ *
  * A recipe belongs to one business, permanently
- * (`helper.enforceBusinessScope`), and its name is unique within that
+ * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
+ * one is `IMMUTABLE_FIELD`), and its name is unique within that
  * business. Its category, sub-category and produced menu item must be in the
  * same business (`helper.enforceSameBusiness`), and so must each
  * ingredient's inventory item or sub-recipe (checked by the ingredient row
@@ -35,10 +40,7 @@ import { RecipeValidatorIdentity } from './identities/recipe.validator.identity.
  * their `indexes`.
  */
 @Injectable()
-export class RecipeValidator extends ValidatorBase<
-    RecipeEntity,
-    RecipeValidatorIdentity
-> {
+export class RecipeValidator extends ValidatorBase<RecipeEntity> {
     constructor(
         @InjectRepository(Recipe)
         private readonly repo: Repository<Recipe>,
@@ -54,9 +56,6 @@ export class RecipeValidator extends ValidatorBase<
         @InjectRepository(RecipeSubCategory)
         private readonly recipeSubCategoryRepo: Repository<RecipeSubCategory>,
 
-        @InjectRepository(RecipeIngredient)
-        private readonly ingredientRepo: Repository<RecipeIngredient>,
-
         @InjectRepository(Business)
         private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
@@ -64,22 +63,30 @@ export class RecipeValidator extends ValidatorBase<
         super(repo, 'Recipe', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: RecipeValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: RecipeDto,
+        ctx: ValidatorContext<Recipe>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
         await this.helper.enforceBusinessScope(
-            identity,
+            {
+                businessId: dto.businessId,
+                existingBusinessId: stored?.businessId,
+                isCreate: !stored,
+            },
             this.businessRepo,
             errorMap,
         );
 
-        const businessId = identity.existingBusinessId ?? identity.businessId;
-        if (identity.name && businessId != null) {
+        // the stored business on update, so a rejected change can't widen
+        // the checks below to another business
+        const businessId = stored?.businessId ?? dto.businessId;
+        if (businessId != null) {
             await this.helper.enforceUnique(
-                identity.name,
+                dto.name,
                 this.repo,
                 'name',
                 errorMap,
@@ -94,61 +101,52 @@ export class RecipeValidator extends ValidatorBase<
                 {
                     field: 'category',
                     repo: this.recipeCategoryRepo,
-                    id: identity.categoryId,
+                    id: dto.categoryId,
                 },
                 {
                     field: 'subCategory',
                     repo: this.recipeSubCategoryRepo,
-                    id: identity.subCategoryId,
+                    id: dto.subCategoryId,
                 },
                 {
                     field: 'producedMenuItem',
                     repo: this.menuItemRepo,
-                    id: identity.producedMenuItemId,
+                    id: dto.producedMenuItemId,
                 },
             ],
             errorMap,
         );
 
-        if (
-            identity.batchResultQuantity !== undefined &&
-            identity.batchResultQuantity !== null
-        ) {
+        if (dto.batchResultQuantity !== null) {
             this.helper.enforcePositive(
-                identity.batchResultQuantity,
+                dto.batchResultQuantity,
                 'batchResultQuantity',
                 errorMap,
             );
         }
 
-        if (identity.salesPrice !== undefined && identity.salesPrice !== null) {
-            this.helper.enforcePositive(
-                identity.salesPrice,
-                'salesPrice',
-                errorMap,
-            );
+        if (dto.salesPrice !== null) {
+            this.helper.enforcePositive(dto.salesPrice, 'salesPrice', errorMap);
         }
 
-        if (
-            identity.servingSizeQuantity !== undefined &&
-            identity.servingSizeQuantity !== null
-        ) {
+        if (dto.servingSizeQuantity !== null) {
             this.helper.enforcePositive(
-                identity.servingSizeQuantity,
+                dto.servingSizeQuantity,
                 'servingSizeQuantity',
                 errorMap,
             );
         }
-        if (identity.subCategoryId && !identity.categoryId) {
+
+        if (dto.subCategoryId && !dto.categoryId) {
             errorMap.addError('INVALID_REFERENCE', undefined, ['subCategory'], {
-                value: identity.subCategoryId,
+                value: dto.subCategoryId,
             });
         }
 
-        if (identity.subCategoryId && identity.categoryId) {
+        if (dto.subCategoryId && dto.categoryId) {
             await this.helper.enforceValidSize(
-                identity.subCategoryId,
-                identity.categoryId,
+                dto.subCategoryId,
+                dto.categoryId,
                 this.recipeCategoryRepo,
                 'subCategories',
                 'subCategory',
@@ -156,42 +154,39 @@ export class RecipeValidator extends ValidatorBase<
             );
         }
 
-        if (identity.batchResultQuantity || identity.batchResultUnit) {
-            this.helper.enforceMutualRequired(
-                identity,
-                ['batchResultQuantity', 'batchResultUnit'],
-                errorMap,
-            );
+        // each quantity/unit pair is all-or-nothing
+        for (const pair of [
+            ['batchResultQuantity', 'batchResultUnit'],
+            ['servingSizeQuantity', 'servingSizeUnit'],
+        ] as const) {
+            if ((dto[pair[0]] == null) !== (dto[pair[1]] == null)) {
+                errorMap.addError('CONFLICTING_VALUES', undefined, [...pair]);
+            }
         }
 
-        if (identity.servingSizeQuantity || identity.servingSizeUnit) {
-            this.helper.enforceMutualRequired(
-                identity,
-                ['servingSizeQuantity', 'servingSizeUnit'],
-                errorMap,
-            );
-        }
-
-        if (identity.ingredients !== undefined) {
-            await this.validateIngredients(
-                identity,
-                businessId,
-                typeof id === 'number' ? id : undefined,
-                errorMap,
-            );
-        }
+        await this.validateIngredients(
+            dto.ingredients ?? [],
+            stored,
+            businessId,
+            errorMap,
+        );
 
         return errorMap;
     }
 
+    /**
+     * @param rows the incoming ingredient rows, in the order received
+     * @param stored the stored recipe with its ingredients; `undefined` on create
+     */
     private async validateIngredients(
-        identity: RecipeValidatorIdentity,
+        rows: RecipeIngredientRowDto[],
+        stored: Recipe | undefined,
         businessId: number | undefined,
-        recipeId: number | undefined,
         errorMap: ValidationErrorMap,
     ): Promise<void> {
-        const rows = identity.ingredients ?? [];
-        const currentIds = new Set(identity.currentIngredientIds);
+        const currentIds = new Set(
+            (stored?.ingredients ?? []).map((i) => i.id),
+        );
 
         // walk the rows in the order received: errors are keyed by index
         for (const [index, row] of rows.entries()) {
@@ -199,9 +194,7 @@ export class RecipeValidator extends ValidatorBase<
             if (row.id != null && !owned) {
                 const rowErrors = ValidationErrorMap.forRow(index, row.id);
                 rowErrors.addError(
-                    identity.isCreate
-                        ? 'INCONSISTENT_STATE'
-                        : 'INVALID_REFERENCE',
+                    stored ? 'INVALID_REFERENCE' : 'INCONSISTENT_STATE',
                     undefined,
                     ['id'],
                     { value: row.id },
@@ -215,7 +208,7 @@ export class RecipeValidator extends ValidatorBase<
                 row,
                 current: owned ? { id: row.id } : undefined,
                 businessId,
-                recipeId,
+                recipeId: stored?.id,
                 inventoryItemRepo: this.inventoryItemRepo,
                 recipeRepo: this.repo,
                 errorMap,
@@ -228,37 +221,5 @@ export class RecipeValidator extends ValidatorBase<
             'ingredients',
             errorMap,
         );
-    }
-
-    public async resolveIdentity(
-        dto: CreateRecipeDto | UpdateRecipeDto,
-        id: number | string,
-    ): Promise<RecipeValidatorIdentity> {
-        const currentIngredientIds =
-            dto.ingredients !== undefined && typeof id === 'number'
-                ? (
-                      await this.ingredientRepo.find({
-                          where: { parentRecipe: { id } },
-                          select: { id: true },
-                          loadEagerRelations: false,
-                      })
-                  ).map((i) => i.id)
-                : [];
-
-        return {
-            ...(await this.resolveBusinessScope(dto, id)),
-            name: dto.name,
-            producedMenuItemId: dto.producedMenuItemId,
-            batchResultQuantity: dto.batchResultQuantity,
-            batchResultUnit: dto.batchResultUnit,
-            servingSizeQuantity: dto.servingSizeQuantity,
-            servingSizeUnit: dto.servingSizeUnit,
-            salesPrice: dto.salesPrice,
-            isIngredient: dto.isIngredient,
-            categoryId: dto.categoryId,
-            subCategoryId: dto.subCategoryId,
-            ingredients: dto.ingredients,
-            currentIngredientIds,
-        } as RecipeValidatorIdentity;
     }
 }

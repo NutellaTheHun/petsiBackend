@@ -56,4 +56,4 @@ export class TemplateMenuItemRowDto {
 }
 
 export const TEMPLATE_MENU_ITEMS_DESCRIPTION =
-    "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). Existing template items missing from the array are deleted, `[]` deletes all of them, and omitting `templateMenuItems` (update) leaves them unchanged.";
+    "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). The array is required. Existing template items missing from it are deleted, and `[]` deletes all of them.";

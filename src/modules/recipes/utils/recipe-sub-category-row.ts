@@ -38,7 +38,7 @@ export interface ValidateRecipeSubCategoryRowArgs {
     row: RecipeSubCategoryRowDto;
     /** The current sub-category the row updates, if any (its id goes in the logged path). */
     current?: { id: number };
-    /** The category's name after the write (incoming, else current), if known. */
+    /** The category's name after the write (the request's). */
     categoryName?: string;
     /** The parent's error map; failures are added as the row's child entry. */
     errorMap: ValidationErrorMap;

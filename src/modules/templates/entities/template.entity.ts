@@ -9,17 +9,13 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { templateMenuItemExample } from '../../../common/swagger/examples/templates/template-menu-item.example';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from './template-menu-item.entity';
 
-export type TemplateEntity = EntityBase<
-    Template,
-    CreateTemplateDto,
-    UpdateTemplateDto
->;
+export type TemplateEntity = EntityBase<Template, TemplateDto, TemplateDto>;
 
 /**
  * A list of {@link TemplateMenuItem} to build forms used for baking lists.
@@ -83,4 +79,8 @@ export class Template {
         { cascade: true },
     )
     templateMenuItems: TemplateMenuItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

@@ -6,8 +6,7 @@ import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RecipeIngredientRowDto } from '../dto/recipe-ingredient/recipe-ingredient-row.dto';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -35,139 +34,65 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
     }
 
     protected async createEntity(
-        dto: CreateRecipeDto,
+        dto: RecipeDto,
         manager: EntityManager,
     ): Promise<Recipe> {
-        const result = manager.create(Recipe, {
-            name: dto.name,
-            businessId: dto.businessId,
-
-            isIngredient: dto.isIngredient,
-
-            producedMenuItem: dto.producedMenuItemId
-                ? { id: dto.producedMenuItemId }
-                : null,
-
-            batchResultQuantity: dto.batchResultQuantity
-                ? dto.batchResultQuantity
-                : null,
-
-            batchResultUnit: dto.batchResultUnit ?? null,
-
-            servingSizeQuantity: dto.servingSizeQuantity
-                ? dto.servingSizeQuantity
-                : null,
-
-            servingSizeUnit: dto.servingSizeUnit ?? null,
-
-            salesPrice: dto.salesPrice ? dto.salesPrice.toString() : null,
-
-            category: dto.categoryId ? { id: dto.categoryId } : null,
-
-            subCategory: dto.subCategoryId ? { id: dto.subCategoryId } : null,
-        });
+        const result = manager.create(Recipe, { businessId: dto.businessId });
+        this.applyFields(manager, result, dto);
 
         // Saved first: ingredients built against an unsaved recipe (which
         // also lists them) make TypeORM issue an empty UPDATE.
         const savedResult = await manager.save(result);
-        await this.syncIngredients(
-            manager,
-            savedResult,
-            [],
-            dto.ingredients ?? [],
-        );
+        await this.syncIngredients(manager, savedResult, [], dto.ingredients);
         return await manager.save(savedResult);
     }
 
+    /**
+     * Applies the full DTO: every field is present (`null` clears it) and
+     * `ingredients` is the full set. `businessId` never changes (the
+     * validator rejects a different value), and `version` is the base's.
+     * The base saves the entity afterwards.
+     */
     protected async updateEntity(
-        dto: UpdateRecipeDto,
+        dto: RecipeDto,
         manager: EntityManager,
         entity: Recipe,
     ): Promise<void> {
-        if (dto.batchResultUnit !== undefined) {
-            entity.batchResultUnit = dto.batchResultUnit ?? null;
-        }
+        this.applyFields(manager, entity, dto);
+        await this.syncIngredients(
+            manager,
+            entity,
+            entity.ingredients ?? [],
+            dto.ingredients,
+        );
+    }
 
-        if (dto.batchResultQuantity !== undefined) {
-            if (dto.batchResultQuantity === null) {
-                entity.batchResultQuantity = null;
-            } else {
-                entity.batchResultQuantity = dto.batchResultQuantity;
-            }
-        }
-
-        if (dto.categoryId !== undefined) {
-            if (dto.categoryId === null) {
-                entity.category = null;
-            } else {
-                entity.category = manager.create(RecipeCategory, {
-                    id: dto.categoryId,
-                });
-
-                if (dto.subCategoryId === undefined) {
-                    entity.subCategory = null;
-                }
-            }
-        }
-
-        if (dto.isIngredient !== undefined) {
-            entity.isIngredient = dto.isIngredient;
-        }
-
-        if (dto.producedMenuItemId !== undefined) {
-            if (dto.producedMenuItemId === null) {
-                entity.producedMenuItem = null;
-                // TODO: clear sales price?
-            } else {
-                entity.producedMenuItem = manager.create(MenuItem, {
-                    id: dto.producedMenuItemId,
-                });
-            }
-        }
-
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-
-        if (dto.salesPrice !== undefined) {
-            if (dto.salesPrice === null) {
-                entity.salesPrice = null;
-            } else {
-                entity.salesPrice = dto.salesPrice.toString();
-            }
-        }
-
-        if (dto.servingSizeUnit !== undefined) {
-            entity.servingSizeUnit = dto.servingSizeUnit ?? null;
-        }
-
-        if (dto.servingSizeQuantity !== undefined) {
-            if (dto.servingSizeQuantity === null) {
-                entity.servingSizeQuantity = null;
-            } else {
-                entity.servingSizeQuantity = dto.servingSizeQuantity;
-            }
-        }
-
-        if (dto.subCategoryId !== undefined) {
-            if (dto.subCategoryId === null) {
-                entity.subCategory = null;
-            } else {
-                entity.subCategory = manager.create(RecipeSubCategory, {
-                    id: dto.subCategoryId,
-                });
-            }
-        }
-
-        // A present array is the full set; omitted leaves the ingredients alone.
-        if (dto.ingredients !== undefined) {
-            await this.syncIngredients(
-                manager,
-                entity,
-                entity.ingredients ?? [],
-                dto.ingredients,
-            );
-        }
+    /** Copies the DTO's scalar fields and references onto the recipe. */
+    private applyFields(
+        manager: EntityManager,
+        recipe: Recipe,
+        dto: RecipeDto,
+    ): void {
+        recipe.name = dto.name;
+        recipe.isIngredient = dto.isIngredient;
+        recipe.producedMenuItem =
+            dto.producedMenuItemId === null
+                ? null
+                : manager.create(MenuItem, { id: dto.producedMenuItemId });
+        recipe.batchResultQuantity = dto.batchResultQuantity;
+        recipe.batchResultUnit = dto.batchResultUnit;
+        recipe.servingSizeQuantity = dto.servingSizeQuantity;
+        recipe.servingSizeUnit = dto.servingSizeUnit;
+        recipe.salesPrice =
+            dto.salesPrice === null ? null : dto.salesPrice.toString();
+        recipe.category =
+            dto.categoryId === null
+                ? null
+                : manager.create(RecipeCategory, { id: dto.categoryId });
+        recipe.subCategory =
+            dto.subCategoryId === null
+                ? null
+                : manager.create(RecipeSubCategory, { id: dto.subCategoryId });
     }
 
     private async syncIngredients(

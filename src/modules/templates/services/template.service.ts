@@ -5,8 +5,7 @@ import { syncChildren } from '../../../common/base/child-sync';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template, TemplateEntity } from '../entities/template.entity';
 import {
@@ -32,7 +31,7 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
     }
 
     protected async createEntity(
-        dto: CreateTemplateDto,
+        dto: TemplateDto,
         manager: EntityManager,
     ): Promise<Template> {
         const entity = manager.create(Template, {
@@ -46,31 +45,28 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
             manager,
             savedEntity,
             [],
-            dto.templateMenuItems ?? [],
+            dto.templateMenuItems,
         );
         return await manager.save(savedEntity);
     }
 
+    /**
+     * Applies the full DTO: `templateMenuItems` is the full set.
+     * `businessId` never changes (the validator rejects a different value),
+     * and `version` is the base's. The base saves the entity afterwards.
+     */
     protected async updateEntity(
-        dto: UpdateTemplateDto,
+        dto: TemplateDto,
         manager: EntityManager,
         entity: Template,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-
-        // A present array is the full set; omitted leaves the items alone.
-        if (dto.templateMenuItems !== undefined) {
-            await this.syncTemplateMenuItems(
-                manager,
-                entity,
-                entity.templateMenuItems ?? [],
-                dto.templateMenuItems,
-            );
-        }
-
-        await manager.save(entity);
+        entity.name = dto.name;
+        await this.syncTemplateMenuItems(
+            manager,
+            entity,
+            entity.templateMenuItems ?? [],
+            dto.templateMenuItems,
+        );
     }
 
     private async syncTemplateMenuItems(

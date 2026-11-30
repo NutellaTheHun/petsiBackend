@@ -140,6 +140,8 @@ describe('template template-menu-items (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/templates/${template.id}`)
             .send({
+                businessId: template.businessId,
+                version: template.version,
                 name: template.name,
                 templateMenuItems: [
                     { ...echo(first), displayName: `${P}-shape-a-renamed` },
@@ -185,6 +187,8 @@ describe('template template-menu-items (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/templates/${template.id}`)
             .send({
+                businessId: template.businessId,
+                version: template.version,
                 name: template.name,
                 templateMenuItems: [
                     echo(current[0]),
@@ -283,6 +287,8 @@ describe('template template-menu-items (HTTP)', () => {
         const put = await request(server)
             .put(`/templates/${template.id}`)
             .send({
+                businessId: template.businessId,
+                version: template.version,
                 name: template.name,
                 templateMenuItems: [
                     { ...echo(item), displayName: `${P}-uncached-new` },
@@ -299,7 +305,12 @@ describe('template template-menu-items (HTTP)', () => {
 
         await request(server)
             .put(`/templates/${template.id}`)
-            .send({ name: template.name, templateMenuItems: [] });
+            .send({
+                businessId: template.businessId,
+                name: template.name,
+                templateMenuItems: [],
+                version: (put.body as Template).version,
+            });
         const gone = await request(server).get(
             `/template-menu-items/${item.id}`,
         );
