@@ -37,6 +37,11 @@ import { SquareCatalogMappingService } from './square-catalog-mapping.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
 import { SquareOrderIssueService } from './square-order-issue.service';
 import { SquareUnresolvedLineService } from './square-unresolved-line.service';
+import { SquareLineConversionService } from './square-line-conversion.service';
+import { OrderWriteHooks } from '../../orders/services/order-write-hooks.service';
+import { plainToInstance } from 'class-transformer';
+import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 
 const P = `t${Date.now()}`;
 
@@ -101,6 +106,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let mappingService: SquareCatalogMappingService;
     let lineService: SquareUnresolvedLineService;
     let issueService: SquareOrderIssueService;
+    let conversionService: SquareLineConversionService;
     let orderService: OrderService;
     let requestContext: TestRequestContextService;
     let orderRepo: Repository<Order>;
@@ -223,6 +229,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         mappingService = module.get(SquareCatalogMappingService);
         lineService = module.get(SquareUnresolvedLineService);
         issueService = module.get(SquareOrderIssueService);
+        conversionService = module.get(SquareLineConversionService);
         orderService = module.get(OrderService);
         requestContext = module.get(RequestContextService);
         orderRepo = module.get(getRepositoryToken(Order));
@@ -552,6 +559,143 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             expect((await lineOf(failing.id!, 'l-new')).status).toBe(
                 'resolved',
             );
+        });
+    });
+
+    describe('version retry', () => {
+        /**
+         * The next `times` conversion writes first let a staff write land
+         * (adding an apple pie the first time, an echo after), so the
+         * conversion's loaded version is stale. Injected around
+         * `runWithInTransactionHook`, outside the hook's scope, so the staff
+         * write doesn't run conversion's in-transaction hook.
+         */
+        const staffWritesBeforeNextUpdates = (
+            orderId: number,
+            times: number,
+        ) => {
+            const hooks = module.get(OrderWriteHooks);
+            // captured before spying, so the retry bypasses the spy
+            const original = hooks.runWithInTransactionHook.bind(
+                hooks,
+            ) as OrderWriteHooks['runWithInTransactionHook'];
+            const spy = jest.spyOn(hooks, 'runWithInTransactionHook');
+            for (let i = 0; i < times; i++) {
+                spy.mockImplementationOnce(async (id, hook, fn) => {
+                    const stored = await orderRepo.findOneOrFail({
+                        where: { id: orderId },
+                        relations: ORDER_DTO_RELATIONS,
+                    });
+                    const hasPie = stored.orderedItems.some(
+                        (item) => item.menuItem.id === applePie.id,
+                    );
+                    await orderService.update(
+                        orderId,
+                        orderToDto(stored, {
+                            orderedItems: [
+                                ...stored.orderedItems.map((item) =>
+                                    orderMenuItemToRowDto(item),
+                                ),
+                                ...(hasPie
+                                    ? []
+                                    : [
+                                          plainToInstance(OrderMenuItemRowDto, {
+                                              menuItemId: applePie.id,
+                                              sizeId: large.id,
+                                              quantity: 1,
+                                              containerOrderMenuItems: [],
+                                          }),
+                                      ]),
+                            ],
+                        }),
+                    );
+                    return original(id, hook, fn);
+                });
+            }
+            return spy;
+        };
+
+        const versionOf = async (orderId: number) =>
+            (await orderRepo.findOneByOrFail({ id: orderId })).version;
+
+        it('converts with the loaded version and bumps it', async () => {
+            const link = await seedVariation(VAR_NEW);
+            const order = squareOrder([line('l-new', VAR_NEW, '2')]);
+            const orderId = await imported(order);
+            const before = await versionOf(orderId);
+            await variationRepo.update(
+                { id: link.id },
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
+
+            const result = await asManager(() =>
+                conversionService.convertForVariationLinks(connection.id, [
+                    link.id,
+                ]),
+            );
+
+            expect(result.convertedLineIds).toEqual([
+                (await lineOf(order.id!, 'l-new')).id,
+            ]);
+            expect(await versionOf(orderId)).toBe(before + 1);
+        });
+
+        it('retries after a staff write in between, keeping the staff item', async () => {
+            const link = await seedVariation(VAR_NEW);
+            const order = squareOrder([line('l-new', VAR_NEW, '2')]);
+            const orderId = await imported(order);
+            await variationRepo.update(
+                { id: link.id },
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
+            const spy = staffWritesBeforeNextUpdates(orderId, 1);
+
+            const result = await asManager(() =>
+                conversionService.convertForVariationLinks(connection.id, [
+                    link.id,
+                ]),
+            );
+
+            expect(spy).toHaveBeenCalledTimes(2);
+            expect(result.failedOrderIds).toEqual([]);
+            expect((await itemsOf(orderId)).map((i) => i.menuItemId)).toEqual(
+                [applePie.id, cherryPie.id].sort((a, b) => a - b),
+            );
+            const converted = await lineOf(order.id!, 'l-new');
+            expect(converted.status).toBe('resolved');
+            expect(result.convertedLineIds).toEqual([converted.id]);
+        });
+
+        it('leaves the lines pending, with no issue, when the retry conflicts too', async () => {
+            const link = await seedVariation(VAR_NEW);
+            const order = squareOrder([line('l-new', VAR_NEW, '2')]);
+            const orderId = await imported(order);
+            await variationRepo.update(
+                { id: link.id },
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
+            staffWritesBeforeNextUpdates(orderId, 2);
+
+            const result = await asManager(() =>
+                conversionService.convertForVariationLinks(connection.id, [
+                    link.id,
+                ]),
+            );
+
+            expect(result).toEqual({
+                convertedLineIds: [],
+                failedOrderIds: [],
+            });
+            expect((await itemsOf(orderId)).map((i) => i.menuItemId)).toEqual([
+                applePie.id,
+            ]);
+            expect((await lineOf(order.id!, 'l-new')).status).toBe('pending');
+            expect(
+                await issueRepo.findOneBy({
+                    connectionId: connection.id,
+                    squareOrderId: order.id,
+                }),
+            ).toBeNull();
         });
     });
 

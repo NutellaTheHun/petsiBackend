@@ -25,6 +25,8 @@ export type SquareWebhookOutcome =
     | 'duplicate'
     | 'stale'
     | 'rejected'
+    /** The order kept changing under ingest; a later event or re-sync applies it. */
+    | 'conflict'
     | 'unprocessable'
     | 'dropped';
 
@@ -132,7 +134,11 @@ export class SquareWebhookService {
         }
         // A rejected order is recorded as an order issue and still acknowledged
         const result = await this.ingest.ingest(connection, order);
-        if (result.outcome === 'stale' || result.outcome === 'rejected') {
+        if (
+            result.outcome === 'stale' ||
+            result.outcome === 'rejected' ||
+            result.outcome === 'conflict'
+        ) {
             return result.outcome;
         }
         return 'processed';

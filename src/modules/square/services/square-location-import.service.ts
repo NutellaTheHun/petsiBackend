@@ -169,7 +169,11 @@ export class SquareLocationImportService {
         } else if (outcome.outcome === 'cancelled') {
             // Every fulfillment cancelled on an open order
             result.updated++;
-        } else if (outcome.outcome === 'flagged') {
+        } else if (
+            outcome.outcome === 'flagged' ||
+            // changed under both attempts; the next re-sync applies it
+            outcome.outcome === 'conflict'
+        ) {
             result.skipped++;
         } else {
             result[outcome.outcome]++;

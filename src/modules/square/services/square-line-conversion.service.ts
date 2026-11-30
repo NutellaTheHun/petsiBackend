@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { EntityManager, In, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
@@ -33,6 +34,10 @@ import {
     SquareOrderIngestService,
     squareLineCreateDto,
 } from './square-order-ingest.service';
+
+type ConvertOrderOutcome =
+    | { kind: 'converted'; lineIds: number[] }
+    | { kind: 'failed' };
 
 export interface SquareConversionResult {
     /** Pending lines now placed on their orders (status `resolved`). */
@@ -212,12 +217,16 @@ export class SquareLineConversionService implements OnModuleInit {
         const actorUserId = this.requestContext.get<number>('userId');
         const result = emptyResult();
         for (const orderId of [...byOrder.keys()].sort((a, b) => a - b)) {
-            const outcome = await this.convertOrder(
+            const outcome = await this.convertOrderWithRetry(
                 connectionId,
                 orderId,
                 byOrder.get(orderId)!,
                 actorUserId,
             );
+            if (outcome.kind === 'conflict') {
+                // Lines stay pending for the next conversion trigger
+                continue;
+            }
             if (outcome.kind === 'failed') {
                 result.failedOrderIds.push(orderId);
             } else {
@@ -227,12 +236,62 @@ export class SquareLineConversionService implements OnModuleInit {
         return result;
     }
 
+    /**
+     * The order update sends the version loaded with the order. On
+     * `VERSION_CONFLICT` (someone wrote the order in between) the order and
+     * its still-pending lines are reloaded and converted once more; a second
+     * conflict leaves the lines pending, with no issue.
+     */
+    private async convertOrderWithRetry(
+        connectionId: number,
+        orderId: number,
+        rows: SquareUnresolvedLine[],
+        actorUserId: number | undefined,
+    ): Promise<ConvertOrderOutcome | { kind: 'conflict' }> {
+        try {
+            return await this.convertOrder(
+                connectionId,
+                orderId,
+                rows,
+                actorUserId,
+            );
+        } catch (err) {
+            if (!(err instanceof VersionConflictException)) {
+                throw err;
+            }
+        }
+        const stillPending = await this.unresolvedRepo.find({
+            where: {
+                connectionId,
+                orderId,
+                status: 'pending',
+                id: In(rows.map((row) => row.id)),
+            },
+        });
+        try {
+            return await this.convertOrder(
+                connectionId,
+                orderId,
+                stillPending,
+                actorUserId,
+            );
+        } catch (err) {
+            if (!(err instanceof VersionConflictException)) {
+                throw err;
+            }
+            return { kind: 'conflict' };
+        }
+    }
+
     private async convertOrder(
         connectionId: number,
         orderId: number,
         rows: SquareUnresolvedLine[],
         actorUserId: number | undefined,
-    ): Promise<{ kind: 'converted'; lineIds: number[] } | { kind: 'failed' }> {
+    ): Promise<ConvertOrderOutcome> {
+        if (!rows.length) {
+            return { kind: 'converted', lineIds: [] };
+        }
         const order = await this.orderRepo.findOne({
             where: { id: orderId },
             relations: ORDER_LINE_RELATIONS,

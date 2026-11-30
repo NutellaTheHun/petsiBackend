@@ -1751,6 +1751,179 @@ describe('SquareOrderIngestService', () => {
         });
     });
 
+    describe('version retry', () => {
+        /** Imports a two-pie order at version 1. */
+        const importPies = async () => {
+            const order = squareOrder({
+                version: 1,
+                lineItems: [line('l-pie', VAR_PIE, '2')],
+            });
+            const result = await ingestService.ingest(connection, order);
+            if (result.outcome !== 'created') throw new Error(result.outcome);
+            return { order, orderId: result.orderId };
+        };
+
+        /** A staff member adding one `menuItem`, as its own full PUT. */
+        const staffAdds = async (
+            update: OrderService['update'],
+            orderId: number,
+            menuItem: MenuItem,
+        ) => {
+            const stored = await loadOrder(orderId);
+            await update(
+                orderId,
+                withAddedItems(stored, {
+                    orderedItems: [
+                        {
+                            menuItemId: menuItem.id,
+                            sizeId: large.id,
+                            quantity: 1,
+                        },
+                    ],
+                }),
+            );
+        };
+
+        /**
+         * The next `OrderService.update` calls (one per item) first let a
+         * staff write adding that item land, so the call's loaded version is
+         * stale.
+         */
+        const staffWritesBeforeNextUpdates = (
+            orderId: number,
+            added: MenuItem[],
+        ) => {
+            // captured before spying, so staff writes bypass the spy
+            const original = orderService.update.bind(
+                orderService,
+            ) as OrderService['update'];
+            const spy = jest.spyOn(orderService, 'update');
+            for (const menuItem of added) {
+                spy.mockImplementationOnce(async (id, dto) => {
+                    await staffAdds(original, orderId, menuItem);
+                    return original(id, dto);
+                });
+            }
+            return spy;
+        };
+
+        it('updates with the loaded version and bumps it', async () => {
+            const { order, orderId } = await importPies();
+            expect((await loadOrder(orderId)).version).toBe(1);
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                version: 2,
+                lineItems: [line('l-pie', VAR_PIE, '3')],
+            });
+
+            expect(result).toEqual({ outcome: 'updated', orderId });
+            const after = await loadOrder(orderId);
+            expect(after.version).toBe(2);
+            expect(items(after)).toEqual([
+                { menuItemId: applePie.id, quantity: 3 },
+            ]);
+        });
+
+        it('cancels with the loaded version and bumps it', async () => {
+            const { order, orderId } = await importPies();
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                state: 'CANCELED',
+                version: 2,
+            });
+
+            expect(result).toEqual({ outcome: 'cancelled', orderId });
+            const after = await loadOrder(orderId);
+            expect(after.status).toBe(ORDER_STATUSES.CANCELLED);
+            expect(after.version).toBe(2);
+        });
+
+        it('retries once after a staff write between load and update, keeping the staff item', async () => {
+            const { order, orderId } = await importPies();
+            const spy = staffWritesBeforeNextUpdates(orderId, [scone]);
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                version: 2,
+                lineItems: [line('l-pie', VAR_PIE, '5')],
+            });
+
+            expect(result).toEqual({ outcome: 'updated', orderId });
+            expect(spy).toHaveBeenCalledTimes(2);
+            const after = await loadOrder(orderId);
+            expect(items(after)).toEqual(
+                [
+                    { menuItemId: applePie.id, quantity: 5 },
+                    { menuItemId: scone.id, quantity: 1 },
+                ].sort((a, b) => a.menuItemId - b.menuItemId),
+            );
+            // import 1, staff 2, ingest retry 3
+            expect(after.version).toBe(3);
+            const link = await linkFor(order.id!);
+            expect(link?.squareVersion).toBe('2');
+            const pieItem = after.orderedItems.find(
+                (item) => item.menuItem.id === applePie.id,
+            )!;
+            expect(link?.lineMap).toEqual({ 'l-pie': [pieItem.id] });
+        });
+
+        it('retries a cancel after a staff write in between', async () => {
+            const { order, orderId } = await importPies();
+            staffWritesBeforeNextUpdates(orderId, [scone]);
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                state: 'CANCELED',
+                version: 2,
+            });
+
+            expect(result).toEqual({ outcome: 'cancelled', orderId });
+            const after = await loadOrder(orderId);
+            expect(after.status).toBe(ORDER_STATUSES.CANCELLED);
+            expect(items(after)).toHaveLength(2);
+        });
+
+        it('leaves the order to a later ingest when the retry conflicts too', async () => {
+            const { order, orderId } = await importPies();
+            staffWritesBeforeNextUpdates(orderId, [scone, cherryPie]);
+            const v2 = {
+                ...order,
+                version: 2,
+                lineItems: [line('l-pie', VAR_PIE, '5')],
+            };
+
+            await expect(ingestService.ingest(connection, v2)).resolves.toEqual(
+                { outcome: 'conflict' },
+            );
+
+            // Only the two staff writes landed; Square's change didn't
+            const after = await loadOrder(orderId);
+            expect(after.version).toBe(3);
+            expect(items(after)).toEqual(
+                [
+                    { menuItemId: applePie.id, quantity: 2 },
+                    { menuItemId: cherryPie.id, quantity: 1 },
+                    { menuItemId: scone.id, quantity: 1 },
+                ].sort((a, b) => a.menuItemId - b.menuItemId),
+            );
+            // The link keeps version 1, so redelivery or re-sync applies v2
+            expect((await linkFor(order.id!))?.squareVersion).toBe('1');
+
+            jest.restoreAllMocks();
+            expect(await ingestService.ingest(connection, v2)).toEqual({
+                outcome: 'updated',
+                orderId,
+            });
+            expect(
+                items(await loadOrder(orderId)).find(
+                    (i) => i.menuItemId === applePie.id,
+                ),
+            ).toEqual({ menuItemId: applePie.id, quantity: 5 });
+        });
+    });
+
     describe('cancellation and refunds', () => {
         const issueFor = (squareOrderId: string) =>
             issueRepo.findOne({

@@ -33,7 +33,8 @@ export class SquareLocationImportResultDto {
 
     @ApiProperty({
         example: 0,
-        description: 'Not imported by ingest (e.g. detached, draft, cancelled)',
+        description:
+            'Not imported by ingest (e.g. detached, draft, cancelled, or changed by someone else during the import; the next re-sync applies it)',
     })
     skipped: number;
 

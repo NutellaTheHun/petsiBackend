@@ -17,6 +17,7 @@ import {
     ORDER_DTO_RELATIONS,
     orderToDto,
 } from '../../orders/utils/entity-transformers/order.dto.transformer';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
@@ -77,6 +78,15 @@ export type SquareIngestResult =
           issueId: number;
       }
     | {
+          /**
+           * The order changed under both attempts (`VERSION_CONFLICT` on the
+           * write and on its one retry). Nothing was written and the order
+           * link keeps its Square version, so the next webhook or re-sync
+           * applies this version.
+           */
+          outcome: 'conflict';
+      }
+    | {
           /** Recorded as an order issue; no order was created or changed. */
           outcome: 'rejected';
           reason: SquareIngestRejectReason;
@@ -87,6 +97,9 @@ export type SquareIngestRejectReason =
     | 'validation_failed'
     | 'location_unmapped'
     | 'delivery_address_missing';
+
+/** The first write plus one retry from a fresh load on `VERSION_CONFLICT`. */
+const INGEST_ATTEMPTS = 2;
 
 /** The order tree Square loads: what `orderToDto` echoes into a full request. */
 export const ORDER_LINE_RELATIONS = ORDER_DTO_RELATIONS;
@@ -188,6 +201,13 @@ export class SquareOrderIngestService {
     ) {}
 
     /**
+     * Order writes (update and cancel) send the version loaded with the
+     * order. On `VERSION_CONFLICT` (someone wrote the order between the load
+     * and the write, e.g. staff adding an item) the whole ingest runs once
+     * more from a fresh load, so the newer staff changes are kept. A second
+     * conflict returns `conflict` having written nothing: the order link
+     * keeps its Square version, so the next webhook or re-sync applies it.
+     *
      * @param actorUserId the user who triggered an import, re-sync or
      * resolution (the revision actor); omitted for webhook-driven writes.
      */
@@ -195,6 +215,25 @@ export class SquareOrderIngestService {
         connection: SquareConnection,
         squareOrder: Square.Order,
         opts: { actorUserId?: number } = {},
+    ): Promise<SquareIngestResult> {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await this.ingestOnce(connection, squareOrder, opts);
+            } catch (err) {
+                if (!(err instanceof VersionConflictException)) {
+                    throw err;
+                }
+                if (attempt >= INGEST_ATTEMPTS) {
+                    return { outcome: 'conflict' };
+                }
+            }
+        }
+    }
+
+    private async ingestOnce(
+        connection: SquareConnection,
+        squareOrder: Square.Order,
+        opts: { actorUserId?: number },
     ): Promise<SquareIngestResult> {
         const connectionId = connection.id;
         const locationLink = await this.locationLinkRepo.findOne({
