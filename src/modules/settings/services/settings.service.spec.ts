@@ -3,6 +3,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { AppHttpException } from '../../../common/exceptions/app-http-exception';
 import {
     createValidationErrorPayload,
@@ -16,9 +17,9 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateSettingDto } from '../dto/create-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { SettingDto } from '../dto/setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
+import { settingToDto } from '../utils/entity-transformers/setting.dto.transformer';
 import { SETTING_KEY_REGISTRY } from '../utils/setting-key.registry';
 import { deserializeSettingValue } from '../utils/setting-value.util';
 import { SettingTestUtil } from '../utils/setting-test.util';
@@ -26,15 +27,8 @@ import { getSettingsTestingModule } from '../utils/settings-testing.module';
 import { SettingsService } from './settings.service';
 
 class TestableSettingsService extends SettingsService {
-    async createEntityForTest(dto: CreateSettingDto, manager: EntityManager) {
+    async createEntityForTest(dto: SettingDto, manager: EntityManager) {
         return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateSettingDto,
-        entity: Setting,
-        manager: EntityManager,
-    ) {
-        return this.updateEntity(dto, manager, entity);
     }
 }
 
@@ -78,7 +72,7 @@ describe('SettingsService', () => {
         value: string | number,
     ) => {
         const row = await service.create(
-            plainToInstance(CreateSettingDto, { businessId, name, value }),
+            plainToInstance(SettingDto, { businessId, name, value }),
         );
         testCtx.addCleanupFunction(async () => {
             await settingRepo.delete(row.id);
@@ -157,7 +151,8 @@ describe('SettingsService', () => {
         it('rejects a second global default for the same name', async () => {
             try {
                 await service.create(
-                    plainToInstance(CreateSettingDto, {
+                    plainToInstance(SettingDto, {
+                        businessId: null,
                         name: 'taxRate',
                         value: 0.09,
                     }),
@@ -201,7 +196,7 @@ describe('SettingsService', () => {
         let override: Setting;
 
         it('createEntity stamps businessId, valueType, and the serialized value', async () => {
-            const dto = plainToInstance(CreateSettingDto, {
+            const dto = plainToInstance(SettingDto, {
                 businessId: businessA.id,
                 name: 'taxRate',
                 value: 0.08,
@@ -215,15 +210,52 @@ describe('SettingsService', () => {
             expect(override.value).toBe('0.08');
         });
 
-        it("updateEntity re-serializes the incoming value against the entity's valueType", async () => {
-            const dto = plainToInstance(UpdateSettingDto, { value: 0.0925 });
-            await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, override, manager);
-            });
+        it("update re-serializes the incoming value against the entity's valueType and returns the next version", async () => {
+            expect(override.version).toBe(1);
+            const updated = await service.update(
+                override.id,
+                settingToDto(override, { value: 0.0925 }),
+            );
+            expect(updated.version).toBe(2);
             const reloaded = await settingRepo.findOneOrFail({
                 where: { id: override.id },
             });
             expect(reloaded.value).toBe('0.0925');
+            expect(reloaded.version).toBe(2);
+            override = reloaded;
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the override untouched', async () => {
+            await expect(
+                service.update(
+                    override.id,
+                    settingToDto(override, { value: 0.5, version: 1 }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await settingRepo.findOneOrFail({
+                where: { id: override.id },
+            });
+            expect(after.value).toBe('0.0925');
+            expect(after.version).toBe(2);
+        });
+
+        it('a changed businessId on update is IMMUTABLE_FIELD', async () => {
+            try {
+                await service.update(
+                    override.id,
+                    settingToDto(override, { businessId: businessB.id }),
+                );
+                throw new Error('expected ValidationException');
+            } catch (e) {
+                expect(e).toBeInstanceOf(ValidationException);
+                expectValidationErrorPayload(
+                    (e as ValidationException).errors,
+                    [],
+                    createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                        'businessId',
+                    ]),
+                );
+            }
         });
 
         it('should remove the business override', async () => {
@@ -239,7 +271,7 @@ describe('SettingsService', () => {
             await createOverride(businessA.id, 'orderNumberPrefix', 'A-');
             try {
                 await service.create(
-                    plainToInstance(CreateSettingDto, {
+                    plainToInstance(SettingDto, {
                         businessId: businessA.id,
                         name: 'orderNumberPrefix',
                         value: 'A2-',
@@ -283,7 +315,7 @@ describe('SettingsService', () => {
         it('rejects an override for a business that does not exist', async () => {
             await expect(
                 service.create(
-                    plainToInstance(CreateSettingDto, {
+                    plainToInstance(SettingDto, {
                         businessId: 9_999_999,
                         name: 'orderNumberPrefix',
                         value: 'X-',
@@ -295,7 +327,6 @@ describe('SettingsService', () => {
 
     describe('update', () => {
         let setting: Setting;
-        let spy: jest.SpyInstance;
 
         beforeAll(async () => {
             setOwnerContext();
@@ -311,20 +342,11 @@ describe('SettingsService', () => {
             await settingRepo.delete(setting.id);
         });
 
-        beforeEach(() => {
-            spy = jest.spyOn(SettingsService.prototype as any, 'updateEntity');
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('calls updateEntity when the value changes', async () => {
+        it('writes the new value from the full DTO', async () => {
             await service.update(
                 setting.id,
-                plainToInstance(UpdateSettingDto, { value: 'America/Chicago' }),
+                settingToDto(setting, { value: 'America/Chicago' }),
             );
-            expect(spy).toHaveBeenCalled();
             const row = await settingRepo.findOneOrFail({
                 where: { id: setting.id },
             });
@@ -336,7 +358,7 @@ describe('SettingsService', () => {
         it('create rejects an unregistered setting key', async () => {
             await expect(
                 service.create(
-                    plainToInstance(CreateSettingDto, {
+                    plainToInstance(SettingDto, {
                         businessId: businessA.id,
                         name: `${P}-bogus`,
                         value: 'x',
@@ -348,7 +370,7 @@ describe('SettingsService', () => {
         it('create rejects a value of the wrong type for a registered key', async () => {
             await expect(
                 service.create(
-                    plainToInstance(CreateSettingDto, {
+                    plainToInstance(SettingDto, {
                         businessId: businessA.id,
                         name: 'taxRate',
                         value: 'not-a-number',

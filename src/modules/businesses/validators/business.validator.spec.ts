@@ -7,10 +7,10 @@ import {
     expectValidationErrorPayload,
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
-import { CreateBusinessDto } from '../dto/create-business.dto';
-import { UpdateBusinessDto } from '../dto/update-business.dto';
+import { BusinessDto } from '../dto/business.dto';
 import { Business } from '../entities/business.entity';
 import { seedBusiness } from '../utils/business-test.util';
+import { businessToDto } from '../utils/entity-transformers/business.dto.transformer';
 import { getBusinessesTestingModule } from '../utils/businesses-testing.module';
 import { BusinessValidator } from './business.validator';
 
@@ -43,14 +43,14 @@ describe('business validator', () => {
     );
 
     it('accepts a create with a new name', async () => {
-        const dto = plainToInstance(CreateBusinessDto, {
+        const dto = plainToInstance(BusinessDto, {
             name: `${P}-new-name`,
         });
         expect(await validator.validateDto(dto, 'root')).toBeNull();
     });
 
     it('rejects a create with an existing name', async () => {
-        const dto = plainToInstance(CreateBusinessDto, {
+        const dto = plainToInstance(BusinessDto, {
             name: business.name,
         });
         const errors = await validator.validateDto(dto, 'root');
@@ -59,17 +59,15 @@ describe('business validator', () => {
     });
 
     it('accepts an update that keeps its own name', async () => {
-        const dto = plainToInstance(UpdateBusinessDto, {
-            name: business.name,
-        });
-        expect(await validator.validateDto(dto, business.id)).toBeNull();
+        const dto = businessToDto(business);
+        expect(
+            await validator.validateDto(dto, business.id, business),
+        ).toBeNull();
     });
 
     it('rejects an update to another business name', async () => {
-        const dto = plainToInstance(UpdateBusinessDto, {
-            name: otherBusiness.name,
-        });
-        const errors = await validator.validateDto(dto, business.id);
+        const dto = businessToDto(business, { name: otherBusiness.name });
+        const errors = await validator.validateDto(dto, business.id, business);
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(errors, [], duplicateName);
     });

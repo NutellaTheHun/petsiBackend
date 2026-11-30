@@ -10,10 +10,10 @@ import {
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateSettingDto } from '../dto/create-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { SettingDto } from '../dto/setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
 import { SettingsService } from '../services/settings.service';
+import { settingToDto } from '../utils/entity-transformers/setting.dto.transformer';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 import { SettingTestUtil } from '../utils/setting-test.util';
 import { SettingValidator } from './setting.validator';
@@ -67,7 +67,7 @@ describe('setting validator', () => {
     });
 
     it('successfully validate create: a business override with no existing override', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: business.id,
             name: 'taxRate',
             value: 0.1,
@@ -78,7 +78,7 @@ describe('setting validator', () => {
     });
 
     it('fail validate create: unregistered setting key', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: business.id,
             name: `${P}-not-a-real-key`,
             value: 'anything',
@@ -96,7 +96,7 @@ describe('setting validator', () => {
     });
 
     it('fail validate create: value type does not match the registry', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: business.id,
             name: 'taxRate',
             value: '12345',
@@ -114,7 +114,8 @@ describe('setting validator', () => {
     });
 
     it('fail validate create: a global default already exists for this key', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
+            businessId: null,
             name: 'taxRate',
             value: 0.09,
         });
@@ -129,7 +130,7 @@ describe('setting validator', () => {
     });
 
     it('fail validate create: the business already has an override for this key', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: business.id,
             name: 'orderNumberPrefix',
             value: 'A2-',
@@ -145,7 +146,7 @@ describe('setting validator', () => {
     });
 
     it('allows the same override name for another business', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: otherBusiness.id,
             name: 'orderNumberPrefix',
             value: 'B-',
@@ -156,7 +157,7 @@ describe('setting validator', () => {
     });
 
     it('fail validate create: the business does not exist', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: 9_999_999,
             name: 'taxRate',
             value: 0.1,
@@ -174,24 +175,69 @@ describe('setting validator', () => {
     });
 
     it("successfully validate update: value matches the existing key's registered type", async () => {
-        const dto = plainToInstance(UpdateSettingDto, { value: 0.11 });
+        const dto = settingToDto(globalTaxRate, { value: 0.11 });
 
-        const errors = await validator.validateDto(dto, globalTaxRate.id);
+        const errors = await validator.validateDto(
+            dto,
+            globalTaxRate.id,
+            globalTaxRate,
+        );
         expect(errors).toBeNull();
     });
 
     it("fail validate update: value type does not match the existing key's registered type", async () => {
-        const dto = plainToInstance(UpdateSettingDto, {
-            value: 'not-a-number',
-        });
+        const dto = settingToDto(globalTaxRate, { value: 'not-a-number' });
 
-        const errors = await validator.validateDto(dto, globalTaxRate.id);
+        const errors = await validator.validateDto(
+            dto,
+            globalTaxRate.id,
+            globalTaxRate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
             [],
             createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
                 'value',
+            ]),
+        );
+    });
+
+    it('fail validate update: a changed name is IMMUTABLE_FIELD', async () => {
+        const dto = settingToDto(globalTaxRate, {
+            name: 'orderNumberPrefix',
+            value: 0.11,
+        });
+
+        const errors = await validator.validateDto(
+            dto,
+            globalTaxRate.id,
+            globalTaxRate,
+        );
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                'name',
+            ]),
+        );
+    });
+
+    it('fail validate update: moving a global default to a business is IMMUTABLE_FIELD', async () => {
+        const dto = settingToDto(globalTaxRate, { businessId: business.id });
+
+        const errors = await validator.validateDto(
+            dto,
+            globalTaxRate.id,
+            globalTaxRate,
+        );
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                'businessId',
             ]),
         );
     });

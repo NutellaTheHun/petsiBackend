@@ -1,24 +1,29 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { MenuItemDynamicPropertyValue } from '../../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
-import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
+import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic-property-config.dto';
 import {
     DynamicPropertyConfig,
     DynamicPropertyConfigEntity,
     ValueType,
 } from '../entities/dynamic-property-config.entity';
-import { DynamicPropertyConfigValidatorIdentity } from './identities/dynamic-property-config.validator.identity.interface';
 
+/**
+ * Validates the full `DynamicPropertyConfigDto` against the stored config
+ * (`ctx.stored`, with both categories loaded; none on create). The property
+ * name is unique per holder type, a reference value needs a
+ * `valueEntityType`, and once any value row uses the config its structural
+ * fields can't change (`IMMUTABLE_FIELD` per changed field).
+ */
 @Injectable()
-export class DynamicPropertyConfigValidator extends ValidatorBase<
-    DynamicPropertyConfigEntity,
-    DynamicPropertyConfigValidatorIdentity
-> {
+export class DynamicPropertyConfigValidator extends ValidatorBase<DynamicPropertyConfigEntity> {
     constructor(
         @InjectRepository(DynamicPropertyConfig)
         private readonly repo: Repository<DynamicPropertyConfig>,
@@ -29,74 +34,64 @@ export class DynamicPropertyConfigValidator extends ValidatorBase<
         super(repo, 'DynamicPropertyConfig', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: DynamicPropertyConfigValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: DynamicPropertyConfigDto,
+        ctx: ValidatorContext<DynamicPropertyConfig>,
     ): Promise<ValidationErrorMap> {
-        const errorMap = new ValidationErrorMap(id);
+        const { stored } = ctx;
+        const errorMap = new ValidationErrorMap(stored?.id ?? 'root');
 
-        if (identity.holderEntityType && identity.propertyName) {
-            const existing = await this.repo.findOne({
-                where: {
-                    holderEntityType: identity.holderEntityType,
-                    propertyName: identity.propertyName,
-                },
-            });
-            if (existing && existing.id !== id) {
-                errorMap.addError('ALREADY_EXISTS', undefined, [
-                    'propertyName',
-                ]);
-            }
+        const existing = await this.repo.findOne({
+            where: {
+                holderEntityType: dto.holderEntityType,
+                propertyName: dto.propertyName,
+            },
+        });
+        if (existing && existing.id !== stored?.id) {
+            errorMap.addError('ALREADY_EXISTS', undefined, ['propertyName']);
         }
 
         if (
-            identity.valueType === ValueType.EntityReference &&
-            (identity.valueEntityType == null ||
-                identity.valueEntityType === '')
+            dto.valueType === ValueType.EntityReference &&
+            dto.valueEntityType == null
         ) {
             errorMap.addError('MISSING_PROPERTY', undefined, [
                 'valueEntityType',
             ]);
         }
 
-        if (identity.existingHolderEntityType !== undefined) {
-            const changedFields: string[] = [];
-
-            if (
-                identity.holderEntityType !== undefined &&
-                identity.holderEntityType !== identity.existingHolderEntityType
-            ) {
-                changedFields.push('holderEntityType');
-            }
-            if (
-                identity.holderCategoryId !== undefined &&
-                identity.holderCategoryId !== identity.existingHolderCategoryId
-            ) {
-                changedFields.push('holderCategoryId');
-            }
-            if (
-                identity.valueType !== undefined &&
-                identity.valueType !== identity.existingValueType
-            ) {
-                changedFields.push('valueType');
-            }
-            if (
-                'valueEntityType' in identity &&
-                identity.valueEntityType !== identity.existingValueEntityType
-            ) {
-                changedFields.push('valueEntityType');
-            }
-            if (
-                identity.valueEntityCategoryId !== undefined &&
-                identity.valueEntityCategoryId !==
-                    identity.existingValueEntityCategoryId
-            ) {
-                changedFields.push('valueEntityCategoryId');
-            }
+        if (stored) {
+            const changedFields = (
+                [
+                    [
+                        'holderEntityType',
+                        stored.holderEntityType,
+                        dto.holderEntityType,
+                    ],
+                    [
+                        'holderCategoryId',
+                        stored.holderCategory?.id ?? null,
+                        dto.holderCategoryId,
+                    ],
+                    ['valueType', stored.valueType, dto.valueType],
+                    [
+                        'valueEntityType',
+                        stored.valueEntityType,
+                        dto.valueEntityType,
+                    ],
+                    [
+                        'valueEntityCategoryId',
+                        stored.valueEntityCategory?.id ?? null,
+                        dto.valueEntityCategoryId,
+                    ],
+                ] as const
+            )
+                .filter(([, before, after]) => before !== after)
+                .map(([field]) => field);
 
             if (changedFields.length > 0) {
                 const hasValues = await this.dynPropValueRepo.exists({
-                    where: { config: { id: id as number } },
+                    where: { config: { id: stored.id } },
                 });
                 if (hasValues) {
                     for (const field of changedFields) {
@@ -109,37 +104,5 @@ export class DynamicPropertyConfigValidator extends ValidatorBase<
         }
 
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateDynamicPropertyConfigDto | UpdateDynamicPropertyConfigDto,
-        id: number | string,
-    ): Promise<DynamicPropertyConfigValidatorIdentity> {
-        let existing: DynamicPropertyConfig | null = null;
-        if (id !== 'root') {
-            existing = await this.repo.findOne({
-                where: { id: id as number },
-                relations: ['holderCategory', 'valueEntityCategory'],
-            });
-        }
-
-        return {
-            holderEntityType: dto.holderEntityType,
-            holderCategoryId: dto.holderCategoryId,
-            propertyName: dto.propertyName,
-            valueType: dto.valueType,
-            ...('valueEntityType' in dto && {
-                valueEntityType: dto.valueEntityType,
-            }),
-            valueEntityCategoryId: dto.valueEntityCategoryId,
-            ...(existing != null && {
-                existingHolderEntityType: existing.holderEntityType,
-                existingHolderCategoryId: existing.holderCategory?.id ?? null,
-                existingValueType: existing.valueType,
-                existingValueEntityType: existing.valueEntityType ?? null,
-                existingValueEntityCategoryId:
-                    existing.valueEntityCategory?.id ?? null,
-            }),
-        };
     }
 }

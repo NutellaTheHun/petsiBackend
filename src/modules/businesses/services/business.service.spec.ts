@@ -5,12 +5,12 @@ import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { CreateBusinessDto } from '../dto/create-business.dto';
-import { UpdateBusinessDto } from '../dto/update-business.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { BusinessDto } from '../dto/business.dto';
 import { Business } from '../entities/business.entity';
 import { seedBusiness } from '../utils/business-test.util';
 import { getBusinessesTestingModule } from '../utils/businesses-testing.module';
-import { businessToUpdateDto } from '../utils/entity-transformers/business.dto.transformer';
+import { businessToDto } from '../utils/entity-transformers/business.dto.transformer';
 import { BusinessService } from './business.service';
 
 const P = `t${Date.now()}`;
@@ -53,28 +53,47 @@ describe('Business Service', () => {
             }
         });
 
-        it('should create', async () => {
+        it('creates at version 1', async () => {
             created = await service.create(
-                plainToInstance(CreateBusinessDto, {
+                plainToInstance(BusinessDto, {
                     name: `${P}-created`,
                 }),
             );
             expect(created.id).toBeDefined();
             expect(created.name).toBe(`${P}-created`);
             expect(created.createdAt).toBeInstanceOf(Date);
+            expect(created.version).toBe(1);
         });
 
-        it('should rename', async () => {
-            await service.update(
+        it('renames with the current version and returns the next one', async () => {
+            const updated = await service.update(
                 created.id,
-                plainToInstance(UpdateBusinessDto, {
-                    name: `${P}-renamed`,
-                }),
+                businessToDto(created, { name: `${P}-renamed` }),
             );
+            expect(updated.version).toBe(2);
             const reloaded = await repo.findOneOrFail({
                 where: { id: created.id },
             });
             expect(reloaded.name).toBe(`${P}-renamed`);
+            expect(reloaded.version).toBe(2);
+            created = reloaded;
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the business untouched', async () => {
+            await expect(
+                service.update(
+                    created.id,
+                    businessToDto(created, {
+                        name: `${P}-stale`,
+                        version: 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await repo.findOneOrFail({
+                where: { id: created.id },
+            });
+            expect(after.name).toBe(`${P}-renamed`);
+            expect(after.version).toBe(2);
         });
 
         it('should get by id', async () => {
@@ -86,7 +105,7 @@ describe('Business Service', () => {
     it('rejects creating a business with a duplicate name', async () => {
         await expect(
             service.create(
-                plainToInstance(CreateBusinessDto, { name: business.name }),
+                plainToInstance(BusinessDto, { name: business.name }),
             ),
         ).rejects.toThrow(ValidationException);
     });
@@ -95,7 +114,7 @@ describe('Business Service', () => {
         await expect(
             service.update(
                 otherBusiness.id,
-                businessToUpdateDto(otherBusiness, { name: business.name }),
+                businessToDto(otherBusiness, { name: business.name }),
             ),
         ).rejects.toThrow(ValidationException);
     });

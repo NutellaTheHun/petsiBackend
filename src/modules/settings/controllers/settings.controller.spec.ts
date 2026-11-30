@@ -15,7 +15,7 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateSettingDto } from '../dto/create-setting.dto';
+import { SettingDto } from '../dto/setting.dto';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 import { SettingsController } from './settings.controller';
 
@@ -58,7 +58,7 @@ describe('settings controller', () => {
     });
 
     it('create throws ValidationException when the setting key is unregistered', async () => {
-        const dto = plainToInstance(CreateSettingDto, {
+        const dto = plainToInstance(SettingDto, {
             businessId: business.id,
             name: `${P}-bogus-key`,
             value: 'x',

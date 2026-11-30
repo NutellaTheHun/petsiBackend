@@ -12,6 +12,7 @@ import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { EffectiveSettingDto } from '../dto/effective-setting.dto';
 import { Setting, SettingValueType } from '../entities/setting.entity';
+import { settingToDto } from '../utils/entity-transformers/setting.dto.transformer';
 import { SettingTestUtil } from '../utils/setting-test.util';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 
@@ -129,7 +130,7 @@ describe('settings controller (owner guard and location scope)', () => {
             const row = await seedOverride();
             const res = await request(app.getHttpServer())
                 .put(`/settings/${row.id}`)
-                .send({ value: 'B-' });
+                .send(settingToDto(row, { value: 'B-' }));
             expect(res.status).toBe(403);
             const reloaded = await settingRepo.findOneByOrFail({ id: row.id });
             expect(reloaded.value).toBe('A-');
@@ -140,19 +141,26 @@ describe('settings controller (owner guard and location scope)', () => {
             const row = await seedOverride();
             const res = await request(app.getHttpServer())
                 .put(`/settings/${row.id}`)
-                .send({ value: 'B-' });
+                .send(settingToDto(row, { value: 'B-' }));
             expect(res.status).toBe(200);
+            expect((res.body as Setting).version).toBe(row.version + 1);
             const reloaded = await settingRepo.findOneByOrFail({ id: row.id });
             expect(reloaded.value).toBe('B-');
         });
 
-        it('rejects changing businessId with 400', async () => {
+        it('rejects changing businessId as IMMUTABLE_FIELD', async () => {
             currentUser = owner();
             const row = await seedOverride();
             const res = await request(app.getHttpServer())
                 .put(`/settings/${row.id}`)
-                .send({ value: 'B-', businessId: business.id + 1 });
+                .send(
+                    settingToDto(row, {
+                        value: 'B-',
+                        businessId: business.id + 1,
+                    }),
+                );
             expect(res.status).toBe(400);
+            expect(JSON.stringify(res.body)).toContain('IMMUTABLE_FIELD');
         });
     });
 

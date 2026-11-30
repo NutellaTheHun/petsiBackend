@@ -1,19 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role, RoleEntity } from '../entities/role.entity';
-import { RoleValidatorIdentity } from './identities/role.validator.identity.interface';
 
+/**
+ * Validates the full `RoleDto` against the stored role
+ * (`ctx.stored`; none on create). One rule: the name is unique.
+ */
 @Injectable()
-export class RoleValidator extends ValidatorBase<
-    RoleEntity,
-    RoleValidatorIdentity
-> {
+export class RoleValidator extends ValidatorBase<RoleEntity> {
     constructor(
         @InjectRepository(Role)
         private readonly repo: Repository<Role>,
@@ -22,31 +24,21 @@ export class RoleValidator extends ValidatorBase<
         super(repo, 'Role', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: RoleValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: RoleDto,
+        ctx: ValidatorContext<Role>,
     ): Promise<ValidationErrorMap> {
+        const id = ctx.stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateRoleDto | UpdateRoleDto,
-        _id: number | string,
-    ): Promise<RoleValidatorIdentity> {
-        return {
-            name: dto.name,
-        };
     }
 }

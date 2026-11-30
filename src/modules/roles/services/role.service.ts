@@ -3,8 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role, RoleEntity } from '../entities/role.entity';
 import { RoleValidator } from '../validators/role.validator';
 
@@ -20,7 +19,7 @@ export class RoleService extends ServiceBase<RoleEntity> {
     }
 
     protected async createEntity(
-        dto: CreateRoleDto,
+        dto: RoleDto,
         manager: EntityManager,
     ): Promise<Role> {
         const result = manager.create(Role, {
@@ -29,15 +28,14 @@ export class RoleService extends ServiceBase<RoleEntity> {
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateRoleDto,
-        manager: EntityManager,
+    /** Applies the full DTO; `version` is the base's. */
+    protected updateEntity(
+        dto: RoleDto,
+        _manager: EntityManager,
         entity: Role,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        return Promise.resolve();
     }
 
     protected applySortBy(

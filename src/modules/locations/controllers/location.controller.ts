@@ -18,6 +18,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiForbiddenResponse,
@@ -37,8 +38,7 @@ import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
-import { CreateLocationDto } from '../dto/create-location.dto';
-import { UpdateLocationDto } from '../dto/update-location.dto';
+import { LocationDto } from '../dto/location.dto';
 import { Location, LocationEntity } from '../entities/location.entity';
 import { LocationService } from '../services/location.service';
 
@@ -77,8 +77,8 @@ export class LocationController extends ControllerBase<LocationEntity> {
         type: Location,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateLocationDto })
-    async create(@Body() dto: CreateLocationDto): Promise<Location> {
+    @ApiBody({ type: LocationDto })
+    async create(@Body() dto: LocationDto): Promise<Location> {
         return super.create(dto);
     }
 
@@ -90,10 +90,14 @@ export class LocationController extends ControllerBase<LocationEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Location to update not found.' })
-    @ApiBody({ type: UpdateLocationDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: LocationDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateLocationDto,
+        @Body() dto: LocationDto,
     ): Promise<Location> {
         return super.update(id, dto);
     }

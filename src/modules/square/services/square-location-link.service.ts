@@ -102,6 +102,9 @@ export class SquareLocationLinkService {
         const location = await this.locationService.create({
             businessId: connection.businessId,
             name: link.squareName,
+            address: null,
+            phoneNumber: null,
+            email: null,
         });
         await this.linkRepo.update(
             { id: link.id },

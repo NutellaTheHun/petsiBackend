@@ -8,9 +8,9 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role } from '../entities/role.entity';
+import { roleToDto } from '../utils/entity-transformers/role.dto.transformer';
 import { RoleTestUtil } from '../utils/role-test.util';
 import { getRoleTestingModule } from '../utils/role-testing-module';
 import { RoleValidator } from './role.validator';
@@ -49,7 +49,7 @@ describe('role validator', () => {
 
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
-        const dto: CreateRoleDto = plainToInstance(CreateRoleDto, {
+        const dto: RoleDto = plainToInstance(RoleDto, {
             name: `${P}-new-role-name`,
         });
 
@@ -58,7 +58,7 @@ describe('role validator', () => {
     });
 
     it('fail validate create: name already exists', async () => {
-        const dto: CreateRoleDto = plainToInstance(CreateRoleDto, {
+        const dto: RoleDto = plainToInstance(RoleDto, {
             name: roles[0].name,
         });
 
@@ -73,11 +73,9 @@ describe('role validator', () => {
 
     // Update Validation Tests
     it('successfully validate update: no validation errors', async () => {
-        const dto: UpdateRoleDto = plainToInstance(UpdateRoleDto, {
-            name: `${P}-updated-role-name`,
-        });
+        const dto = roleToDto(roles[0], { name: `${P}-updated-role-name` });
 
-        const errors = await validator.validateDto(dto, roles[0].id);
+        const errors = await validator.validateDto(dto, roles[0].id, roles[0]);
         expect(errors).toBeNull();
     });
 
@@ -85,11 +83,13 @@ describe('role validator', () => {
         const roleToUpdate = roles[0];
         const existingRole = roles[1];
 
-        const dto: UpdateRoleDto = plainToInstance(UpdateRoleDto, {
-            name: existingRole.name,
-        });
+        const dto = roleToDto(roleToUpdate, { name: existingRole.name });
 
-        const errors = await validator.validateDto(dto, roleToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            roleToUpdate.id,
+            roleToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,

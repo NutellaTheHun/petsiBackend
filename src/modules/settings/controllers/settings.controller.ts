@@ -17,6 +17,8 @@ import {
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
+    ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiForbiddenResponse,
@@ -41,9 +43,8 @@ import {
     ROLE_MANAGER,
     ROLE_STAFF,
 } from '../../roles/utils/constants';
-import { CreateSettingDto } from '../dto/create-setting.dto';
 import { EffectiveSettingDto } from '../dto/effective-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { SettingDto } from '../dto/setting.dto';
 import { Setting, SettingEntity } from '../entities/setting.entity';
 import { SettingsService } from '../services/settings.service';
 
@@ -84,7 +85,7 @@ export class SettingsController extends ControllerBase<SettingEntity> {
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({
         summary:
-            'Creates a Setting (global default if businessId is omitted, business override otherwise; owner only)',
+            'Creates a Setting (global default if businessId is null, business override otherwise; owner only)',
     })
     @ApiCreatedResponse({
         description: 'Setting successfully created',
@@ -92,7 +93,8 @@ export class SettingsController extends ControllerBase<SettingEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiForbiddenResponse({ description: 'Caller is not the owner' })
-    async create(@Body() dto: CreateSettingDto): Promise<Setting> {
+    @ApiBody({ type: SettingDto })
+    async create(@Body() dto: SettingDto): Promise<Setting> {
         return super.create(dto);
     }
 
@@ -106,9 +108,14 @@ export class SettingsController extends ControllerBase<SettingEntity> {
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiForbiddenResponse({ description: 'Caller is not the owner' })
     @ApiNotFoundResponse({ description: 'Setting to update not found.' })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: SettingDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateSettingDto,
+        @Body() dto: SettingDto,
     ): Promise<Setting> {
         return super.update(id, dto);
     }

@@ -11,9 +11,8 @@ import { ServiceBase } from '../../../common/base/service.base';
 import { AppHttpException } from '../../../common/exceptions/app-http-exception';
 import { Location } from '../../locations/entities/location.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateSettingDto } from '../dto/create-setting.dto';
 import { EffectiveSettingDto } from '../dto/effective-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { SettingDto } from '../dto/setting.dto';
 import {
     Setting,
     SettingEntity,
@@ -97,12 +96,12 @@ export class SettingsService
     }
 
     protected async createEntity(
-        dto: CreateSettingDto,
+        dto: SettingDto,
         manager: EntityManager,
     ): Promise<Setting> {
         const valueType = getRegisteredValueType(dto.name)!;
         const result = manager.create(Setting, {
-            businessId: dto.businessId ?? null,
+            businessId: dto.businessId,
             name: dto.name,
             valueType,
             value: serializeSettingValue(valueType, dto.value),
@@ -110,15 +109,17 @@ export class SettingsService
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateSettingDto,
-        manager: EntityManager,
+    /**
+     * Applies the full DTO. `name` and `businessId` never change (the
+     * validator rejects a different value), and `version` is the base's.
+     */
+    protected updateEntity(
+        dto: SettingDto,
+        _manager: EntityManager,
         entity: Setting,
     ): Promise<void> {
-        if (dto.value !== undefined) {
-            entity.value = serializeSettingValue(entity.valueType, dto.value);
-        }
-        await manager.save(entity);
+        entity.value = serializeSettingValue(entity.valueType, dto.value);
+        return Promise.resolve();
     }
 
     /**

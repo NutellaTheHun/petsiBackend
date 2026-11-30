@@ -9,13 +9,13 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
-import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
-import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic-property-config.dto';
 
 export type DynamicPropertyConfigEntity = EntityBase<
     DynamicPropertyConfig,
-    CreateDynamicPropertyConfigDto,
-    UpdateDynamicPropertyConfigDto
+    DynamicPropertyConfigDto,
+    DynamicPropertyConfigDto
 >;
 
 export enum HolderEntityType {
@@ -76,6 +76,10 @@ export class DynamicPropertyConfig {
 
     @ApiProperty({ enum: ['entity-select', 'file-upload'] })
     fieldRenderType: FieldRenderType;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 
     @AfterLoad()
     computeFieldRenderType(): void {

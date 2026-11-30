@@ -103,7 +103,10 @@ describe('business controller (HTTP)', () => {
             currentUser = locationAdmin();
             await request(app.getHttpServer())
                 .put(`/businesses/${business.id}`)
-                .send({ name: `${P}-renamed-by-admin` })
+                .send({
+                    name: `${P}-renamed-by-admin`,
+                    version: business.version,
+                })
                 .expect(403);
             const row = await repo.findOneByOrFail({ id: business.id });
             expect(row.name).toBe(business.name);
@@ -113,9 +116,10 @@ describe('business controller (HTTP)', () => {
             currentUser = owner();
             const res = await request(app.getHttpServer())
                 .put(`/businesses/${business.id}`)
-                .send({ name: `${P}-renamed` })
+                .send({ name: `${P}-renamed`, version: business.version })
                 .expect(200);
             expect((res.body as Business).name).toBe(`${P}-renamed`);
+            expect((res.body as Business).version).toBe(business.version + 1);
             business = await repo.findOneByOrFail({ id: business.id });
             expect(business.name).toBe(`${P}-renamed`);
         });

@@ -5,7 +5,7 @@ import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateLocationDto } from '../dto/create-location.dto';
+import { LocationDto } from '../dto/location.dto';
 import { Location } from '../entities/location.entity';
 import { LocationTestUtil } from '../utils/location-test.util';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
@@ -46,9 +46,12 @@ describe('LocationController', () => {
 
     it('remove deletes a created location then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateLocationDto, {
+            plainToInstance(LocationDto, {
                 name: `${P}-controller-location-remove`,
                 businessId: business.id,
+                address: null,
+                phoneNumber: null,
+                email: null,
             }),
         );
         await controller.remove(created.id);

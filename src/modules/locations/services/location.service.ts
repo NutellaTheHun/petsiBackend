@@ -3,8 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLocationDto } from '../dto/create-location.dto';
-import { UpdateLocationDto } from '../dto/update-location.dto';
+import { LocationDto } from '../dto/location.dto';
 import { Location, LocationEntity } from '../entities/location.entity';
 import { LocationValidator } from '../validators/location.validator';
 
@@ -20,37 +19,33 @@ export class LocationService extends ServiceBase<LocationEntity> {
     }
 
     protected async createEntity(
-        dto: CreateLocationDto,
+        dto: LocationDto,
         manager: EntityManager,
     ): Promise<Location> {
         const result = manager.create(Location, {
             businessId: dto.businessId,
             name: dto.name,
-            address: dto.address ?? null,
-            phoneNumber: dto.phoneNumber ?? null,
-            email: dto.email ?? null,
+            address: dto.address,
+            phoneNumber: dto.phoneNumber,
+            email: dto.email,
         });
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateLocationDto,
-        manager: EntityManager,
+    /**
+     * Applies the full DTO. `businessId` never changes (the validator
+     * rejects a different value), and `version` is the base's.
+     */
+    protected updateEntity(
+        dto: LocationDto,
+        _manager: EntityManager,
         entity: Location,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        if (dto.address !== undefined) {
-            entity.address = dto.address;
-        }
-        if (dto.phoneNumber !== undefined) {
-            entity.phoneNumber = dto.phoneNumber;
-        }
-        if (dto.email !== undefined) {
-            entity.email = dto.email;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        entity.address = dto.address;
+        entity.phoneNumber = dto.phoneNumber;
+        entity.email = dto.email;
+        return Promise.resolve();
     }
 
     protected applySortBy(

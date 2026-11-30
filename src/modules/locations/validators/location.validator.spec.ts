@@ -9,9 +9,9 @@ import {
 } from '../../../common/validation/validation-error';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { CreateLocationDto } from '../dto/create-location.dto';
-import { UpdateLocationDto } from '../dto/update-location.dto';
+import { LocationDto } from '../dto/location.dto';
 import { Location } from '../entities/location.entity';
+import { locationToDto } from '../utils/entity-transformers/location.dto.transformer';
 import { LocationTestUtil } from '../utils/location-test.util';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
 import { LocationValidator } from './location.validator';
@@ -47,34 +47,24 @@ describe('location validator', () => {
 
     describe('create', () => {
         it('passes with an existing business', async () => {
-            const dto = plainToInstance(CreateLocationDto, {
+            const dto = plainToInstance(LocationDto, {
                 name: `${P}-new-location-name`,
                 businessId: business.id,
+                address: null,
+                phoneNumber: null,
+                email: null,
             });
 
             expect(await validator.validateDto(dto, 'root')).toBeNull();
         });
 
-        it('rejects a missing business with MISSING_PROPERTY', async () => {
-            const dto = plainToInstance(CreateLocationDto, {
-                name: `${P}-no-business`,
-            });
-
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('MISSING_PROPERTY', undefined, [
-                    'businessId',
-                ]),
-            );
-        });
-
         it('rejects an unknown business with REFERENCE_NOT_FOUND', async () => {
-            const dto = plainToInstance(CreateLocationDto, {
+            const dto = plainToInstance(LocationDto, {
                 name: `${P}-ghost-business`,
                 businessId: 9_999_999,
+                address: null,
+                phoneNumber: null,
+                email: null,
             });
 
             const errors = await validator.validateDto(dto, 'root');
@@ -90,34 +80,27 @@ describe('location validator', () => {
     });
 
     describe('update', () => {
-        it('passes without a business', async () => {
-            const dto = plainToInstance(UpdateLocationDto, {
+        it('passes when the same business is echoed', async () => {
+            const dto = locationToDto(locations[0], {
                 name: `${P}-updated-location-name`,
             });
 
             expect(
-                await validator.validateDto(dto, locations[0].id),
-            ).toBeNull();
-        });
-
-        it('passes when the same business is sent', async () => {
-            const dto = plainToInstance(UpdateLocationDto, {
-                name: `${P}-updated-location-name`,
-                businessId: business.id,
-            });
-
-            expect(
-                await validator.validateDto(dto, locations[0].id),
+                await validator.validateDto(dto, locations[0].id, locations[0]),
             ).toBeNull();
         });
 
         it('rejects moving the location to another business with IMMUTABLE_FIELD', async () => {
-            const dto = plainToInstance(UpdateLocationDto, {
+            const dto = locationToDto(locations[0], {
                 name: `${P}-moved-location`,
                 businessId: otherBusiness.id,
             });
 
-            const errors = await validator.validateDto(dto, locations[0].id);
+            const errors = await validator.validateDto(
+                dto,
+                locations[0].id,
+                locations[0],
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,

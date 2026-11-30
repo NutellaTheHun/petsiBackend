@@ -3,8 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateBusinessDto } from '../dto/create-business.dto';
-import { UpdateBusinessDto } from '../dto/update-business.dto';
+import { BusinessDto } from '../dto/business.dto';
 import { Business, BusinessEntity } from '../entities/business.entity';
 import { BusinessValidator } from '../validators/business.validator';
 
@@ -20,21 +19,20 @@ export class BusinessService extends ServiceBase<BusinessEntity> {
     }
 
     protected async createEntity(
-        dto: CreateBusinessDto,
+        dto: BusinessDto,
         manager: EntityManager,
     ): Promise<Business> {
         return await manager.save(manager.create(Business, { name: dto.name }));
     }
 
-    protected async updateEntity(
-        dto: UpdateBusinessDto,
-        manager: EntityManager,
+    /** Applies the full DTO; `version` is the base's. */
+    protected updateEntity(
+        dto: BusinessDto,
+        _manager: EntityManager,
         entity: Business,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        return Promise.resolve();
     }
 
     protected applySortBy(

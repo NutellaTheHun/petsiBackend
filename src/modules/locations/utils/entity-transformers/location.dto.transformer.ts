@@ -1,16 +1,22 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateLocationDto } from '../../dto/update-location.dto';
+import { LocationDto } from '../../dto/location.dto';
 import { Location } from '../../entities/location.entity';
 
-export function locationToUpdateDto(
+/**
+ * The full DTO echoing the location, `version` included. `merge` replaces
+ * fields. Internal callers and specs build full requests through this.
+ */
+export function locationToDto(
     location: Location,
-    merge: Partial<UpdateLocationDto> = {},
-): UpdateLocationDto {
-    return plainToInstance(UpdateLocationDto, {
+    merge: Partial<LocationDto> = {},
+): LocationDto {
+    return plainToInstance(LocationDto, {
+        businessId: location.businessId,
         name: location.name,
-        address: location.address ?? undefined,
-        phoneNumber: location.phoneNumber ?? undefined,
-        email: location.email ?? undefined,
+        address: location.address,
+        phoneNumber: location.phoneNumber,
+        email: location.email,
+        version: location.version,
         ...merge,
     });
 }

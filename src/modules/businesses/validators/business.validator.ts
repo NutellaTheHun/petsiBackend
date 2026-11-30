@@ -1,19 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateBusinessDto } from '../dto/create-business.dto';
-import { UpdateBusinessDto } from '../dto/update-business.dto';
+import { BusinessDto } from '../dto/business.dto';
 import { Business, BusinessEntity } from '../entities/business.entity';
-import { BusinessValidatorIdentity } from './identities/business.validator.identity.interface';
 
+/**
+ * Validates the full `BusinessDto` against the stored business
+ * (`ctx.stored`; none on create). One rule: the name is unique.
+ */
 @Injectable()
-export class BusinessValidator extends ValidatorBase<
-    BusinessEntity,
-    BusinessValidatorIdentity
-> {
+export class BusinessValidator extends ValidatorBase<BusinessEntity> {
     constructor(
         @InjectRepository(Business)
         private readonly repo: Repository<Business>,
@@ -22,29 +24,21 @@ export class BusinessValidator extends ValidatorBase<
         super(repo, 'Business', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: BusinessValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: BusinessDto,
+        ctx: ValidatorContext<Business>,
     ): Promise<ValidationErrorMap> {
+        const id = ctx.stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateBusinessDto | UpdateBusinessDto,
-        _id: number | string,
-    ): Promise<BusinessValidatorIdentity> {
-        return { name: dto.name };
     }
 }

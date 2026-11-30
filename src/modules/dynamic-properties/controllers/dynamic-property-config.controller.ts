@@ -9,7 +9,7 @@ import {
     Inject,
     Param,
     ParseIntPipe,
-    Patch,
+    Put,
     Post,
     Query,
 } from '@nestjs/common';
@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -34,8 +35,7 @@ import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
-import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
-import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
+import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic-property-config.dto';
 import {
     DynamicPropertyConfig,
     DynamicPropertyConfigEntity,
@@ -68,22 +68,26 @@ export class DynamicPropertyConfigController extends ControllerBase<DynamicPrope
     @ApiOperation({ summary: 'Creates a DynamicPropertyConfig' })
     @ApiCreatedResponse({ type: DynamicPropertyConfig })
     @ApiBadRequestResponse({ description: 'Validation error' })
-    @ApiBody({ type: CreateDynamicPropertyConfigDto })
+    @ApiBody({ type: DynamicPropertyConfigDto })
     async create(
-        @Body() dto: CreateDynamicPropertyConfigDto,
+        @Body() dto: DynamicPropertyConfigDto,
     ): Promise<DynamicPropertyConfig> {
         return super.create(dto);
     }
 
-    @Patch(':id')
+    @Put(':id')
     @ApiOperation({ summary: 'Updates a DynamicPropertyConfig' })
     @ApiOkResponse({ type: DynamicPropertyConfig })
     @ApiBadRequestResponse({ description: 'Validation error' })
     @ApiNotFoundResponse({ description: 'DynamicPropertyConfig not found' })
-    @ApiBody({ type: UpdateDynamicPropertyConfigDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: DynamicPropertyConfigDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateDynamicPropertyConfigDto,
+        @Body() dto: DynamicPropertyConfigDto,
     ): Promise<DynamicPropertyConfig> {
         return super.update(id, dto);
     }

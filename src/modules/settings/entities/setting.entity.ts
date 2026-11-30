@@ -11,14 +11,10 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateSettingDto } from '../dto/create-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { SettingDto } from '../dto/setting.dto';
 
-export type SettingEntity = EntityBase<
-    Setting,
-    CreateSettingDto,
-    UpdateSettingDto
->;
+export type SettingEntity = EntityBase<Setting, SettingDto, SettingDto>;
 
 export enum SettingValueType {
     String = 'string',
@@ -110,4 +106,8 @@ export class Setting {
     @ApiProperty()
     @UpdateDateColumn()
     updatedAt: Date;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

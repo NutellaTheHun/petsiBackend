@@ -10,14 +10,10 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateLocationDto } from '../dto/create-location.dto';
-import { UpdateLocationDto } from '../dto/update-location.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { LocationDto } from '../dto/location.dto';
 
-export type LocationEntity = EntityBase<
-    Location,
-    CreateLocationDto,
-    UpdateLocationDto
->;
+export type LocationEntity = EntityBase<Location, LocationDto, LocationDto>;
 
 /**
  * A physical site belonging to exactly one {@link Business}, permanently.
@@ -96,4 +92,8 @@ export class Location {
     })
     @UpdateDateColumn()
     updatedAt: Date;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

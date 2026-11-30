@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiForbiddenResponse,
@@ -33,8 +34,7 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateBusinessDto } from '../dto/create-business.dto';
-import { UpdateBusinessDto } from '../dto/update-business.dto';
+import { BusinessDto } from '../dto/business.dto';
 import { Business, BusinessEntity } from '../entities/business.entity';
 import { BusinessService } from '../services/business.service';
 
@@ -74,8 +74,8 @@ export class BusinessController extends ControllerBase<BusinessEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiForbiddenResponse({ description: 'Caller is not the owner' })
-    @ApiBody({ type: CreateBusinessDto })
-    async create(@Body() dto: CreateBusinessDto): Promise<Business> {
+    @ApiBody({ type: BusinessDto })
+    async create(@Body() dto: BusinessDto): Promise<Business> {
         return super.create(dto);
     }
 
@@ -89,10 +89,14 @@ export class BusinessController extends ControllerBase<BusinessEntity> {
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiForbiddenResponse({ description: 'Caller is not the owner' })
     @ApiNotFoundResponse({ description: 'Business to update not found.' })
-    @ApiBody({ type: UpdateBusinessDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: BusinessDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateBusinessDto,
+        @Body() dto: BusinessDto,
     ): Promise<Business> {
         return super.update(id, dto);
     }

@@ -2,52 +2,31 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role } from '../entities/role.entity';
-import { roleToUpdateDto } from '../utils/entity-transformers/role.dto.transformer';
+import { roleToDto } from '../utils/entity-transformers/role.dto.transformer';
 import { RoleTestUtil } from '../utils/role-test.util';
 import { getRoleTestingModule } from '../utils/role-testing-module';
 import { RoleService } from './role.service';
-
-class TestableRoleService extends RoleService {
-    async createEntityForTest(
-        dto: CreateRoleDto,
-        manager: EntityManager,
-    ): Promise<Role> {
-        return this.createEntity(dto, manager);
-    }
-
-    async updateEntityForTest(
-        dto: UpdateRoleDto,
-        entity: Role,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
 
 const P = `t${Date.now()}`;
 
 describe('Role Service', () => {
     let roleTestingUtil: RoleTestUtil;
-    let roleService: TestableRoleService;
+    let roleService: RoleService;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
     let roleRepo: Repository<Role>;
 
     let roles: Role[];
 
     beforeAll(async () => {
-        const module: TestingModule = await getRoleTestingModule({
-            roleServiceClass: TestableRoleService,
-        });
+        const module: TestingModule = await getRoleTestingModule();
         roleTestingUtil = module.get<RoleTestUtil>(RoleTestUtil);
-        roleService = module.get<TestableRoleService>(RoleService);
-        dataSource = module.get(DataSource);
+        roleService = module.get<RoleService>(RoleService);
         roleRepo = module.get(getRepositoryToken(Role));
 
         ({ roles } = await roleTestingUtil.seedRoles(P));
@@ -65,31 +44,44 @@ describe('Role Service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('role lifecycle', () => {
+    describe('role lifecycle (versioned full PUT)', () => {
         let role: Role;
 
-        it('should create role', async () => {
-            const dto = plainToInstance(CreateRoleDto, {
-                name: `${P}-role-create`,
-            });
-            await dataSource.transaction(async (manager) => {
-                role = await roleService.createEntityForTest(dto, manager);
-            });
+        it('creates the role at version 1', async () => {
+            role = await roleService.create(
+                plainToInstance(RoleDto, { name: `${P}-role-create` }),
+            );
             expect(role.id).toBeDefined();
-            expect(role.name).toEqual(dto.name);
+            expect(role.name).toEqual(`${P}-role-create`);
+            expect(role.version).toBe(1);
         });
 
-        it('should update role', async () => {
-            const dto = plainToInstance(UpdateRoleDto, {
-                name: `${P}-role-updated`,
-            });
-            await dataSource.transaction(async (manager) => {
-                await roleService.updateEntityForTest(dto, role, manager);
-            });
+        it('updates with the current version and returns the next one', async () => {
+            const updated = await roleService.update(
+                role.id,
+                roleToDto(role, { name: `${P}-role-updated` }),
+            );
+            expect(updated.version).toBe(2);
             const result = await roleRepo.findOneOrFail({
                 where: { id: role.id },
             });
-            expect(result.name).toEqual(dto.name);
+            expect(result.name).toEqual(`${P}-role-updated`);
+            expect(result.version).toBe(2);
+            role = result;
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the role untouched', async () => {
+            await expect(
+                roleService.update(
+                    role.id,
+                    roleToDto(role, { name: `${P}-role-stale`, version: 1 }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await roleRepo.findOneOrFail({
+                where: { id: role.id },
+            });
+            expect(after.name).toEqual(`${P}-role-updated`);
+            expect(after.version).toBe(2);
         });
 
         it('should remove role', async () => {
@@ -124,34 +116,11 @@ describe('Role Service', () => {
         );
     });
 
-    describe('update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(RoleService.prototype as any, 'updateEntity');
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const role = roles[1];
-            const dto = roleToUpdateDto(role, { name: `${P}-role-renamed` });
-            await roleService.update(role.id, dto);
-            expect(spy).toHaveBeenCalled();
-            const row = await roleRepo.findOneOrFail({
-                where: { id: role.id },
-            });
-            expect(row.name).toEqual(`${P}-role-renamed`);
-        });
-    });
-
     describe('global roles', () => {
         it('rejects a duplicate role name', async () => {
             await expect(
                 roleService.create(
-                    plainToInstance(CreateRoleDto, { name: roles[0].name }),
+                    plainToInstance(RoleDto, { name: roles[0].name }),
                 ),
             ).rejects.toThrow(ValidationException);
             expect(await roleRepo.countBy({ name: roles[0].name })).toBe(1);

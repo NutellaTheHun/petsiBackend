@@ -1,13 +1,18 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateBusinessDto } from '../../dto/update-business.dto';
+import { BusinessDto } from '../../dto/business.dto';
 import { Business } from '../../entities/business.entity';
 
-export function businessToUpdateDto(
+/**
+ * The full DTO echoing the business, `version` included. `merge` replaces
+ * fields. Internal callers and specs build full requests through this.
+ */
+export function businessToDto(
     business: Business,
-    merge: Partial<UpdateBusinessDto> = {},
-): UpdateBusinessDto {
-    return plainToInstance(UpdateBusinessDto, {
+    merge: Partial<BusinessDto> = {},
+): BusinessDto {
+    return plainToInstance(BusinessDto, {
         name: business.name,
+        version: business.version,
         ...merge,
     });
 }

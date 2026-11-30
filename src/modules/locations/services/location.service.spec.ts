@@ -3,30 +3,23 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { Business } from '../../businesses/entities/business.entity';
-import { CreateLocationDto } from '../dto/create-location.dto';
-import { UpdateLocationDto } from '../dto/update-location.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { LocationDto } from '../dto/location.dto';
 import { Location } from '../entities/location.entity';
-import { locationToUpdateDto } from '../utils/entity-transformers/location.dto.transformer';
+import { locationToDto } from '../utils/entity-transformers/location.dto.transformer';
 import { LocationTestUtil } from '../utils/location-test.util';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
 import { LocationService } from './location.service';
 
 class TestableLocationService extends LocationService {
     async createEntityForTest(
-        dto: CreateLocationDto,
+        dto: LocationDto,
         manager: EntityManager,
     ): Promise<Location> {
         return this.createEntity(dto, manager);
-    }
-
-    async updateEntityForTest(
-        dto: UpdateLocationDto,
-        entity: Location,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
     }
 }
 
@@ -75,40 +68,61 @@ describe('Location Service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('location lifecycle', () => {
+    describe('location lifecycle (versioned full PUT)', () => {
         let location: Location;
 
-        it('should create location', async () => {
-            const dto = plainToInstance(CreateLocationDto, {
-                name: `${P}-location-create`,
-                businessId: business.id,
-            });
-            await dataSource.transaction(async (manager) => {
-                location = await locationService.createEntityForTest(
-                    dto,
-                    manager,
-                );
-            });
+        it('creates the location at version 1', async () => {
+            location = await locationService.create(
+                plainToInstance(LocationDto, {
+                    name: `${P}-location-create`,
+                    businessId: business.id,
+                    address: '1 Main St',
+                    phoneNumber: null,
+                    email: null,
+                }),
+            );
             expect(location.id).toBeDefined();
-            expect(location.name).toEqual(dto.name);
+            expect(location.name).toEqual(`${P}-location-create`);
             expect(location.businessId).toEqual(business.id);
+            expect(location.address).toEqual('1 Main St');
+            expect(location.version).toBe(1);
         });
 
-        it('should update location', async () => {
-            const dto = plainToInstance(UpdateLocationDto, {
-                name: `${P}-location-updated`,
-            });
-            await dataSource.transaction(async (manager) => {
-                await locationService.updateEntityForTest(
-                    dto,
-                    location,
-                    manager,
-                );
-            });
+        it('updates with the current version and returns the next one', async () => {
+            const updated = await locationService.update(
+                location.id,
+                locationToDto(location, {
+                    name: `${P}-location-updated`,
+                    address: null,
+                    email: 'loc@example.com',
+                }),
+            );
+            expect(updated.version).toBe(2);
             const result = await locationRepo.findOneOrFail({
                 where: { id: location.id },
             });
-            expect(result.name).toEqual(dto.name);
+            expect(result.name).toEqual(`${P}-location-updated`);
+            expect(result.address).toBeNull();
+            expect(result.email).toEqual('loc@example.com');
+            expect(result.version).toBe(2);
+            location = result;
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the location untouched', async () => {
+            await expect(
+                locationService.update(
+                    location.id,
+                    locationToDto(location, {
+                        name: `${P}-stale`,
+                        version: 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await locationRepo.findOneOrFail({
+                where: { id: location.id },
+            });
+            expect(after.name).toEqual(`${P}-location-updated`);
+            expect(after.version).toBe(2);
         });
 
         it('should remove location', async () => {
@@ -176,9 +190,12 @@ describe('Location Service', () => {
         });
 
         it('createEntity saves the business from the DTO', async () => {
-            const dto = plainToInstance(CreateLocationDto, {
+            const dto = plainToInstance(LocationDto, {
                 name: `${P}-location-created`,
                 businessId: business.id,
+                address: null,
+                phoneNumber: null,
+                email: null,
             });
             let created!: Location;
             await dataSource.transaction(async (manager) => {
@@ -200,28 +217,18 @@ describe('Location Service', () => {
         );
     });
 
-    describe('update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(LocationService.prototype as any, 'updateEntity');
+    it('rejects a changed businessId on update as IMMUTABLE_FIELD', async () => {
+        const location = await locationService.findOne(locations[1].id);
+        await expect(
+            locationService.update(
+                location.id,
+                locationToDto(location, { businessId: otherBusiness.id }),
+            ),
+        ).rejects.toThrow(ValidationException);
+        const row = await locationRepo.findOneOrFail({
+            where: { id: location.id },
         });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const location = await locationService.findOne(locations[1].id);
-            const dto = locationToUpdateDto(location, {
-                name: `${P}-location-renamed`,
-            });
-            await locationService.update(location.id, dto);
-            expect(spy).toHaveBeenCalled();
-            const row = await locationRepo.findOneOrFail({
-                where: { id: location.id },
-            });
-            expect(row.name).toEqual(`${P}-location-renamed`);
-        });
+        expect(row.businessId).toBe(business.id);
+        expect(row.version).toBe(location.version);
     });
 });

@@ -9,10 +9,10 @@ import {
 import { EntityBase } from '../../../common/base/entity.base';
 import { userLocationExample } from '../../../common/swagger/examples/locations/user-location.example';
 import { UserLocation } from '../../locations/entities/user-location.entity';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { RoleDto } from '../dto/role.dto';
 
-export type RoleEntity = EntityBase<Role, CreateRoleDto, UpdateRoleDto>;
+export type RoleEntity = EntityBase<Role, RoleDto, RoleDto>;
 
 /**
  * A position within a buisness to controll access to certain entities/endpoints, held per-location via {@link UserLocation}.
@@ -50,4 +50,8 @@ export class Role {
     })
     @ManyToMany(() => UserLocation, (userLocation) => userLocation.roles)
     userLocations: UserLocation[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

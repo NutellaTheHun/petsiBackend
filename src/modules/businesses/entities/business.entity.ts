@@ -7,14 +7,10 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { CreateBusinessDto } from '../dto/create-business.dto';
-import { UpdateBusinessDto } from '../dto/update-business.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { BusinessDto } from '../dto/business.dto';
 
-export type BusinessEntity = EntityBase<
-    Business,
-    CreateBusinessDto,
-    UpdateBusinessDto
->;
+export type BusinessEntity = EntityBase<Business, BusinessDto, BusinessDto>;
 
 /**
  * A shop the owner runs (e.g. Petsi Pies, the Cake Shop). Groups locations and
@@ -50,4 +46,8 @@ export class Business {
     })
     @UpdateDateColumn()
     updatedAt: Date;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }
