@@ -10,7 +10,12 @@ import {
     Post,
     Put,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+    ApiBadRequestResponse,
+    ApiBearerAuth,
+    ApiConflictResponse,
+    ApiTags,
+} from '@nestjs/swagger';
 import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
 import {
@@ -18,10 +23,9 @@ import {
     ROLE_MANAGER,
     ROLE_STAFF,
 } from '../../roles/utils/constants';
-import { CreateReportDefinitionDto } from '../dto/create-report-definition.dto';
 import { ExecuteReportDto } from '../dto/execute-report.dto';
 import { ReportResultDto } from '../dto/report-result.dto';
-import { UpdateReportDefinitionDto } from '../dto/update-report-definition.dto';
+import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportDefinition } from '../entities/report-definition.entity';
 import { ReportExecutionService } from '../services/report-execution.service';
 import { ReportDefinitionService } from '../services/report-definition.service';
@@ -38,9 +42,7 @@ export class ReportDefinitionController {
     @Post()
     @Roles(ROLE_MANAGER, ROLE_ADMIN)
     @HttpCode(HttpStatus.CREATED)
-    async create(
-        @Body() dto: CreateReportDefinitionDto,
-    ): Promise<ReportDefinition> {
+    async create(@Body() dto: ReportDefinitionDto): Promise<ReportDefinition> {
         return this.service.create(dto);
     }
 
@@ -58,11 +60,24 @@ export class ReportDefinitionController {
         return this.service.findOne(id);
     }
 
+    /**
+     * Full replace: every field and `version` are required (400
+     * `INVALID_REQUEST` otherwise); a stale `version` is 409
+     * `VERSION_CONFLICT`.
+     */
     @Put(':id')
     @Roles(ROLE_MANAGER, ROLE_ADMIN)
+    @ApiBadRequestResponse({
+        description:
+            'INVALID_REQUEST: a field or `version` is missing (the body is the full definition)',
+    })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateReportDefinitionDto,
+        @Body() dto: ReportDefinitionDto,
     ): Promise<ReportDefinition> {
         return this.service.update(id, dto);
     }

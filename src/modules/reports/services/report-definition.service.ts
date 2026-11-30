@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { requireVersion } from '../../../common/base/service.base';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { LocationClaim } from '../../auth/utils/jwt-payload';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
-import { CreateReportDefinitionDto } from '../dto/create-report-definition.dto';
-import { UpdateReportDefinitionDto } from '../dto/update-report-definition.dto';
+import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportDefinition } from '../entities/report-definition.entity';
 
 @Injectable()
@@ -16,13 +17,15 @@ export class ReportDefinitionService {
         private readonly requestContextService: RequestContextService,
     ) {}
 
-    async create(dto: CreateReportDefinitionDto): Promise<ReportDefinition> {
+    /** Ignores `dto.version`: a new definition starts at version 1. */
+    async create(dto: ReportDefinitionDto): Promise<ReportDefinition> {
         const entity = this.repo.create({
             name: dto.name,
             visibility: dto.visibility,
-            showHeader: dto.showHeader ?? true,
-            params: dto.params ?? [],
-            sections: dto.sections ?? [],
+            showHeader: dto.showHeader,
+            params: dto.params,
+            sections: dto.sections,
+            version: 1,
         });
         return this.repo.save(entity);
     }
@@ -56,17 +59,39 @@ export class ReportDefinitionService {
         return entity;
     }
 
+    /**
+     * Full replace. `dto.version` is required (else 400 `INVALID_REQUEST`).
+     * The first statement of the transaction is the compare-and-set: it
+     * increments the version where id and the sent version match, and a
+     * stale version is 409 `VERSION_CONFLICT` with the row untouched. An
+     * echo PUT bumps too.
+     */
     async update(
         id: number,
-        dto: UpdateReportDefinitionDto,
+        dto: ReportDefinitionDto,
     ): Promise<ReportDefinition> {
-        const entity = await this.findOne(id);
-        if (dto.name !== undefined) entity.name = dto.name;
-        if (dto.visibility !== undefined) entity.visibility = dto.visibility;
-        if (dto.showHeader !== undefined) entity.showHeader = dto.showHeader;
-        if (dto.params !== undefined) entity.params = dto.params;
-        if (dto.sections !== undefined) entity.sections = dto.sections;
-        return this.repo.save(entity);
+        const sentVersion = requireVersion(dto);
+        await this.findOne(id);
+
+        await this.repo.manager.transaction(async (manager) => {
+            const result = await manager
+                .createQueryBuilder()
+                .update(ReportDefinition)
+                .set({ version: () => '"version" + 1' })
+                .where({ id, version: sentVersion })
+                .execute();
+            if (!result.affected) {
+                throw new VersionConflictException();
+            }
+            await manager.update(ReportDefinition, id, {
+                name: dto.name,
+                visibility: dto.visibility,
+                showHeader: dto.showHeader,
+                params: dto.params,
+                sections: dto.sections,
+            });
+        });
+        return this.findOne(id);
     }
 
     async remove(id: number): Promise<void> {

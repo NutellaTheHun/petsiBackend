@@ -454,9 +454,10 @@ function withoutVersion<T>(dto: T): T {
 /**
  * The `version` a versioned update must carry. A missing or malformed value
  * is the DTO-layer 400 `INVALID_REQUEST` on `version` (logged like any DTO
- * shape failure), for a route and an internal caller alike.
+ * shape failure), for a route and an internal caller alike. Also used by
+ * services off the base that version their entity (`ReportDefinitionService`).
  */
-function requireVersion(dto: Partial<Versioned> | undefined): number {
+export function requireVersion(dto: Partial<Versioned> | undefined): number {
     const version = dto?.version;
     if (Number.isInteger(version) && (version as number) > 0) {
         return version as number;

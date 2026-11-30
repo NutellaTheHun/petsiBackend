@@ -1,6 +1,6 @@
 ---
 module: src/modules/reports
-last_reviewed: 2026-11-16
+last_reviewed: 2026-11-30
 ---
 
 ## Overview
@@ -39,5 +39,7 @@ Both keys stay in `runtimeParams`, so a definition's param filter can also refer
 **Aggregate column labels become raw row keys.** Aggregate results are mapped from `__agg_N` keys to the `agg.label` string. If two aggregates share the same label, the second overwrites the first. Ensure labels are unique within a section's `aggregates` array.
 
 **Report definitions are global.** `ReportDefinition` has no business column: every definition is visible app-wide (subject only to `visibility`), and which rows a run reads is decided by the run's scope, not the definition. `ReportDefinitionService` predates the `ServiceBase` hierarchy (bespoke CRUD, no validator/cache) and isn't on it; `findOne` and `ReportExecutionService.execute` 404 only on a missing id.
+
+**PUT is a full replace with an optimistic version.** One `ReportDefinitionDto` serves `POST` and `PUT /reports/definitions/:id`. Every field (`name`, `visibility`, `showHeader`, `params`, `sections`) is required, and a missing one is a 400 `INVALID_REQUEST` from the DTO layer. `ReportDefinition.version` (`@EntityVersionColumn()`) starts at 1 and is returned in responses; create ignores a sent `version`. On update, `version` is required (`requireVersion` from `service.base.ts`, 400 `INVALID_REQUEST` on `version`), and the first statement of `ReportDefinitionService.update`'s transaction is its own compare-and-set (increment where id and version match). No row matched is a 409 `VERSION_CONFLICT` with the row untouched. An echo PUT still bumps. Since the service isn't on `ServiceBase`, it carries this check itself — keep it in sync with `ServiceBase.update`. Build full bodies in specs with `reportDefinitionToDto` (`utils/entity-transformers/`).
 
 ## Gotchas

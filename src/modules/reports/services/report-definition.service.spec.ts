@@ -6,10 +6,11 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_MANAGER, ROLE_STAFF } from '../../roles/utils/constants';
-import { CreateReportDefinitionDto } from '../dto/create-report-definition.dto';
-import { UpdateReportDefinitionDto } from '../dto/update-report-definition.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportDefinition } from '../entities/report-definition.entity';
 import { getReportsTestingModule } from '../reports-testing.module';
+import { reportDefinitionToDto } from '../utils/entity-transformers/report-definition.dto.transformer';
 import { ReportDefinitionService } from './report-definition.service';
 
 const P = `t${Date.now()}`;
@@ -41,7 +42,7 @@ describe('ReportDefinitionService', () => {
         let definition: ReportDefinition;
 
         it('should create a definition with JSONB sections and params', async () => {
-            const dto: CreateReportDefinitionDto = {
+            const dto: ReportDefinitionDto = {
                 name: `${P}-report`,
                 visibility: 'management',
                 showHeader: true,
@@ -64,15 +65,17 @@ describe('ReportDefinitionService', () => {
             expect(definition.params).toHaveLength(1);
             expect(definition.params[0].name).toBe('date');
             expect(definition.sections).toHaveLength(1);
+            expect(definition.version).toBe(1);
         });
 
         it('should update name, visibility, showHeader, params, and sections', async () => {
-            const dto: UpdateReportDefinitionDto = {
+            const dto: ReportDefinitionDto = {
                 name: `${P}-report-updated`,
                 visibility: 'staff',
                 showHeader: false,
                 params: [],
                 sections: [],
+                version: definition.version,
             };
             const updated = await service.update(definition.id, dto);
 
@@ -81,6 +84,37 @@ describe('ReportDefinitionService', () => {
             expect(updated.showHeader).toBe(false);
             expect(updated.params).toHaveLength(0);
             expect(updated.sections).toHaveLength(0);
+            expect(updated.version).toBe(2);
+            definition = updated;
+        });
+
+        it('an echo update still bumps the version', async () => {
+            const updated = await service.update(
+                definition.id,
+                reportDefinitionToDto(definition),
+            );
+            expect(updated.version).toBe(3);
+            expect(updated.name).toBe(definition.name);
+            definition = updated;
+        });
+
+        it('a stale version throws VERSION_CONFLICT and leaves the row untouched', async () => {
+            const before = await repo.findOneOrFail({
+                where: { id: definition.id },
+            });
+            await expect(
+                service.update(
+                    definition.id,
+                    reportDefinitionToDto(definition, {
+                        name: `${P}-stale-writer`,
+                        version: definition.version - 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await repo.findOneOrFail({
+                where: { id: definition.id },
+            });
+            expect(after).toEqual(before);
         });
 
         it('should remove the definition; subsequent findOne throws NotFoundException', async () => {
@@ -105,10 +139,16 @@ describe('ReportDefinitionService', () => {
             mgmtDef = await service.create({
                 name: `${P}-mgmt-visibility`,
                 visibility: 'management',
+                showHeader: true,
+                params: [],
+                sections: [],
             });
             staffDef = await service.create({
                 name: `${P}-staff-visibility`,
                 visibility: 'staff',
+                showHeader: true,
+                params: [],
+                sections: [],
             });
         });
 

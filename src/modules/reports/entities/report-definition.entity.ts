@@ -5,6 +5,7 @@ import {
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from 'typeorm';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 
 export type ReportVisibility = 'management' | 'staff';
 export type JsonReportParamType = 'date' | 'dateRange';
@@ -99,4 +100,8 @@ export class ReportDefinition {
 
     @Column({ type: 'jsonb', default: '[]' })
     sections: JsonReportSection[];
+
+    /** Compare-and-set by `ReportDefinitionService.update`. */
+    @EntityVersionColumn()
+    version: number;
 }
