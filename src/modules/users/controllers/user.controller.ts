@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
+    ApiConflictResponse,
     ApiBearerAuth,
     ApiBody,
     ApiCreatedResponse,
@@ -35,7 +36,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import { UserDto } from '../dto/user.dto';
 import { User, UserEntity } from '../entities/user.entities';
 import { UserService } from '../services/user.service';
 
@@ -78,10 +79,14 @@ export class UserController extends ControllerBase<UserEntity> {
     @ApiOkResponse({ description: 'User successfully updated', type: User })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'User to update not found.' })
-    @ApiBody({ type: UpdateUserDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: UserDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateUserDto,
+        @Body() dto: UserDto,
     ): Promise<User> {
         return super.update(id, dto);
     }

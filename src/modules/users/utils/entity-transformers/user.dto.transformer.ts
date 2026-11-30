@@ -1,16 +1,19 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateUserDto } from '../../dto/update-user.dto';
+import { UserDto } from '../../dto/user.dto';
 import { User } from '../../entities/user.entities';
 
-export function userToUpdateDto(
-    user: User,
-    merge: Partial<UpdateUserDto> = {},
-): UpdateUserDto {
-    return plainToInstance(UpdateUserDto, {
+/**
+ * The full DTO echoing the user, `version` included. The password is never
+ * included, so an update built from it keeps the stored hash. `merge`
+ * replaces fields (pass `password` to set a new one). Internal callers and
+ * specs build full requests through this.
+ */
+export function userToDto(user: User, merge: Partial<UserDto> = {}): UserDto {
+    return plainToInstance(UserDto, {
         name: user.name,
-        password: user.password,
         email: user.email ?? null,
         isOwner: user.isOwner,
+        version: user.version,
         ...merge,
     });
 }

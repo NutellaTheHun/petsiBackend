@@ -67,7 +67,7 @@ describe('bootstrapOwner', () => {
         expect(rows[0].password).not.toBe('secret123');
     });
 
-    it('promotes an existing non-owner without changing other fields', async () => {
+    it('promotes an existing non-owner through a full DTO without changing other fields', async () => {
         const name = `${P}-staff`;
         registerCleanup(name);
         const before = await userRepo.save({
@@ -93,6 +93,56 @@ describe('bootstrapOwner', () => {
         expect(after.email).toBe(before.email);
         expect(after.password).toBe(before.password);
         expect(after.createdAt).toEqual(before.createdAt);
+        expect(after.version).toBe(before.version + 1);
+        expect(user.version).toBe(after.version);
+
+        // idempotent: a re-run leaves the owner (and its version) alone
+        const again = await bootstrapOwner(userService, requestContext, {
+            username: name,
+        });
+        expect(again.outcome).toBe('unchanged');
+        const final = await userRepo.findOneOrFail({
+            where: { id: before.id },
+        });
+        expect(final.version).toBe(after.version);
+    });
+
+    it('reloads and retries once when the loaded version is stale', async () => {
+        const name = `${P}-stale-staff`;
+        registerCleanup(name);
+        const saved = await userRepo.save({
+            name,
+            email: null,
+            password: await hashPassword('staffpw'),
+            isOwner: false,
+        });
+        // another write lands between the bootstrap's load and its update
+        const stale = await userService.findByName(name);
+        await userRepo.update(saved.id, {
+            email: `${P}-stale@example.com`,
+            version: saved.version + 1,
+        });
+        const spy = jest
+            .spyOn(userService, 'findByName')
+            .mockResolvedValueOnce(stale);
+
+        try {
+            const { outcome } = await bootstrapOwner(
+                userService,
+                requestContext,
+                { username: name },
+            );
+            expect(outcome).toBe('promoted');
+        } finally {
+            spy.mockRestore();
+        }
+
+        const after = await userRepo.findOneOrFail({
+            where: { id: saved.id },
+        });
+        expect(after.isOwner).toBe(true);
+        expect(after.email).toBe(`${P}-stale@example.com`);
+        expect(after.version).toBe(saved.version + 2);
     });
 
     it('requires a password to create a user that does not exist', async () => {

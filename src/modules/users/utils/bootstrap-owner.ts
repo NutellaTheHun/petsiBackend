@@ -1,6 +1,10 @@
+import { plainToInstance } from 'class-transformer';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { CreateUserDto } from '../dto/create-user.dto';
 import { User } from '../entities/user.entities';
 import { UserService } from '../services/user.service';
+import { userToDto } from './entity-transformers/user.dto.transformer';
 
 export interface BootstrapOwnerInput {
     username: string;
@@ -22,8 +26,10 @@ export interface BootstrapOwnerResult {
  * Goes through `UserService`, so passwords are hashed and the validator runs.
  * It runs as an owner (`isOwner: true` in the request context), because only
  * an owner may set the flag (`UserValidator.enforceOwnerFlagRules`). A
- * promotion sends only the stored name and email plus the flag, so no other
- * field changes and the change detector short-circuits an existing owner.
+ * promotion sends the loaded user's full DTO (`userToDto`, with the loaded
+ * version and no password) with `isOwner: true`, so no other field changes
+ * and the stored hash is kept. On `VERSION_CONFLICT` it reloads and retries
+ * once.
  */
 export async function bootstrapOwner(
     userService: UserService,
@@ -39,23 +45,42 @@ export async function bootstrapOwner(
                     `User "${input.username}" doesn't exist, so a password is required to create it.`,
                 );
             }
-            const user = await userService.create({
-                name: input.username,
-                password: input.password,
-                isOwner: true,
-            });
+            const user = await userService.create(
+                plainToInstance(CreateUserDto, {
+                    name: input.username,
+                    password: input.password,
+                    email: null,
+                    isOwner: true,
+                }),
+            );
             return { user, outcome: 'created' };
         }
 
-        if (existing.isOwner) {
-            return { user: existing, outcome: 'unchanged' };
+        try {
+            return await promote(userService, existing);
+        } catch (err) {
+            if (!(err instanceof VersionConflictException)) {
+                throw err;
+            }
+            const reloaded = await userService.findByName(input.username);
+            if (!reloaded) {
+                throw err;
+            }
+            return await promote(userService, reloaded);
         }
-
-        const user = await userService.update(existing.id, {
-            name: existing.name,
-            email: existing.email,
-            isOwner: true,
-        });
-        return { user, outcome: 'promoted' };
     });
+}
+
+async function promote(
+    userService: UserService,
+    existing: User,
+): Promise<BootstrapOwnerResult> {
+    if (existing.isOwner) {
+        return { user: existing, outcome: 'unchanged' };
+    }
+    const user = await userService.update(
+        existing.id,
+        userToDto(existing, { isOwner: true }),
+    );
+    return { user, outcome: 'promoted' };
 }

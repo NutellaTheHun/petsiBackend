@@ -1,19 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import { UserDto } from '../dto/user.dto';
 import { User, UserEntity } from '../entities/user.entities';
-import { UserValidatorIdentity } from './identities/user.valdiator.identity.interface';
 
 @Injectable()
-export class UserValidator extends ValidatorBase<
-    UserEntity,
-    UserValidatorIdentity
-> {
+export class UserValidator extends ValidatorBase<UserEntity> {
     constructor(
         @InjectRepository(User)
         private readonly repo: Repository<User>,
@@ -21,15 +20,22 @@ export class UserValidator extends ValidatorBase<
     ) {
         super(repo, 'User', requestContextService);
     }
-    protected async validateIdentity(
-        identity: UserValidatorIdentity,
-        id: number | string,
+
+    /**
+     * Validates the full DTO against the stored user (`ctx.stored`; none on
+     * create): name and email unique across the app, and the owner-flag
+     * rules. The password has no business rule.
+     */
+    protected async validateRequest(
+        dto: CreateUserDto | UserDto,
+        ctx: ValidatorContext<User>,
     ): Promise<ValidationErrorMap> {
+        const id = ctx.stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.email) {
+        if (dto.email) {
             await this.helper.enforceUnique(
-                identity.email,
+                dto.email,
                 this.repo,
                 'email',
                 errorMap,
@@ -37,43 +43,39 @@ export class UserValidator extends ValidatorBase<
             );
         }
 
-        if (identity.password) {
-            // password requirements?
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-            );
-        }
-
-        if (identity.isOwner !== undefined) {
-            await this.enforceOwnerFlagRules(identity.isOwner, errorMap, id);
-        }
+        await this.enforceOwnerFlagRules(
+            dto.isOwner,
+            ctx.stored?.isOwner ?? false,
+            errorMap,
+            id,
+        );
 
         return errorMap;
     }
 
     /**
-     * Only an owner may change the owner flag. A value equal to the current
-     * one (`false` on create, the stored value on update) is accepted from
-     * anyone, so forms can echo the field back. A real change by a non-owner
-     * is `IMMUTABLE_FIELD`: the UI never offers the toggle to anyone else.
-     * Clearing the flag on the last owner in the app is
+     * Only an owner may change the owner flag. A value equal to `current`
+     * (`false` on create, the stored value on update) is accepted from
+     * anyone, so a full PUT can echo the field back. A real change by a
+     * non-owner is `IMMUTABLE_FIELD`: the UI never offers the toggle to
+     * anyone else. Clearing the flag on the last owner in the app is
      * `CONFLICTING_VALUES`, which the owner resolves by promoting someone else
      * first. This is a validator check only, not a DB constraint.
      */
     private async enforceOwnerFlagRules(
         isOwner: boolean,
+        current: boolean,
         errorMap: ValidationErrorMap,
         id: number | string,
     ): Promise<void> {
-        const current =
-            typeof id === 'number' ? await this.isStoredOwner(id) : false;
         if (isOwner === current) {
             return;
         }
@@ -122,17 +124,5 @@ export class UserValidator extends ValidatorBase<
             where: { isOwner: true, id: Not(id) },
         });
         return otherOwners === 0;
-    }
-
-    public async resolveIdentity(
-        dto: CreateUserDto | UpdateUserDto,
-        _id: number | string,
-    ): Promise<UserValidatorIdentity> {
-        return {
-            email: dto.email,
-            password: dto.password,
-            name: dto.name,
-            isOwner: dto.isOwner,
-        } as UserValidatorIdentity;
     }
 }

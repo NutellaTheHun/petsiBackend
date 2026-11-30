@@ -11,7 +11,7 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import { userToDto } from '../utils/entity-transformers/user.dto.transformer';
 import { User } from '../entities/user.entities';
 import { UserTestUtil } from '../utils/user-test.util';
 import { getUserTestingModule } from '../utils/user-testing-module';
@@ -62,6 +62,7 @@ describe('user validator', () => {
             name: `${P}-new-user-name`,
             password: 'password123',
             email: null,
+            isOwner: false,
         });
 
         const errors = await validator.validateDto(dto, 'root');
@@ -72,6 +73,7 @@ describe('user validator', () => {
         const dto: CreateUserDto = plainToInstance(CreateUserDto, {
             name: users[0].name,
             password: 'password123',
+            isOwner: false,
             email: null,
         });
 
@@ -90,25 +92,25 @@ describe('user validator', () => {
             where: { id: users[0].id },
         });
 
-        const dto: UpdateUserDto = plainToInstance(UpdateUserDto, {
-            name: `${P}-updated-user-name`,
-            email: userToUpdate.email ?? null,
-        });
-
-        const errors = await validator.validateDto(dto, userToUpdate.id);
+        const errors = await validator.validateDto(
+            userToDto(userToUpdate, { name: `${P}-updated-user-name` }),
+            userToUpdate.id,
+            userToUpdate,
+        );
         expect(errors).toBeNull();
     });
 
     it('fail validate update: name already exists', async () => {
-        const userToUpdate = users[0];
+        const userToUpdate = await userRepo.findOneByOrFail({
+            id: users[0].id,
+        });
         const existingUser = users[1];
 
-        const dto: UpdateUserDto = plainToInstance(UpdateUserDto, {
-            name: existingUser.name,
-            email: userToUpdate.email ?? null,
-        });
-
-        const errors = await validator.validateDto(dto, userToUpdate.id);
+        const errors = await validator.validateDto(
+            userToDto(userToUpdate, { name: existingUser.name }),
+            userToUpdate.id,
+            userToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -139,8 +141,15 @@ describe('user validator', () => {
                 email: null,
                 isOwner,
             });
-        const updateDto = (user: User, isOwner: boolean) =>
-            plainToInstance(UpdateUserDto, { name: user.name, isOwner });
+        // reloads, since the tests flip isOwner on the stored rows
+        const validateUpdate = async (user: User, isOwner: boolean) => {
+            const stored = await userRepo.findOneByOrFail({ id: user.id });
+            return validator.validateDto(
+                userToDto(stored, { isOwner }),
+                stored.id,
+                stored,
+            );
+        };
 
         const expectImmutableOwnerFlag = (
             errors: Awaited<ReturnType<UserValidator['validateDto']>>,
@@ -169,44 +178,24 @@ describe('user validator', () => {
         });
 
         it('rejects a non-owner setting the flag on update', async () => {
-            expectImmutableOwnerFlag(
-                await validator.validateDto(
-                    updateDto(users[0], true),
-                    users[0].id,
-                ),
-            );
+            expectImmutableOwnerFlag(await validateUpdate(users[0], true));
         });
 
         it('rejects a non-owner clearing the flag on update', async () => {
             await userRepo.update([users[0].id, users[1].id], {
                 isOwner: true,
             });
-            expectImmutableOwnerFlag(
-                await validator.validateDto(
-                    updateDto(users[0], false),
-                    users[0].id,
-                ),
-            );
+            expectImmutableOwnerFlag(await validateUpdate(users[0], false));
         });
 
         it('accepts a non-owner echoing the current value', async () => {
             expect(
                 await validator.validateDto(createDto(false), 'root'),
             ).toBeNull();
-            expect(
-                await validator.validateDto(
-                    updateDto(users[0], false),
-                    users[0].id,
-                ),
-            ).toBeNull();
+            expect(await validateUpdate(users[0], false)).toBeNull();
 
             await userRepo.update(users[1].id, { isOwner: true });
-            expect(
-                await validator.validateDto(
-                    updateDto(users[1], true),
-                    users[1].id,
-                ),
-            ).toBeNull();
+            expect(await validateUpdate(users[1], true)).toBeNull();
         });
 
         it('accepts an owner setting the flag on create and update', async () => {
@@ -214,22 +203,14 @@ describe('user validator', () => {
             expect(
                 await validator.validateDto(createDto(true), 'root'),
             ).toBeNull();
-            expect(
-                await validator.validateDto(
-                    updateDto(users[0], true),
-                    users[0].id,
-                ),
-            ).toBeNull();
+            expect(await validateUpdate(users[0], true)).toBeNull();
         });
 
         it('rejects clearing the flag on the last owner', async () => {
             await userRepo.update(users[0].id, { isOwner: true });
             requestContext.setContext({ isOwner: true });
 
-            const errors = await validator.validateDto(
-                updateDto(users[0], false),
-                users[0].id,
-            );
+            const errors = await validateUpdate(users[0], false);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
@@ -246,12 +227,7 @@ describe('user validator', () => {
             });
             requestContext.setContext({ isOwner: true });
 
-            expect(
-                await validator.validateDto(
-                    updateDto(users[0], false),
-                    users[0].id,
-                ),
-            ).toBeNull();
+            expect(await validateUpdate(users[0], false)).toBeNull();
         });
 
         describe('validateRemove', () => {

@@ -50,6 +50,7 @@ describe('AuthService', () => {
             name,
             password,
             email: `${name}@email.com`,
+            isOwner: false,
         });
         testCtx.addCleanupFunction(async () => {
             await userRepo.delete(user.id);
@@ -104,6 +105,7 @@ describe('AuthService', () => {
             name: loginName,
             password: loginPassword,
             email: `${loginName}@email.com`,
+            isOwner: false,
         });
     });
 

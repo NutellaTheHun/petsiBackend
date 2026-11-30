@@ -9,6 +9,7 @@ import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { User } from '../entities/user.entities';
+import { userToDto } from '../utils/entity-transformers/user.dto.transformer';
 import { UserTestUtil } from '../utils/user-test.util';
 import { getUserTestingModule } from '../utils/user-testing-module';
 
@@ -66,10 +67,14 @@ describe('user controller (owner flag)', () => {
         locations: [],
     });
 
-    const promote = () =>
-        request(app.getHttpServer())
+    /** A full PUT of the stored target (current version), with `isOwner`. */
+    const putOwnerFlag = async (isOwner: boolean) => {
+        const stored = await userRepo.findOneByOrFail({ id: target.id });
+        return request(app.getHttpServer())
             .put(`/users/${target.id}`)
-            .send({ name: target.name, isOwner: true });
+            .send(userToDto(stored, { isOwner }));
+    };
+    const promote = () => putOwnerFlag(true);
 
     it('rejects an owner-flag change by a non-owner admin with a validation error', async () => {
         currentUser = locationAdmin();
@@ -89,11 +94,11 @@ describe('user controller (owner flag)', () => {
 
     it('lets a non-owner admin echo the current value back', async () => {
         currentUser = locationAdmin();
-        const res = await request(app.getHttpServer())
-            .put(`/users/${target.id}`)
-            .send({ name: target.name, isOwner: false });
+        const before = await userRepo.findOneByOrFail({ id: target.id });
+        const res = await putOwnerFlag(false);
 
         expect(res.status).toBe(200);
+        expect((res.body as User).version).toBe(before.version + 1);
     });
 
     it('rejects a non-owner creating an owner with a validation error', async () => {
@@ -103,11 +108,22 @@ describe('user controller (owner flag)', () => {
             .send({
                 name: `${P}-new-owner`,
                 password: 'password123',
+                email: null,
                 isOwner: true,
             });
 
         expect(res.status).toBe(400);
         expect(bodyOf(res).code).toBe('VALIDATION_ERROR');
+    });
+
+    it('rejects a create without a password as INVALID_REQUEST', async () => {
+        currentUser = locationAdmin();
+        const res = await request(app.getHttpServer())
+            .post('/users')
+            .send({ name: `${P}-no-password`, email: null, isOwner: false });
+
+        expect(res.status).toBe(400);
+        expect(bodyOf(res).code).toBe('INVALID_REQUEST');
     });
 
     it('lets the owner make the same change', async () => {

@@ -50,6 +50,7 @@ describe('UserController', () => {
         const dto = plainToInstance(CreateUserDto, {
             name: users[0].name,
             password: 'x',
+            isOwner: false,
             email: null,
         });
         try {
@@ -74,6 +75,7 @@ describe('UserController', () => {
             plainToInstance(CreateUserDto, {
                 name: `${P}-controller-user-remove`,
                 password: 'rm123456',
+                isOwner: false,
                 email: `${P}-ctrl-rm@example.com`,
             }),
         );

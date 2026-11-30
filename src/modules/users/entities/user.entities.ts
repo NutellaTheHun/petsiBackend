@@ -8,10 +8,11 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import { UserDto } from '../dto/user.dto';
 
-export type UserEntity = EntityBase<User, CreateUserDto, UpdateUserDto>;
+export type UserEntity = EntityBase<User, CreateUserDto, UserDto>;
 
 /**
  * A set of credentials to control access to features such as order management, recipe costing, and inventory management.
@@ -74,4 +75,8 @@ export class User {
     })
     @Column({ nullable: true, type: 'varchar' })
     email: string | null = null;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }
