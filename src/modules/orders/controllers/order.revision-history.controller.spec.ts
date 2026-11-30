@@ -20,7 +20,6 @@ import { orderToDto } from '../utils/entity-transformers/order.dto.transformer';
 import { newOrderDto } from '../utils/order-testing.util';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { recurringOrderScheduleToDto } from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
-import { OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderTestingUtil } from '../utils/order-testing.util';
@@ -441,7 +440,6 @@ describe('order revision history (controller)', () => {
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
                 locationId: fixtureLocationId,
-                occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,

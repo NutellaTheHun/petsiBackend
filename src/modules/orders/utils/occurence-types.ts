@@ -8,7 +8,6 @@ export type OccurrenceType =
 export const OCCURRENCE_STATES = {
     GENERATED: 'GENERATED',
     MODIFIED: 'MODIFIED',
-    CANCELLED: 'CANCELLED',
 } as const;
 export type OccurrenceState =
     (typeof OCCURRENCE_STATES)[keyof typeof OCCURRENCE_STATES];

@@ -7,7 +7,6 @@ import {
     IsIn,
     IsInt,
     IsNotEmpty,
-    IsNumber,
     IsOptional,
     IsPositive,
     IsString,
@@ -17,10 +16,6 @@ import { RequiredNullable } from '../../../../common/decorators/RequiredNullable
 import { EntityId } from '../../../../common/types';
 import { OrderCategory } from '../../entities/order-category.entity';
 import { FULFILLMENT_TYPES } from '../../utils/fulfillment-types';
-import {
-    OCCURRENCE_STATES,
-    OCCURRENCE_TYPES,
-} from '../../utils/occurence-types';
 import { ORDER_STATUSES } from '../../utils/order-statuses';
 import {
     ORDERED_ITEMS_DESCRIPTION,
@@ -39,9 +34,9 @@ import {
  * on update (a change is `IMMUTABLE_FIELD`). `version` is required on `PUT`
  * and ignored on `POST`.
  *
- * The recurrence fields (`occurrenceType`, `occurrenceState`,
- * `templateOrderId`, `recurrenceDate`) are still optional: they become
- * server-managed and leave this DTO.
+ * Recurrence is server-managed: the client sends only `recurrenceSchedule`.
+ * `occurrenceType`, `occurrenceState`, `templateOrderId` and
+ * `recurrenceDate` are derived and read-only (`OrderResponseDto`).
  */
 export class OrderDto {
     @ApiProperty({
@@ -208,52 +203,6 @@ export class OrderDto {
     @ValidateNested()
     @Type(() => RecurringOrderScheduleDto)
     readonly recurrenceSchedule: RecurringOrderScheduleDto | null;
-
-    @ApiPropertyOptional({
-        example: 1,
-        description:
-            'The unique identifier of the template order that this occurence is based on',
-        type: 'number',
-        nullable: true,
-    })
-    @IsNumber()
-    @IsOptional()
-    readonly templateOrderId?: number | null;
-
-    @ApiPropertyOptional({
-        enum: Object.values(OCCURRENCE_TYPES),
-        example: 'TEMPLATE',
-        description: 'The type of the occurence',
-        type: 'string',
-        nullable: true,
-    })
-    @IsString()
-    @IsOptional()
-    @IsIn(Object.values(OCCURRENCE_TYPES))
-    readonly occurrenceType?: string | null;
-
-    @ApiPropertyOptional({
-        enum: Object.values(OCCURRENCE_STATES),
-        example: 'GENERATED',
-        description: 'The state of the occurence',
-        type: 'string',
-        nullable: true,
-    })
-    @IsString()
-    @IsOptional()
-    @IsIn(Object.values(OCCURRENCE_STATES))
-    readonly occurrenceState?: string | null;
-
-    @ApiPropertyOptional({
-        example: '2025-01-01',
-        description:
-            'The original of the occurence, used to properly regenerated orders',
-        nullable: true,
-    })
-    @Type(() => Date)
-    @IsDate()
-    @IsOptional()
-    readonly recurrenceDate?: Date | null;
 
     @ApiPropertyOptional({
         description:

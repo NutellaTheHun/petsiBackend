@@ -62,10 +62,6 @@ export function orderToDto(
         recurrenceSchedule: order.recurrenceSchedule
             ? recurringOrderScheduleToDto(order.recurrenceSchedule)
             : null,
-        occurrenceType: order.occurrenceType ?? null,
-        occurrenceState: order.occurrenceState ?? null,
-        recurrenceDate: order.recurrenceDate ?? null,
-        templateOrderId: order.templateOrderId ?? null,
         version: order.version,
         ...merge,
     });

@@ -1,5 +1,6 @@
 import {
     BadRequestException,
+    forwardRef,
     Inject,
     Injectable,
     NotFoundException,
@@ -63,7 +64,9 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         requestContextService: RequestContextService,
         validator: OrderValidator,
 
-        @Inject(OrderRecurrenceService)
+        // forwardRef: OrderRecurrenceService resolves this service lazily
+        // (ModuleRef), so the two files import each other
+        @Inject(forwardRef(() => OrderRecurrenceService))
         private readonly orderRecurrenceService: OrderRecurrenceService,
         private readonly revisionHistoryService: RevisionHistoryService,
         private readonly orderWriteHooks: OrderWriteHooks,
@@ -76,14 +79,9 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         dto: OrderDto,
         manager: EntityManager,
     ): Promise<Order> {
-        const occurrenceType = (dto.occurrenceType ??
-            null) as OccurrenceType | null;
-        const recurrenceDate =
-            dto.recurrenceDate ??
-            (dto.recurrenceSchedule &&
-            occurrenceType === OCCURRENCE_TYPES.TEMPLATE
-                ? dto.fulfillmentDate
-                : null);
+        // Recurrence is server-managed: a schedule makes a template anchored
+        // at the schedule's start date. Only the cloner makes occurrences.
+        const schedule = dto.recurrenceSchedule;
 
         const result = manager.create(Order, {
             category:
@@ -100,11 +98,10 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             note: dto.note,
             isFrozen: dto.isFrozen,
             status: dto.status as OrderStatus,
-            occurrenceType,
-            occurrenceState: (dto.occurrenceState ??
-                null) as OccurrenceState | null,
-            recurrenceDate,
-            templateOrderId: dto.templateOrderId ?? null,
+            occurrenceType: schedule ? OCCURRENCE_TYPES.TEMPLATE : null,
+            occurrenceState: null,
+            recurrenceDate: schedule ? schedule.startDate : null,
+            templateOrderId: null,
             locationId: dto.locationId,
         });
 
@@ -137,8 +134,9 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
 
     /**
      * Applies the full DTO. `locationId` is immutable (the validator rejects
-     * a change) and isn't copied. The recurrence fields are still optional
-     * on the DTO, so an omitted one stays unchanged.
+     * a change) and isn't copied. The recurrence fields are derived from the
+     * schedule; `occurrenceState` and `templateOrderId` are only set by the
+     * cloner and the generated-to-modified promotion.
      */
     protected async updateEntity(
         dto: OrderDto,
@@ -160,15 +158,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                 ? null
                 : manager.create(OrderCategory, { id: dto.categoryId });
 
-        if (dto.occurrenceType !== undefined) {
-            entity.occurrenceType = dto.occurrenceType as OccurrenceType | null;
-        }
-
-        if (dto.occurrenceState !== undefined) {
-            entity.occurrenceState =
-                dto.occurrenceState as OccurrenceState | null;
-        }
-
         await syncOrderMenuItems(
             manager,
             entity,
@@ -177,14 +166,16 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         );
 
         // A single nullable child: an object creates or updates the schedule
-        // in place, null removes it. Removing a template's schedule also
-        // makes it a plain order; an occurrence (no schedule) echoes null and
-        // keeps its type.
-        if (
-            dto.recurrenceSchedule === null &&
-            entity.occurrenceType === OCCURRENCE_TYPES.TEMPLATE
-        ) {
+        // in place, null removes it. A schedule makes the order a template
+        // anchored at its start date (the validator rejects one on an
+        // occurrence). Removing a template's schedule makes it a plain order;
+        // an occurrence (no schedule) echoes null and keeps its fields.
+        if (dto.recurrenceSchedule) {
+            entity.occurrenceType = OCCURRENCE_TYPES.TEMPLATE;
+            entity.recurrenceDate = dto.recurrenceSchedule.startDate;
+        } else if (entity.occurrenceType === OCCURRENCE_TYPES.TEMPLATE) {
             entity.occurrenceType = null;
+            entity.recurrenceDate = null;
         }
         await syncRecurrenceSchedule(manager, entity, dto.recurrenceSchedule);
 

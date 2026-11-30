@@ -276,7 +276,6 @@ describe('order DTO shape failures (HTTP)', () => {
                 .send({
                     ...baseBody(),
                     categoryId: badNumber,
-                    occurrenceType: 'TEMPLATE',
                     recurrenceSchedule: schedule,
                 });
 

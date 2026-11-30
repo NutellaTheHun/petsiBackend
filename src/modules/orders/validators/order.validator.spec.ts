@@ -262,7 +262,6 @@ describe('order validator', () => {
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
             categoryId: categories[0].id,
-            occurrenceType: 'TEMPLATE',
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: singleMenuItem.id,

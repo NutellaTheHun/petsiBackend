@@ -36,6 +36,8 @@ import {
 export interface OrderValidatorContext extends ValidatorContext<Order> {
     /** Business of the order's location (the stored one on update). */
     readonly businessId?: number;
+    /** True on update of an order linked to a Square order (not detached). */
+    readonly squareLinked?: boolean;
     /**
      * Square-derived item ids of a linked order, on a staff update only
      * (not set for Square's own writers, `squareSystemWriter`).
@@ -52,7 +54,7 @@ export class OrderValidator extends ValidatorBase<
 > {
     constructor(
         @InjectRepository(Order)
-        private readonly repo: Repository<Order>,
+        repo: Repository<Order>,
 
         @InjectRepository(OrderCategory)
         private readonly orderCategoryRepo: Repository<OrderCategory>,
@@ -78,8 +80,8 @@ export class OrderValidator extends ValidatorBase<
 
     /**
      * Adds the business of the order's location (the stored location on
-     * update, since it's immutable) and, on a staff update of a linked
-     * order, its Square line ids.
+     * update, since it's immutable), whether the stored order is linked to
+     * Square and, on a staff update of a linked order, its Square line ids.
      */
     protected async loadContext(
         dto: OrderDto,
@@ -89,13 +91,16 @@ export class OrderValidator extends ValidatorBase<
         const businessId = await this.resolveLocationBusinessId(
             stored?.locationId ?? dto.locationId,
         );
+        // null when the order isn't linked (never imported, or detached)
+        const lineIds = stored
+            ? await this.squareStatus.squareLineIds(stored.id)
+            : null;
         const squareLineIds =
-            stored &&
+            lineIds &&
             !this.requestContextService.get<boolean>('squareSystemWriter')
-                ? ((await this.squareStatus.squareLineIds(stored.id)) ??
-                  undefined)
+                ? lineIds
                 : undefined;
-        return { ...base, businessId, squareLineIds };
+        return { ...base, businessId, squareLinked: !!lineIds, squareLineIds };
     }
 
     /**
@@ -106,7 +111,7 @@ export class OrderValidator extends ValidatorBase<
         dto: OrderDto,
         ctx: OrderValidatorContext,
     ): Promise<ValidationErrorMap> {
-        const { stored, businessId, squareLineIds } = ctx;
+        const { stored, businessId, squareLinked, squareLineIds } = ctx;
         const errorMap = new ValidationErrorMap(stored?.id ?? 'root');
 
         this.helper.enforceUnchanged(
@@ -157,46 +162,23 @@ export class OrderValidator extends ValidatorBase<
 
         await this.validateOrderedItems(dto, stored, businessId, errorMap);
 
-        if (dto.templateOrderId != null) {
-            await this.helper.enforceExists(
-                dto.templateOrderId,
-                this.repo,
-                'templateOrderId',
-                errorMap,
-            );
-            // occurence type must be set to OCCURENCE
-            if (dto.occurrenceType !== OCCURRENCE_TYPES.OCCURRENCE) {
-                errorMap.addError('INCONSISTENT_STATE', undefined, [
-                    'occurrenceState',
-                ]);
-            }
-            // must have a occurence state
-            if (dto.occurrenceState === undefined) {
-                errorMap.addError('INCONSISTENT_STATE', undefined, [
-                    'occurrenceState',
-                ]);
-            }
-        }
-
-        // a single nullable child: an object is the full schedule (no id to check)
+        // A single nullable child: an object is the full schedule (no id to
+        // check). The recurrence fields are derived from it, so a schedule
+        // only fits an order that can become a template: not a generated or
+        // modified occurrence, and not an order linked to a Square order
+        // (a detached one may).
         if (dto.recurrenceSchedule) {
             validateRecurrenceSchedule(
                 'recurrenceSchedule',
                 dto.recurrenceSchedule,
                 errorMap,
             );
-
-            // occurence type must be set to TEMPLATE
-            if (dto.occurrenceType !== OCCURRENCE_TYPES.TEMPLATE) {
+            if (
+                stored?.occurrenceType === OCCURRENCE_TYPES.OCCURRENCE ||
+                squareLinked
+            ) {
                 errorMap.addError('INCONSISTENT_STATE', undefined, [
-                    'occurrenceState',
-                ]);
-            }
-
-            // occurence state must be null or undefined
-            if (dto.occurrenceState != null) {
-                errorMap.addError('INCONSISTENT_STATE', undefined, [
-                    'occurrenceState',
+                    'recurrenceSchedule',
                 ]);
             }
         }

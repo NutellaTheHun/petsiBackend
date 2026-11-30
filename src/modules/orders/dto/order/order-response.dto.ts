@@ -1,6 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { OrderCategory } from '../../entities/order-category.entity';
 import { OrderMenuItem } from '../../entities/order-menu-item.entity';
+import {
+    OCCURRENCE_STATES,
+    OCCURRENCE_TYPES,
+} from '../../utils/occurence-types';
 import { ORDER_STATUSES } from '../../utils/order-statuses';
 import { OrderSquareSourceDto } from './order-square-source.dto';
 import { OrderSquareUnresolvedLineDto } from './order-square-unresolved-line.dto';
@@ -119,20 +123,43 @@ export class OrderResponseDto {
     readonly orderedItems?: OrderMenuItem[];
 
     @ApiProperty({
+        enum: Object.values(OCCURRENCE_TYPES),
         example: 'TEMPLATE',
-        description: 'The type of the occurence',
+        description:
+            'Read-only, derived by the server: TEMPLATE when the order has a recurrence schedule, OCCURRENCE for an order the recurrence generated, null otherwise.',
         type: 'string',
         nullable: true,
     })
-    readonly occurrenceType?: string | null;
+    readonly occurrenceType: string | null;
 
     @ApiProperty({
+        enum: Object.values(OCCURRENCE_STATES),
         example: 'GENERATED',
-        description: 'The state of the occurence',
+        description:
+            'Read-only. On an occurrence: GENERATED until it is edited, then MODIFIED (regeneration keeps it). Null otherwise.',
         type: 'string',
         nullable: true,
     })
-    readonly occurrenceState?: string | null;
+    readonly occurrenceState: string | null;
+
+    @ApiProperty({
+        example: 1,
+        description:
+            'Read-only. On an occurrence, the id of the template order that generated it. Null otherwise.',
+        type: 'number',
+        nullable: true,
+    })
+    readonly templateOrderId: number | null;
+
+    @ApiProperty({
+        example: '2025-01-01T00:00:00.000Z',
+        description:
+            "Read-only. A template's recurrence anchor (its schedule's start date), or an occurrence's generated date. Null otherwise.",
+        type: 'string',
+        format: 'date-time',
+        nullable: true,
+    })
+    readonly recurrenceDate: Date | null;
 
     @ApiProperty({
         enum: Object.values(ORDER_STATUSES),

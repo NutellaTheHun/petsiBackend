@@ -3,6 +3,11 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import {
+    createValidationErrorPayload,
+    expectValidationErrorPayload,
+} from '../../../common/validation/validation-error';
+import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -522,7 +527,6 @@ describe('order service', () => {
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
                     locationId: fixtureLocationId,
-                    occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
                     orderedItems: [singleRow(singleItems[0])],
                     recurrenceSchedule: plainToInstance(
                         RecurringOrderScheduleDto,
@@ -575,6 +579,42 @@ describe('order service', () => {
             });
             expect(row.occurrenceState).toEqual(OCCURRENCE_STATES.MODIFIED);
             expect(row.note).toEqual('edited by occurrence test');
+            // the cloner's fields survive the edit
+            expect(row.occurrenceType).toEqual(OCCURRENCE_TYPES.OCCURRENCE);
+            expect(row.templateOrderId).toEqual(template.id);
+            expect(row.recurrenceDate).not.toBeNull();
+        });
+
+        it('a schedule on an occurrence is INCONSISTENT_STATE', async () => {
+            const current = await loadForUpdate(occurrenceId);
+            const err: unknown = await orderService
+                .update(
+                    occurrenceId,
+                    orderToDto(current, {
+                        recurrenceSchedule: plainToInstance(
+                            RecurringOrderScheduleDto,
+                            {
+                                frequency: 'WEEKLY',
+                                interval: 1,
+                                startDate: new Date(),
+                            },
+                        ),
+                    }),
+                )
+                .catch((e: unknown) => e);
+            expect(err).toBeInstanceOf(ValidationException);
+            expectValidationErrorPayload(
+                (err as ValidationException).errors,
+                [],
+                createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                    'recurrenceSchedule',
+                ]),
+            );
+            const row = await orderRepo.findOneOrFail({
+                where: { id: occurrenceId },
+            });
+            expect(row.occurrenceType).toEqual(OCCURRENCE_TYPES.OCCURRENCE);
+            expect(row.version).toEqual(current.version);
         });
     });
 
@@ -797,7 +837,6 @@ describe('order service', () => {
                 }),
             ],
             recurrenceSchedule: ros_dto,
-            occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
         });
 
         await dataSource.transaction(async (manager) => {
@@ -849,7 +888,6 @@ describe('order service', () => {
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
                     locationId: fixtureLocationId,
-                    occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
                     orderedItems: [singleRow(singleItems[0])],
                     recurrenceSchedule: plainToInstance(
                         RecurringOrderScheduleDto,
@@ -869,20 +907,44 @@ describe('order service', () => {
             expect(schedule.rrule).toContain('FREQ=WEEKLY;INTERVAL=1;BYDAY=MO');
             expect(schedule.locationId).toEqual(fixtureLocationId);
             expect(schedule.timezone).toEqual('America/New_York');
+
+            // the recurrence fields are derived from the schedule
+            const row = await orderRepo.findOneOrFail({
+                where: { id: template.id },
+            });
+            expect(row.occurrenceType).toEqual(OCCURRENCE_TYPES.TEMPLATE);
+            expect(row.recurrenceDate?.getTime()).toEqual(startDate.getTime());
+            expect(row.occurrenceState).toBeNull();
+            expect(row.templateOrderId).toBeNull();
         });
 
         it('updates the schedule in place when it is sent again', async () => {
             const loaded = await loadForUpdate(template.id);
             if (!loaded.recurrenceSchedule) throw new Error('no schedule');
+            const newStart = new Date(loaded.recurrenceSchedule.startDate);
+            newStart.setDate(newStart.getDate() + 7);
             await orderService.update(
                 template.id,
                 orderToDto(loaded, {
                     recurrenceSchedule: recurringOrderScheduleToDto(
                         loaded.recurrenceSchedule,
-                        { frequency: 'MONTHLY', interval: 2, daysOfWeek: [2] },
+                        {
+                            frequency: 'MONTHLY',
+                            interval: 2,
+                            daysOfWeek: [2],
+                            startDate: newStart,
+                        },
                     ),
                 }),
             );
+            // the anchor follows the schedule's start date
+            expect(
+                (
+                    await orderRepo.findOneOrFail({
+                        where: { id: template.id },
+                    })
+                ).recurrenceDate?.getTime(),
+            ).toEqual(newStart.getTime());
 
             const schedule = await scheduleOf(template.id);
             expect(schedule?.id).toEqual(scheduleId);
@@ -898,7 +960,7 @@ describe('order service', () => {
             ).toEqual(1);
         });
 
-        it('removes the schedule with null, which also clears the occurrence type', async () => {
+        it('removes the schedule with null, which makes the template a plain order', async () => {
             await orderService.update(
                 template.id,
                 orderToDto(await loadForUpdate(template.id), {
@@ -915,6 +977,7 @@ describe('order service', () => {
                 where: { id: template.id },
             });
             expect(row.occurrenceType).toBeNull();
+            expect(row.recurrenceDate).toBeNull();
         });
     });
 
@@ -942,7 +1005,6 @@ describe('order service', () => {
                     }),
                 ],
                 recurrenceSchedule: ros_dto,
-                occurrenceType: OCCURRENCE_TYPES.TEMPLATE,
             });
 
             const created = await orderService.createEntityForTest(

@@ -30,6 +30,8 @@ import {
 } from '../../orders/utils/entity-transformers/order.dto.transformer';
 import { newOrderDto } from '../../orders/utils/order-testing.util';
 import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
+import { RecurringOrderScheduleDto } from '../../orders/dto/recurring-order-schedule/recurring-order-schedule.dto';
+import { OCCURRENCE_TYPES } from '../../orders/utils/occurence-types';
 import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
@@ -796,6 +798,19 @@ describe('SquareOrderIngestService', () => {
             });
         });
 
+        /** A weekly schedule starting tomorrow. */
+        const weeklySchedule = () => {
+            const startDate = new Date();
+            startDate.setDate(startDate.getDate() + 1);
+            startDate.setHours(12, 0, 0, 0);
+            return plainToInstance(RecurringOrderScheduleDto, {
+                frequency: 'WEEKLY',
+                interval: 1,
+                daysOfWeek: [startDate.getDay()],
+                startDate,
+            });
+        };
+
         const pieItemOf = (order: Order) =>
             order.orderedItems.find(
                 (item) => item.menuItem.id === applePie.id,
@@ -954,6 +969,25 @@ describe('SquareOrderIngestService', () => {
             expect(order.note).toBe('internal note');
         });
 
+        it('rejects a recurrence schedule on a linked order', async () => {
+            const before = await loadOrder(orderId);
+            expectValidationErrorPayload(
+                await rejectedUpdate(
+                    orderToDto(before, {
+                        recurrenceSchedule: weeklySchedule(),
+                    }),
+                ),
+                [],
+                createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                    'recurrenceSchedule',
+                ]),
+            );
+            const after = await loadOrder(orderId);
+            expect(after.recurrenceSchedule).toBeNull();
+            expect(after.occurrenceType).toBeNull();
+            expect(after.version).toBe(before.version);
+        });
+
         it('404s a detach from another location', async () => {
             await expect(
                 asStaff(() => detachService.detach(9_999_999, orderId)),
@@ -1038,6 +1072,23 @@ describe('SquareOrderIngestService', () => {
         it('detaching again is a no-op', async () => {
             await asStaff(() => detachService.detach(location.id, orderId));
             expect((await linkFor(squareOrderId))?.status).toBe('detached');
+        });
+
+        it('accepts a recurrence schedule on a detached order', async () => {
+            const schedule = weeklySchedule();
+            await asStaff(async () =>
+                orderService.update(
+                    orderId,
+                    orderToDto(await loadOrder(orderId), {
+                        recurrenceSchedule: schedule,
+                    }),
+                ),
+            );
+            const order = await loadOrder(orderId);
+            expect(order.occurrenceType).toBe(OCCURRENCE_TYPES.TEMPLATE);
+            expect(order.recurrenceDate?.getTime()).toBe(
+                schedule.startDate.getTime(),
+            );
         });
     });
 
