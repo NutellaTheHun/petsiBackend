@@ -14,7 +14,8 @@ import { TestRequestContextService } from '../../../test/mocks/test-request-cont
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
+import { inventoryAreaToDto } from '../utils/entity-transformers/inventory-area.dto.transformer';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
@@ -84,7 +85,7 @@ describe('inventory area controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateInventoryAreaDto, {
+        const dto = plainToInstance(InventoryAreaDto, {
             name: areas[0].name,
             locationId: location.id,
         });
@@ -106,7 +107,7 @@ describe('inventory area controller', () => {
     });
 
     it('remove deletes an area then findOne fails', async () => {
-        const dto = plainToInstance(CreateInventoryAreaDto, {
+        const dto = plainToInstance(InventoryAreaDto, {
             name: `${P}-to-remove`,
             locationId: location.id,
         });
@@ -134,7 +135,7 @@ describe('inventory area controller', () => {
 
         it("a write from another caller's scope invalidates every location view of findOne", async () => {
             const area = await controller.create(
-                plainToInstance(CreateInventoryAreaDto, {
+                plainToInstance(InventoryAreaDto, {
                     name: `${P}-scoped-findone`,
                     locationId: location.id,
                 }),
@@ -148,9 +149,12 @@ describe('inventory area controller', () => {
             // an owner-context writer (cache scope `|owner`) goes through
             // the service, not the controller
             requestContext.setContext({ isOwner: true, locations: [] });
-            await areaService.update(area.id, {
-                name: `${P}-scoped-findone-renamed`,
-            });
+            await areaService.update(
+                area.id,
+                inventoryAreaToDto(area, {
+                    name: `${P}-scoped-findone-renamed`,
+                }),
+            );
 
             requestContext.setContext(staffAtLocationContext());
             expect((await controller.findOne(area.id)).name).toBe(
@@ -193,7 +197,7 @@ describe('inventory area controller', () => {
 
             requestContext.setContext(staffAtLocationContext());
             const created = await controller.create(
-                plainToInstance(CreateInventoryAreaDto, {
+                plainToInstance(InventoryAreaDto, {
                     name: `${P}-invalidation-check`,
                     locationId: location.id,
                 }),

@@ -8,14 +8,14 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { inventoryAreaCountExample } from '../../../common/swagger/examples/inventory-areas/inventory-area-count.example';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import { InventoryAreaCount } from './inventory-area-count.entity';
 
 export type InventoryAreaEntity = EntityBase<
     InventoryArea,
-    CreateInventoryAreaDto,
-    UpdateInventoryAreaDto
+    InventoryAreaDto,
+    InventoryAreaDto
 >;
 /**
  * A declared area that holds inventory. "Walk-in", "Back Room"
@@ -68,4 +68,8 @@ export class InventoryArea {
     })
     @OneToMany(() => InventoryAreaCount, (areaCount) => areaCount.inventoryArea)
     inventoryCounts: InventoryAreaCount[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

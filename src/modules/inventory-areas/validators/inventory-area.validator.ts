@@ -1,22 +1,26 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import {
     InventoryArea,
     InventoryAreaEntity,
 } from '../entities/inventory-area.entity';
-import { InventoryAreaValidatorIdentity } from './identities/inventory-area.validator.identity.interface';
 
+/**
+ * Validates the full `InventoryAreaDto` against the stored area
+ * (`ctx.stored`; none on create). An area's location never changes (an
+ * echoed `locationId` passes, a changed one is `IMMUTABLE_FIELD`), and its
+ * name is unique within that location.
+ */
 @Injectable()
-export class InventoryAreaValidator extends ValidatorBase<
-    InventoryAreaEntity,
-    InventoryAreaValidatorIdentity
-> {
+export class InventoryAreaValidator extends ValidatorBase<InventoryAreaEntity> {
     constructor(
         @InjectRepository(InventoryArea)
         private readonly repo: Repository<InventoryArea>,
@@ -25,49 +29,34 @@ export class InventoryAreaValidator extends ValidatorBase<
         super(repo, 'InventoryArea', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: InventoryAreaValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: InventoryAreaDto,
+        ctx: ValidatorContext<InventoryArea>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
         this.helper.enforceUnchanged(
-            identity.existingLocationId,
-            identity.locationId,
+            stored?.locationId,
+            dto.locationId,
             'locationId',
             errorMap,
         );
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                { locationId: identity.locationId },
-            );
-        }
+        // the stored location on update, so a rejected change can't move
+        // the uniqueness check to another location
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+            {
+                locationId: stored?.locationId ?? dto.locationId,
+            },
+        );
 
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: UpdateInventoryAreaDto | CreateInventoryAreaDto,
-        id: number | string,
-    ): Promise<InventoryAreaValidatorIdentity> {
-        return {
-            name: dto.name,
-            locationId: dto.locationId,
-            existingLocationId:
-                typeof id === 'number'
-                    ? (
-                          await this.repo.findOne({
-                              where: { id },
-                              select: { id: true, locationId: true },
-                          })
-                      )?.locationId
-                    : undefined,
-        };
     }
 }

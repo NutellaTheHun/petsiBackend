@@ -16,7 +16,7 @@ import { InventoryItemPackage } from '../../inventory-items/entities/inventory-i
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
@@ -89,7 +89,8 @@ describe('inventory area count controller', () => {
     });
 
     it('create throws ValidationException when nested item amount is invalid', async () => {
-        const dto = plainToInstance(CreateInventoryAreaCountDto, {
+        const dto = plainToInstance(InventoryAreaCountDto, {
+            locationId: areas[0].locationId,
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
                 plainToInstance(InventoryAreaItemRowDto, {
@@ -118,7 +119,8 @@ describe('inventory area count controller', () => {
     });
 
     it('remove deletes a count then findOne fails', async () => {
-        const createDto = plainToInstance(CreateInventoryAreaCountDto, {
+        const createDto = plainToInstance(InventoryAreaCountDto, {
+            locationId: areas[0].locationId,
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
                 plainToInstance(InventoryAreaItemRowDto, {

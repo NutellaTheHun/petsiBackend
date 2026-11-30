@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -32,8 +33,8 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { LocationScope } from '../../../common/decorators/LocationScope';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import {
     InventoryAreaCount,
     InventoryAreaCountEntity,
@@ -61,6 +62,7 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
     }
 
     @Post()
+    @LocationScope('body', 'locationId')
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({ summary: 'Creates an Inventory Area Count' })
     @ApiCreatedResponse({
@@ -70,9 +72,9 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
     @ApiBadRequestResponse({
         description: 'Bad request: ValidationException or DatabaseException',
     })
-    @ApiBody({ type: CreateInventoryAreaCountDto })
+    @ApiBody({ type: InventoryAreaCountDto })
     async create(
-        @Body() dto: CreateInventoryAreaCountDto,
+        @Body() dto: InventoryAreaCountDto,
     ): Promise<InventoryAreaCount> {
         return super.create(dto);
     }
@@ -90,10 +92,14 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
     @ApiNotFoundResponse({
         description: 'Inventory Area Count to update not found.',
     })
-    @ApiBody({ type: UpdateInventoryAreaCountDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryAreaCountDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryAreaCountDto,
+        @Body() dto: InventoryAreaCountDto,
     ): Promise<InventoryAreaCount> {
         return super.update(id, dto);
     }

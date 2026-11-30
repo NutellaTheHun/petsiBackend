@@ -13,13 +13,14 @@ import { InventoryItemPackage } from '../../inventory-items/entities/inventory-i
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { Location } from '../../locations/entities/location.entity';
+import { seedLocation } from '../../locations/utils/location-test.util';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
-import { inventoryAreaCountToUpdateDto } from '../utils/entity-transformers/inventory-area-count.dto.transformer';
+import { inventoryAreaCountToDto } from '../utils/entity-transformers/inventory-area-count.dto.transformer';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
 import { InventoryAreaCountValidator } from './inventory-area-count.validator';
@@ -47,6 +48,9 @@ describe('inventory area count validator', () => {
     let items: InventoryItem[];
     let sizes: InventoryItemSize[];
     let areaItems: InventoryAreaItem[];
+    let locationRepo: Repository<Location>;
+    let otherLocation: Location;
+    let otherLocationArea: InventoryArea;
 
     const reloadCount = async (id: number) =>
         countRepo.findOneOrFail({
@@ -87,6 +91,22 @@ describe('inventory area count validator', () => {
             sizes,
             areaItems,
         } = await testingUtil.seedItemCounts(P));
+
+        // a second location of the same business, so only the location differs
+        locationRepo = module.get(getRepositoryToken(Location));
+        const { businessId } = await locationRepo.findOneByOrFail({
+            id: areas[0].locationId,
+        });
+        otherLocation = await seedLocation(
+            locationRepo,
+            P,
+            { id: businessId },
+            'other-location',
+        );
+        otherLocationArea = await areaRepo.save({
+            name: `${P}-other-location-area`,
+            locationId: otherLocation.id,
+        });
     });
 
     afterAll(async () => {
@@ -96,7 +116,11 @@ describe('inventory area count validator', () => {
         await packageRepo.delete(packages.map((p) => p.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
-        await areaRepo.delete(areas.map((a) => a.id));
+        await areaRepo.delete([
+            ...areas.map((a) => a.id),
+            otherLocationArea.id,
+        ]);
+        await locationRepo.delete(otherLocation.id);
     });
 
     beforeEach(() => {
@@ -132,21 +156,38 @@ describe('inventory area count validator', () => {
 
     const create = (rows: InventoryAreaItemRowDto[]) =>
         validator.validateDto(
-            plainToInstance(CreateInventoryAreaCountDto, {
+            plainToInstance(InventoryAreaCountDto, {
+                locationId: areas[0].locationId,
                 inventoryAreaId: areas[0].id,
                 countedInventoryItems: rows,
             }),
             'root',
         );
 
-    const update = (countId: number, rows: InventoryAreaItemRowDto[]) =>
-        validator.validateDto(
-            plainToInstance(UpdateInventoryAreaCountDto, {
-                inventoryAreaId: areas[0].id,
-                countedInventoryItems: rows,
-            }),
+    /** Validates the stored count's full DTO, with `merge` applied. */
+    const update = async (
+        countId: number,
+        merge: Partial<InventoryAreaCountDto>,
+    ) => {
+        const stored = await reloadCount(countId);
+        return validator.validateDto(
+            inventoryAreaCountToDto(stored, merge),
             countId,
+            stored,
         );
+    };
+
+    /** Validates the stored count with `rows` appended to its current ones. */
+    const updateAdding = async (
+        countId: number,
+        rows: InventoryAreaItemRowDto[],
+    ) => {
+        const stored = await reloadCount(countId);
+        const dto = inventoryAreaCountToDto(stored);
+        return update(countId, {
+            countedInventoryItems: [...dto.countedInventoryItems, ...rows],
+        });
+    };
 
     const at = (index: number) => [{ prop: 'countedInventoryItems', index }];
 
@@ -155,13 +196,7 @@ describe('inventory area count validator', () => {
     });
 
     it('accepts an update that echoes the current rows and adds one', async () => {
-        const loaded = await reloadCount(counts[0].id);
-        const dto = inventoryAreaCountToUpdateDto(loaded);
-        const errors = await update(counts[0].id, [
-            ...(dto.countedInventoryItems ?? []),
-            newSizeRow(2),
-        ]);
-        expect(errors).toBeNull();
+        expect(await updateAdding(counts[0].id, [newSizeRow(2)])).toBeNull();
     });
 
     it('a row id on create is INCONSISTENT_STATE at its index', async () => {
@@ -183,12 +218,8 @@ describe('inventory area count validator', () => {
         const foreign = areaItems.find(
             (i) => i.parentInventoryCount.id === counts[1].id,
         )!;
-        const loaded = await reloadCount(counts[0].id);
-        const dto = inventoryAreaCountToUpdateDto(loaded);
-        expect(dto.countedInventoryItems).toHaveLength(own.length);
 
-        const errors = await update(counts[0].id, [
-            ...(dto.countedInventoryItems ?? []),
+        const errors = await updateAdding(counts[0].id, [
             row(3, { id: foreign.id }),
         ]);
         expectValidationErrorSize(errors, 1);
@@ -199,6 +230,65 @@ describe('inventory area count validator', () => {
                 'id',
             ]),
         );
+    });
+
+    describe('location', () => {
+        it('an echoed locationId passes, and the area may change within the location', async () => {
+            const stored = await reloadCount(counts[0].id);
+            const otherArea = areas.find(
+                (a) => a.id !== stored.inventoryArea.id,
+            )!;
+            expect(
+                await update(counts[0].id, { inventoryAreaId: otherArea.id }),
+            ).toBeNull();
+        });
+
+        it('a changed locationId is IMMUTABLE_FIELD', async () => {
+            const errors = await update(counts[0].id, {
+                locationId: otherLocation.id,
+            });
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                    'locationId',
+                ]),
+            );
+        });
+
+        it('an area at another location is REFERENCE_NOT_FOUND on update', async () => {
+            const errors = await update(counts[0].id, {
+                inventoryAreaId: otherLocationArea.id,
+            });
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'inventoryArea',
+                ]),
+            );
+        });
+
+        it("an area at another location than the count's is REFERENCE_NOT_FOUND on create", async () => {
+            const errors = await validator.validateDto(
+                plainToInstance(InventoryAreaCountDto, {
+                    locationId: areas[0].locationId,
+                    inventoryAreaId: otherLocationArea.id,
+                    countedInventoryItems: [],
+                }),
+                'root',
+            );
+            expectValidationErrorSize(errors, 1);
+            expectValidationErrorPayload(
+                errors,
+                [],
+                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                    'inventoryArea',
+                ]),
+            );
+        });
     });
 
     it('value errors are reported at the right index', async () => {
@@ -278,7 +368,8 @@ describe('inventory area count validator', () => {
 
     it('a missing inventory area is REFERENCE_NOT_FOUND', async () => {
         const errors = await validator.validateDto(
-            plainToInstance(CreateInventoryAreaCountDto, {
+            plainToInstance(InventoryAreaCountDto, {
+                locationId: areas[0].locationId,
                 inventoryAreaId: 9_999_999,
                 countedInventoryItems: [],
             }),

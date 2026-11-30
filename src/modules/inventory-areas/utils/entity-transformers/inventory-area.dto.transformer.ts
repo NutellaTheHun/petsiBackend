@@ -1,14 +1,19 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateInventoryAreaDto } from '../../dto/inventory-area/update-inventory-area.dto';
+import { InventoryAreaDto } from '../../dto/inventory-area/inventory-area.dto';
 import { InventoryArea } from '../../entities/inventory-area.entity';
 
-export function inventoryAreaToUpdateDto(
+/**
+ * The full DTO echoing the area, `version` included. `merge` replaces
+ * fields. Internal callers and specs build full requests through this.
+ */
+export function inventoryAreaToDto(
     inventoryArea: InventoryArea,
-    merge: Partial<UpdateInventoryAreaDto> = {},
-): UpdateInventoryAreaDto {
-    return plainToInstance(UpdateInventoryAreaDto, {
-        name: inventoryArea.name,
+    merge: Partial<InventoryAreaDto> = {},
+): InventoryAreaDto {
+    return plainToInstance(InventoryAreaDto, {
         locationId: inventoryArea.locationId,
+        name: inventoryArea.name,
+        version: inventoryArea.version,
         ...merge,
     });
 }

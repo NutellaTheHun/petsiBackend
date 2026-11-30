@@ -1,9 +1,4 @@
-import {
-    forwardRef,
-    Inject,
-    Injectable,
-    NotFoundException,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { syncChildren } from '../../../common/base/child-sync';
@@ -16,8 +11,7 @@ import {
     inventoryItemSizeKey,
 } from '../../inventory-items/utils/inventory-item-size-row';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import {
     InventoryAreaCount,
@@ -57,25 +51,17 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
     }
 
     protected async createEntity(
-        dto: CreateInventoryAreaCountDto,
+        dto: InventoryAreaCountDto,
         manager: EntityManager,
     ): Promise<InventoryAreaCount> {
-        const area = await manager.findOne(InventoryArea, {
-            where: { id: dto.inventoryAreaId },
-        });
-        if (!area) {
-            throw new NotFoundException();
-        }
-        // CreateInventoryAreaCountDto has no client-facing locationId — the
-        // location is derived from the referenced InventoryArea, so
-        // authorization (skipped by LocationScopedServiceBase.create()'s
-        // generic pre-check, since createDto.locationId is undefined here)
-        // must happen here instead.
-        this.assertLocationAuthorized(area.locationId);
+        // The route authorizes `locationId` (`@LocationScope`); this also
+        // covers internal callers. The validator has checked that the area
+        // is at that location.
+        this.assertLocationAuthorized(dto.locationId);
 
         const entity = manager.create(InventoryAreaCount, {
             inventoryArea: { id: dto.inventoryAreaId },
-            locationId: area.locationId,
+            locationId: dto.locationId,
         });
 
         // Saved first: count items built against an unsaved count (which also
@@ -85,44 +71,30 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
             manager,
             savedEntity,
             [],
-            dto.countedInventoryItems ?? [],
+            dto.countedInventoryItems,
         );
         return await manager.save(savedEntity);
     }
 
+    /**
+     * Applies the full DTO: the area (another area of the same location;
+     * `locationId` never changes, the validator rejects a different value)
+     * and `countedInventoryItems` as the full set. `version` is the base's.
+     */
     protected async updateEntity(
-        dto: UpdateInventoryAreaCountDto,
+        dto: InventoryAreaCountDto,
         manager: EntityManager,
         entity: InventoryAreaCount,
     ): Promise<void> {
-        if (dto.inventoryAreaId !== undefined) {
-            const area = await manager.findOne(InventoryArea, {
-                where: { id: dto.inventoryAreaId },
-            });
-            if (!area) {
-                throw new NotFoundException();
-            }
-            // Moving a count to a different area can move it to a different
-            // location too — authorize the new (derived) location the same
-            // way createEntity does, since there's no client-facing
-            // locationId for LocationScopedServiceBase.update() to check.
-            this.assertLocationAuthorized(area.locationId);
-
-            entity.inventoryArea = manager.create(InventoryArea, {
-                id: dto.inventoryAreaId,
-            });
-            entity.locationId = area.locationId;
-        }
-
-        // A present array is the full set; omitted leaves the items alone.
-        if (dto.countedInventoryItems !== undefined) {
-            await this.syncCountedItems(
-                manager,
-                entity,
-                entity.countedInventoryItems ?? [],
-                dto.countedInventoryItems,
-            );
-        }
+        entity.inventoryArea = manager.create(InventoryArea, {
+            id: dto.inventoryAreaId,
+        });
+        await this.syncCountedItems(
+            manager,
+            entity,
+            entity.countedInventoryItems,
+            dto.countedInventoryItems,
+        );
     }
 
     /**

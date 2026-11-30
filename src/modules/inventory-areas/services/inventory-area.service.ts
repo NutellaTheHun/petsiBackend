@@ -3,8 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import {
     InventoryArea,
     InventoryAreaEntity,
@@ -24,7 +23,7 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
     }
 
     protected async createEntity(
-        dto: CreateInventoryAreaDto,
+        dto: InventoryAreaDto,
         manager: EntityManager,
     ): Promise<InventoryArea> {
         const result = manager.create(InventoryArea, {
@@ -33,15 +32,17 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
         });
         return await manager.save(result);
     }
-    protected async updateEntity(
-        dto: UpdateInventoryAreaDto,
-        manager: EntityManager,
+    /**
+     * Applies the full DTO. `locationId` never changes (the validator
+     * rejects a different value), and `version` is the base's.
+     */
+    protected updateEntity(
+        dto: InventoryAreaDto,
+        _manager: EntityManager,
         entity: InventoryArea,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        return Promise.resolve();
     }
 
     protected applySortBy(

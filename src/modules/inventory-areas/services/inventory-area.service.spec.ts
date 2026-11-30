@@ -2,43 +2,27 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import { InventoryArea } from '../entities/inventory-area.entity';
+import { inventoryAreaToDto } from '../utils/entity-transformers/inventory-area.dto.transformer';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
 import { InventoryAreaService } from './inventory-area.service';
-
-class TestableInventoryAreaService extends InventoryAreaService {
-    async createEntityForTest(
-        dto: CreateInventoryAreaDto,
-        manager: EntityManager,
-    ) {
-        return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateInventoryAreaDto,
-        entity: InventoryArea,
-        manager: EntityManager,
-    ) {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
 
 const P = `t${Date.now()}`;
 
 describe('Inventory area service', () => {
     let testingUtil: InventoryAreaTestUtil;
     let locationTestUtil: LocationTestUtil;
-    let service: TestableInventoryAreaService;
+    let service: InventoryAreaService;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
     let areaRepo: Repository<InventoryArea>;
     let requestContext: TestRequestContextService;
     let locationA: Location;
@@ -54,14 +38,10 @@ describe('Inventory area service', () => {
         });
 
     beforeAll(async () => {
-        const module: TestingModule = await getInventoryAreasTestingModule({
-            areaServiceClass: TestableInventoryAreaService,
-        });
+        const module: TestingModule = await getInventoryAreasTestingModule();
         testingUtil = module.get<InventoryAreaTestUtil>(InventoryAreaTestUtil);
         locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
-        service =
-            module.get<TestableInventoryAreaService>(InventoryAreaService);
-        dataSource = module.get(DataSource);
+        service = module.get<InventoryAreaService>(InventoryAreaService);
         areaRepo = module.get(getRepositoryToken(InventoryArea));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
@@ -97,34 +77,62 @@ describe('Inventory area service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('area lifecycle', () => {
+    describe('area lifecycle (versioned full PUT)', () => {
         let area: InventoryArea;
 
-        it('should create area', async () => {
-            const dto = plainToInstance(CreateInventoryAreaDto, {
-                name: `${P}-lifecycle-area`,
-                locationId: locationA.id,
-            });
-            await dataSource.transaction(async (manager) => {
-                area = await service.createEntityForTest(dto, manager);
-            });
+        it('creates the area at version 1', async () => {
+            area = await service.create(
+                plainToInstance(InventoryAreaDto, {
+                    name: `${P}-lifecycle-area`,
+                    locationId: locationA.id,
+                }),
+            );
             expect(area.id).toBeDefined();
-            expect(area.name).toBe(dto.name);
+            expect(area.name).toBe(`${P}-lifecycle-area`);
             expect(area.locationId).toBe(locationA.id);
+            expect(area.version).toBe(1);
         });
 
-        it('should update area', async () => {
-            const dto = plainToInstance(UpdateInventoryAreaDto, {
-                name: `${P}-lifecycle-area-updated`,
-                locationId: locationA.id,
-            });
-            await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, area, manager);
-            });
+        it('updates with the current version and returns the next one', async () => {
+            const updated = await service.update(
+                area.id,
+                inventoryAreaToDto(area, {
+                    name: `${P}-lifecycle-area-updated`,
+                }),
+            );
+            expect(updated.version).toBe(2);
             const reloaded = await areaRepo.findOneOrFail({
                 where: { id: area.id },
             });
             expect(reloaded.name).toBe(`${P}-lifecycle-area-updated`);
+            expect(reloaded.version).toBe(2);
+            area = reloaded;
+        });
+
+        it('an echo update bumps the version', async () => {
+            const updated = await service.update(
+                area.id,
+                inventoryAreaToDto(area),
+            );
+            expect(updated.version).toBe(3);
+            area = await areaRepo.findOneOrFail({ where: { id: area.id } });
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the area untouched', async () => {
+            await expect(
+                service.update(
+                    area.id,
+                    inventoryAreaToDto(area, {
+                        name: `${P}-stale-rename`,
+                        version: 2,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await areaRepo.findOneOrFail({
+                where: { id: area.id },
+            });
+            expect(after.name).toBe(`${P}-lifecycle-area-updated`);
+            expect(after.version).toBe(3);
         });
 
         it('should remove area', async () => {
@@ -153,41 +161,10 @@ describe('Inventory area service', () => {
         );
     });
 
-    describe('update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(
-                InventoryAreaService.prototype as any,
-                'updateEntity',
-            );
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const area = await areaRepo.findOneOrFail({
-                where: { id: areas[2].id },
-            });
-            const dto = plainToInstance(UpdateInventoryAreaDto, {
-                name: `${P}-area-renamed`,
-                locationId: area.locationId,
-            });
-            await service.update(area.id, dto);
-            expect(spy).toHaveBeenCalled();
-            const row = await areaRepo.findOneOrFail({
-                where: { id: area.id },
-            });
-            expect(row.name).toBe(`${P}-area-renamed`);
-        });
-    });
-
     describe('location scoping', () => {
         it('create stamps the DTO location', async () => {
             const created = await service.create(
-                plainToInstance(CreateInventoryAreaDto, {
+                plainToInstance(InventoryAreaDto, {
                     name: `${P}-location-stamped`,
                     locationId: locationA.id,
                 }),

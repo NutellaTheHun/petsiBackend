@@ -77,17 +77,27 @@ describe('inventory count items (HTTP)', () => {
     async function postCount(countedInventoryItems: object[]) {
         const res = await request(server())
             .post('/inventory-area-counts')
-            .send({ inventoryAreaId: areas[0].id, countedInventoryItems });
+            .send({
+                locationId: areas[0].locationId,
+                inventoryAreaId: areas[0].id,
+                countedInventoryItems,
+            });
         if (res.status === 201) {
             createdCountIds.push((res.body as InventoryAreaCount).id);
         }
         return res;
     }
 
-    const putCount = (id: number, countedInventoryItems?: object[]) =>
-        request(server())
-            .put(`/inventory-area-counts/${id}`)
-            .send({ inventoryAreaId: areas[0].id, countedInventoryItems });
+    /** A full PUT of the count with `countedInventoryItems`, at its stored version. */
+    const putCount = async (id: number, countedInventoryItems: object[]) => {
+        const { version } = await countRepo.findOneByOrFail({ id });
+        return request(server()).put(`/inventory-area-counts/${id}`).send({
+            locationId: areas[0].locationId,
+            inventoryAreaId: areas[0].id,
+            countedInventoryItems,
+            version,
+        });
+    };
 
     const itemsOf = (countId: number) =>
         areaItemRepo.find({

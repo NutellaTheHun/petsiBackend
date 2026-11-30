@@ -14,8 +14,7 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { Location } from '../../locations/entities/location.entity';
 import { seedLocation } from '../../locations/utils/location-test.util';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -132,7 +131,8 @@ describe('inventory area same-business edge', () => {
     });
 
     it('accepts a Cake Shop count of Cake Shop stock', async () => {
-        const dto = plainToInstance(CreateInventoryAreaCountDto, {
+        const dto = plainToInstance(InventoryAreaCountDto, {
+            locationId: cakeLocation.id,
             inventoryAreaId: cakeArea.id,
             countedInventoryItems: [countedLine(cake)],
         });
@@ -141,7 +141,8 @@ describe('inventory area same-business edge', () => {
     });
 
     it('inventory area item → inventory item: rejects an item of another business on create', async () => {
-        const dto = plainToInstance(CreateInventoryAreaCountDto, {
+        const dto = plainToInstance(InventoryAreaCountDto, {
+            locationId: cakeLocation.id,
             inventoryAreaId: cakeArea.id,
             countedInventoryItems: [countedLine(foreign)],
         });
@@ -157,11 +158,16 @@ describe('inventory area same-business edge', () => {
     });
 
     it('inventory area item → inventory item: rejects an item of another business on update', async () => {
-        const dto = plainToInstance(UpdateInventoryAreaCountDto, {
+        const dto = plainToInstance(InventoryAreaCountDto, {
+            locationId: cakeLocation.id,
             inventoryAreaId: cakeArea.id,
             countedInventoryItems: [countedLine(cake), countedLine(foreign)],
         });
-        const errors = await countValidator.validateDto(dto, cakeCount.id);
+        const errors = await countValidator.validateDto(
+            dto,
+            cakeCount.id,
+            cakeCount,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -173,7 +179,8 @@ describe('inventory area same-business edge', () => {
     });
 
     it('count row new size → package: rejects a package of another business', async () => {
-        const dto = plainToInstance(CreateInventoryAreaCountDto, {
+        const dto = plainToInstance(InventoryAreaCountDto, {
+            locationId: cakeLocation.id,
             inventoryAreaId: cakeArea.id,
             countedInventoryItems: [
                 plainToInstance(InventoryAreaItemRowDto, {

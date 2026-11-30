@@ -71,4 +71,4 @@ export class InventoryAreaItemRowDto {
 }
 
 export const COUNTED_INVENTORY_ITEMS_DESCRIPTION =
-    "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). Existing count items missing from the array are deleted, `[]` deletes all of them, and omitting the array (update) leaves them unchanged.";
+    "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). The array is required: existing count items missing from it are deleted, and `[]` deletes all of them.";

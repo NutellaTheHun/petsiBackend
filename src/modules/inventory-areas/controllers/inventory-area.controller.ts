@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -33,8 +34,7 @@ import { LocationScope } from '../../../common/decorators/LocationScope';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import {
     InventoryArea,
     InventoryAreaEntity,
@@ -70,8 +70,8 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
         type: InventoryArea,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryAreaDto })
-    async create(@Body() dto: CreateInventoryAreaDto): Promise<InventoryArea> {
+    @ApiBody({ type: InventoryAreaDto })
+    async create(@Body() dto: InventoryAreaDto): Promise<InventoryArea> {
         return super.create(dto);
     }
 
@@ -83,10 +83,14 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Inventory Area to update not found.' })
-    @ApiBody({ type: UpdateInventoryAreaDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryAreaDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryAreaDto,
+        @Body() dto: InventoryAreaDto,
     ): Promise<InventoryArea> {
         return super.update(id, dto);
     }

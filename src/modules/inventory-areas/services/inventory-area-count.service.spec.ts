@@ -17,12 +17,13 @@ import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-
 import { Location } from '../../locations/entities/location.entity';
 import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
+import { inventoryAreaCountToDto } from '../utils/entity-transformers/inventory-area-count.dto.transformer';
 import { inventoryAreaItemToRowDto } from '../utils/entity-transformers/inventory-area-item.dto.transformer';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
@@ -31,7 +32,7 @@ import { InventoryAreaCountService } from './inventory-area-count.service';
 /** Exposes createEntity, to check its own location authorization directly. */
 class TestableInventoryAreaCountService extends InventoryAreaCountService {
     async createEntityForTest(
-        dto: CreateInventoryAreaCountDto,
+        dto: InventoryAreaCountDto,
         manager: EntityManager,
     ) {
         return this.createEntity(dto, manager);
@@ -99,7 +100,8 @@ describe('Inventory area count service', () => {
         rows: InventoryAreaItemRowDto[] = [],
     ): Promise<InventoryAreaCount> => {
         const count = await countService.create(
-            plainToInstance(CreateInventoryAreaCountDto, {
+            plainToInstance(InventoryAreaCountDto, {
+                locationId: location.id,
                 inventoryAreaId: areaId,
                 countedInventoryItems: rows,
             }),
@@ -110,16 +112,26 @@ describe('Inventory area count service', () => {
         return count;
     };
 
-    const update = (
-        count: InventoryAreaCount,
-        fields: Record<string, unknown>,
+    /** The stored count with what its full DTO needs loaded. */
+    const loadCount = (id: number) =>
+        countRepo.findOneOrFail({
+            where: { id },
+            relations: [
+                'inventoryArea',
+                'countedInventoryItems',
+                'countedInventoryItems.countedInventoryItem',
+                'countedInventoryItems.countedItemSize',
+            ],
+        });
+
+    /** Updates the count with its stored full DTO (current version), with `merge` applied. */
+    const update = async (
+        count: Pick<InventoryAreaCount, 'id'>,
+        merge: Partial<InventoryAreaCountDto> = {},
     ) =>
         countService.update(
             count.id,
-            plainToInstance(UpdateInventoryAreaCountDto, {
-                inventoryAreaId: count.inventoryArea.id,
-                ...fields,
-            }),
+            inventoryAreaCountToDto(await loadCount(count.id), merge),
         );
 
     /** A count's items, by id, with their item and size. */
@@ -226,9 +238,10 @@ describe('Inventory area count service', () => {
         /** Count item ids as created, in the create request's order. */
         let createdIds: number[];
 
-        it('creates the count with its items, returned in incoming order', async () => {
+        it('creates the count at version 1 with its items, returned in incoming order', async () => {
             count = await countService.create(
-                plainToInstance(CreateInventoryAreaCountDto, {
+                plainToInstance(InventoryAreaCountDto, {
+                    locationId: location.id,
                     inventoryAreaId: areas[0].id,
                     countedInventoryItems: [
                         sizeIdRow(2, { amount: 3 }),
@@ -250,6 +263,7 @@ describe('Inventory area count service', () => {
                     (i) => i.locationId === location.id,
                 ),
             ).toBe(true);
+            expect(count.version).toBe(1);
             createdIds = count.countedInventoryItems.map((i) => i.id);
 
             const stored = await itemsOf(count.id);
@@ -258,12 +272,12 @@ describe('Inventory area count service', () => {
             );
         });
 
-        it('updates rows by id, adds rows without id and deletes rows left out', async () => {
+        it('a count-items-only change updates rows by id, adds rows without id, deletes rows left out and bumps the version', async () => {
             const stored = await itemsOf(count.id);
             const byId = new Map(stored.map((i) => [i.id, i]));
             const [first, , third] = createdIds;
 
-            await update(count, {
+            const updated = await update(count, {
                 countedInventoryItems: [
                     inventoryAreaItemToRowDto(byId.get(third)!, {
                         amount: 9,
@@ -275,13 +289,14 @@ describe('Inventory area count service', () => {
                 ],
             });
 
+            expect(updated.version).toBe(2);
             const after = await itemsOf(count.id);
             expect(after).toHaveLength(3);
             expect(after.map((i) => i.id)).not.toContain(createdIds[1]);
-            const updated = after.find((i) => i.id === third)!;
-            expect(updated.amount).toBe(9);
-            expect(updated.countedInventoryItem.id).toBe(items[3].id);
-            expect(updated.countedItemSize.id).toBe(sizes[6].id);
+            const changed = after.find((i) => i.id === third)!;
+            expect(changed.amount).toBe(9);
+            expect(changed.countedInventoryItem.id).toBe(items[3].id);
+            expect(changed.countedItemSize.id).toBe(sizes[6].id);
             const echoed = after.find((i) => i.id === first)!;
             expect(echoed.amount).toBe(3);
             expect(echoed.countedInventoryItem.id).toBe(items[2].id);
@@ -290,25 +305,42 @@ describe('Inventory area count service', () => {
             expect(added.amount).toBe(4);
         });
 
-        it('leaves the items alone when the array is omitted', async () => {
+        it('an area-only change keeps the echoed items and bumps the version', async () => {
             const before = await itemsOf(count.id);
-            await update(count, { inventoryAreaId: areas[1].id });
+            const updated = await update(count, {
+                inventoryAreaId: areas[1].id,
+            });
+            expect(updated.version).toBe(3);
             const reloaded = await countRepo.findOneOrFail({
                 where: { id: count.id },
                 relations: ['inventoryArea'],
             });
             expect(reloaded.inventoryArea.id).toBe(areas[1].id);
+            expect(reloaded.locationId).toBe(location.id);
+            expect(await itemsOf(count.id)).toEqual(before);
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the count and its items untouched', async () => {
+            const before = await itemsOf(count.id);
+            await expect(
+                update(count, {
+                    inventoryAreaId: areas[2].id,
+                    countedInventoryItems: [],
+                    version: 2,
+                }),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await countRepo.findOneOrFail({
+                where: { id: count.id },
+                relations: ['inventoryArea'],
+            });
+            expect(after.version).toBe(3);
+            expect(after.inventoryArea.id).toBe(areas[1].id);
             expect(await itemsOf(count.id)).toEqual(before);
         });
 
         it('deletes every item on []', async () => {
-            await countService.update(
-                count.id,
-                plainToInstance(UpdateInventoryAreaCountDto, {
-                    inventoryAreaId: areas[1].id,
-                    countedInventoryItems: [],
-                }),
-            );
+            const updated = await update(count, { countedInventoryItems: [] });
+            expect(updated.version).toBe(4);
             expect(await itemsOf(count.id)).toHaveLength(0);
         });
 
@@ -398,10 +430,13 @@ describe('Inventory area count service', () => {
             expect(counted.countedItemSize.id).toBe(existing.id);
         });
 
-        it('creates a new size on update too', async () => {
+        it("creates a new size on update too, bumping the item's version", async () => {
             const count = await createSeededCount(areas[0].id, [sizeIdRow(3)]);
             const before = await sizesOfItem(items[3].id);
             const [current] = await itemsOf(count.id);
+            const itemVersion = (
+                await itemRepo.findOneOrFail({ where: { id: items[3].id } })
+            ).version;
 
             await update(count, {
                 countedInventoryItems: [
@@ -420,6 +455,10 @@ describe('Inventory area count service', () => {
             expect(
                 before.some((sz) => sz.id === updated.countedItemSize.id),
             ).toBe(false);
+            expect(
+                (await itemRepo.findOneOrFail({ where: { id: items[3].id } }))
+                    .version,
+            ).toBe(itemVersion + 1);
         });
 
         it.each([
@@ -438,7 +477,8 @@ describe('Inventory area count service', () => {
                 const before = await sizesOfItem(items[4].id);
                 const err: unknown = await countService
                     .create(
-                        plainToInstance(CreateInventoryAreaCountDto, {
+                        plainToInstance(InventoryAreaCountDto, {
+                            locationId: location.id,
                             inventoryAreaId: areas[0].id,
                             countedInventoryItems: [sizeIdRow(0), bad()],
                         }),
@@ -525,7 +565,8 @@ describe('Inventory area count service', () => {
             await expect(
                 dataSource.transaction((manager) =>
                     countService.createEntityForTest(
-                        plainToInstance(CreateInventoryAreaCountDto, {
+                        plainToInstance(InventoryAreaCountDto, {
+                            locationId: location.id,
                             inventoryAreaId: areas[0].id,
                             countedInventoryItems: [],
                         }),
