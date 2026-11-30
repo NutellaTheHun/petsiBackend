@@ -12,8 +12,12 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../utils/entity-transformers/order.dto.transformer';
+import { newOrderDto } from '../utils/order-testing.util';
 import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { Order } from '../entities/order.entity';
@@ -25,7 +29,7 @@ import { OrderService } from './order.service';
 
 class TestableOrderService extends OrderService {
     async createEntityForTest(
-        dto: CreateOrderDto,
+        dto: OrderDto,
         manager: EntityManager,
     ): Promise<Order> {
         const entity = await this.createEntity(dto, manager);
@@ -211,7 +215,7 @@ describe('OrderRecurrenceService', () => {
             startDate: past,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-weekly-past`,
             fulfillmentDate: past,
             fulfillmentType: 'pickup',
@@ -270,7 +274,7 @@ describe('OrderRecurrenceService', () => {
             startDate: future,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-weekly-future`,
             fulfillmentDate: future,
             fulfillmentType: 'pickup',
@@ -321,7 +325,7 @@ describe('OrderRecurrenceService', () => {
             startDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-monthly-past`,
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
@@ -377,7 +381,7 @@ describe('OrderRecurrenceService', () => {
             startDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-monthly-future`,
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
@@ -430,7 +434,7 @@ describe('OrderRecurrenceService', () => {
             startDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-clone-template`,
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
@@ -531,7 +535,7 @@ describe('OrderRecurrenceService', () => {
             startDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-ensure-generated`,
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
@@ -608,7 +612,7 @@ describe('OrderRecurrenceService', () => {
             startDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-generate-cron-path`,
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
@@ -689,7 +693,7 @@ describe('OrderRecurrenceService', () => {
             startDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-remove-future`,
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
@@ -779,7 +783,7 @@ describe('OrderRecurrenceService', () => {
             startDate: fulfillmentDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-on-create-materialize`,
             fulfillmentDate,
             fulfillmentType: 'pickup',
@@ -817,7 +821,7 @@ describe('OrderRecurrenceService', () => {
         const cat = categories[0];
         const mi = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-no-schedule-template`,
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -856,7 +860,7 @@ describe('OrderRecurrenceService', () => {
             startDate: fulfillmentDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-no-items-template`,
             fulfillmentDate,
             fulfillmentType: 'pickup',
@@ -882,7 +886,7 @@ describe('OrderRecurrenceService', () => {
         const cat = categories[0];
         const mi = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-plain-order`,
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -922,7 +926,7 @@ describe('OrderRecurrenceService', () => {
             startDate: fulfillmentDate,
         });
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-update-regen-test`,
             fulfillmentDate,
             fulfillmentType: 'pickup',
@@ -954,15 +958,16 @@ describe('OrderRecurrenceService', () => {
 
         const reloaded = await orderRepo.findOneOrFail({
             where: { id: templateOrder.id },
-            relations: ['orderedItems', 'recurrenceSchedule', 'category'],
+            relations: ORDER_DTO_RELATIONS,
         });
 
-        const updateDto = plainToInstance(UpdateOrderDto, {
+        const updateDto = orderToDto(reloaded, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: menuItem.id,
                     sizeId: menuItem.sizes[0].id,
                     quantity: 1,
+                    containerOrderMenuItems: [],
                 }),
             ],
         });

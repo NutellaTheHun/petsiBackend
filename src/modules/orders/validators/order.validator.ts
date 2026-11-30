@@ -1,17 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
+import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Location } from '../../locations/entities/location.entity';
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
-import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order, OrderEntity } from '../entities/order.entity';
 import { OrderSquareStatusService } from '../services/order-square-status.service';
 import { OCCURRENCE_TYPES } from '../utils/occurence-types';
@@ -25,12 +27,28 @@ import {
     squareOwnershipViolations,
     SquareOwnershipViolations,
 } from '../utils/square-ownership';
-import { OrderValidatorIdentity } from './identities/order.validator.identity.interface';
+
+/**
+ * What `OrderValidator` checks an order request against: the stored order
+ * (update), the business of the order's location, and on a staff update of
+ * a Square-linked order its Square-derived item ids.
+ */
+export interface OrderValidatorContext extends ValidatorContext<Order> {
+    /** Business of the order's location (the stored one on update). */
+    readonly businessId?: number;
+    /**
+     * Square-derived item ids of a linked order, on a staff update only
+     * (not set for Square's own writers, `squareSystemWriter`).
+     */
+    readonly squareLineIds?: ReadonlySet<number>;
+}
 
 @Injectable()
 export class OrderValidator extends ValidatorBase<
     OrderEntity,
-    OrderValidatorIdentity
+    // the helper's field checks run on the DTO itself
+    OrderDto & ValidatorIdentityBaseInterface,
+    OrderValidatorContext
 > {
     constructor(
         @InjectRepository(Order)
@@ -38,9 +56,6 @@ export class OrderValidator extends ValidatorBase<
 
         @InjectRepository(OrderCategory)
         private readonly orderCategoryRepo: Repository<OrderCategory>,
-
-        @InjectRepository(OrderMenuItem)
-        private readonly orderItemRepo: Repository<OrderMenuItem>,
 
         requestContextService: RequestContextService,
 
@@ -61,100 +76,102 @@ export class OrderValidator extends ValidatorBase<
         super(repo, 'Order', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: OrderValidatorIdentity,
-        id: number | string,
+    /**
+     * Adds the business of the order's location (the stored location on
+     * update, since it's immutable) and, on a staff update of a linked
+     * order, its Square line ids.
+     */
+    protected async loadContext(
+        dto: OrderDto,
+        base: ValidatorContext<Order>,
+    ): Promise<OrderValidatorContext> {
+        const { stored } = base;
+        const businessId = await this.resolveLocationBusinessId(
+            stored?.locationId ?? dto.locationId,
+        );
+        const squareLineIds =
+            stored &&
+            !this.requestContextService.get<boolean>('squareSystemWriter')
+                ? ((await this.squareStatus.squareLineIds(stored.id)) ??
+                  undefined)
+                : undefined;
+        return { ...base, businessId, squareLineIds };
+    }
+
+    /**
+     * The whole order sent is judged, so cross-field rules (a delivery order
+     * needs an address and phone number) see echoed values too.
+     */
+    protected async validateRequest(
+        dto: OrderDto,
+        ctx: OrderValidatorContext,
     ): Promise<ValidationErrorMap> {
-        const errorMap = new ValidationErrorMap(id);
+        const { stored, businessId, squareLineIds } = ctx;
+        const errorMap = new ValidationErrorMap(stored?.id ?? 'root');
 
         this.helper.enforceUnchanged(
-            identity.existingLocationId,
-            identity.locationId,
+            stored?.locationId,
+            dto.locationId,
             'locationId',
             errorMap,
         );
 
-        this.enforceSquareOwnership(
-            identity.squareOwnershipViolations,
-            errorMap,
-        );
+        if (stored && squareLineIds) {
+            this.enforceSquareOwnership(
+                squareOwnershipViolations(stored, squareLineIds, dto),
+                errorMap,
+            );
+        }
 
         // The category must be in the business of the order's location.
-        // null clears the category (or creates without one): nothing to look
-        // up. With no known business (location missing), only existence is
-        // checked.
-        if (identity.businessId != null) {
+        // null means none: nothing to look up. With no known business
+        // (location missing), only existence is checked.
+        if (businessId != null) {
             await this.helper.enforceSameBusiness(
-                identity.businessId,
+                businessId,
                 [
                     {
                         field: 'category',
                         repo: this.orderCategoryRepo,
-                        id: identity.categoryId,
+                        id: dto.categoryId,
                     },
                 ],
                 errorMap,
             );
-        } else if (identity.categoryId != null) {
+        } else if (dto.categoryId != null) {
             await this.helper.enforceExists(
-                identity.categoryId,
+                dto.categoryId,
                 this.orderCategoryRepo,
                 'category',
                 errorMap,
             );
         }
 
-        //if (identity.deliveryAddress) { }
+        this.helper.enforceConditionalRequired(
+            dto,
+            'fulfillmentType',
+            'delivery',
+            ['deliveryAddress', 'phoneNumber'],
+            errorMap,
+        );
 
-        //if (identity.email) { }
+        await this.validateOrderedItems(dto, stored, businessId, errorMap);
 
-        //if (identity.fulfillmentContactName) { }
-
-        //if (identity.fulfillmentDate) { }
-
-        if (identity.fulfillmentType) {
-            this.helper.enforceConditionalRequired(
-                identity,
-                'fulfillmentType',
-                'delivery',
-                ['deliveryAddress', 'phoneNumber'],
-                errorMap,
-            );
-        }
-
-        //if (identity.isFrozen) { }
-
-        //if (identity.note) { }
-
-        //if (identity.phoneNumber) { }
-
-        //if (identity.recipient) { }
-
-        if (identity.orderedItems !== undefined) {
-            await this.validateOrderedItems(identity, errorMap);
-        }
-
-        /*if (identity.reccurenceDate !== undefined) {
-        }*/
-
-        if (
-            identity.templateOrderId !== null &&
-            identity.templateOrderId !== undefined
-        ) {
+        if (dto.templateOrderId != null) {
             await this.helper.enforceExists(
-                identity.templateOrderId,
+                dto.templateOrderId,
                 this.repo,
                 'templateOrderId',
                 errorMap,
             );
             // occurence type must be set to OCCURENCE
-            if (identity.occurrenceType !== OCCURRENCE_TYPES.OCCURRENCE) {
+            if (dto.occurrenceType !== OCCURRENCE_TYPES.OCCURRENCE) {
                 errorMap.addError('INCONSISTENT_STATE', undefined, [
                     'occurrenceState',
                 ]);
             }
             // must have a occurence state
-            if (identity.occurrenceState === undefined) {
+            if (dto.occurrenceState === undefined) {
                 errorMap.addError('INCONSISTENT_STATE', undefined, [
                     'occurrenceState',
                 ]);
@@ -162,25 +179,22 @@ export class OrderValidator extends ValidatorBase<
         }
 
         // a single nullable child: an object is the full schedule (no id to check)
-        if (identity.recurrenceSchedule) {
+        if (dto.recurrenceSchedule) {
             validateRecurrenceSchedule(
                 'recurrenceSchedule',
-                identity.recurrenceSchedule,
+                dto.recurrenceSchedule,
                 errorMap,
             );
 
             // occurence type must be set to TEMPLATE
-            if (identity.occurrenceType !== OCCURRENCE_TYPES.TEMPLATE) {
+            if (dto.occurrenceType !== OCCURRENCE_TYPES.TEMPLATE) {
                 errorMap.addError('INCONSISTENT_STATE', undefined, [
                     'occurrenceState',
                 ]);
             }
 
             // occurence state must be null or undefined
-            if (
-                identity.occurrenceState !== null &&
-                identity.occurrenceState !== undefined
-            ) {
+            if (dto.occurrenceState != null) {
                 errorMap.addError('INCONSISTENT_STATE', undefined, [
                     'occurrenceState',
                 ]);
@@ -199,12 +213,22 @@ export class OrderValidator extends ValidatorBase<
      * `DUPLICATE_ITEMS` with their `indexes`.
      */
     private async validateOrderedItems(
-        identity: OrderValidatorIdentity,
+        dto: OrderDto,
+        stored: Order | undefined,
+        businessId: number | undefined,
         errorMap: ValidationErrorMap,
     ): Promise<void> {
-        const rows = identity.orderedItems ?? [];
-        const currentById = new Map(
-            identity.currentOrderedItems.map((item) => [item.id, item]),
+        const rows = dto.orderedItems;
+        const currentById = new Map<number, CurrentOrderMenuItem>(
+            (stored?.orderedItems ?? []).map((item) => [
+                item.id,
+                {
+                    id: item.id,
+                    containerItemIds: (item.containerOrderMenuItems ?? []).map(
+                        (c) => c.id,
+                    ),
+                },
+            ]),
         );
 
         // walk the rows in the order received: errors are keyed by index
@@ -214,9 +238,7 @@ export class OrderValidator extends ValidatorBase<
             if (row.id != null && !current) {
                 const rowErrors = ValidationErrorMap.forRow(index, row.id);
                 rowErrors.addError(
-                    identity.isCreate
-                        ? 'INCONSISTENT_STATE'
-                        : 'INVALID_REFERENCE',
+                    !stored ? 'INCONSISTENT_STATE' : 'INVALID_REFERENCE',
                     undefined,
                     ['id'],
                     { value: row.id },
@@ -229,7 +251,7 @@ export class OrderValidator extends ValidatorBase<
                 index,
                 row,
                 current,
-                businessId: identity.businessId,
+                businessId,
                 repos: {
                     menuItemRepo: this.menuItemRepo,
                     menuItemSizeRepo: this.menuItemSizeRepo,
@@ -268,44 +290,7 @@ export class OrderValidator extends ValidatorBase<
         }
     }
 
-    /**
-     * On a staff update of a Square-linked order, what it changes of the
-     * Square-owned data. Square's own writers (ingest, line conversion) set
-     * `squareSystemWriter` and aren't checked.
-     */
-    private async resolveSquareOwnership(
-        dto: CreateOrderDto | UpdateOrderDto,
-        id: number | string,
-    ): Promise<SquareOwnershipViolations | undefined> {
-        if (
-            typeof id !== 'number' ||
-            this.requestContextService.get<boolean>('squareSystemWriter')
-        ) {
-            return undefined;
-        }
-        const squareLineIds = await this.squareStatus.squareLineIds(id);
-        if (!squareLineIds) return undefined;
-        const current = await this.repo.findOne({
-            where: { id },
-            relations: [
-                'orderedItems',
-                'orderedItems.menuItem',
-                'orderedItems.size',
-                'orderedItems.containerOrderMenuItems',
-                'orderedItems.containerOrderMenuItems.containedMenuItem',
-                'orderedItems.containerOrderMenuItems.containedItemSize',
-            ],
-        });
-        return current
-            ? squareOwnershipViolations(current, squareLineIds, dto)
-            : undefined;
-    }
-
-    /**
-     * The business of the order's location: the stored location on update
-     * (location is immutable), the DTO's on create. Undefined when there is
-     * no location or it doesn't exist.
-     */
+    /** The business of a location; undefined when there is none or it doesn't exist. */
     private async resolveLocationBusinessId(
         locationId: number | undefined,
     ): Promise<number | undefined> {
@@ -316,71 +301,5 @@ export class OrderValidator extends ValidatorBase<
             loadEagerRelations: false,
         });
         return location?.businessId;
-    }
-
-    public async resolveIdentity(
-        dto: CreateOrderDto | UpdateOrderDto,
-        id: number | string,
-    ): Promise<OrderValidatorIdentity> {
-        // the current items and their contained items, for the row id checks
-        let currentOrderedItems: CurrentOrderMenuItem[] = [];
-        if (typeof id === 'number' && dto.orderedItems !== undefined) {
-            const items = await this.orderItemRepo.find({
-                where: { parentOrder: { id } },
-                select: { id: true, containerOrderMenuItems: { id: true } },
-                relations: { containerOrderMenuItems: true },
-                loadEagerRelations: false,
-            });
-            currentOrderedItems = items.map((item) => ({
-                id: item.id,
-                containerItemIds: (item.containerOrderMenuItems ?? []).map(
-                    (c) => c.id,
-                ),
-            }));
-        }
-
-        const existingLocationId =
-            typeof id === 'number'
-                ? (
-                      await this.repo.findOne({
-                          where: { id },
-                          select: { id: true, locationId: true },
-                      })
-                  )?.locationId
-                : undefined;
-
-        return {
-            recipient: dto.recipient,
-            fulfillmentDate: dto.fulfillmentDate,
-            fulfillmentType: dto.fulfillmentType,
-            fulfillmentContactName: dto.fulfillmentContactName,
-            deliveryAddress: dto.deliveryAddress,
-            phoneNumber: dto.phoneNumber,
-            email: dto.email,
-            note: dto.note,
-            isFrozen: dto.isFrozen,
-            isWeekly: dto.isWeekly,
-            weeklyFulfillment: dto.weeklyFulfillment,
-            categoryId: dto.categoryId,
-            locationId: dto.locationId,
-            existingLocationId,
-            businessId: await this.resolveLocationBusinessId(
-                existingLocationId ?? dto.locationId,
-            ),
-            orderedItems: dto.orderedItems,
-            currentOrderedItems,
-            isCreate: typeof id !== 'number',
-            templateOrderId:
-                'templateOrderId' in dto
-                    ? (dto.templateOrderId ?? undefined)
-                    : undefined,
-            occurrenceType: dto.occurrenceType,
-            occurrenceState: dto.occurrenceState,
-            recurrenceSchedule: dto.recurrenceSchedule,
-            squareOwnershipViolations: await this.resolveSquareOwnership(
-                dto,
-                id,
-            ),
-        } as OrderValidatorIdentity;
     }
 }

@@ -71,8 +71,8 @@ function applySchedule(
 
 /**
  * Syncs an order's recurrence schedule (`syncSingleChild`): an object creates
- * the schedule or updates it in place, `null` deletes it, `undefined` leaves
- * it alone. Updating in place is safe because nothing references a schedule
+ * the schedule or updates it in place, `null` deletes it (the order DTO
+ * requires the field). Updating in place is safe because nothing references a schedule
  * row by id (snapshots store its rule and dates, occurrences link to the
  * template order). A new schedule takes the order's location. Order-level
  * effects of a removal stay with the caller. Nothing is saved.
@@ -80,7 +80,7 @@ function applySchedule(
 export async function syncRecurrenceSchedule(
     manager: EntityManager,
     order: Order,
-    value: RecurringOrderScheduleDto | null | undefined,
+    value: RecurringOrderScheduleDto | null,
 ): Promise<RecurringOrderSchedule | null | undefined> {
     return syncSingleChild(manager, {
         childClass: RecurringOrderSchedule,

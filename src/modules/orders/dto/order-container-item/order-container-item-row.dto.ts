@@ -51,4 +51,4 @@ export class OrderContainerItemRowDto {
 }
 
 export const CONTAINER_ORDER_MENU_ITEMS_DESCRIPTION =
-    "The full set of the order item's contained items (only for a container menu item). A row without `id` creates one; a row with `id` updates that contained item of this order item (every field is required either way). Existing contained items missing from the array are deleted, `[]` deletes all of them, and omitting `containerOrderMenuItems` leaves them unchanged (none on a new order item).";
+    "The full set of the order item's contained items (only for a container menu item). A row without `id` creates one; a row with `id` updates that contained item of this order item (every field is required either way). Existing contained items missing from the array are deleted, `[]` deletes all of them (and is the value for a non-container item). Required on every row: leaving it out is a 400.";

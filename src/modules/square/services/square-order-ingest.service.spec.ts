@@ -22,9 +22,13 @@ import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
+import { OrderDto } from '../../orders/dto/order/order.dto';
 import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
-import { orderToUpdateDto } from '../../orders/utils/entity-transformers/order.dto.transformer';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../../orders/utils/entity-transformers/order.dto.transformer';
+import { newOrderDto } from '../../orders/utils/order-testing.util';
 import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
 import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -134,14 +138,42 @@ describe('SquareOrderIngestService', () => {
     const loadOrder = (id: number) =>
         orderRepo.findOneOrFail({
             where: { id },
-            relations: [
-                'category',
-                'orderedItems',
-                'orderedItems.menuItem',
-                'orderedItems.size',
-                'orderedItems.containerOrderMenuItems',
-            ],
+            relations: ORDER_DTO_RELATIONS,
         });
+
+    /**
+     * The full DTO echoing `order`, with `merge` on top. Rows in
+     * `merge.orderedItems` are added before the stored items echoed; a row
+     * without contained items gets `[]`.
+     */
+    const withAddedItems = (
+        order: Order,
+        merge: Omit<Partial<OrderDto>, 'orderedItems'> & {
+            orderedItems?: Partial<OrderMenuItemRowDto>[];
+        } = {},
+    ): OrderDto => {
+        const { orderedItems, ...rest } = merge;
+        return orderToDto(
+            order,
+            orderedItems
+                ? {
+                      ...rest,
+                      orderedItems: [
+                          ...orderedItems.map((row) =>
+                              plainToInstance(OrderMenuItemRowDto, {
+                                  ...row,
+                                  containerOrderMenuItems:
+                                      row.containerOrderMenuItems ?? [],
+                              }),
+                          ),
+                          ...order.orderedItems.map((item) =>
+                              orderMenuItemToRowDto(item),
+                          ),
+                      ],
+                  }
+                : rest,
+        );
+    };
 
     const linkFor = (squareOrderId: string) =>
         orderLinkRepo.findOne({
@@ -621,7 +653,7 @@ describe('SquareOrderIngestService', () => {
                 const order = await loadOrder(orderId);
                 await orderService.update(
                     orderId,
-                    orderToUpdateDto(order, {
+                    withAddedItems(order, {
                         categoryId: otherCategory.id,
                         orderedItems: [
                             plainToInstance(OrderMenuItemRowDto, {
@@ -770,7 +802,7 @@ describe('SquareOrderIngestService', () => {
             )!;
 
         /** The staff update's validation error tree. */
-        const rejectedUpdate = async (dto: UpdateOrderDto) => {
+        const rejectedUpdate = async (dto: OrderDto) => {
             const err: unknown = await asStaff(() =>
                 orderService.update(orderId, dto),
             ).catch((e: unknown) => e);
@@ -797,10 +829,13 @@ describe('SquareOrderIngestService', () => {
         it('rejects staff edits to Square-owned fields and lines', async () => {
             const before = await loadOrder(orderId);
             const pie = pieItemOf(before);
+            const staffLine = before.orderedItems.find(
+                (item) => item.id !== pie.id,
+            );
 
             expectValidationErrorPayload(
                 await rejectedUpdate(
-                    orderToUpdateDto(before, {
+                    withAddedItems(before, {
                         recipient: 'Someone Else',
                         phoneNumber: '555-9999',
                     }),
@@ -812,9 +847,7 @@ describe('SquareOrderIngestService', () => {
                 ]),
             );
             expectValidationErrorPayload(
-                await rejectedUpdate(
-                    plainToInstance(UpdateOrderDto, { orderedItems: [] }),
-                ),
+                await rejectedUpdate(orderToDto(before, { orderedItems: [] })),
                 [],
                 createValidationErrorPayload(
                     'IMMUTABLE_FIELD',
@@ -824,11 +857,14 @@ describe('SquareOrderIngestService', () => {
             );
             expectValidationErrorPayload(
                 await rejectedUpdate(
-                    plainToInstance(UpdateOrderDto, {
+                    orderToDto(before, {
                         orderedItems: [
                             orderMenuItemToRowDto(pie, {
                                 quantity: 7,
                             }),
+                            ...(staffLine
+                                ? [orderMenuItemToRowDto(staffLine)]
+                                : []),
                         ],
                     }),
                 ),
@@ -847,11 +883,19 @@ describe('SquareOrderIngestService', () => {
             expect(items(after)).toEqual(items(before));
         });
 
+        it('accepts an echo of the Square-owned fields and lines', async () => {
+            const before = await loadOrder(orderId);
+            const result = await asStaff(() =>
+                orderService.update(orderId, orderToDto(before)),
+            );
+            expect(result.version).toBe(before.version + 1);
+        });
+
         it('accepts Petsi-owned edits: category, freeze, note and a staff line', async () => {
             await asStaff(async () => {
                 await orderService.update(
                     orderId,
-                    orderToUpdateDto(await loadOrder(orderId), {
+                    withAddedItems(await loadOrder(orderId), {
                         categoryId: otherCategory.id,
                         isFrozen: true,
                         note: 'internal note',
@@ -866,7 +910,7 @@ describe('SquareOrderIngestService', () => {
                 );
                 await orderService.update(
                     orderId,
-                    orderToUpdateDto(await loadOrder(orderId), {
+                    withAddedItems(await loadOrder(orderId), {
                         isFrozen: false,
                     }),
                 );
@@ -949,7 +993,7 @@ describe('SquareOrderIngestService', () => {
             await asStaff(() =>
                 orderService.update(
                     orderId,
-                    plainToInstance(UpdateOrderDto, {
+                    orderToDto(before, {
                         recipient: 'Phone Change',
                         orderedItems: before.orderedItems
                             .filter((item) => item.id !== pie.id)
@@ -1425,14 +1469,16 @@ describe('SquareOrderIngestService', () => {
 
         it('are false, empty and without a source for an order not from Square', async () => {
             const created = await asStaff(() =>
-                orderService.create({
-                    recipient: `${P} walk-in`,
-                    fulfillmentDate: new Date('2026-11-05T15:00:00Z'),
-                    fulfillmentType: 'pickup',
-                    categoryId: otherCategory.id,
-                    locationId: location.id,
-                    orderedItems: [],
-                }),
+                orderService.create(
+                    newOrderDto({
+                        recipient: `${P} walk-in`,
+                        fulfillmentDate: new Date('2026-11-05T15:00:00Z'),
+                        fulfillmentType: 'pickup',
+                        categoryId: otherCategory.id,
+                        locationId: location.id,
+                        orderedItems: [],
+                    }),
+                ),
             );
 
             const response = await asStaff(() =>
@@ -1852,7 +1898,7 @@ describe('SquareOrderIngestService', () => {
             });
         });
 
-        it('changes nothing on a fulfillment progress change alone', async () => {
+        it('changes no content on a fulfillment progress change alone', async () => {
             const { order, orderId } = await importOrder();
             const before = await loadOrder(orderId);
             const appendRevision = jest.spyOn(
@@ -1871,7 +1917,8 @@ describe('SquareOrderIngestService', () => {
             expect(appendRevision).not.toHaveBeenCalled();
             const after = await loadOrder(orderId);
             expect(after.status).toBe(ORDER_STATUSES.ACTIVE);
-            expect(after.updatedAt).toEqual(before.updatedAt);
+            // the update is an echo: it bumps the version but writes no revision
+            expect(after.version).toBe(before.version + 1);
             expect(items(after)).toEqual(items(before));
             expect((await linesFor(order.id!)).map((l) => l.status)).toEqual([
                 'pending',
@@ -2154,7 +2201,7 @@ describe('SquareOrderIngestService', () => {
             const err: unknown = await asStaff(() =>
                 orderService.update(
                     petsiOrder.id,
-                    orderToUpdateDto(petsiOrder, {
+                    withAddedItems(petsiOrder, {
                         fulfillmentType: 'pickup',
                         deliveryAddress: 'Elsewhere',
                     }),
@@ -2174,7 +2221,7 @@ describe('SquareOrderIngestService', () => {
             await asStaff(() =>
                 orderService.update(
                     petsiOrder.id,
-                    orderToUpdateDto(petsiOrder, {}),
+                    withAddedItems(petsiOrder, {}),
                 ),
             );
         });

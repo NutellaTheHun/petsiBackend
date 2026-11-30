@@ -18,7 +18,6 @@ import {
 } from '../../revision-history/utils/change-log-builder';
 import { getRevisionActor } from '../../revision-history/utils/revision-actor.util';
 import { diffSnapshots } from '../../revision-history/utils/snapshot-diff';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { OrderCategory } from '../entities/order-category.entity';
@@ -37,7 +36,8 @@ import {
     orderToSnapshotV2,
     OrderSnapshotV2,
 } from '../utils/snapshots/order-snapshot.v2';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
+import { ORDER_DTO_RELATIONS } from '../utils/entity-transformers/order.dto.transformer';
 import {
     OCCURRENCE_STATES,
     OCCURRENCE_TYPES,
@@ -73,10 +73,11 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
     }
 
     protected async createEntity(
-        dto: CreateOrderDto,
+        dto: OrderDto,
         manager: EntityManager,
     ): Promise<Order> {
-        const occurrenceType = dto.occurrenceType as OccurrenceType | null;
+        const occurrenceType = (dto.occurrenceType ??
+            null) as OccurrenceType | null;
         const recurrenceDate =
             dto.recurrenceDate ??
             (dto.recurrenceSchedule &&
@@ -84,32 +85,24 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                 ? dto.fulfillmentDate
                 : null);
 
-        // A null id in `where` matches any row, so an absent category is
-        // checked before the lookup (system writers may create without one).
-        const categoryRow =
-            dto.categoryId != null
-                ? await manager.findOne(OrderCategory, {
-                      where: { id: dto.categoryId },
-                  })
-                : null;
         const result = manager.create(Order, {
-            category: categoryRow
-                ? manager.create(OrderCategory, { id: dto.categoryId })
-                : null,
+            category:
+                dto.categoryId === null
+                    ? null
+                    : manager.create(OrderCategory, { id: dto.categoryId }),
             recipient: dto.recipient,
             fulfillmentDate: dto.fulfillmentDate,
             fulfillmentType: dto.fulfillmentType,
-            fulfillmentContactName: dto.fulfillmentContactName ?? null,
-            deliveryAddress: dto.deliveryAddress ?? null,
-            phoneNumber: dto.phoneNumber ?? null,
-            email: dto.email ?? null,
-            note: dto.note ?? null,
-            isFrozen: dto.isFrozen ?? false,
-            status:
-                (dto.status as OrderStatus | undefined) ??
-                ORDER_STATUSES.ACTIVE,
+            fulfillmentContactName: dto.fulfillmentContactName,
+            deliveryAddress: dto.deliveryAddress,
+            phoneNumber: dto.phoneNumber,
+            email: dto.email,
+            note: dto.note,
+            isFrozen: dto.isFrozen,
+            status: dto.status as OrderStatus,
             occurrenceType,
-            occurrenceState: dto.occurrenceState as OccurrenceState | null,
+            occurrenceState: (dto.occurrenceState ??
+                null) as OccurrenceState | null,
             recurrenceDate,
             templateOrderId: dto.templateOrderId ?? null,
             locationId: dto.locationId,
@@ -142,63 +135,30 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         return savedResult;
     }
 
+    /**
+     * Applies the full DTO. `locationId` is immutable (the validator rejects
+     * a change) and isn't copied. The recurrence fields are still optional
+     * on the DTO, so an omitted one stays unchanged.
+     */
     protected async updateEntity(
-        dto: UpdateOrderDto,
+        dto: OrderDto,
         manager: EntityManager,
         entity: Order,
     ): Promise<void> {
-        if (dto.recipient !== undefined) {
-            entity.recipient = dto.recipient;
-        }
-
-        if (dto.fulfillmentDate !== undefined) {
-            entity.fulfillmentDate = dto.fulfillmentDate;
-        }
-
-        if (dto.fulfillmentType !== undefined) {
-            entity.fulfillmentType = dto.fulfillmentType;
-        }
-
-        if (dto.fulfillmentContactName !== undefined) {
-            entity.fulfillmentContactName = dto.fulfillmentContactName;
-        }
-
-        if (dto.deliveryAddress !== undefined) {
-            entity.deliveryAddress = dto.deliveryAddress;
-        }
-
-        if (dto.phoneNumber !== undefined) {
-            entity.phoneNumber = dto.phoneNumber;
-        }
-
-        if (dto.email !== undefined) {
-            entity.email = dto.email;
-        }
-
-        if (dto.note !== undefined) {
-            entity.note = dto.note;
-        }
-
-        if (dto.isFrozen !== undefined) {
-            entity.isFrozen = dto.isFrozen;
-        }
-
-        if (dto.status !== undefined) {
-            entity.status = dto.status as OrderStatus;
-        }
-
-        if (dto.categoryId !== undefined) {
-            if (dto.categoryId === null) {
-                entity.category = null;
-            } else {
-                const exists = await manager.findOne(OrderCategory, {
-                    where: { id: dto.categoryId },
-                });
-                entity.category = exists
-                    ? manager.create(OrderCategory, { id: dto.categoryId })
-                    : null;
-            }
-        }
+        entity.recipient = dto.recipient;
+        entity.fulfillmentDate = dto.fulfillmentDate;
+        entity.fulfillmentType = dto.fulfillmentType;
+        entity.fulfillmentContactName = dto.fulfillmentContactName;
+        entity.deliveryAddress = dto.deliveryAddress;
+        entity.phoneNumber = dto.phoneNumber;
+        entity.email = dto.email;
+        entity.note = dto.note;
+        entity.isFrozen = dto.isFrozen;
+        entity.status = dto.status as OrderStatus;
+        entity.category =
+            dto.categoryId === null
+                ? null
+                : manager.create(OrderCategory, { id: dto.categoryId });
 
         if (dto.occurrenceType !== undefined) {
             entity.occurrenceType = dto.occurrenceType as OccurrenceType | null;
@@ -209,20 +169,21 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                 dto.occurrenceState as OccurrenceState | null;
         }
 
-        // A present array is the full set; omitted leaves the items alone.
-        if (dto.orderedItems !== undefined) {
-            await syncOrderMenuItems(
-                manager,
-                entity,
-                entity.orderedItems ?? [],
-                dto.orderedItems,
-            );
-        }
+        await syncOrderMenuItems(
+            manager,
+            entity,
+            entity.orderedItems ?? [],
+            dto.orderedItems,
+        );
 
         // A single nullable child: an object creates or updates the schedule
-        // in place, null removes it, omitted leaves it alone. Removing the
-        // schedule also makes the order a plain (non-template) order.
-        if (dto.recurrenceSchedule === null) {
+        // in place, null removes it. Removing a template's schedule also
+        // makes it a plain order; an occurrence (no schedule) echoes null and
+        // keeps its type.
+        if (
+            dto.recurrenceSchedule === null &&
+            entity.occurrenceType === OCCURRENCE_TYPES.TEMPLATE
+        ) {
             entity.occurrenceType = null;
         }
         await syncRecurrenceSchedule(manager, entity, dto.recurrenceSchedule);
@@ -499,7 +460,9 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             );
         }
 
-        await this.entityRepo.manager.transaction(async (manager) => {
+        // A revert carries no body, so it bumps the version without a
+        // compare: a PUT with the pre-revert version then conflicts.
+        await this.bumpVersion([orderId], async (manager) => {
             const order = await manager.findOne(Order, {
                 where: { id: orderId },
                 relations: [
@@ -534,6 +497,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             );
         });
 
+        // regeneration writes the template's occurrences: drop list keys again
         try {
             await this.runAfterOrderPersist(orderId);
         } finally {
@@ -551,16 +515,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
     }
 
     protected getUpdateDiffRelations(): string[] {
-        return [
-            'category',
-            'orderedItems',
-            'orderedItems.menuItem',
-            'orderedItems.size',
-            'orderedItems.containerOrderMenuItems',
-            'orderedItems.containerOrderMenuItems.containedMenuItem',
-            'orderedItems.containerOrderMenuItems.containedItemSize',
-            'recurrenceSchedule',
-        ];
+        return [...ORDER_DTO_RELATIONS];
     }
 
     /**

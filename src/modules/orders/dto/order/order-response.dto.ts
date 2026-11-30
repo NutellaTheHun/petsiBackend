@@ -202,4 +202,12 @@ export class OrderResponseDto {
         type: 'string',
     })
     readonly updatedAt: Date;
+
+    @ApiProperty({
+        description:
+            'The optimistic version. Send it back on `PUT`; a stale value is 409 `VERSION_CONFLICT`.',
+        example: 1,
+        type: 'number',
+    })
+    readonly version: number;
 }

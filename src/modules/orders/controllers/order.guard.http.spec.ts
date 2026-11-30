@@ -96,10 +96,18 @@ describe('order controller (location scope enforcement)', () => {
                 recipient: `${P}-hidden`,
                 fulfillmentDate: new Date().toISOString(),
                 fulfillmentType: 'delivery',
+                fulfillmentContactName: null,
+                deliveryAddress: null,
+                phoneNumber: null,
+                email: null,
+                note: null,
                 isFrozen: false,
-                isWeekly: false,
+                status: 'ACTIVE',
                 categoryId: 9_999_999,
                 locationId,
+                orderedItems: [],
+                recurrenceSchedule: null,
+                version: hiddenOrder.version,
             });
         expect(res.status).toBe(404);
         expect((res.body as { code?: string }).code).not.toBe(

@@ -1,6 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { OrderResponseDto } from '../../dto/order/order-response.dto';
-import { UpdateOrderDto } from '../../dto/order/update-order.dto';
+import { OrderDto } from '../../dto/order/order.dto';
 import { Order } from '../../entities/order.entity';
 import {
     NO_SQUARE_STATUS,
@@ -13,48 +13,82 @@ import {
 } from './recurring-order-schedule.dto.transformer';
 
 /**
- * An update DTO echoing the stored order, with `merge` on top.
- * `orderedItems` is the full set: `merge.orderedItems` (if any) followed by
- * the stored items echoed as rows, so merged rows sit at indexes 0..n-1.
+ * The order tree `orderToDto` echoes: what `OrderService.update` loads
+ * (`getUpdateDiffRelations`), and what internal writers load before building
+ * a request.
  */
-export function orderToUpdateDto(
-    order: Order,
-    merge: Partial<UpdateOrderDto> = {},
-): UpdateOrderDto {
-    const echoed = (order.orderedItems ?? []).map((item) =>
-        orderMenuItemToRowDto(item),
-    );
-    const orderedItems = merge.orderedItems
-        ? [...merge.orderedItems, ...echoed]
-        : echoed;
-    const mergedRecurrenceSchedule =
-        merge.recurrenceSchedule !== undefined
-            ? merge.recurrenceSchedule
-            : order.recurrenceSchedule
-              ? recurringOrderScheduleToDto(order.recurrenceSchedule)
-              : undefined;
+export const ORDER_DTO_RELATIONS = [
+    'category',
+    'orderedItems',
+    'orderedItems.menuItem',
+    'orderedItems.size',
+    'orderedItems.containerOrderMenuItems',
+    'orderedItems.containerOrderMenuItems.containedMenuItem',
+    'orderedItems.containerOrderMenuItems.containedItemSize',
+    'recurrenceSchedule',
+];
 
-    return plainToInstance(UpdateOrderDto, {
+/**
+ * The full DTO echoing the stored order, `version` included, with `merge`
+ * on top (it replaces fields, arrays included). Needs the tree
+ * `ORDER_DTO_RELATIONS` loads (`orderedItems` with menu item, size and
+ * contained items, `category`, `recurrenceSchedule`). Internal callers and
+ * specs build full requests through this.
+ *
+ * Throws when `orderedItems`, `category` or `recurrenceSchedule` isn't
+ * loaded: echoing an empty value instead would delete or clear it.
+ */
+export function orderToDto(
+    order: Order,
+    merge: Partial<OrderDto> = {},
+): OrderDto {
+    assertLoaded(order, merge);
+    return plainToInstance(OrderDto, {
         recipient: order.recipient,
         fulfillmentDate: order.fulfillmentDate,
         fulfillmentType: order.fulfillmentType,
-        fulfillmentContactName: order.fulfillmentContactName ?? undefined,
-        deliveryAddress: order.deliveryAddress ?? undefined,
-        phoneNumber: order.phoneNumber ?? undefined,
-        email: order.email ?? undefined,
-        note: order.note ?? undefined,
-        isFrozen: order.isFrozen ?? undefined,
-        status: order.status ?? undefined,
+        fulfillmentContactName: order.fulfillmentContactName ?? null,
+        deliveryAddress: order.deliveryAddress ?? null,
+        phoneNumber: order.phoneNumber ?? null,
+        email: order.email ?? null,
+        note: order.note ?? null,
+        isFrozen: order.isFrozen,
+        status: order.status,
         categoryId: order.category?.id ?? null,
         locationId: order.locationId,
-        occurrenceType: order.occurrenceType ?? undefined,
-        occurrenceState: order.occurrenceState ?? undefined,
-        reccurenceDate: order.recurrenceDate ?? undefined,
-        templateOrderId: order.templateOrderId ?? undefined,
+        orderedItems: (order.orderedItems ?? []).map((item) =>
+            orderMenuItemToRowDto(item),
+        ),
+        recurrenceSchedule: order.recurrenceSchedule
+            ? recurringOrderScheduleToDto(order.recurrenceSchedule)
+            : null,
+        occurrenceType: order.occurrenceType ?? null,
+        occurrenceState: order.occurrenceState ?? null,
+        recurrenceDate: order.recurrenceDate ?? null,
+        templateOrderId: order.templateOrderId ?? null,
+        version: order.version,
         ...merge,
-        orderedItems,
-        recurrenceSchedule: mergedRecurrenceSchedule,
     });
+}
+
+function assertLoaded(order: Order, merge: Partial<OrderDto>): void {
+    const missing = [
+        order.orderedItems === undefined && !('orderedItems' in merge)
+            ? 'orderedItems'
+            : null,
+        order.category === undefined && !('categoryId' in merge)
+            ? 'category'
+            : null,
+        order.recurrenceSchedule === undefined &&
+        !('recurrenceSchedule' in merge)
+            ? 'recurrenceSchedule'
+            : null,
+    ].filter((r) => r !== null);
+    if (missing.length) {
+        throw new Error(
+            `orderToDto: ${missing.join(', ')} must be loaded (or merged)`,
+        );
+    }
 }
 
 export function orderToResponseDto(

@@ -79,6 +79,7 @@ Opt-in per root entity (one with a PUT route). No entity has opted in until it m
 - **Catalog parents:** `Recipe`, `RecipeCategory`, `Template`, `Label` and `LabelType` are versioned and use context-shape validators. A `*ForTest` wrapper around `updateEntity` no longer saves (the base does), so lifecycle specs update through `service.update` with the entity's `*ToDto`.
 - **Location-scoped:** `InventoryArea` and `InventoryAreaCount` are versioned; their DTOs carry an immutable `locationId`.
 - **Global and org entities:** `Business`, `Location`, `Role`, `Setting` and `DynamicPropertyConfig` are versioned with context-shape validators. `LocationDto` and `SettingDto` carry their immutable `businessId` (a setting's may be `null`); an echo passes, a change is `IMMUTABLE_FIELD`.
+- **Orders:** `Order` is versioned with a context-shape validator (`OrderValidatorContext`: location business, Square line ids). Revert bumps via `bumpVersion`.
 
 ## Enforced Patterns
 

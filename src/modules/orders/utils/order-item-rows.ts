@@ -20,7 +20,7 @@ import { Order } from '../entities/order.entity';
 /**
  * Syncs `order.orderedItems` to the full set of `rows` (`syncChildren`), and
  * each kept or new item's `containerOrderMenuItems` to its row's contained
- * items. `current` is the order's items from the tree the update loaded,
+ * items (also a full set, required on every row). `current` is the order's items from the tree the update loaded,
  * with their contained items (`[]` on create). Nothing is saved: the
  * caller's `manager.save(order)` persists inserts and updates through the
  * two `cascade: true` relations. Items and contained items take the order's
@@ -49,22 +49,19 @@ export async function syncOrderMenuItems(
                 item,
                 order.locationId,
                 [],
-                row.containerOrderMenuItems ?? [],
+                row.containerOrderMenuItems,
             );
             return item;
         },
         update: async (item, row) => {
             applyOrderMenuItemFields(manager, item, row);
-            // omitted leaves the contained items alone
-            if (row.containerOrderMenuItems !== undefined) {
-                await syncContainerItems(
-                    manager,
-                    item,
-                    order.locationId,
-                    item.containerOrderMenuItems ?? [],
-                    row.containerOrderMenuItems,
-                );
-            }
+            await syncContainerItems(
+                manager,
+                item,
+                order.locationId,
+                item.containerOrderMenuItems ?? [],
+                row.containerOrderMenuItems,
+            );
         },
     });
 }

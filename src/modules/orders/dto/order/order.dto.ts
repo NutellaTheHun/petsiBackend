@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
     IsArray,
@@ -13,14 +13,15 @@ import {
     IsString,
     ValidateNested,
 } from 'class-validator';
+import { RequiredNullable } from '../../../../common/decorators/RequiredNullable';
+import { EntityId } from '../../../../common/types';
+import { OrderCategory } from '../../entities/order-category.entity';
+import { FULFILLMENT_TYPES } from '../../utils/fulfillment-types';
 import {
     OCCURRENCE_STATES,
     OCCURRENCE_TYPES,
 } from '../../utils/occurence-types';
-import { FULFILLMENT_TYPES } from '../../utils/fulfillment-types';
 import { ORDER_STATUSES } from '../../utils/order-statuses';
-import { EntityId } from '../../../../common/types';
-import { OrderCategory } from '../../entities/order-category.entity';
 import {
     ORDERED_ITEMS_DESCRIPTION,
     OrderMenuItemRowDto,
@@ -30,7 +31,19 @@ import {
     RecurringOrderScheduleDto,
 } from '../recurring-order-schedule/recurring-order-schedule.dto';
 
-export class CreateOrderDto {
+/**
+ * The full order, for both `POST` and `PUT`. Every field is required
+ * (nullable ones too: `null` clears them), `orderedItems` and each row's
+ * `containerOrderMenuItems` are full sets, and `recurrenceSchedule` is a
+ * required single nullable child (`null` removes it). `locationId` is echoed
+ * on update (a change is `IMMUTABLE_FIELD`). `version` is required on `PUT`
+ * and ignored on `POST`.
+ *
+ * The recurrence fields (`occurrenceType`, `occurrenceState`,
+ * `templateOrderId`, `recurrenceDate`) are still optional: they become
+ * server-managed and leave this DTO.
+ */
+export class OrderDto {
     @ApiProperty({
         description: 'Name of the owner of the order',
         example: 'John Smith',
@@ -45,7 +58,6 @@ export class CreateOrderDto {
     })
     @Type(() => Date)
     @IsDate()
-    @IsNotEmpty()
     readonly fulfillmentDate: Date;
 
     @ApiProperty({
@@ -54,7 +66,6 @@ export class CreateOrderDto {
         example: 'delivery',
     })
     @IsString()
-    @IsNotEmpty()
     @IsIn(Object.values(FULFILLMENT_TYPES))
     readonly fulfillmentType: string;
 
@@ -65,29 +76,31 @@ export class CreateOrderDto {
         type: 'string',
         nullable: true,
     })
+    @RequiredNullable()
     @IsString()
-    @IsOptional()
-    readonly fulfillmentContactName?: string | null;
+    readonly fulfillmentContactName: string | null;
 
     @ApiProperty({
-        description: 'for delivery contact information',
+        description:
+            'for delivery contact information. Required (non-null) on a delivery order.',
         example: '123 main st',
         type: 'string',
         nullable: true,
     })
+    @RequiredNullable()
     @IsString()
-    @IsOptional()
-    readonly deliveryAddress?: string | null;
+    readonly deliveryAddress: string | null;
 
     @ApiProperty({
-        description: 'for delivery contact information',
+        description:
+            'for delivery contact information. Required (non-null) on a delivery order.',
         example: '1234568',
         type: 'string',
         nullable: true,
     })
+    @RequiredNullable()
     @IsString()
-    @IsOptional()
-    readonly phoneNumber?: string | null;
+    readonly phoneNumber: string | null;
 
     @ApiProperty({
         description: 'for delivery contact information',
@@ -96,9 +109,9 @@ export class CreateOrderDto {
         format: 'email',
         nullable: true,
     })
+    @RequiredNullable()
     @IsString()
-    @IsOptional()
-    readonly email?: string | null;
+    readonly email: string | null;
 
     @ApiProperty({
         description: 'special instruction for order',
@@ -106,9 +119,9 @@ export class CreateOrderDto {
         type: 'string',
         nullable: true,
     })
+    @RequiredNullable()
     @IsString()
-    @IsOptional()
-    readonly note?: string | null;
+    readonly note: string | null;
 
     @ApiProperty({
         description:
@@ -117,55 +130,51 @@ export class CreateOrderDto {
         type: 'boolean',
     })
     @IsBoolean()
-    @IsNotEmpty()
-    readonly isFrozen?: boolean;
+    readonly isFrozen: boolean;
 
     @ApiProperty({
-        description: 'Is true if the order occurs on a weekly basis.',
-        example: true,
-        type: 'boolean',
-    })
-    @IsBoolean()
-    @IsNotEmpty()
-    readonly isWeekly?: boolean;
-
-    @ApiProperty({
+        enum: Object.values(ORDER_STATUSES),
+        example: 'ACTIVE',
         description:
-            'If is weekly, is the day of the week the order is fulfilled',
-        example: 'sunday',
+            'The status of the order. Cancelled orders are not included in reports or default order lists. Cancelling is a PUT with status CANCELLED.',
         type: 'string',
-        nullable: true,
     })
     @IsString()
-    @IsOptional()
-    readonly weeklyFulfillment?: string | null;
+    @IsIn(Object.values(ORDER_STATUSES))
+    readonly status: string;
 
     @ApiProperty({
         example: 1,
-        description: 'Id of OrderType entity.',
+        description:
+            "Id of the order's OrderCategory, in the order location's business. `null` for none.",
+        type: 'number',
+        nullable: true,
     })
-    @IsNumber()
-    @IsNotEmpty()
+    @RequiredNullable()
+    @IsInt()
     @IsPositive()
-    readonly categoryId: EntityId<OrderCategory>;
+    readonly categoryId: EntityId<OrderCategory> | null;
 
     @ApiProperty({
-        description: 'Id of the Location this order belongs to.',
+        description:
+            'Id of the Location this order belongs to. Set on create and echoed on update (a change is `IMMUTABLE_FIELD`).',
         example: 1,
     })
     @IsInt()
     readonly locationId: number;
 
     @ApiProperty({
-        description: `${ORDERED_ITEMS_DESCRIPTION} On create every row is new (no \`id\`).`,
+        description: ORDERED_ITEMS_DESCRIPTION,
         type: () => [OrderMenuItemRowDto],
         example: [
             {
+                id: 5,
                 menuItemId: 10,
                 sizeId: 2,
                 quantity: 1,
                 containerOrderMenuItems: [
                     {
+                        id: 7,
                         containedMenuItemId: 2,
                         containedItemSizeId: 3,
                         quantity: 4,
@@ -177,15 +186,30 @@ export class CreateOrderDto {
                     },
                 ],
             },
+            {
+                menuItemId: 2,
+                sizeId: 3,
+                quantity: 4,
+                containerOrderMenuItems: [],
+            },
         ],
     })
     @IsArray()
-    @IsNotEmpty()
     @ValidateNested({ each: true })
     @Type(() => OrderMenuItemRowDto)
     readonly orderedItems: OrderMenuItemRowDto[];
 
     @ApiProperty({
+        description: RECURRENCE_SCHEDULE_DESCRIPTION,
+        type: () => RecurringOrderScheduleDto,
+        nullable: true,
+    })
+    @RequiredNullable()
+    @ValidateNested()
+    @Type(() => RecurringOrderScheduleDto)
+    readonly recurrenceSchedule: RecurringOrderScheduleDto | null;
+
+    @ApiPropertyOptional({
         example: 1,
         description:
             'The unique identifier of the template order that this occurence is based on',
@@ -196,7 +220,7 @@ export class CreateOrderDto {
     @IsOptional()
     readonly templateOrderId?: number | null;
 
-    @ApiProperty({
+    @ApiPropertyOptional({
         enum: Object.values(OCCURRENCE_TYPES),
         example: 'TEMPLATE',
         description: 'The type of the occurence',
@@ -208,7 +232,7 @@ export class CreateOrderDto {
     @IsIn(Object.values(OCCURRENCE_TYPES))
     readonly occurrenceType?: string | null;
 
-    @ApiProperty({
+    @ApiPropertyOptional({
         enum: Object.values(OCCURRENCE_STATES),
         example: 'GENERATED',
         description: 'The state of the occurence',
@@ -220,20 +244,7 @@ export class CreateOrderDto {
     @IsIn(Object.values(OCCURRENCE_STATES))
     readonly occurrenceState?: string | null;
 
-    @ApiProperty({
-        enum: Object.values(ORDER_STATUSES),
-        example: 'ACTIVE',
-        description:
-            'The status of the order. Cancelled orders are not included in reports or default order lists. Defaults to ACTIVE.',
-        type: 'string',
-        required: false,
-    })
-    @IsString()
-    @IsOptional()
-    @IsIn(Object.values(ORDER_STATUSES))
-    readonly status?: string;
-
-    @ApiProperty({
+    @ApiPropertyOptional({
         example: '2025-01-01',
         description:
             'The original of the occurence, used to properly regenerated orders',
@@ -244,14 +255,13 @@ export class CreateOrderDto {
     @IsOptional()
     readonly recurrenceDate?: Date | null;
 
-    @ApiProperty({
-        description: RECURRENCE_SCHEDULE_DESCRIPTION,
-        type: () => RecurringOrderScheduleDto,
-        nullable: true,
-        required: false,
+    @ApiPropertyOptional({
+        description:
+            'The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.',
+        example: 1,
     })
     @IsOptional()
-    @ValidateNested()
-    @Type(() => RecurringOrderScheduleDto)
-    readonly recurrenceSchedule?: RecurringOrderScheduleDto | null;
+    @IsInt()
+    @IsPositive()
+    readonly version?: number;
 }

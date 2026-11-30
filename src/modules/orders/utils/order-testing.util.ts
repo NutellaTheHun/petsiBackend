@@ -1,3 +1,4 @@
+import { plainToInstance } from 'class-transformer';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -14,7 +15,10 @@ import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { RecurringOrderSchedule } from '../entities/recurring-order-schedule.entity';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { getTestOrderCategoryNames } from './constants';
+import { ORDER_STATUSES } from './order-statuses';
 import { buildRRULEDateString } from './rrule.util';
 
 @Injectable()
@@ -659,4 +663,40 @@ export class OrderTestingUtil {
             recurringOrderSchedule: recurringOrder.recurrenceSchedule,
         };
     }
+}
+
+/** The fields a spec must give `newOrderDto`; the rest get defaults. */
+export type NewOrderDtoFields = Pick<
+    OrderDto,
+    'recipient' | 'fulfillmentDate' | 'fulfillmentType' | 'locationId'
+> &
+    Partial<Omit<OrderDto, 'orderedItems'>> & {
+        orderedItems?: (Omit<OrderMenuItemRowDto, 'containerOrderMenuItems'> & {
+            containerOrderMenuItems?: OrderMenuItemRowDto['containerOrderMenuItems'];
+        })[];
+    };
+
+/**
+ * A full create DTO for specs: every nullable field `null`, `isFrozen`
+ * false, `status` ACTIVE, no category, no items and no schedule, with
+ * `fields` on top. A row without `containerOrderMenuItems` gets `[]`.
+ * Wire-level specs that test the required fields build their bodies by hand.
+ */
+export function newOrderDto(fields: NewOrderDtoFields): OrderDto {
+    return plainToInstance(OrderDto, {
+        fulfillmentContactName: null,
+        deliveryAddress: null,
+        phoneNumber: null,
+        email: null,
+        note: null,
+        isFrozen: false,
+        status: ORDER_STATUSES.ACTIVE,
+        categoryId: null,
+        recurrenceSchedule: null,
+        ...fields,
+        orderedItems: (fields.orderedItems ?? []).map((row) => ({
+            ...row,
+            containerOrderMenuItems: row.containerOrderMenuItems ?? [],
+        })),
+    });
 }

@@ -59,7 +59,6 @@ export class OrderMenuItemRowDto {
     @ApiProperty({
         description: CONTAINER_ORDER_MENU_ITEMS_DESCRIPTION,
         type: () => [OrderContainerItemRowDto],
-        required: false,
         example: [
             {
                 id: 7,
@@ -70,12 +69,11 @@ export class OrderMenuItemRowDto {
             { containedMenuItemId: 5, containedItemSizeId: 4, quantity: 1 },
         ],
     })
-    @IsOptional()
     @IsArray()
     @ValidateNested({ each: true })
     @Type(() => OrderContainerItemRowDto)
-    readonly containerOrderMenuItems?: OrderContainerItemRowDto[];
+    readonly containerOrderMenuItems: OrderContainerItemRowDto[];
 }
 
 export const ORDERED_ITEMS_DESCRIPTION =
-    "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them, and omitting `orderedItems` (update) leaves them unchanged.";
+    "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them. Required: leaving `orderedItems` out is a 400. On create every row is new (no `id`).";

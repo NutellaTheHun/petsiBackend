@@ -7,13 +7,16 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { OrderContainerItemRowDto } from '../../orders/dto/order-container-item/order-container-item-row.dto';
 import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../../orders/dto/order/create-order.dto';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
+import { OrderDto } from '../../orders/dto/order/order.dto';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../../orders/utils/entity-transformers/order.dto.transformer';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
@@ -85,14 +88,8 @@ export type SquareIngestRejectReason =
     | 'location_unmapped'
     | 'delivery_address_missing';
 
-export const ORDER_LINE_RELATIONS = [
-    'orderedItems',
-    'orderedItems.menuItem',
-    'orderedItems.size',
-    'orderedItems.containerOrderMenuItems',
-    'orderedItems.containerOrderMenuItems.containedMenuItem',
-    'orderedItems.containerOrderMenuItems.containedItemSize',
-];
+/** The order tree Square loads: what `orderToDto` echoes into a full request. */
+export const ORDER_LINE_RELATIONS = ORDER_DTO_RELATIONS;
 
 export function lineKey(menuItemId: number, sizeId: number | null | undefined) {
     return `${menuItemId}:${sizeId ?? ''}`;
@@ -425,8 +422,7 @@ export class SquareOrderIngestService {
             link.orderId != null
                 ? await this.orderRepo.findOne({
                       where: { id: link.orderId },
-                      select: { id: true, status: true },
-                      loadEagerRelations: false,
+                      relations: ORDER_LINE_RELATIONS,
                   })
                 : null;
         if (order && order.status !== ORDER_STATUSES.CANCELLED) {
@@ -437,7 +433,7 @@ export class SquareOrderIngestService {
                     () =>
                         this.orderService.update(
                             order.id,
-                            plainToInstance(UpdateOrderDto, {
+                            orderToDto(order, {
                                 status: ORDER_STATUSES.CANCELLED,
                             }),
                         ),
@@ -781,13 +777,17 @@ export class SquareOrderIngestService {
         locationId: number,
         plan: SquareOrderPlan,
     ): Promise<{ orderId: number; lineMap: SquareOrderLineMap }> {
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = plainToInstance(OrderDto, {
             ...this.orderFields(plan.fields),
             // Petsi-owned after create: never touched by an update
-            categoryId: connection.defaultOrderCategoryId,
+            categoryId: connection.defaultOrderCategoryId ?? null,
+            fulfillmentContactName: null,
+            note: null,
             isFrozen: false,
+            status: ORDER_STATUSES.ACTIVE,
             locationId,
             orderedItems: plan.lines.map((line) => squareLineCreateDto(line)),
+            recurrenceSchedule: null,
         });
         const created = await this.orderService.create(dto);
         return {
@@ -861,7 +861,9 @@ export class SquareOrderIngestService {
                 : squareLineCreateDto(line);
         });
 
-        const dto = plainToInstance(UpdateOrderDto, {
+        // the loaded order with the Square-owned fields and lines overlaid,
+        // sent with the version loaded
+        const dto = orderToDto(order, {
             ...this.orderFields(plan.fields),
             orderedItems: [
                 // the full set: staff items echoed unchanged

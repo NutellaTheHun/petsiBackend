@@ -14,10 +14,12 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../../orders/utils/entity-transformers/order.dto.transformer';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
-import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -200,10 +202,16 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
 
     const setFrozen = (orderId: number, isFrozen: boolean) =>
-        requestContext.runWithContext({ isOwner: true }, () =>
+        requestContext.runWithContext({ isOwner: true }, async () =>
             orderService.update(
                 orderId,
-                plainToInstance(UpdateOrderDto, { isFrozen }),
+                orderToDto(
+                    await orderRepo.findOneOrFail({
+                        where: { id: orderId },
+                        relations: ORDER_DTO_RELATIONS,
+                    }),
+                    { isFrozen },
+                ),
             ),
         );
 

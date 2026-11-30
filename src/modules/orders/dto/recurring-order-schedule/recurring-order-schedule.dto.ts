@@ -15,12 +15,12 @@ import {
 } from '../../utils/recurrence-options';
 
 export const RECURRENCE_SCHEDULE_DESCRIPTION =
-    'The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type), and leaving it out keeps the schedule unchanged.';
+    'The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type). Required: leaving it out is a 400.';
 
 /**
  * An order's recurrence schedule, as the order's `recurrenceSchedule` field.
  * A single nullable child: no `id`. An object creates or updates the one
- * schedule, `null` removes it, `undefined` leaves it alone. The object is the
+ * schedule, `null` removes it (the order field is required). The object is the
  * full schedule: an omitted optional field is absent from the rule. The
  * schedule takes its order's location.
  */

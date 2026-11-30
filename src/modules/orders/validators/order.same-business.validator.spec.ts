@@ -18,7 +18,8 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
+import { newOrderDto } from '../utils/order-testing.util';
 import { OrderCategory } from '../entities/order-category.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderValidator } from './order.validator';
@@ -101,10 +102,10 @@ describe('order same-business edges', () => {
 
     /** A Cake Shop location order; `items` replaces the default Cake Shop line. */
     const orderDto = (
-        overrides: Partial<CreateOrderDto> = {},
+        overrides: Partial<OrderDto> = {},
         items: OrderMenuItemRowDto[] = [singleLine(cake)],
     ) =>
-        plainToInstance(CreateOrderDto, {
+        newOrderDto({
             recipient: `${P}-recipient`,
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -119,6 +120,7 @@ describe('order same-business edges', () => {
             menuItemId: f.single.id,
             sizeId: f.size.id,
             quantity: 1,
+            containerOrderMenuItems: [],
         });
 
     /** A Cake Shop container line holding `contained`'s single item. */

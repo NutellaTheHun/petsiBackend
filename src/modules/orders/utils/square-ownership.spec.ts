@@ -2,11 +2,10 @@ import { plainToInstance } from 'class-transformer';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
-import { orderToUpdateDto } from './entity-transformers/order.dto.transformer';
+import { orderToDto } from './entity-transformers/order.dto.transformer';
 import { orderMenuItemToRowDto } from './entity-transformers/order-menu-item.dto.transformer';
 import { squareOwnershipViolations } from './square-ownership';
 
@@ -52,8 +51,11 @@ const order = (): Order =>
         email: 'jane@example.com',
         note: null,
         isFrozen: false,
+        status: 'ACTIVE',
         locationId: 1,
         category: null,
+        recurrenceSchedule: null,
+        version: 3,
         orderedItems: [
             item(SQUARE_BOX, 100, 1, [
                 containerItem(1000, 200, 4),
@@ -66,8 +68,9 @@ const order = (): Order =>
 
 const squareLineIds = new Set([SQUARE_BOX, SQUARE_PIE]);
 
+/** The full DTO echoing `order()`, with `plain` on top. */
 const updateDto = (plain: Record<string, unknown>) =>
-    plainToInstance(UpdateOrderDto, plain);
+    orderToDto(order(), plain);
 
 /** The order's items as full rows, with `pick` applied per id (`null` drops one). */
 const itemsDto = (
@@ -93,7 +96,7 @@ describe('squareOwnershipViolations', () => {
             squareOwnershipViolations(
                 current,
                 squareLineIds,
-                orderToUpdateDto(current),
+                orderToDto(current),
             ),
         ).toEqual(none);
     });
@@ -113,6 +116,7 @@ describe('squareOwnershipViolations', () => {
                     menuItemId: 103,
                     sizeId: 1,
                     quantity: 1,
+                    containerOrderMenuItems: [],
                 }),
             ],
         });
@@ -151,6 +155,23 @@ describe('squareOwnershipViolations', () => {
                 'deliveryAddress',
             ],
         });
+    });
+
+    it('compares contents by value: a Square box sent with `[]` contents is a change', () => {
+        const current = order();
+        expect(
+            squareOwnershipViolations(
+                current,
+                squareLineIds,
+                updateDto({
+                    orderedItems: itemsDto(current, {
+                        [SQUARE_BOX]: { containerOrderMenuItems: [] },
+                    }),
+                }),
+            ).changedLines,
+        ).toEqual([
+            { id: SQUARE_BOX, index: 0, fields: ['containerOrderMenuItems'] },
+        ]);
     });
 
     it('treats an equal date string as unchanged', () => {
@@ -215,7 +236,7 @@ describe('squareOwnershipViolations', () => {
             orderedItems: itemsDto(current, {
                 [SQUARE_BOX]: {
                     containerOrderMenuItems: [
-                        ...orderMenuItemToRowDto(box).containerOrderMenuItems!,
+                        ...orderMenuItemToRowDto(box).containerOrderMenuItems,
                         {
                             containedMenuItemId: 202,
                             containedItemSizeId: 1,

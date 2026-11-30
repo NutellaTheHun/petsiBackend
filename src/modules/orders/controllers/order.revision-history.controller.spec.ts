@@ -11,14 +11,14 @@ import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { orderMenuItemToRowDto } from '../utils/entity-transformers/order-menu-item.dto.transformer';
-import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
+import { orderToDto } from '../utils/entity-transformers/order.dto.transformer';
+import { newOrderDto } from '../utils/order-testing.util';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { recurringOrderScheduleToDto } from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
 import { OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { ORDER_STATUSES } from '../utils/order-statuses';
@@ -112,7 +112,7 @@ describe('order revision history (controller)', () => {
         const cat = categories[0];
         const mi = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-revision-history-order`,
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
@@ -147,7 +147,7 @@ describe('order revision history (controller)', () => {
                 'orderedItems.containerOrderMenuItems.containedItemSize',
             ],
         });
-        const updateDto = orderToUpdateDto(row, {
+        const updateDto = orderToDto(row, {
             recipient: `${P}-revision-history-order-v2`,
         });
         await controller.updateOrderResponse(created.id, updateDto);
@@ -162,8 +162,23 @@ describe('order revision history (controller)', () => {
             (await controller.findOneOrderResponse(created.id)).recipient,
         ).toEqual(`${P}-revision-history-order-v2`);
 
+        const beforeRevert = await orderRepo.findOneOrFail({
+            where: { id: created.id },
+        });
         const reverted = await controller.revertOrder(created.id, 1);
         expect(reverted.recipient).toEqual(`${P}-revision-history-order`);
+        // a revert bumps the version: a PUT with the pre-revert one conflicts
+        expect(reverted.version).toBe(beforeRevert.version + 1);
+        await expect(
+            controller.updateOrderResponse(
+                created.id,
+                // the revert recreated the items (new ids): send none
+                orderToDto(row, {
+                    orderedItems: [],
+                    version: beforeRevert.version,
+                }),
+            ),
+        ).rejects.toThrow(VersionConflictException);
         expect(
             (await controller.findOneOrderResponse(created.id)).recipient,
         ).toEqual(`${P}-revision-history-order`);
@@ -181,6 +196,7 @@ describe('order revision history (controller)', () => {
                 menuItemId: mi.id,
                 sizeId: mi.sizes[0].id,
                 quantity,
+                containerOrderMenuItems: [],
             });
         const load = () =>
             orderRepo.findOneOrFail({
@@ -202,7 +218,7 @@ describe('order revision history (controller)', () => {
                 .sort((x, y) => x[0] - y[0]);
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-revision-items-order`,
                 fulfillmentDate: new Date('2026-02-01'),
                 fulfillmentType: 'pickup',
@@ -213,15 +229,17 @@ describe('order revision history (controller)', () => {
         );
         createdOrderIds.push(created.id);
 
-        // an echo (twice, like a repeated Square webhook) writes nothing
+        // an echo (twice, like a repeated Square webhook) bumps the version
+        // and writes no revision
         await controller.updateOrderResponse(
             created.id,
-            orderToUpdateDto(await load()),
+            orderToDto(await load()),
         );
-        await controller.updateOrderResponse(
+        const echoed = await controller.updateOrderResponse(
             created.id,
-            orderToUpdateDto(await load()),
+            orderToDto(await load()),
         );
+        expect(echoed.version).toBe(3);
         expect(await rhs.listRevisions('order', created.id)).toHaveLength(1);
 
         // a updated by id, b left out (removed), c added
@@ -229,7 +247,7 @@ describe('order revision history (controller)', () => {
         const itemA = current.orderedItems.find((i) => i.menuItem.id === a.id)!;
         await controller.updateOrderResponse(
             created.id,
-            plainToInstance(UpdateOrderDto, {
+            orderToDto(current, {
                 orderedItems: [
                     { ...orderMenuItemToRowDto(itemA), quantity: 5 },
                     row(c, 2),
@@ -265,7 +283,7 @@ describe('order revision history (controller)', () => {
         const rhs = module.get(RevisionHistoryService);
         const mi = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-revision-status-order`,
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
@@ -298,7 +316,7 @@ describe('order revision history (controller)', () => {
         });
         await controller.updateOrderResponse(
             created.id,
-            orderToUpdateDto(row, { status: ORDER_STATUSES.CANCELLED }),
+            orderToDto(row, { status: ORDER_STATUSES.CANCELLED }),
         );
 
         const v1 = await rhs.getRevisionRow('order', created.id, 1);
@@ -320,7 +338,7 @@ describe('order revision history (controller)', () => {
         const mi = singleItems[1];
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-revision-detail-order`,
                 fulfillmentDate: new Date('2026-02-01'),
                 fulfillmentType: 'pickup',
@@ -355,7 +373,7 @@ describe('order revision history (controller)', () => {
         const mi = singleItems[1];
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-cross-location-order`,
                 fulfillmentDate: new Date('2026-02-01'),
                 fulfillmentType: 'pickup',
@@ -417,7 +435,7 @@ describe('order revision history (controller)', () => {
         startDate.setHours(12, 0, 0, 0);
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-revision-schedule-order`,
                 fulfillmentDate: startDate,
                 fulfillmentType: 'pickup',
@@ -444,7 +462,7 @@ describe('order revision history (controller)', () => {
             // the echoed schedule (sent with the rest of the order) changes nothing
             await controller.updateOrderResponse(
                 created.id,
-                orderToUpdateDto(await load()),
+                orderToDto(await load()),
             );
             expect(await rhs.listRevisions('order', created.id)).toHaveLength(
                 1,
@@ -453,7 +471,7 @@ describe('order revision history (controller)', () => {
             const current = await load();
             await controller.updateOrderResponse(
                 created.id,
-                orderToUpdateDto(current, {
+                orderToDto(current, {
                     recurrenceSchedule: recurringOrderScheduleToDto(
                         current.recurrenceSchedule!,
                         { interval: 2 },
@@ -471,7 +489,7 @@ describe('order revision history (controller)', () => {
 
             await controller.updateOrderResponse(
                 created.id,
-                plainToInstance(UpdateOrderDto, { recurrenceSchedule: null }),
+                orderToDto(await load(), { recurrenceSchedule: null }),
             );
             revisions = await rhs.listRevisions('order', created.id);
             expect(revisions).toHaveLength(3);

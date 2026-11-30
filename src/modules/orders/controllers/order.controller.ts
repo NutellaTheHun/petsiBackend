@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -33,9 +34,8 @@ import { LocationScope } from '../../../common/decorators/LocationScope';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { OrderResponseDto } from '../dto/order/order-response.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { Order, OrderEntity } from '../entities/order.entity';
 import { OrderSquareStatusService } from '../services/order-square-status.service';
 import { OrderService } from '../services/order.service';
@@ -79,9 +79,9 @@ export class OrderController extends ControllerBase<OrderEntity> {
         type: OrderResponseDto,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateOrderDto })
+    @ApiBody({ type: OrderDto })
     async createOrderResponse(
-        @Body() dto: CreateOrderDto,
+        @Body() dto: OrderDto,
     ): Promise<OrderResponseDto> {
         const result = await super.create(dto);
         return this.toResponse(result);
@@ -98,10 +98,14 @@ export class OrderController extends ControllerBase<OrderEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Order to update not found.' })
-    @ApiBody({ type: UpdateOrderDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: OrderDto })
     async updateOrderResponse(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateOrderDto,
+        @Body() dto: OrderDto,
     ): Promise<OrderResponseDto> {
         const result = await super.update(id, dto);
         return this.toResponse(result);
@@ -361,13 +365,13 @@ export class OrderController extends ControllerBase<OrderEntity> {
     // Not used, but kept for reference
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateOrderDto,
+        @Body() dto: OrderDto,
     ): Promise<Order> {
         return super.update(id, dto);
     }
 
     // Not used, but kept for reference,
-    async create(@Body() dto: CreateOrderDto): Promise<Order> {
+    async create(@Body() dto: OrderDto): Promise<Order> {
         return super.create(dto);
     }
 }

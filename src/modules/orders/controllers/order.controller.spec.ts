@@ -17,13 +17,11 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
+import { newOrderDto, OrderTestingUtil } from '../utils/order-testing.util';
 import { OrderController } from './order.controller';
 
 const P = `t${Date.now()}`;
@@ -113,7 +111,7 @@ describe('order controller', () => {
         const category = categories[0];
         const singleMenuItem = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-delivery-no-phone`,
             fulfillmentDate: new Date(),
             fulfillmentType: 'delivery',
@@ -146,8 +144,12 @@ describe('order controller', () => {
     });
 
     it('updateOrderResponse throws NotFoundException for a missing order', async () => {
-        const dto = plainToInstance(UpdateOrderDto, {
+        const dto = newOrderDto({
             recipient: 'DoesNotMatter',
+            fulfillmentDate: new Date(),
+            fulfillmentType: 'pickup',
+            locationId: fixtureLocationId,
+            version: 1,
         });
         await expect(
             controller.updateOrderResponse(9_999_999, dto),
@@ -159,7 +161,7 @@ describe('order controller', () => {
         const menuItem = singleItems[0];
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-controller-remove`,
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',

@@ -10,12 +10,12 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { EntityBase } from '../../../common/base/entity.base';
 import { orderCategoryExample } from '../../../common/swagger/examples/orders/order-category.example';
 import { orderMenuItemExample } from '../../../common/swagger/examples/orders/order-menu-item.example';
 import { recurringOrderScheduleExample } from '../../../common/swagger/examples/orders/recurring-order-schedule.example';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import {
     OCCURRENCE_STATES,
     OCCURRENCE_TYPES,
@@ -27,7 +27,7 @@ import { OrderCategory } from './order-category.entity';
 import { OrderMenuItem } from './order-menu-item.entity';
 import { RecurringOrderSchedule } from './recurring-order-schedule.entity';
 
-export type OrderEntity = EntityBase<Order, CreateOrderDto, UpdateOrderDto>;
+export type OrderEntity = EntityBase<Order, OrderDto, OrderDto>;
 
 /**
  * A list of {@link OrderMenuItem} and fullfilment information, facilitating the purchasing of {@link MenuItem}.
@@ -278,4 +278,11 @@ export class Order {
     })
     @Column({ nullable: true, type: 'int' })
     templateOrderId?: number | null;
+
+    /**
+     * Optimistic version (`ServiceBase` compare-and-set). Also bumped by a
+     * revert (`OrderService.revertToRevision`).
+     */
+    @EntityVersionColumn()
+    version: number;
 }

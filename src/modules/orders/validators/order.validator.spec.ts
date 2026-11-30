@@ -17,14 +17,18 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
-import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
+import { orderMenuItemToRowDto } from '../utils/entity-transformers/order-menu-item.dto.transformer';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../utils/entity-transformers/order.dto.transformer';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
+import { newOrderDto, OrderTestingUtil } from '../utils/order-testing.util';
 import { OrderValidator } from './order.validator';
 
 const P = `t${Date.now()}`;
@@ -52,6 +56,41 @@ describe('order validator', () => {
     let orderMenuItems: OrderMenuItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
+    let fixtureLocationId: number;
+
+    /**
+     * The full DTO echoing `order`, with `merge` on top. Rows in
+     * `merge.orderedItems` come first (indexes 0..n-1), followed by the
+     * stored items echoed; a merged row without contained items gets `[]`.
+     */
+    const updateDtoOf = (
+        order: Order,
+        merge: Omit<Partial<OrderDto>, 'orderedItems'> & {
+            orderedItems?: Partial<OrderMenuItemRowDto>[];
+        } = {},
+    ): OrderDto => {
+        const { orderedItems, ...rest } = merge;
+        return orderToDto(
+            order,
+            orderedItems
+                ? {
+                      ...rest,
+                      orderedItems: [
+                          ...orderedItems.map((row) =>
+                              plainToInstance(OrderMenuItemRowDto, {
+                                  ...row,
+                                  containerOrderMenuItems:
+                                      row.containerOrderMenuItems ?? [],
+                              }),
+                          ),
+                          ...order.orderedItems.map((item) =>
+                              orderMenuItemToRowDto(item),
+                          ),
+                      ],
+                  }
+                : rest,
+        );
+    };
 
     const linesFor = (menuItemId: number, sizeId: number) =>
         containerLines.filter(
@@ -66,15 +105,7 @@ describe('order validator', () => {
     const loadOrder = async (): Promise<Order> => {
         return await orderRepo.findOneOrFail({
             where: { id: orders[2].id },
-            relations: [
-                'orderedItems',
-                'orderedItems.menuItem',
-                'orderedItems.size',
-                'category',
-                'orderedItems.containerOrderMenuItems',
-                'orderedItems.containerOrderMenuItems.containedMenuItem',
-                'orderedItems.containerOrderMenuItems.containedItemSize',
-            ],
+            relations: ORDER_DTO_RELATIONS,
         });
     };
 
@@ -134,6 +165,7 @@ describe('order validator', () => {
             menuItemCategories,
             menuItemSizes,
         } = await testingUtil.seedOrderMenuItems(P));
+        fixtureLocationId = await testingUtil.getDefaultLocationId();
     });
 
     afterAll(async () => {
@@ -176,7 +208,8 @@ describe('order validator', () => {
         const containedItem2 = validContainerMenuItems[1].containedMenuItem;
         const containedItemSize2 = validContainerMenuItems[1].containedItemSize;
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -223,7 +256,8 @@ describe('order validator', () => {
 
     it('fail validate create: a recurrence schedule value error is reported under recurrenceSchedule', async () => {
         const singleMenuItem = singleItems[0];
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -258,7 +292,8 @@ describe('order validator', () => {
         const category = categories[0];
         const singleMenuItem = singleItems[0];
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'delivery',
@@ -288,7 +323,8 @@ describe('order validator', () => {
         const category = categories[0];
         const singleMenuItem = singleItems[0];
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'delivery',
@@ -318,7 +354,8 @@ describe('order validator', () => {
         const category = categories[0];
         const singleMenuItem = singleItems[0];
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -368,7 +405,8 @@ describe('order validator', () => {
         }
         const invalidSizeId = invalidSize.id;
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -419,7 +457,8 @@ describe('order validator', () => {
         const category = categories[0];
         const singleMenuItem = singleItems[0];
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -446,7 +485,8 @@ describe('order validator', () => {
 
     it('fail validate create: errors are reported at the failing row index only', async () => {
         const [first, second] = singleItems;
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -484,7 +524,8 @@ describe('order validator', () => {
         const foreignSize = fixedContainerItems[0].sizes[0];
         expect(single.sizes.map((s) => s.id)).not.toContain(foreignSize.id);
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -511,7 +552,8 @@ describe('order validator', () => {
         const containerSize = containerMenuItem.sizes[0];
         const otherContainer = fixedContainerItems[1];
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -558,7 +600,8 @@ describe('order validator', () => {
         const containedItem = lines[0].containedMenuItem;
         const containedItemSize = lines[0].containedItemSize;
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -598,7 +641,8 @@ describe('order validator', () => {
         const containedItem = lines[0].containedMenuItem;
         const containedItemSize = lines[0].containedItemSize;
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -646,7 +690,8 @@ describe('order validator', () => {
         const containedItem = lines[0].containedMenuItem;
         const containedItemSize = lines[0].containedItemSize;
 
-        const dto: CreateOrderDto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -700,7 +745,7 @@ describe('order validator', () => {
         const containedItem2 = validContainerMenuItems[1].containedMenuItem;
         const containedItemSize2 = validContainerMenuItems[1].containedItemSize;
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             fulfillmentContactName: 'Updated Contact Name',
             email: 'updated@example.com',
             isFrozen: false,
@@ -738,18 +783,26 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expect(errors).toBeNull();
     });
 
     it('fail validate update: locationId cannot change', async () => {
         const orderToUpdate = await loadOrder();
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             locationId: orderToUpdate.locationId + 1,
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -760,16 +813,61 @@ describe('order validator', () => {
         );
     });
 
+    it('successfully validate update: an echoed locationId passes', async () => {
+        const orderToUpdate = await loadOrder();
+
+        const dto = orderToDto(orderToUpdate, { note: `${P}-same-location` });
+
+        expect(dto.locationId).toBe(orderToUpdate.locationId);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
+        expect(errors).toBeNull();
+    });
+
+    it('successfully validate update: a delivery order that echoes its stored address and phone passes', async () => {
+        const stored = await orderRepo.save(
+            orderRepo.create({
+                recipient: `${P}-delivery-echo`,
+                fulfillmentDate: new Date(),
+                fulfillmentType: 'delivery',
+                deliveryAddress: '1 Main St',
+                phoneNumber: '555-0100',
+                isFrozen: false,
+                category: categories[0],
+                locationId: fixtureLocationId,
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await orderRepo.delete(stored.id);
+        });
+        const loaded = await orderRepo.findOneOrFail({
+            where: { id: stored.id },
+            relations: ORDER_DTO_RELATIONS,
+        });
+
+        // only the note changes; the address and phone are sent back as stored
+        const dto = orderToDto(loaded, { note: `${P}-delivery-note` });
+        const errors = await validator.validateDto(dto, loaded.id, loaded);
+        expect(errors).toBeNull();
+    });
+
     it('fail validate update: order for delivery must have a delivery address', async () => {
         const orderToUpdate = await loadOrder();
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             fulfillmentType: 'delivery',
             phoneNumber: '1234567890',
             deliveryAddress: null,
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -783,13 +881,17 @@ describe('order validator', () => {
     it('fail validate update: order for delivery must have a phone number', async () => {
         const orderToUpdate = await loadOrder();
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             fulfillmentType: 'delivery',
             deliveryAddress: '123 Main St',
             phoneNumber: null,
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -805,7 +907,7 @@ describe('order validator', () => {
 
         const duplicateItem = orderToUpdate.orderedItems[0];
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 {
                     menuItemId: duplicateItem.menuItem.id,
@@ -816,7 +918,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -853,7 +959,7 @@ describe('order validator', () => {
             throw new Error('invalid size not found');
         }
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: containerMenuItem.itemId,
@@ -870,7 +976,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -893,7 +1003,7 @@ describe('order validator', () => {
         );
         const singleMenuItem = validMenuItem[0];
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: singleMenuItem.itemId,
@@ -903,7 +1013,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -930,7 +1044,7 @@ describe('order validator', () => {
         const containedItem = validContainerMenuItems[0].containedMenuItem;
         const containedItemSize = validContainerMenuItems[0].containedItemSize;
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: containerMenuItem.id,
@@ -947,7 +1061,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -973,7 +1091,7 @@ describe('order validator', () => {
         const containedItem = validContainerMenuItems[0].containedMenuItem;
         const containedItemSize = validContainerMenuItems[0].containedItemSize;
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: containerMenuItem.itemId,
@@ -995,7 +1113,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -1030,7 +1152,7 @@ describe('order validator', () => {
             throw new Error('invalid size not found');
         }
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: containerMenuItem.itemId,
@@ -1047,7 +1169,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -1076,7 +1202,7 @@ describe('order validator', () => {
         const containedItem = validContainerMenuItems[0].containedMenuItem;
         const containedItemSize = validContainerMenuItems[0].containedItemSize;
 
-        const dto = orderToUpdateDto(orderToUpdate, {
+        const dto = updateDtoOf(orderToUpdate, {
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: containerMenuItem.itemId,
@@ -1093,7 +1219,11 @@ describe('order validator', () => {
             ],
         });
 
-        const errors = await validator.validateDto(dto, orderToUpdate.id);
+        const errors = await validator.validateDto(
+            dto,
+            orderToUpdate.id,
+            orderToUpdate,
+        );
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
@@ -1119,7 +1249,7 @@ describe('order validator', () => {
             const orderToUpdate = await loadOrder();
             const template = orderToUpdate.orderedItems[0];
 
-            const dto = orderToUpdateDto(orderToUpdate, {
+            const dto = updateDtoOf(orderToUpdate, {
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         id: 9_999_999,
@@ -1130,7 +1260,11 @@ describe('order validator', () => {
                 ],
             });
 
-            const errors = await validator.validateDto(dto, orderToUpdate.id);
+            const errors = await validator.validateDto(
+                dto,
+                orderToUpdate.id,
+                orderToUpdate,
+            );
             expectValidationErrorPayload(
                 errors,
                 [{ prop: 'orderedItems', index: 0 }],
@@ -1144,7 +1278,7 @@ describe('order validator', () => {
             const orderToUpdate = await loadOrder();
             const foreign = itemOf(orders[0].id);
 
-            const dto = orderToUpdateDto(orderToUpdate, {
+            const dto = updateDtoOf(orderToUpdate, {
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         id: foreign.id,
@@ -1155,7 +1289,11 @@ describe('order validator', () => {
                 ],
             });
 
-            const errors = await validator.validateDto(dto, orderToUpdate.id);
+            const errors = await validator.validateDto(
+                dto,
+                orderToUpdate.id,
+                orderToUpdate,
+            );
             expectValidationErrorPayload(
                 errors,
                 [{ prop: 'orderedItems', index: 0 }],
@@ -1176,7 +1314,8 @@ describe('order validator', () => {
         it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
             const foreign = itemOf(orders[0].id);
 
-            const dto = {
+            const dto = newOrderDto({
+                locationId: fixtureLocationId,
                 recipient: 'John Doe',
                 fulfillmentDate: new Date(),
                 fulfillmentType: 'pickup',
@@ -1189,7 +1328,7 @@ describe('order validator', () => {
                         quantity: foreign.quantity,
                     }),
                 ],
-            } as CreateOrderDto;
+            });
 
             const errors = await validator.validateDto(dto, 'root');
             expectValidationErrorPayload(
@@ -1205,15 +1344,7 @@ describe('order validator', () => {
             // orders[0] and orders[1] each carry one container line with container children
             const order = await orderRepo.findOneOrFail({
                 where: { id: orders[0].id },
-                relations: [
-                    'orderedItems',
-                    'orderedItems.menuItem',
-                    'orderedItems.size',
-                    'category',
-                    'orderedItems.containerOrderMenuItems',
-                    'orderedItems.containerOrderMenuItems.containedMenuItem',
-                    'orderedItems.containerOrderMenuItems.containedItemSize',
-                ],
+                relations: ORDER_DTO_RELATIONS,
             });
             const containerLine = order.orderedItems.find(
                 (i) => (i.containerOrderMenuItems?.length ?? 0) > 0,
@@ -1221,12 +1352,12 @@ describe('order validator', () => {
             const foreignChild = itemOf(orders[1].id, true)
                 .containerOrderMenuItems![0];
 
-            const dto = orderToUpdateDto(order);
-            const lineIndex = dto.orderedItems!.findIndex(
+            const dto = orderToDto(order);
+            const lineIndex = dto.orderedItems.findIndex(
                 (i) => i.id === containerLine.id,
             );
-            const line = dto.orderedItems![lineIndex];
-            line.containerOrderMenuItems!.push(
+            const line = dto.orderedItems[lineIndex];
+            line.containerOrderMenuItems.push(
                 plainToInstance(OrderContainerItemRowDto, {
                     id: foreignChild.id,
                     containedMenuItemId: foreignChild.containedMenuItem.id,
@@ -1235,14 +1366,14 @@ describe('order validator', () => {
                 }),
             );
 
-            const errors = await validator.validateDto(dto, order.id);
+            const errors = await validator.validateDto(dto, order.id, order);
             expectValidationErrorPayload(
                 errors,
                 [
                     { prop: 'orderedItems', index: lineIndex },
                     {
                         prop: 'containerOrderMenuItems',
-                        index: line.containerOrderMenuItems!.length - 1,
+                        index: line.containerOrderMenuItems.length - 1,
                     },
                 ],
                 createValidationErrorPayload('INVALID_REFERENCE', undefined, [
@@ -1257,7 +1388,7 @@ describe('order validator', () => {
                 .containerOrderMenuItems![0];
             const containerItem = itemOf(orders[1].id, true);
 
-            const dto = orderToUpdateDto(order, {
+            const dto = updateDtoOf(order, {
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: containerItem.menuItem.id,
@@ -1277,7 +1408,7 @@ describe('order validator', () => {
                 ],
             });
 
-            const errors = await validator.validateDto(dto, order.id);
+            const errors = await validator.validateDto(dto, order.id, order);
             expectValidationErrorPayload(
                 errors,
                 [

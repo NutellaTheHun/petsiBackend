@@ -93,15 +93,22 @@ describe('order item rows (HTTP)', () => {
         return { locationId, category, size, altSize, menuItem };
     }
 
+    /** A full order body; `version` is added on PUT. */
     const orderBody = (f: Fixture, recipient: string, items: object[]) => ({
         recipient,
         fulfillmentDate: new Date().toISOString(),
         fulfillmentType: 'pickup',
+        fulfillmentContactName: null,
+        deliveryAddress: null,
+        phoneNumber: null,
+        email: null,
+        note: null,
         isFrozen: false,
-        isWeekly: false,
+        status: 'ACTIVE',
         categoryId: f.category.id,
         locationId: f.locationId,
         orderedItems: items,
+        recurrenceSchedule: null,
     });
 
     /** A full row updating item `id`, on `f`'s menu item. */
@@ -115,6 +122,7 @@ describe('order item rows (HTTP)', () => {
         menuItemId: f.menuItem.id,
         sizeId: size.id,
         quantity,
+        containerOrderMenuItems: [],
     });
 
     async function postOrder(
@@ -131,6 +139,7 @@ describe('order item rows (HTTP)', () => {
                         menuItemId: f.menuItem.id,
                         sizeId: size.id,
                         quantity: 1,
+                        containerOrderMenuItems: [],
                     },
                 ]),
             );
@@ -146,11 +155,15 @@ describe('order item rows (HTTP)', () => {
         });
     }
 
-    function putOrderedItems(order: Order, items: object[]) {
+    /** PUTs the full order with `items`, at its current version. */
+    async function putOrderedItems(order: Order, items: object[]) {
+        const { version } = await orderRepo.findOneOrFail({
+            where: { id: order.id },
+        });
         currentUser = userFor(home);
         return request(app.getHttpServer())
             .put(`/orders/${order.id}`)
-            .send(orderBody(home, order.recipient, items));
+            .send({ ...orderBody(home, order.recipient, items), version });
     }
 
     function validationErrors(res: request.Response): ValidationErrorResponse {
@@ -351,6 +364,29 @@ describe('order item rows (HTTP)', () => {
             relations: ['parentOrder'],
         });
         expect(reloaded.parentOrder.id).toBe(orderB.id);
+    });
+
+    it('rejects an item row without its containerOrderMenuItems array as INVALID_REQUEST', async () => {
+        const order = await postOrder(home, `${P}-no-contents`);
+        const [item] = await itemsOf(order.id);
+        const { containerOrderMenuItems: _omit, ...row } = updateItem(
+            home,
+            item.id,
+            3,
+        );
+
+        const res = await putOrderedItems(order, [row]);
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual(
+            expect.objectContaining<Record<string, unknown>>({
+                code: 'INVALID_REQUEST',
+            }),
+        );
+        expect(
+            (res.body as { details: { fields: string[] } }).details.fields,
+        ).toContain('orderedItems.0.containerOrderMenuItems');
+        expect((await itemsOf(order.id))[0].quantity).toBe(1);
     });
 
     describe('child routes', () => {

@@ -45,17 +45,24 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         recipient: `${P}-recipient`,
         fulfillmentDate: new Date().toISOString(),
         fulfillmentType: 'pickup',
+        fulfillmentContactName: null,
+        deliveryAddress: null,
+        phoneNumber: null,
+        email: null,
+        note: null,
         isFrozen: false,
-        isWeekly: false,
+        status: 'ACTIVE',
         categoryId: category.id,
         locationId,
         orderedItems: [
             {
                 menuItemId: menuItem.id,
                 sizeId: size.id,
+                containerOrderMenuItems: [],
                 ...item,
             },
         ],
+        recurrenceSchedule: null,
         ...overrides,
     });
 

@@ -11,8 +11,7 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
@@ -23,18 +22,19 @@ import {
     orderContainerItemToRowDto,
     orderMenuItemToRowDto,
 } from '../utils/entity-transformers/order-menu-item.dto.transformer';
-import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
+import { orderToDto } from '../utils/entity-transformers/order.dto.transformer';
 import { recurringOrderScheduleToDto } from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
 import { OCCURRENCE_STATES, OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
+import { newOrderDto, OrderTestingUtil } from '../utils/order-testing.util';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { OrderWriteHooks } from './order-write-hooks.service';
 import { OrderService } from './order.service';
 
 class TestableOrderService extends OrderService {
     async createEntityForTest(
-        dto: CreateOrderDto,
+        dto: OrderDto,
         manager: EntityManager,
     ): Promise<Order> {
         const entity = await this.createEntity(dto, manager);
@@ -42,7 +42,7 @@ class TestableOrderService extends OrderService {
         return entity;
     }
     async updateEntityForTest(
-        dto: UpdateOrderDto,
+        dto: OrderDto,
         entity: Order,
         manager: EntityManager,
     ): Promise<void> {
@@ -161,6 +161,7 @@ describe('order service', () => {
             menuItemId: item.id,
             sizeId: item.sizes[0].id,
             quantity,
+            containerOrderMenuItems: [],
         });
 
     /** The menu container lines of a container at one of its sizes. */
@@ -201,7 +202,7 @@ describe('order service', () => {
 
     it('should create order with item rows', async () => {
         const menuItem = singleItems[0];
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-created-recipient`,
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
@@ -225,7 +226,7 @@ describe('order service', () => {
         const newRecipient = `${P}-updated-recipient`;
         const toUpdate = await loadForUpdate(orders[0].id);
 
-        const dto = orderToUpdateDto(toUpdate, { recipient: newRecipient });
+        const dto = orderToDto(toUpdate, { recipient: newRecipient });
 
         await dataSource.transaction(async (manager) => {
             await orderService.updateEntityForTest(dto, toUpdate, manager);
@@ -249,7 +250,7 @@ describe('order service', () => {
         it('creates the order with items and contained items, returned in incoming order', async () => {
             const [lineA, lineB] = linesFor(container(), containerSizeId());
             order = await orderService.create(
-                plainToInstance(CreateOrderDto, {
+                newOrderDto({
                     recipient: `${P}-items-lifecycle`,
                     fulfillmentDate: new Date('2026-02-01'),
                     fulfillmentType: 'pickup',
@@ -302,7 +303,7 @@ describe('order service', () => {
 
             await orderService.update(
                 order.id,
-                plainToInstance(UpdateOrderDto, {
+                orderToDto(current, {
                     orderedItems: [
                         // new item first: the array order is the response order
                         singleRow(singleItems[3], 4),
@@ -357,34 +358,60 @@ describe('order service', () => {
             expect(newContained?.locationId).toBe(fixtureLocationId);
         });
 
-        it("leaves the items untouched when the array is omitted, and an item's contained items when its array is omitted", async () => {
+        it('an echo keeps the items and contained items and bumps the version', async () => {
             const itemsBefore = await itemsOf(order.id);
             const containedBefore = await containedOf(containerItemId);
-
-            await orderService.update(
-                order.id,
-                plainToInstance(UpdateOrderDto, { note: `${P}-noted` }),
-            );
-            expect(await itemsOf(order.id)).toEqual(itemsBefore);
-
             const current = await loadForUpdate(order.id);
-            await orderService.update(
+
+            const result = await orderService.update(
                 order.id,
-                plainToInstance(UpdateOrderDto, {
+                orderToDto(current),
+            );
+
+            expect(result.version).toBe(current.version + 1);
+            expect(await itemsOf(order.id)).toEqual(itemsBefore);
+            expect(await containedOf(containerItemId)).toEqual(containedBefore);
+        });
+
+        it('a contained-items-only change bumps the version', async () => {
+            const current = await loadForUpdate(order.id);
+            const containerItem = current.orderedItems.find(
+                (i) => i.id === containerItemId,
+            )!;
+
+            const result = await orderService.update(
+                order.id,
+                orderToDto(current, {
                     orderedItems: current.orderedItems.map((i) =>
-                        orderMenuItemToRowDto(i, {
-                            containerOrderMenuItems: undefined,
-                        }),
+                        i.id === containerItemId
+                            ? orderMenuItemToRowDto(i, {
+                                  containerOrderMenuItems:
+                                      containerItem.containerOrderMenuItems!.map(
+                                          (c) =>
+                                              orderContainerItemToRowDto(c, {
+                                                  quantity: c.quantity + 1,
+                                              }),
+                                      ),
+                              })
+                            : orderMenuItemToRowDto(i),
                     ),
                 }),
             );
-            expect(await containedOf(containerItemId)).toEqual(containedBefore);
+
+            expect(result.version).toBe(current.version + 1);
+            expect(
+                (await containedOf(containerItemId)).map((c) => c.quantity),
+            ).toEqual(
+                containerItem
+                    .containerOrderMenuItems!.sort((x, y) => x.id - y.id)
+                    .map((c) => c.quantity + 1),
+            );
         });
 
         it('deletes every item, with its contained items, for []', async () => {
             await orderService.update(
                 order.id,
-                plainToInstance(UpdateOrderDto, { orderedItems: [] }),
+                orderToDto(await loadForUpdate(order.id), { orderedItems: [] }),
             );
             expect(await itemsOf(order.id)).toHaveLength(0);
             expect(await containedOf(containerItemId)).toHaveLength(0);
@@ -398,6 +425,89 @@ describe('order service', () => {
         });
     });
 
+    describe('versioning', () => {
+        let order: Order;
+
+        afterAll(async () => {
+            if (order) await orderRepo.delete(order.id);
+        });
+
+        it('create returns version 1', async () => {
+            order = await orderService.create(
+                newOrderDto({
+                    recipient: `${P}-versioned`,
+                    fulfillmentDate: new Date('2026-02-01'),
+                    fulfillmentType: 'pickup',
+                    categoryId: categories[0].id,
+                    locationId: fixtureLocationId,
+                    orderedItems: [singleRow(singleItems[0])],
+                }),
+            );
+            expect(order.version).toBe(1);
+        });
+
+        it('an update with the current version returns the next one', async () => {
+            const result = await orderService.update(
+                order.id,
+                orderToDto(await loadForUpdate(order.id), {
+                    note: `${P}-v2`,
+                }),
+            );
+            expect(result.version).toBe(2);
+            expect(
+                (await orderRepo.findOneOrFail({ where: { id: order.id } }))
+                    .version,
+            ).toBe(2);
+        });
+
+        it('a stale version throws VERSION_CONFLICT and changes nothing', async () => {
+            const current = await loadForUpdate(order.id);
+            await expect(
+                orderService.update(
+                    order.id,
+                    orderToDto(current, {
+                        note: `${P}-stale`,
+                        orderedItems: [],
+                        version: current.version - 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+
+            const after = await loadForUpdate(order.id);
+            expect(after.version).toBe(current.version);
+            expect(after.note).toBe(`${P}-v2`);
+            expect(after.orderedItems).toHaveLength(1);
+        });
+
+        it('an items-only change bumps the version', async () => {
+            const current = await loadForUpdate(order.id);
+            const result = await orderService.update(
+                order.id,
+                orderToDto(current, {
+                    orderedItems: [
+                        orderMenuItemToRowDto(current.orderedItems[0], {
+                            quantity: current.orderedItems[0].quantity + 1,
+                        }),
+                    ],
+                }),
+            );
+            expect(result.version).toBe(current.version + 1);
+        });
+
+        it('rejects an update without a version', async () => {
+            const current = await loadForUpdate(order.id);
+            await expect(
+                orderService.update(
+                    order.id,
+                    orderToDto(current, { version: undefined }),
+                ),
+            ).rejects.toThrow();
+            expect((await loadForUpdate(order.id)).version).toBe(
+                current.version,
+            );
+        });
+    });
+
     describe('generated occurrences', () => {
         let template: Order;
         let occurrenceId: number;
@@ -406,7 +516,7 @@ describe('order service', () => {
             const fulfillmentDate = new Date();
             fulfillmentDate.setHours(12, 0, 0, 0);
             template = await orderService.createEntityForTest(
-                plainToInstance(CreateOrderDto, {
+                newOrderDto({
                     recipient: `${P}-promote-gen-test`,
                     fulfillmentDate,
                     fulfillmentType: 'pickup',
@@ -445,7 +555,7 @@ describe('order service', () => {
         it('an echoed update leaves a generated occurrence generated', async () => {
             await orderService.update(
                 occurrenceId,
-                orderToUpdateDto(await loadForUpdate(occurrenceId)),
+                orderToDto(await loadForUpdate(occurrenceId)),
             );
             const row = await orderRepo.findOneOrFail({
                 where: { id: occurrenceId },
@@ -456,7 +566,7 @@ describe('order service', () => {
         it('a real change promotes it to modified', async () => {
             await orderService.update(
                 occurrenceId,
-                orderToUpdateDto(await loadForUpdate(occurrenceId), {
+                orderToDto(await loadForUpdate(occurrenceId), {
                     note: 'edited by occurrence test',
                 }),
             );
@@ -477,7 +587,7 @@ describe('order service', () => {
                 unfrozen.push(o.id);
             });
             order = await orderService.create(
-                plainToInstance(CreateOrderDto, {
+                newOrderDto({
                     recipient: `${P}-unfreeze`,
                     fulfillmentDate: new Date('2026-02-01'),
                     fulfillmentType: 'pickup',
@@ -496,7 +606,7 @@ describe('order service', () => {
         it('an echoed update of a frozen order emits nothing', async () => {
             await orderService.update(
                 order.id,
-                orderToUpdateDto(await loadForUpdate(order.id)),
+                orderToDto(await loadForUpdate(order.id)),
             );
             expect(unfrozen).not.toContain(order.id);
         });
@@ -504,14 +614,14 @@ describe('order service', () => {
         it('unfreezing emits once, after commit', async () => {
             await orderService.update(
                 order.id,
-                plainToInstance(UpdateOrderDto, { isFrozen: false }),
+                orderToDto(await loadForUpdate(order.id), { isFrozen: false }),
             );
             expect(unfrozen.filter((id) => id === order.id)).toHaveLength(1);
 
             // already unfrozen: sending false again changes nothing
             await orderService.update(
                 order.id,
-                plainToInstance(UpdateOrderDto, { isFrozen: false }),
+                orderToDto(await loadForUpdate(order.id), { isFrozen: false }),
             );
             expect(unfrozen.filter((id) => id === order.id)).toHaveLength(1);
         });
@@ -671,7 +781,7 @@ describe('order service', () => {
         const menuItem = singleItems[0];
         const category = categories[0];
 
-        const orderDto = plainToInstance(CreateOrderDto, {
+        const orderDto = newOrderDto({
             recipient: `${P}-ros-create-recipient`,
             fulfillmentDate: new Date(
                 new Date().setDate(new Date().getDate() + 3),
@@ -733,7 +843,7 @@ describe('order service', () => {
             startDate.setDate(startDate.getDate() + 1);
             startDate.setHours(12, 0, 0, 0);
             template = await orderService.create(
-                plainToInstance(CreateOrderDto, {
+                newOrderDto({
                     recipient: `${P}-schedule-chain`,
                     fulfillmentDate: startDate,
                     fulfillmentType: 'pickup',
@@ -766,7 +876,7 @@ describe('order service', () => {
             if (!loaded.recurrenceSchedule) throw new Error('no schedule');
             await orderService.update(
                 template.id,
-                orderToUpdateDto(loaded, {
+                orderToDto(loaded, {
                     recurrenceSchedule: recurringOrderScheduleToDto(
                         loaded.recurrenceSchedule,
                         { frequency: 'MONTHLY', interval: 2, daysOfWeek: [2] },
@@ -788,27 +898,10 @@ describe('order service', () => {
             ).toEqual(1);
         });
 
-        it('leaves the schedule unchanged when it is omitted', async () => {
-            const before = await scheduleOf(template.id);
-            await orderService.update(
-                template.id,
-                plainToInstance(UpdateOrderDto, { note: 'schedule omitted' }),
-            );
-
-            const after = await scheduleOf(template.id);
-            expect(after?.id).toEqual(scheduleId);
-            expect(after?.rrule).toEqual(before?.rrule);
-            const row = await orderRepo.findOneOrFail({
-                where: { id: template.id },
-            });
-            expect(row.note).toEqual('schedule omitted');
-            expect(row.occurrenceType).toEqual(OCCURRENCE_TYPES.TEMPLATE);
-        });
-
         it('removes the schedule with null, which also clears the occurrence type', async () => {
             await orderService.update(
                 template.id,
-                orderToUpdateDto(await loadForUpdate(template.id), {
+                orderToDto(await loadForUpdate(template.id), {
                     recurrenceSchedule: null,
                 }),
             );
@@ -833,7 +926,7 @@ describe('order service', () => {
                 daysOfWeek: [1],
                 startDate: new Date(),
             });
-            const createDto = plainToInstance(CreateOrderDto, {
+            const createDto = newOrderDto({
                 recipient: `${P}-cascade-delete-recipient`,
                 fulfillmentDate: new Date(
                     new Date().setDate(new Date().getDate() + 3),
@@ -882,18 +975,8 @@ describe('order service', () => {
         let active: Order;
         let cancelled: Order;
 
-        const snapshotRelations = [
-            'orderedItems',
-            'orderedItems.menuItem',
-            'orderedItems.size',
-            'category',
-            'orderedItems.containerOrderMenuItems',
-            'orderedItems.containerOrderMenuItems.containedMenuItem',
-            'orderedItems.containerOrderMenuItems.containedItemSize',
-        ];
-
         const createOrder = async (recipient: string): Promise<Order> => {
-            const dto = plainToInstance(CreateOrderDto, {
+            const dto = newOrderDto({
                 recipient,
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',
@@ -934,11 +1017,8 @@ describe('order service', () => {
         });
 
         it('update sets status to CANCELLED', async () => {
-            const order = await orderRepo.findOneOrFail({
-                where: { id: cancelled.id },
-                relations: snapshotRelations,
-            });
-            const dto = orderToUpdateDto(order, {
+            const order = await loadForUpdate(cancelled.id);
+            const dto = orderToDto(order, {
                 status: ORDER_STATUSES.CANCELLED,
             });
             const result = await orderService.update(order.id, dto);
@@ -975,7 +1055,7 @@ describe('order service', () => {
         let order: Order;
 
         it('should create', async () => {
-            const dto = plainToInstance(CreateOrderDto, {
+            const dto = newOrderDto({
                 recipient: `${P}-lifecycle-recipient`,
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',
@@ -1006,7 +1086,7 @@ describe('order service', () => {
 
     describe('location scoping (inherited from LocationScopedServiceBase)', () => {
         it('create stamps the DTO location on the order and its lines', async () => {
-            const dto = plainToInstance(CreateOrderDto, {
+            const dto = newOrderDto({
                 recipient: `${P}-scoping-recipient`,
                 fulfillmentDate: new Date('2026-04-01'),
                 fulfillmentType: 'pickup',

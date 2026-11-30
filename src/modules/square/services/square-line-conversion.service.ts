@@ -1,15 +1,14 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Square } from 'square';
 import { EntityManager, In, Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderWriteHooks } from '../../orders/services/order-write-hooks.service';
 import { OrderService } from '../../orders/services/order.service';
 import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderToDto } from '../../orders/utils/entity-transformers/order.dto.transformer';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
@@ -297,7 +296,7 @@ export class SquareLineConversionService implements OnModuleInit {
         }
 
         const existingItems = order.orderedItems ?? [];
-        const dto = plainToInstance(UpdateOrderDto, {
+        const dto = orderToDto(order, {
             orderedItems: [
                 // the full set: current items echoed unchanged
                 ...existingItems.map((item) => orderMenuItemToRowDto(item)),
