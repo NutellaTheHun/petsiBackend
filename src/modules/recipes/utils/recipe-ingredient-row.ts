@@ -1,5 +1,4 @@
 import { EntityManager, Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidatorHelper } from '../../../common/validation/validatator-helper';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -43,10 +42,7 @@ export function applyRecipeIngredientFields(
     ingredient.unit = row.unit;
 }
 
-const helper = new ValidatorHelper<
-    RecipeIngredient,
-    ValidatorIdentityBaseInterface
->();
+const helper = new ValidatorHelper<RecipeIngredient>();
 
 export interface ValidateRecipeIngredientRowArgs {
     /** The parent's array field holding the row (`ingredients`). */

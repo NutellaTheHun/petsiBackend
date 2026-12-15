@@ -5,7 +5,6 @@ import { AppUnit } from '../../../common/units';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { InventoryItemSizeValidatorIdentity } from '../validators/identities/inventory-item-size.validator.identity.interface';
 
 /**
  * The fields of a size, as sent in a size row (`InventoryItemSizeRowDto`) or a
@@ -54,10 +53,7 @@ export function applyInventoryItemSizeFields(
     size.cost = costColumn(fields.cost);
 }
 
-const helper = new ValidatorHelper<
-    InventoryItemSize,
-    InventoryItemSizeValidatorIdentity
->();
+const helper = new ValidatorHelper<InventoryItemSize>();
 
 export interface ValidateInventoryItemSizeRowArgs {
     /** The parent's array field holding the row (e.g. `sizes`). */

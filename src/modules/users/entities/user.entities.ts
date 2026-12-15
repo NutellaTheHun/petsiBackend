@@ -9,10 +9,9 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
-import { CreateUserDto } from '../dto/create-user.dto';
 import { UserDto } from '../dto/user.dto';
 
-export type UserEntity = EntityBase<User, CreateUserDto, UserDto>;
+export type UserEntity = EntityBase<User, UserDto>;
 
 /**
  * A set of credentials to control access to features such as order management, recipe costing, and inventory management.

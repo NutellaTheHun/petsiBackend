@@ -12,11 +12,7 @@ import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
 import { MenuItemSizeDto } from '../dto/menu-item-size/menu-item-size.dto';
 
-export type MenuItemSizeEntity = EntityBase<
-    MenuItemSize,
-    MenuItemSizeDto,
-    MenuItemSizeDto
->;
+export type MenuItemSizeEntity = EntityBase<MenuItemSize, MenuItemSizeDto>;
 
 /**
  * - All items except pie are size "regular"

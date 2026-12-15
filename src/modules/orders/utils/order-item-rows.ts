@@ -1,6 +1,5 @@
 import { EntityManager, Repository } from 'typeorm';
 import { syncChildren } from '../../../common/base/child-sync';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidatorHelper } from '../../../common/validation/validatator-helper';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
@@ -131,14 +130,8 @@ export interface CurrentOrderMenuItem {
     containerItemIds: number[];
 }
 
-const itemHelper = new ValidatorHelper<
-    OrderMenuItem,
-    ValidatorIdentityBaseInterface
->();
-const containedHelper = new ValidatorHelper<
-    OrderContainerItem,
-    ValidatorIdentityBaseInterface
->();
+const itemHelper = new ValidatorHelper<OrderMenuItem>();
+const containedHelper = new ValidatorHelper<OrderContainerItem>();
 
 export interface OrderItemRowRepos {
     menuItemRepo: Repository<MenuItem>;

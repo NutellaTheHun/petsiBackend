@@ -8,7 +8,7 @@ import { InventoryItem } from '../../inventory-items/entities/inventory-item.ent
 import { Recipe } from './recipe.entity';
 
 /** Read-only: ingredients are written only through their recipe's `ingredients` array. */
-export type RecipeIngredientEntity = EntityBase<RecipeIngredient, never, never>;
+export type RecipeIngredientEntity = EntityBase<RecipeIngredient, never>;
 
 /**
  * A ingredient within a {@link Recipe}, can either be an {@link InventoryItem} or another {@link Recipe}.

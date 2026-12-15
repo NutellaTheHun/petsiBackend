@@ -18,7 +18,6 @@ import { InventoryArea } from './inventory-area.entity';
 
 export type InventoryAreaCountEntity = EntityBase<
     InventoryAreaCount,
-    InventoryAreaCountDto,
     InventoryAreaCountDto
 >;
 

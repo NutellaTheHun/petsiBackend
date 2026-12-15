@@ -23,7 +23,6 @@ export interface NamedLookupFields {
 /** The `EntityBase` carrier of a named lookup entity. */
 export type NamedLookupEntityBase = EntityBase<
     NamedLookupRow,
-    NamedLookupFields,
     NamedLookupFields
 >;
 

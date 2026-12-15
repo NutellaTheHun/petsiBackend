@@ -30,7 +30,7 @@ import { ReadServiceBase } from './read-service.base';
  * keys a controller stores are the ones its service drops even when the
  * controller is declared in another module (testing modules do this).
  */
-export class ReadControllerBase<TEntity extends EntityBase<any, any, any>> {
+export class ReadControllerBase<TEntity extends EntityBase<any, any>> {
     constructor(
         protected readonly entityService: ReadServiceBase<TEntity>,
         // Unused: reads use the service's cache (see above). Kept so the

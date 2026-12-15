@@ -15,7 +15,7 @@ import { Business } from '../../businesses/entities/business.entity';
 import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from './template-menu-item.entity';
 
-export type TemplateEntity = EntityBase<Template, TemplateDto, TemplateDto>;
+export type TemplateEntity = EntityBase<Template, TemplateDto>;
 
 /**
  * A list of {@link TemplateMenuItem} to build forms used for baking lists.

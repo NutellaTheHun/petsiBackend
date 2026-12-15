@@ -12,11 +12,7 @@ import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import { InventoryAreaCount } from './inventory-area-count.entity';
 
-export type InventoryAreaEntity = EntityBase<
-    InventoryArea,
-    InventoryAreaDto,
-    InventoryAreaDto
->;
+export type InventoryAreaEntity = EntityBase<InventoryArea, InventoryAreaDto>;
 /**
  * A declared area that holds inventory. "Walk-in", "Back Room"
  *

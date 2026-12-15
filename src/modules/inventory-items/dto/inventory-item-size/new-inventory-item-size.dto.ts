@@ -1,11 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-    IsIn,
-    IsNotEmpty,
-    IsNumber,
-    IsPositive,
-    ValidateIf,
-} from 'class-validator';
+import { IsIn, IsNotEmpty, IsNumber, IsPositive } from 'class-validator';
+import { RequiredNullable } from '../../../../common/decorators/RequiredNullable';
 import { EntityId } from '../../../../common/types';
 import { AppUnit, UNITS } from '../../../../common/units';
 import { InventoryItemPackage } from '../../entities/inventory-item-package.entity';
@@ -47,7 +42,7 @@ export class NewInventoryItemSizeDto {
         type: 'number',
         nullable: true,
     })
-    @ValidateIf((_, value) => value !== null)
+    @RequiredNullable()
     @IsNumber({ maxDecimalPlaces: 2 })
     readonly cost: number | null;
 }

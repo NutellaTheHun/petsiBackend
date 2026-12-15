@@ -1,5 +1,4 @@
 import { ObjectLiteral } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../base/validator-identity.base.interface';
 import { ValidatorHelper } from './validatator-helper';
 import { VALIDATION_ERROR_CODE_LOGGED } from './validation-error-codes';
 import {
@@ -111,10 +110,7 @@ describe('ValidationErrorMap', () => {
         });
 
         it('enforceNoDuplicateRows emits one error per colliding key', () => {
-            const helper = new ValidatorHelper<
-                ObjectLiteral,
-                ValidatorIdentityBaseInterface
-            >();
+            const helper = new ValidatorHelper<ObjectLiteral>();
             const root = new ValidationErrorMap(1);
             const rows = [
                 { key: 'a' },

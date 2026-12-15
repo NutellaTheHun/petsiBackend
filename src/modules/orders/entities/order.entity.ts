@@ -27,7 +27,7 @@ import { OrderCategory } from './order-category.entity';
 import { OrderMenuItem } from './order-menu-item.entity';
 import { RecurringOrderSchedule } from './recurring-order-schedule.entity';
 
-export type OrderEntity = EntityBase<Order, OrderDto, OrderDto>;
+export type OrderEntity = EntityBase<Order, OrderDto>;
 
 /**
  * A list of {@link OrderMenuItem} and fullfilment information, facilitating the purchasing of {@link MenuItem}.

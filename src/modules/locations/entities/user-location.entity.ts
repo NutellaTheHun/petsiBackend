@@ -12,14 +12,10 @@ import { roleExample } from '../../../common/swagger/examples/roles/role.example
 import { userExample } from '../../../common/swagger/examples/users/user.example';
 import { Role } from '../../roles/entities/role.entity';
 import { User } from '../../users/entities/user.entities';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
-import { UpdateUserLocationDto } from '../dto/update-user-location.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { UserLocationDto } from '../dto/user-location.dto';
 
-export type UserLocationEntity = EntityBase<
-    UserLocation,
-    CreateUserLocationDto,
-    UpdateUserLocationDto
->;
+export type UserLocationEntity = EntityBase<UserLocation, UserLocationDto>;
 
 /**
  * Assigns a {@link User} to a {@link Location} with the set of {@link Role}s
@@ -66,4 +62,8 @@ export class UserLocation {
     @ManyToMany(() => Role, (role) => role.userLocations)
     @JoinTable()
     roles: Role[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

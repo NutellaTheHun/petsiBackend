@@ -1,5 +1,4 @@
 import { EntityManager, Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidatorHelper } from '../../../common/validation/validatator-helper';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
@@ -43,10 +42,7 @@ export function applyMenuItemContainerItemFields(
     line.quantity = row.quantity;
 }
 
-const helper = new ValidatorHelper<
-    MenuItemContainerItem,
-    ValidatorIdentityBaseInterface
->();
+const helper = new ValidatorHelper<MenuItemContainerItem>();
 
 export interface ValidateMenuItemContainerItemRowArgs {
     /** The parent's array field holding the row (`containerMenuItems`). */

@@ -14,8 +14,7 @@ import { Role } from '../../roles/entities/role.entity';
 import { RoleTestUtil } from '../../roles/utils/role-test.util';
 import { User } from '../../users/entities/user.entities';
 import { UserTestUtil } from '../../users/utils/user-test.util';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
-import { UpdateUserLocationDto } from '../dto/update-user-location.dto';
+import { UserLocationDto } from '../dto/user-location.dto';
 import { Location } from '../entities/location.entity';
 import { UserLocation } from '../entities/user-location.entity';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
@@ -71,7 +70,7 @@ describe('user location validator', () => {
     });
 
     it('successfully validates create: no validation errors', async () => {
-        const dto = plainToInstance(CreateUserLocationDto, {
+        const dto = plainToInstance(UserLocationDto, {
             userId: users[0].id,
             locationId: location.id,
             roleIds: [roles[0].id],
@@ -82,7 +81,7 @@ describe('user location validator', () => {
     });
 
     it('fails validate create: userId does not exist', async () => {
-        const dto = plainToInstance(CreateUserLocationDto, {
+        const dto = plainToInstance(UserLocationDto, {
             userId: 9_999_999,
             locationId: location.id,
             roleIds: [roles[0].id],
@@ -100,7 +99,7 @@ describe('user location validator', () => {
     });
 
     it('fails validate create: a roleId does not exist', async () => {
-        const dto = plainToInstance(CreateUserLocationDto, {
+        const dto = plainToInstance(UserLocationDto, {
             userId: users[0].id,
             locationId: location.id,
             roleIds: [9_999_999],
@@ -120,6 +119,12 @@ describe('user location validator', () => {
     describe('update', () => {
         let assignment: UserLocation;
 
+        const loadStored = () =>
+            userLocationRepo.findOneOrFail({
+                where: { id: assignment.id },
+                relations: ['user', 'roles'],
+            });
+
         beforeEach(async () => {
             assignment = await userLocationRepo.save(
                 userLocationRepo.create({
@@ -134,22 +139,32 @@ describe('user location validator', () => {
         });
 
         it('successfully validates update: no validation errors', async () => {
-            const dto = plainToInstance(UpdateUserLocationDto, {
+            const dto = plainToInstance(UserLocationDto, {
+                userId: users[0].id,
                 locationId: location.id,
                 roleIds: [roles[1].id],
             });
 
-            const errors = await validator.validateDto(dto, assignment.id);
+            const errors = await validator.validateDto(
+                dto,
+                assignment.id,
+                await loadStored(),
+            );
             expect(errors).toBeNull();
         });
 
         it('fails validate update: locationId cannot change', async () => {
-            const dto = plainToInstance(UpdateUserLocationDto, {
+            const dto = plainToInstance(UserLocationDto, {
+                userId: users[0].id,
                 locationId: otherLocation.id,
                 roleIds: [roles[1].id],
             });
 
-            const errors = await validator.validateDto(dto, assignment.id);
+            const errors = await validator.validateDto(
+                dto,
+                assignment.id,
+                await loadStored(),
+            );
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,

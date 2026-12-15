@@ -17,7 +17,6 @@ import { MenuItem } from './menu-item.entity';
 
 export type MenuItemCategoryEntity = EntityBase<
     MenuItemCategory,
-    MenuItemCategoryDto,
     MenuItemCategoryDto
 >;
 

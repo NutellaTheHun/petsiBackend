@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiForbiddenResponse,
@@ -36,8 +37,7 @@ import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
-import { UpdateUserLocationDto } from '../dto/update-user-location.dto';
+import { UserLocationDto } from '../dto/user-location.dto';
 import {
     UserLocation,
     UserLocationEntity,
@@ -79,8 +79,8 @@ export class UserLocationController extends ControllerBase<UserLocationEntity> {
     @ApiForbiddenResponse({
         description: 'Caller is not authorized for the target location',
     })
-    @ApiBody({ type: CreateUserLocationDto })
-    async create(@Body() dto: CreateUserLocationDto): Promise<UserLocation> {
+    @ApiBody({ type: UserLocationDto })
+    async create(@Body() dto: UserLocationDto): Promise<UserLocation> {
         return super.create(dto);
     }
 
@@ -92,13 +92,17 @@ export class UserLocationController extends ControllerBase<UserLocationEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'UserLocation to update not found.' })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
     @ApiForbiddenResponse({
         description: 'Caller is not authorized for the target location',
     })
-    @ApiBody({ type: UpdateUserLocationDto })
+    @ApiBody({ type: UserLocationDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateUserLocationDto,
+        @Body() dto: UserLocationDto,
     ): Promise<UserLocation> {
         return super.update(id, dto);
     }

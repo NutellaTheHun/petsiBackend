@@ -10,7 +10,7 @@ import { EntityBase } from '../../../common/base/entity.base';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { BusinessDto } from '../dto/business.dto';
 
-export type BusinessEntity = EntityBase<Business, BusinessDto, BusinessDto>;
+export type BusinessEntity = EntityBase<Business, BusinessDto>;
 
 /**
  * A shop the owner runs (e.g. Petsi Pies, the Cake Shop). Groups locations and

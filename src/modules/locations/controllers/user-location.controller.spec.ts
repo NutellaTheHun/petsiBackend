@@ -14,7 +14,7 @@ import { Role } from '../../roles/entities/role.entity';
 import { RoleTestUtil } from '../../roles/utils/role-test.util';
 import { User } from '../../users/entities/user.entities';
 import { UserTestUtil } from '../../users/utils/user-test.util';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
+import { UserLocationDto } from '../dto/user-location.dto';
 import { Location } from '../entities/location.entity';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
 import { LocationTestUtil } from '../utils/location-test.util';
@@ -65,7 +65,7 @@ describe('UserLocationController', () => {
     });
 
     it('create throws ValidationException when userId does not exist', async () => {
-        const dto = plainToInstance(CreateUserLocationDto, {
+        const dto = plainToInstance(UserLocationDto, {
             userId: 9_999_999,
             locationId: location.id,
             roleIds: [roles[0].id],
@@ -89,7 +89,7 @@ describe('UserLocationController', () => {
 
     it('remove deletes a created assignment then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateUserLocationDto, {
+            plainToInstance(UserLocationDto, {
                 userId: users[0].id,
                 locationId: location.id,
                 roleIds: [roles[0].id],

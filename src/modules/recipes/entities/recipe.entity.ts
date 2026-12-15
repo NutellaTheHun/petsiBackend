@@ -25,7 +25,7 @@ import { RecipeCategory } from './recipe-category.entity';
 import { RecipeIngredient } from './recipe-ingredient.entity';
 import { RecipeSubCategory } from './recipe-sub-category.entity';
 
-export type RecipeEntity = EntityBase<Recipe, RecipeDto, RecipeDto>;
+export type RecipeEntity = EntityBase<Recipe, RecipeDto>;
 
 /**
  * The list of {@link RecipeIngredient} and details of yield, cost, and sales price.

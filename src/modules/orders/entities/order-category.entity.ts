@@ -15,11 +15,7 @@ import { orderExample } from '../../../common/swagger/examples/orders/order.exam
 import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import { Order } from './order.entity';
 
-export type OrderCategoryEntity = EntityBase<
-    OrderCategory,
-    OrderCategoryDto,
-    OrderCategoryDto
->;
+export type OrderCategoryEntity = EntityBase<OrderCategory, OrderCategoryDto>;
 
 /**
  * A category of {@link Order} for filtering/organization such as: "square", "wholesale", "retail", "farmers market", "special", ect.

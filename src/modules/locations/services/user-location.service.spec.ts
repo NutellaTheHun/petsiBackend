@@ -3,6 +3,12 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import {
+    createValidationErrorPayload,
+    expectValidationErrorPayload,
+} from '../../../common/validation/validation-error';
+import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -10,23 +16,23 @@ import { Role } from '../../roles/entities/role.entity';
 import { RoleTestUtil } from '../../roles/utils/role-test.util';
 import { User } from '../../users/entities/user.entities';
 import { UserTestUtil } from '../../users/utils/user-test.util';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
-import { UpdateUserLocationDto } from '../dto/update-user-location.dto';
+import { UserLocationDto } from '../dto/user-location.dto';
 import { Location } from '../entities/location.entity';
 import { UserLocation } from '../entities/user-location.entity';
+import { userLocationToDto } from '../utils/entity-transformers/user-location.dto.transformer';
 import { getLocationsTestingModule } from '../utils/locations-testing.module';
 import { LocationTestUtil } from '../utils/location-test.util';
 import { UserLocationService } from './user-location.service';
 
 class TestableUserLocationService extends UserLocationService {
     async createEntityForTest(
-        dto: CreateUserLocationDto,
+        dto: UserLocationDto,
         manager: EntityManager,
     ): Promise<UserLocation> {
         return this.createEntity(dto, manager);
     }
     async updateEntityForTest(
-        dto: UpdateUserLocationDto,
+        dto: UserLocationDto,
         entity: UserLocation,
         manager: EntityManager,
     ): Promise<void> {
@@ -132,7 +138,7 @@ describe('user location service', () => {
         let assignment: UserLocation;
 
         it('should create assignment', async () => {
-            const dto = plainToInstance(CreateUserLocationDto, {
+            const dto = plainToInstance(UserLocationDto, {
                 userId: users[4].id,
                 locationId: locationA.id,
                 roleIds: [roles[0].id],
@@ -145,12 +151,18 @@ describe('user location service', () => {
         });
 
         it('should update assignment roles', async () => {
-            const dto = plainToInstance(UpdateUserLocationDto, {
+            const dto = plainToInstance(UserLocationDto, {
+                userId: users[4].id,
                 locationId: locationA.id,
                 roleIds: [roles[1].id],
             });
+            const loaded = await userLocationRepo.findOneOrFail({
+                where: { id: assignment.id },
+                relations: ['user', 'roles'],
+            });
             await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, assignment, manager);
+                await service.updateEntityForTest(dto, loaded, manager);
+                await manager.save(loaded);
             });
             const reloaded = await userLocationRepo.findOneOrFail({
                 where: { id: assignment.id },
@@ -160,6 +172,87 @@ describe('user location service', () => {
         });
 
         it('should remove assignment', async () => {
+            await service.remove(assignment.id);
+            await expect(service.findOne(assignment.id)).rejects.toThrow(
+                NotFoundException,
+            );
+        });
+    });
+
+    describe('versioning', () => {
+        let assignment: UserLocation;
+
+        const load = () =>
+            userLocationRepo.findOneOrFail({
+                where: { id: assignment.id },
+                relations: ['user', 'roles'],
+            });
+
+        it('create returns version 1', async () => {
+            assignment = await service.create(
+                plainToInstance(UserLocationDto, {
+                    userId: users[4].id,
+                    locationId: locationA.id,
+                    roleIds: [roles[0].id],
+                    version: 7,
+                }),
+            );
+            expect(assignment.version).toBe(1);
+        });
+
+        it('an update with the current version returns the next version', async () => {
+            const updated = await service.update(
+                assignment.id,
+                userLocationToDto(await load(), {
+                    roleIds: [roles[0].id, roles[1].id],
+                }),
+            );
+            expect(updated.version).toBe(2);
+            const reloaded = await load();
+            expect(reloaded.version).toBe(2);
+            expect(reloaded.roles.map((r) => r.id).sort()).toEqual(
+                [roles[0].id, roles[1].id].sort(),
+            );
+        });
+
+        it('an update with a stale version throws VERSION_CONFLICT and leaves the row untouched', async () => {
+            await expect(
+                service.update(
+                    assignment.id,
+                    userLocationToDto(await load(), {
+                        roleIds: [],
+                        version: 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const reloaded = await load();
+            expect(reloaded.version).toBe(2);
+            expect(reloaded.roles).toHaveLength(2);
+        });
+
+        it('a changed locationId is IMMUTABLE_FIELD', async () => {
+            try {
+                await service.update(
+                    assignment.id,
+                    userLocationToDto(await load(), {
+                        locationId: locationB.id,
+                    }),
+                );
+                throw new Error('expected ValidationException');
+            } catch (e) {
+                expect(e).toBeInstanceOf(ValidationException);
+                expectValidationErrorPayload(
+                    (e as ValidationException).errors,
+                    [],
+                    createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                        'locationId',
+                    ]),
+                );
+            }
+            expect((await load()).locationId).toBe(locationA.id);
+        });
+
+        it('should delete', async () => {
             await service.remove(assignment.id);
             await expect(service.findOne(assignment.id)).rejects.toThrow(
                 NotFoundException,
@@ -250,14 +343,14 @@ describe('user location service', () => {
             requestContext.setContext({ isOwner: true, locations: [] });
 
             const here = await service.create(
-                plainToInstance(CreateUserLocationDto, {
+                plainToInstance(UserLocationDto, {
                     userId: users[4].id,
                     locationId: locationA.id,
                     roleIds: [roles[0].id],
                 }),
             );
             const there = await service.create(
-                plainToInstance(CreateUserLocationDto, {
+                plainToInstance(UserLocationDto, {
                     userId: users[4].id,
                     locationId: otherBusinessLocation.id,
                     roleIds: [roles[0].id],

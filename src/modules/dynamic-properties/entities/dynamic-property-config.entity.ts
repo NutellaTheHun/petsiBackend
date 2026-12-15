@@ -14,7 +14,6 @@ import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic
 
 export type DynamicPropertyConfigEntity = EntityBase<
     DynamicPropertyConfig,
-    DynamicPropertyConfigDto,
     DynamicPropertyConfigDto
 >;
 

@@ -13,7 +13,7 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { Template } from './template.entity';
 
 /** Read-only: template items are written only through their template's `templateMenuItems` array. */
-export type TemplateMenuItemEntity = EntityBase<TemplateMenuItem, never, never>;
+export type TemplateMenuItemEntity = EntityBase<TemplateMenuItem, never>;
 
 /**
  * A row item on a {@link Template} representing a {@link MenuItem}

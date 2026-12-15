@@ -14,7 +14,7 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from './label-type.entity';
 
-export type LabelEntity = EntityBase<Label, LabelDto, LabelDto>;
+export type LabelEntity = EntityBase<Label, LabelDto>;
 
 /**
  * References a {@link menuItem} with a {@link LabelType} and a url to the label image for printing.

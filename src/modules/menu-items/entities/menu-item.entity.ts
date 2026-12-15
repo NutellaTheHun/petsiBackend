@@ -40,7 +40,7 @@ export interface DynamicPropertyResponseItem {
     value: string | null;
 }
 
-export type MenuItemEntity = EntityBase<MenuItem, MenuItemDto, MenuItemDto>;
+export type MenuItemEntity = EntityBase<MenuItem, MenuItemDto>;
 
 /**
  * An item that is a product to be sold.

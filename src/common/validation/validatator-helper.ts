@@ -1,10 +1,20 @@
 import { FindOptionsWhere, In, ObjectLiteral, Repository } from 'typeorm';
-import {
-    BusinessScopedIdentity,
-    ValidatorIdentityBaseInterface,
-} from '../base/validator-identity.base.interface';
 import { ArrayKeys, NumericKeys } from '../types';
 import { ValidationErrorMap } from './validation-error';
+
+/**
+ * The business fields of a business-partitioned root entity, for
+ * `ValidatorHelper.enforceBusinessScope`: the `businessId` the DTO sent and,
+ * on update, the stored one.
+ */
+export interface BusinessScope {
+    /** The business sent in the DTO. */
+    readonly businessId?: number | null;
+    /** The stored business, set on update so a change can be rejected. */
+    readonly existingBusinessId?: number;
+    /** True when validating a create (no stored entity). */
+    readonly isCreate: boolean;
+}
 
 /** A row with a business column, as `enforceSameBusiness` loads it. */
 type BusinessOwnedRow = ObjectLiteral & { id: number; businessId: number };
@@ -20,21 +30,19 @@ export interface SameBusinessReference<TEntity extends ObjectLiteral> {
     readonly id: number | null | undefined;
 }
 
-export class ValidatorHelper<
-    TEntity extends ObjectLiteral,
-    TIdentity extends ValidatorIdentityBaseInterface,
-> {
+/**
+ * Business-rule checks shared by validators. `TEntity` is the entity the
+ * error fields name; the values checked come from the DTO (or a row of it).
+ */
+export class ValidatorHelper<TEntity extends ObjectLiteral> {
     /**
      * Array must not be empty. Returns 'MISSING_PROPERTY' error.
      * @param arrayVal any array
      * @param field array property of entity
      * @param rootErrMap error map to add error to
      */
-    public enforceArrayNotEmpty<
-        DtoProp extends ArrayKeys<TIdentity>,
-        EntityProp extends ArrayKeys<TEntity>,
-    >(
-        arrayVal: TIdentity[DtoProp] | null | undefined,
+    public enforceArrayNotEmpty<EntityProp extends ArrayKeys<TEntity>>(
+        arrayVal: readonly unknown[] | null | undefined,
         field: EntityProp,
         rootErrMap: ValidationErrorMap,
     ): void {
@@ -76,14 +84,13 @@ export class ValidatorHelper<
     /**
      * The `businessId` of a business-partitioned root entity. On create it is required
      * ('MISSING_PROPERTY') and must exist ('REFERENCE_NOT_FOUND', id as log-only context).
-     * On update it may not change ('IMMUTABLE_FIELD'). Update DTOs don't declare it, so over
-     * HTTP the pipe rejects it first; this covers service-level callers.
-     * @param identity business fields resolved by `ValidatorBase.resolveBusinessScope`
+     * On update an echoed value passes and a changed one is 'IMMUTABLE_FIELD'.
+     * @param identity the DTO's `businessId`, the stored one on update, and whether it's a create
      * @param businessRepo repository of Business
      * @param rootErrMap error map to add error to
      */
     public async enforceBusinessScope(
-        identity: BusinessScopedIdentity,
+        identity: BusinessScope,
         businessRepo: Repository<ObjectLiteral>,
         rootErrMap: ValidationErrorMap,
     ): Promise<void> {
@@ -227,17 +234,14 @@ export class ValidatorHelper<
      * @param field corresponding property of entity
      * @param rootErrMap error map to add error to
      */
-    public enforcePositive<
-        DtoProp extends NumericKeys<TIdentity>,
-        EntityProp extends keyof TEntity,
-    >(
-        val: TIdentity[DtoProp],
+    public enforcePositive<EntityProp extends keyof TEntity>(
+        val: number | null | undefined,
         field: EntityProp,
         rootErrMap: ValidationErrorMap,
     ): void {
         if (val == null) return;
 
-        if ((val as number) <= 0) {
+        if (val <= 0) {
             rootErrMap.addError('OUT_OF_RANGE', undefined, [String(field)]);
         }
     }
@@ -250,16 +254,13 @@ export class ValidatorHelper<
      * @param field corresponding property of entity
      * @param rootErrMap error map to add error to
      */
-    public enforceNonNegative<
-        DtoProp extends NumericKeys<TIdentity>,
-        EntityProp extends NumericKeys<TEntity>,
-    >(
-        val: TIdentity[DtoProp],
+    public enforceNonNegative<EntityProp extends NumericKeys<TEntity>>(
+        val: number | null | undefined,
         field: EntityProp,
         rootErrMap: ValidationErrorMap,
     ): void {
         if (val == null) return;
-        if ((val as number) < 0) {
+        if (val < 0) {
             rootErrMap.addError('OUT_OF_RANGE', undefined, [String(field)]);
         }
     }
@@ -474,12 +475,13 @@ export class ValidatorHelper<
      * @param rootErrMap error map to add error to
      */
     public enforceConditionalRequired<
-        Prop extends keyof TIdentity,
-        Dep extends readonly (keyof TIdentity)[],
+        TDto extends object,
+        Prop extends keyof TDto,
+        Dep extends readonly (keyof TDto)[],
     >(
-        identity: TIdentity,
+        identity: TDto,
         hinge: Prop,
-        hingeValue: TIdentity[Prop],
+        hingeValue: TDto[Prop],
         dependents: Dep,
         rootErrMap: ValidationErrorMap,
     ): void {
@@ -506,11 +508,10 @@ export class ValidatorHelper<
      * @param mutuals array of properties that are grouped together
      * @param rootErrMap error map to add error to
      */
-    public enforceMutualRequired<Dep extends readonly (keyof TIdentity)[]>(
-        dto: TIdentity,
-        mutuals: Dep,
-        rootErrMap: ValidationErrorMap,
-    ): void {
+    public enforceMutualRequired<
+        TDto extends object,
+        Dep extends readonly (keyof TDto)[],
+    >(dto: TDto, mutuals: Dep, rootErrMap: ValidationErrorMap): void {
         if (mutuals.length < 2) return;
 
         const hasAny = mutuals.some((field) => dto[field] != undefined);
@@ -530,8 +531,8 @@ export class ValidatorHelper<
      * @param secondProp any prop of dto, the (id property)
      * @param rootErrMap error map to add error to
      */
-    public enforceOnlyOne<Prop extends keyof TIdentity>(
-        identity: TIdentity,
+    public enforceOnlyOne<TDto extends object, Prop extends keyof TDto>(
+        identity: TDto,
         firstfield: Prop,
         secondfield: Prop,
         rootErrMap: ValidationErrorMap,

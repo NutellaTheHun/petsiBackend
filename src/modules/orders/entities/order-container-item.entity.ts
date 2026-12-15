@@ -9,11 +9,7 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { OrderMenuItem } from './order-menu-item.entity';
 
 /** Read-only: contained items are written only through their order's `orderedItems` rows. */
-export type OrderContainerItemEntity = EntityBase<
-    OrderContainerItem,
-    never,
-    never
->;
+export type OrderContainerItemEntity = EntityBase<OrderContainerItem, never>;
 
 /**
  * When a {@link OrderMenuItem} is representing a {@link MenuItem} that is a container of other {@link MenuItem}, the contained items

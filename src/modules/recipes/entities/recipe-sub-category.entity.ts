@@ -15,11 +15,7 @@ import { RecipeCategory } from './recipe-category.entity';
 import { Recipe } from './recipe.entity';
 
 /** Read-only: sub-categories are written only through their category's `subCategories` array. */
-export type RecipeSubCategoryEntity = EntityBase<
-    RecipeSubCategory,
-    never,
-    never
->;
+export type RecipeSubCategoryEntity = EntityBase<RecipeSubCategory, never>;
 
 /**
  * A category within a {@link RecipeCategory}

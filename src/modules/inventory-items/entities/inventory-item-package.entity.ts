@@ -14,7 +14,6 @@ import { InventoryItemPackageDto } from '../dto/inventory-item-package/inventory
 
 export type InventoryItemPackageEntity = EntityBase<
     InventoryItemPackage,
-    InventoryItemPackageDto,
     InventoryItemPackageDto
 >;
 

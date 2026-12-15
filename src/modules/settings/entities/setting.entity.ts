@@ -14,7 +14,7 @@ import { Business } from '../../businesses/entities/business.entity';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { SettingDto } from '../dto/setting.dto';
 
-export type SettingEntity = EntityBase<Setting, SettingDto, SettingDto>;
+export type SettingEntity = EntityBase<Setting, SettingDto>;
 
 export enum SettingValueType {
     String = 'string',

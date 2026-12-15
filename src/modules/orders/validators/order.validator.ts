@@ -5,7 +5,6 @@ import {
     ValidatorBase,
     ValidatorContext,
 } from '../../../common/base/validator.base';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { Location } from '../../locations/entities/location.entity';
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
@@ -48,8 +47,6 @@ export interface OrderValidatorContext extends ValidatorContext<Order> {
 @Injectable()
 export class OrderValidator extends ValidatorBase<
     OrderEntity,
-    // the helper's field checks run on the DTO itself
-    OrderDto & ValidatorIdentityBaseInterface,
     OrderValidatorContext
 > {
     constructor(

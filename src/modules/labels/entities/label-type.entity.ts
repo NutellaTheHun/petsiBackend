@@ -12,7 +12,7 @@ import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { Business } from '../../businesses/entities/business.entity';
 import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 
-export type LabelTypeEntity = EntityBase<LabelType, LabelTypeDto, LabelTypeDto>;
+export type LabelTypeEntity = EntityBase<LabelType, LabelTypeDto>;
 /**
  * Specifies the size of a {@link Label} with a name.
  * - Example: a 4"x2" label for wholesale, or a 2"x1" cutie label, or a 4"x6" pot pie sticker.

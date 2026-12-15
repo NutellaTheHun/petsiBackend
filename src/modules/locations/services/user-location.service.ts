@@ -5,8 +5,7 @@ import { LocationScopedServiceBase } from '../../../common/base/location-scoped-
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { User } from '../../users/entities/user.entities';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
-import { UpdateUserLocationDto } from '../dto/update-user-location.dto';
+import { UserLocationDto } from '../dto/user-location.dto';
 import {
     UserLocation,
     UserLocationEntity,
@@ -25,26 +24,30 @@ export class UserLocationService extends LocationScopedServiceBase<UserLocationE
     }
 
     protected async createEntity(
-        dto: CreateUserLocationDto,
+        dto: UserLocationDto,
         manager: EntityManager,
     ): Promise<UserLocation> {
         const result = manager.create(UserLocation, {
             locationId: dto.locationId,
             user: { id: dto.userId } as User,
-            roles: (dto.roleIds ?? []).map((id) => ({ id }) as Role),
+            roles: dto.roleIds.map((id) => ({ id }) as Role),
         });
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateUserLocationDto,
-        manager: EntityManager,
+    /**
+     * Applies the full DTO: the user and the full role set. `locationId`
+     * never changes (the validator rejects a different value), and `version`
+     * is the base's.
+     */
+    protected updateEntity(
+        dto: UserLocationDto,
+        _manager: EntityManager,
         entity: UserLocation,
     ): Promise<void> {
-        if (dto.roleIds !== undefined) {
-            entity.roles = dto.roleIds.map((id) => ({ id }) as Role);
-        }
-        await manager.save(entity);
+        entity.user = { id: dto.userId } as User;
+        entity.roles = dto.roleIds.map((id) => ({ id }) as Role);
+        return Promise.resolve();
     }
 
     protected applyFilters(
@@ -59,6 +62,6 @@ export class UserLocationService extends LocationScopedServiceBase<UserLocationE
     }
 
     protected getUpdateDiffRelations(): string[] {
-        return ['roles'];
+        return ['user', 'roles'];
     }
 }

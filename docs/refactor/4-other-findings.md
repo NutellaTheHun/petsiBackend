@@ -43,10 +43,27 @@ Grill me on these. For each one: should it be done, in what order, and how far s
 - So an order with a non-existent `menuItemId` probably comes back as an opaque 500 instead of a 400 `VALIDATION_ERROR`.
 - To grill: confirm with an HTTP spec. Audit every `resolveIdentity` for the same pattern (DB lookups that throw). The general fix is a rule that `resolveIdentity` never throws for user-supplied ids; it records the missing reference and lets `validateIdentity` report it.
 
+### Finding B: resolved (checked 2026-11-29)
+
+**Resolved by brief 3** (`7201fd6e`, nested-child-dto-redesign task 9). Nothing left to do.
+
+- `order-menu-item.validator.ts` and its throwing `resolveIdentity` are gone. Order item rows are validated by `validateOrderMenuItemRow` (`src/modules/orders/utils/order-item-rows.ts`), called from `OrderValidator.validateIdentity`.
+- `OrderValidator.resolveIdentity` no longer looks up menu items, and its lookups use `findOne` (null on a miss). A missing `menuItemId` or `containedMenuItemId` is reported as `REFERENCE_NOT_FOUND` at `orderedItems[i]` through `enforceSameBusiness`/`enforceExists`, which is a 400 `VALIDATION_ERROR`.
+- Audit: no file that implements `resolveIdentity` contains a `throw` or an `*OrFail` call. The `throw new Error`s in `rrule.util.ts` (`parseRruleString`) only run on stored data, never on request input.
+- Coverage: `order.same-business.validator.spec.ts` (a menu item of another business takes the same not-found path). There's no HTTP spec with a truly nonexistent `menuItemId`.
+- Minor leftover (optional): with a nonexistent `menuItemId` and an existing `sizeId`, `enforceValidSize` (`validatator-helper.ts` ~L350) adds a second `REFERENCE_NOT_FOUND` on `size` whose value is the menu item's id. Still a 400, only misleading.
+
 ## Finding C: `sizes: []` never clears inventory item sizes
 
 - `InventoryItemService.updateEntity` only recomposes sizes `if (dto.sizes?.length)` (`src/modules/inventory-items/services/inventory-item.service.ts:93`), so an empty array is a silent no-op.
 - Fixed naturally by brief 3's single `syncChildren` helper. Decide whether to hot-fix it now or wait.
+
+### Finding C: resolved (checked 2026-11-29)
+
+**Resolved by brief 3** (`81c4c81f`, nested-child-dto-redesign task 3, inventory item sizes pilot). No hot-fix was needed.
+
+- `updateEntity` now calls `syncSizes` whenever `dto.sizes !== undefined`, so `[]` deletes every size and an omitted array leaves them alone.
+- Covered by `inventory-item.service.spec.ts` ("deletes every size on `sizes: []`"), `inventory-item.sizes.http.spec.ts` (after a PUT with `sizes: []` the size returns 404), `inventory-item.validator.spec.ts` (`sizes: []` passes validation when no size has been counted) and `inventory-item.in-use.service.spec.ts` (`sizes: []` on an item with counted sizes is `IN_USE`).
 
 ## Finding D: the validator identity layer
 
@@ -59,6 +76,79 @@ Grill me on these. For each one: should it be done, in what order, and how far s
 
 - After A, the brief 3 changes and D, a typical entity drops from ~12 files to roughly: create/update DTOs (or one child DTO), entity transformer, change detector, validator, service, controller.
 - To grill: are entity transformers (25 `*.transformer.ts`, entity → update DTO, used by change detectors/tests) still needed after the DTO redesign? Should simple lookup tables (vendor, package, categories) share a generic validator, change detector and controller instead of one each?
+
+### Findings D and E: resolved decisions (grilled 2026-11-29)
+
+**Approach:** D and E are done together, through a **full-entity PUT contract**. Once a request always carries the whole editable entity, the identity layer only has to load stored context, and create and update can share a DTO.
+
+**Current state:** change detectors are already gone. 18 of 27 update DTOs already have no optional fields. The remaining nine have optional nullable scalars (order, location, inventory item, menu item, user), optional child arrays, and the special cases below. No entity has a version column. 24 identity interfaces and 27 entity transformers exist. Production code only uses the transformers through Square ingest's staff-item echo (`orderMenuItemToRowDto`). The current hybrid is also buggy: identities copy only what the DTO sent, so cross-field rules miss stored values. For example, `enforceConditionalRequired` on a delivery order PUT that leaves out an unchanged `deliveryAddress` appears to return `MISSING_PROPERTY` (not verified by a spec).
+
+#### The contract
+
+1. **Every `PUT` route takes the full entity.** That's every `ServiceBase` PUT plus `PUT /report-definitions/:id`. Square's `PATCH` command routes are out of scope.
+2. **Child arrays are required.** The array is still the full set (no `id` creates, an `id` updates, a missing row is deleted, `[]` deletes all), but leaving the array out is now a 400 `INVALID_REQUEST`, not "leave alone". The same goes for nested arrays (e.g. `containerOrderMenuItems`).
+3. **Nullable fields are strict, on create and update.** The field must be present, and `null` clears it. A shared `@Nullable()` decorator means "required; when not null, run the other validators". Leaving the field out is a 400 `INVALID_REQUEST`. A single nullable child (`recurrenceSchedule`) follows the same rule.
+4. **One exception: `password` is write-only.** It's required on `POST /users`, and optional on `PUT` where leaving it out means unchanged. It's documented as the only field of this kind. `isOwner` becomes required, and the existing rule (an echoed value passes, a non-owner's change is `IMMUTABLE_FIELD`) needs no change.
+
+#### Optimistic concurrency
+
+5. **A plain integer `version` column**, not `@VersionColumn`, on every root entity with a PUT route. It starts at 1 on create. Children carry no version: their parent's version covers them. Responses include `version`. The PUT body requires `version`. It's declared optional in the shared DTO, and `ControllerBase.update` and the internal `update` callers reject a missing one with 400 `INVALID_REQUEST`. It's a body field, not `If-Match`.
+6. **The check is an atomic compare-and-set.** `ServiceBase.update` runs `UPDATE … SET version = version + 1 WHERE id = :id AND version = :sent` as the first statement in the update transaction. If no row is affected, the result is 409 with a new `VERSION_CONFLICT` code (added to `ERROR_RESPONSE_CODES` and the exception filter). An echo PUT bumps too, and no change detection is added.
+7. **Any write to a versioned root or its children bumps the root's version**, through a shared `bumpVersion(manager, Entity, id)` helper:
+   - `revertToRevision` (orders and menu items) bumps without a check, since there's no request body.
+   - The recurrence cron moving a template's `fulfillmentDate` forward (`order-recurrence.service.ts` ~L268) bumps.
+   - An inventory count creating a size bumps the **inventory item's** version, through `InventoryItemService`.
+   - Cloned occurrences are creates and start at 1.
+   - The occurrence `MODIFIED` promotion is inside an update and is already covered.
+8. **Internal callers pass the version they loaded, with no bypass.** This covers Square ingest, cancel and line conversion, and `bootstrap-owner`. On `VERSION_CONFLICT` the caller reloads and retries once. If that fails too, ingest leaves it to Square's redelivery (non-2xx) and re-sync. This fixes the current race where ingest's echo of staff items deletes an item staff added in between. `squareSystemWriter` keeps its current meaning (it may change Square-owned fields) and does not skip the version check.
+9. **Revision history is unaffected.** **`version` never goes into a snapshot** (`orderToSnapshotV*`, `menuItemToSnapshotV3`), so a bump alone never makes `diffSnapshots` non-empty, and an echo PUT still writes no revision.
+10. **Cache invalidation moves into the write path.** `ServiceBase.create`, `update` and `remove` and `bumpVersion` invalidate the entity's `findOne` key and the service's `findAll` keys after commit. A cross-module bump goes through the owning service, because `CACHE_MANAGER` is per module. `ControllerBase`'s invalidation and the manual calls in the revert routes are removed. Otherwise a write outside a controller (Square, cron, count) would leave a stale cached `version`, and every PUT would get a 409 for up to 60 s.
+
+#### Orders
+
+11. **Square-linked orders keep the field-level split** (`.claude/skills/square/SKILL.md` → "Ownership of imported orders"). A full PUT on a `linked` order must echo the Square-owned fields and items, and the Petsi-owned ones (category, `isFrozen`, `note`, `fulfillmentContactName`, staff items) may change. `squareOwnershipViolations` loses its "undefined means not sent" branch and compares every field by value.
+12. **`status` is a required client field.** Cancelling is a PUT with `CANCELLED`. Square cancel becomes `{ ...orderToDto(order), status: CANCELLED }` with the loaded version.
+13. **Recurrence fields are server-managed.** The client sends only `recurrenceSchedule` (required, nullable, includes `startDate`). The service derives:
+    - `occurrenceType`: `TEMPLATE` when there's a schedule, `null` otherwise, and `OCCURRENCE` only from the cloner.
+    - `recurrenceDate`: a template's comes from `recurrenceSchedule.startDate`, and an occurrence's from the cloner.
+    - `occurrenceState` and `templateOrderId`: set by the cloner and the `MODIFIED` promotion.
+
+    These four leave the DTOs and are read-only in responses. The validator's template/occurrence `INCONSISTENT_STATE` checks are deleted. An occurrence is cancelled with `status: CANCELLED`, and the unused `OCCURRENCE_STATES.CANCELLED` is dropped.
+14. **A `linked` Square order can't become recurring.** A non-null `recurrenceSchedule` on an order with a `linked` order link is `INCONSISTENT_STATE` on `recurrenceSchedule`. It reuses the order-link lookup `squareOwnershipViolations` already does. `detached` orders may become templates.
+
+#### Validators (Finding D)
+
+15. **`ServiceBase.update` loads first, then validates.** It runs `findOne(id, getUpdateDiffRelations())` (404 and location scoping before any validation), then `validator.validate(dto, { stored })`, then the transaction (compare-and-set, `updateEntity`, `save`). Validating outside the transaction stays safe because of the compare-and-set together with rule 7.
+16. **The new validator shape is `validate(dto, ctx)`.** `ctx` is `{ stored: Entity | null }`, where `null` means create. An optional per-validator `loadContext(dto, ctx)` adds what the stored tree doesn't cover: Square link and line ids, in-use counts, the location's business on create. `validateIdentity` becomes `check(dto, ctx)`. Deleted: `resolveIdentity`, the identity interfaces, `resolveBusinessScope`'s extra query, and the re-queries of stored state. `ValidationErrorMap` and the DTO-versus-business-validator split in `src/common/validation/CLAUDE.md` don't change.
+
+#### Files per entity (Finding E)
+
+17. **One DTO per entity for both `POST` and `PUT`.** Immutable fields (`businessId`, `locationId`) are required on both. On update an echoed value passes and a change is `IMMUTABLE_FIELD` (`enforceBusinessScope`). The 27 update DTOs are deleted. The only exception is `CreateUserDto extends UserDto`, which makes `password` required.
+18. **The transformers stay as the canonical entity-to-DTO mapping**, renamed `xToDto`, one per entity with a PUT route, including `version`. Child `xToRowDto` functions stay. Internal writers build DTOs only through these, so the hand-built partial DTOs (Square cancel's `{ status }`, ingest's `orderFields(plan.fields)`) go away. Transformers for entities with no PUT route are deleted. GET still returns the entity shape (relation objects), so the frontend maps the response to the DTO itself.
+19. **The six named lookups get generic classes:** inventory item category, package and vendor; menu item category and size; order category. `NamedLookupValidator<T>` (business scope plus unique `(businessId, name)`) and `NamedLookupService<T>` replace the near-identical copies, and each subclass keeps only DI wiring and its service name (for cache keys). DTO classes stay per entity (Swagger and frontend types need distinct schemas), and so do controllers (no controller factory or mixin). `label-type` and `role` stay custom.
+20. **Report definitions** get the strict full DTO and `version`, checked with a conditional update in `ReportDefinitionService`. Moving them onto `ServiceBase` or adding a validator is out of scope.
+
+#### Tasks (each ends with `npm run lint`, `npm run build` and the full `npm run test` green)
+
+1. **Shared infrastructure, no behaviour change:**
+   - the `@Nullable()` decorator
+   - the `version` column, compare-and-set and `bumpVersion`
+   - `VERSION_CONFLICT` (409)
+   - load-first `update`
+   - the new `ValidatorBase` shape, with an adapter so `resolveIdentity` validators keep working
+   - cache invalidation in the write path (rule 10)
+2. **Pilot: inventory item.** One DTO, `inventoryItemToDto`, the new validator, required `sizes`, the count bumping the item's version, and specs converted.
+3. **The six named lookups** onto the generic validator and service.
+4. **The rest of the catalog and global entities:** menu item (with the revert bump and the echo-PUT rule), recipe and recipe category, template, label and label type, inventory area and count, location, user (`password` exception), role, business, setting, dynamic-property config, report definition.
+5. **Orders:**
+    - the field split (rules 12–13) and the `linked` recurrence block (rule 14)
+    - the revert bump and the cron bump
+    - Square cancel, ingest and conversion moved to `orderToDto` with the loaded version and one retry
+6. **Cleanup:**
+    - remove the adapter and any remaining identity interfaces
+    - **`CLAUDE.md` edits are part of this finding, not H.** Rewrite every passage that describes partial top-level updates, omitted-array "leave alone", identities and `resolveIdentity`, separate create and update DTOs, or the old update order. This covers the root `CLAUDE.md` ("Parent → child writes", "Validation layers", "Caching", "Revision history") and `src/common/base`, `src/common/validation`, `orders`, `users`, `inventory-items`, `inventory-areas` and `revision-history` `CLAUDE.md`, plus the Square skill's ownership section if needed.
+
+Swagger and frontend type regeneration stays in Finding H. Finding G (standalone child endpoints) is untouched.
 
 ## Finding F: feature flags after tenancy removal
 

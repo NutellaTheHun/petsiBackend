@@ -13,7 +13,7 @@ import { ReadServiceBase } from './read-service.base';
  * check, and the cache scope folds in the caller's locations.
  */
 export abstract class LocationScopedReadServiceBase<
-    TEntity extends EntityBase<any, any, any>,
+    TEntity extends EntityBase<any, any>,
 > extends ReadServiceBase<TEntity> {
     private readonly locationScope: LocationScope;
 

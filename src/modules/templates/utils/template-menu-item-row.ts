@@ -1,5 +1,4 @@
 import { EntityManager, Not, Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import { ValidatorHelper } from '../../../common/validation/validatator-helper';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -35,10 +34,7 @@ export function applyTemplateMenuItemFields(
     item.menuItem = manager.create(MenuItem, { id: row.menuItemId });
 }
 
-const helper = new ValidatorHelper<
-    TemplateMenuItem,
-    ValidatorIdentityBaseInterface
->();
+const helper = new ValidatorHelper<TemplateMenuItem>();
 
 export interface ValidateTemplateMenuItemRowArgs {
     /** The parent's array field holding the row (`templateMenuItems`). */

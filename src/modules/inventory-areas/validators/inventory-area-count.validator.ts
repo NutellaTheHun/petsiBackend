@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
 import {
     ValidatorBase,
     ValidatorContext,
@@ -23,10 +22,7 @@ import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
 
 /** Checks on a count row's own fields (typed on the count item). */
-const rowHelper = new ValidatorHelper<
-    InventoryAreaItem,
-    ValidatorIdentityBaseInterface
->();
+const rowHelper = new ValidatorHelper<InventoryAreaItem>();
 
 /** The stored count plus the lookups its tree doesn't cover. */
 interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount> {
@@ -66,7 +62,6 @@ interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount>
 @Injectable()
 export class InventoryAreaCountValidator extends ValidatorBase<
     InventoryAreaCountEntity,
-    ValidatorIdentityBaseInterface,
     InventoryAreaCountContext
 > {
     constructor(

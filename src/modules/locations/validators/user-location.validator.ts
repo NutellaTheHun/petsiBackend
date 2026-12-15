@@ -1,27 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { User } from '../../users/entities/user.entities';
-import { CreateUserLocationDto } from '../dto/create-user-location.dto';
-import { UpdateUserLocationDto } from '../dto/update-user-location.dto';
+import { UserLocationDto } from '../dto/user-location.dto';
 import {
     UserLocation,
     UserLocationEntity,
 } from '../entities/user-location.entity';
-import { UserLocationValidatorIdentity } from './identities/user-location.validator.identity.interface';
 
+/**
+ * Validates the full `UserLocationDto` against the stored assignment
+ * (`ctx.stored`; none on create): the user and every role must exist, and on
+ * update an echoed `locationId` passes and a changed one is `IMMUTABLE_FIELD`.
+ * The create route's `@LocationScope` checks the caller may target
+ * `locationId`; there is no uniqueness rule.
+ */
 @Injectable()
-export class UserLocationValidator extends ValidatorBase<
-    UserLocationEntity,
-    UserLocationValidatorIdentity
-> {
+export class UserLocationValidator extends ValidatorBase<UserLocationEntity> {
     constructor(
         @InjectRepository(UserLocation)
-        private readonly repo: Repository<UserLocation>,
+        repo: Repository<UserLocation>,
         @InjectRepository(User)
         private readonly userRepo: Repository<User>,
         @InjectRepository(Role)
@@ -31,59 +36,38 @@ export class UserLocationValidator extends ValidatorBase<
         super(repo, 'UserLocation', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: UserLocationValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: UserLocationDto,
+        ctx: ValidatorContext<UserLocation>,
     ): Promise<ValidationErrorMap> {
-        const errorMap = new ValidationErrorMap(id);
+        const { stored } = ctx;
+        const errorMap = new ValidationErrorMap(stored?.id ?? 'root');
 
-        this.helper.enforceUnchanged(
-            identity.existingLocationId,
-            identity.locationId,
-            'locationId',
-            errorMap,
-        );
-
-        if (identity.userId !== undefined) {
-            await this.helper.enforceExists(
-                identity.userId,
-                this.userRepo,
-                'user',
+        if (stored) {
+            this.helper.enforceUnchanged(
+                stored.locationId,
+                dto.locationId,
+                'locationId',
                 errorMap,
             );
         }
 
-        if (identity.roleIds) {
-            for (const roleId of identity.roleIds) {
-                await this.helper.enforceExists(
-                    roleId,
-                    this.roleRepo,
-                    'roles',
-                    errorMap,
-                );
-            }
+        await this.helper.enforceExists(
+            dto.userId,
+            this.userRepo,
+            'user',
+            errorMap,
+        );
+
+        for (const roleId of dto.roleIds) {
+            await this.helper.enforceExists(
+                roleId,
+                this.roleRepo,
+                'roles',
+                errorMap,
+            );
         }
 
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateUserLocationDto | UpdateUserLocationDto,
-        id: number | string,
-    ): Promise<UserLocationValidatorIdentity> {
-        return {
-            userId: (dto as CreateUserLocationDto).userId,
-            locationId: dto.locationId,
-            existingLocationId:
-                typeof id === 'number'
-                    ? (
-                          await this.repo.findOne({
-                              where: { id },
-                              select: { id: true, locationId: true },
-                          })
-                      )?.locationId
-                    : undefined,
-            roleIds: dto.roleIds,
-        };
     }
 }

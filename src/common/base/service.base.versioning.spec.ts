@@ -55,8 +55,8 @@ class UnversionedProbe {
     name: string;
 }
 
-type VersionedProbeEntity = EntityBase<VersionedProbe, ProbeDto, ProbeDto>;
-type UnversionedProbeEntity = EntityBase<UnversionedProbe, ProbeDto, ProbeDto>;
+type VersionedProbeEntity = EntityBase<VersionedProbe, ProbeDto>;
+type UnversionedProbeEntity = EntityBase<UnversionedProbe, ProbeDto>;
 
 @Injectable()
 class VersionedProbeService extends ServiceBase<VersionedProbeEntity> {

@@ -13,7 +13,6 @@ import { ValidationException } from '../validation/validation-exception';
 import { EntityBase } from './entity.base';
 import { Versioned, VERSION_PROPERTY } from './entity-version';
 import { ReadServiceBase } from './read-service.base';
-import { ValidatorIdentityBaseInterface } from './validator-identity.base.interface';
 import { ValidatorBase } from './validator.base';
 
 /**
@@ -25,16 +24,13 @@ import { ValidatorBase } from './validator.base';
  * `invalidateCache`), whoever the caller is.
  */
 export abstract class ServiceBase<
-    TEntity extends EntityBase<any, any, any>,
+    TEntity extends EntityBase<any, any>,
 > extends ReadServiceBase<TEntity> {
     constructor(
         entityRepo: Repository<TEntity['__Entity']>,
         servicePrefix: string,
         requestContextService: RequestContextService,
-        private readonly validator?: ValidatorBase<
-            TEntity,
-            ValidatorIdentityBaseInterface
-        >,
+        private readonly validator?: ValidatorBase<TEntity>,
     ) {
         super(entityRepo, servicePrefix, requestContextService);
     }
@@ -131,7 +127,7 @@ export abstract class ServiceBase<
                 await this.compareAndSetVersion(manager, id, sentVersion);
             }
             await this.updateEntity(
-                updateDto as TEntity['__UDto'],
+                updateDto as TEntity['__Dto'],
                 manager,
                 toUpdate,
             );
@@ -347,12 +343,12 @@ export abstract class ServiceBase<
     }
 
     protected abstract createEntity(
-        dto: TEntity['__CDto'],
+        dto: TEntity['__Dto'],
         manager: EntityManager,
     ): Promise<TEntity['__Entity']>;
 
     protected abstract updateEntity(
-        dto: TEntity['__UDto'],
+        dto: TEntity['__Dto'],
         manager: EntityManager,
         entity: TEntity['__Entity'],
     ): Promise<void>;

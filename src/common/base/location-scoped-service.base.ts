@@ -34,7 +34,7 @@ import { ServiceBase } from './service.base';
  * constructor changes required.
  */
 export abstract class LocationScopedServiceBase<
-    TEntity extends EntityBase<any, any, any>,
+    TEntity extends EntityBase<any, any>,
 > extends ServiceBase<TEntity> {
     // Lazily built: this class adds no constructor, so subclasses keep
     // calling `super(repo, prefix, requestContext, validator?)` unchanged.

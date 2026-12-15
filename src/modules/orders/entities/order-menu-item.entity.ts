@@ -18,7 +18,7 @@ import { OrderContainerItem } from './order-container-item.entity';
 import { Order } from './order.entity';
 
 /** Read-only: order items are written only through their order's `orderedItems` array. */
-export type OrderMenuItemEntity = EntityBase<OrderMenuItem, never, never>;
+export type OrderMenuItemEntity = EntityBase<OrderMenuItem, never>;
 
 /**
  * A {@link MenuItem} specified with a quantity and {@link MenuItemSize} on an {@link Order}.

@@ -6,7 +6,6 @@ import { seedBusiness } from '../../modules/businesses/utils/business-test.util'
 import { InventoryItemCategory } from '../../modules/inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../modules/inventory-items/entities/inventory-item-package.entity';
 import { getInventoryItemTestingModule } from '../../modules/inventory-items/utils/inventory-item-testing-module';
-import { ValidatorIdentityBaseInterface } from '../base/validator-identity.base.interface';
 import { SameBusinessReference, ValidatorHelper } from './validatator-helper';
 import { ValidationErrorMap } from './validation-error';
 
@@ -16,10 +15,7 @@ type Referencing = ObjectLiteral & { package: unknown; category: unknown };
 const P = `t${Date.now()}`;
 
 describe('ValidatorHelper.enforceSameBusiness', () => {
-    const helper = new ValidatorHelper<
-        Referencing,
-        ValidatorIdentityBaseInterface
-    >();
+    const helper = new ValidatorHelper<Referencing>();
 
     let businessRepo: Repository<Business>;
     let packageRepo: Repository<InventoryItemPackage>;

@@ -19,11 +19,7 @@ import { InventoryItemCategory } from './inventory-item-category.entity';
 import { InventoryItemSize } from './inventory-item-size.entity';
 import { InventoryItemVendor } from './inventory-item-vendor.entity';
 
-export type InventoryItemEntity = EntityBase<
-    InventoryItem,
-    InventoryItemDto,
-    InventoryItemDto
->;
+export type InventoryItemEntity = EntityBase<InventoryItem, InventoryItemDto>;
 
 /**
  * An element of the inventory catalog, referenced via {@link InventoryAreaItem} for inventory counts, and {@link RecipeIngredient} for recipes.

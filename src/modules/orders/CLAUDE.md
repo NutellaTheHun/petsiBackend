@@ -44,13 +44,7 @@ Key relationships:
 
 2026-10-16 — `@IsDate()` on a DTO field without `@Type(() => Date)` rejects every JSON request (it receives a string), so order create/update never reached the validator over HTTP — every `@IsDate()` field needs `@Type(() => Date)`. The recurring-schedule `startDate`/`endDate` fields are fixed (`RecurringOrderScheduleDto`, 2026-11-28).
 
-2026-10-29 — `OrderService.updateEntity` never removed order items left out of `orderedItems` (`composeManyNestedEntity` returns every existing child, and `manager.remove` clears the removed entity's id, so the cascade re-inserted it) — work out which items are removed before calling `manager.remove`.
-
-2026-10-29 — `OrderMenuItemComposer.updateInTransaction` never removed container items left out of `containerOrderMenuItems` (same cause as the `orderedItems` gotcha) — a nested `containerOrderMenuItems` on update is now the full contents; omitted items are deleted.
-
 2026-10-29 — `where: { id: null }` matches any row in TypeORM 0.3, so a null `categoryId` passed the existence check and the lookup — check for null before querying.
-
-2026-10-29 — `OrderChangeDetector` treated a field left out of an `UpdateOrderDto` (`undefined`) as a change, so every partial update (Square ingest) appended a revision and never short-circuited — `undefined` now means "not sent" (`sentAndChanged`), matching `updateEntity`; a new scalar field must use `sentAndChanged`, not `!unchanged`.
 
 2026-11-28 — A new `OrderContainerItem` built with `parentOrderMenuItem: <unsaved item>` made TypeORM issue an empty UPDATE ("update values are not defined") — set the parent by `{ id }` only for an existing item, and let the one-to-many cascade fill it for a new one.
 

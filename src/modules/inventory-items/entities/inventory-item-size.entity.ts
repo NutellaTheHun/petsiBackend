@@ -13,11 +13,7 @@ import { inventoryItemExample } from '../../../common/swagger/examples/inventory
 import { InventoryItemPackage } from './inventory-item-package.entity';
 import { InventoryItem } from './inventory-item.entity';
 
-export type InventoryItemSizeEntity = EntityBase<
-    InventoryItemSize,
-    never,
-    never
->;
+export type InventoryItemSizeEntity = EntityBase<InventoryItemSize, never>;
 
 /**
  * The possible physical form of an {@link InventoryItem}, an item can have multiple sizes.

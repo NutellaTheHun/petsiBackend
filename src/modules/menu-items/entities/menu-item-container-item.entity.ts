@@ -15,7 +15,6 @@ import { MenuItem } from './menu-item.entity';
 /** Read-only: container lines are written only through their menu item's `containerMenuItems` array. */
 export type MenuItemContainerItemEntity = EntityBase<
     MenuItemContainerItem,
-    never,
     never
 >;
 

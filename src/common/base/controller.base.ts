@@ -25,7 +25,7 @@ import { ServiceBase } from './service.base';
  * the cached reads after commit.
  */
 export class ControllerBase<
-    TEntity extends EntityBase<any, any, any>,
+    TEntity extends EntityBase<any, any>,
 > extends ReadControllerBase<TEntity> {
     constructor(
         protected readonly entityService: ServiceBase<TEntity>,

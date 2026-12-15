@@ -13,7 +13,7 @@ import { Business } from '../../businesses/entities/business.entity';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { LocationDto } from '../dto/location.dto';
 
-export type LocationEntity = EntityBase<Location, LocationDto, LocationDto>;
+export type LocationEntity = EntityBase<Location, LocationDto>;
 
 /**
  * A physical site belonging to exactly one {@link Business}, permanently.

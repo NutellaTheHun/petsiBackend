@@ -19,7 +19,6 @@ import { Recipe } from './recipe.entity';
 
 export type RecipeCategoryEntity = EntityBase<
     RecipeCategory,
-    RecipeCategoryDto,
     RecipeCategoryDto
 >;
 

@@ -17,7 +17,6 @@ import { InventoryItem } from './inventory-item.entity';
 
 export type InventoryItemCategoryEntity = EntityBase<
     InventoryItemCategory,
-    InventoryItemCategoryDto,
     InventoryItemCategoryDto
 >;
 

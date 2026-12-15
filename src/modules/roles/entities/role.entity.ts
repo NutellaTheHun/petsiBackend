@@ -12,7 +12,7 @@ import { UserLocation } from '../../locations/entities/user-location.entity';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { RoleDto } from '../dto/role.dto';
 
-export type RoleEntity = EntityBase<Role, RoleDto, RoleDto>;
+export type RoleEntity = EntityBase<Role, RoleDto>;
 
 /**
  * A position within a buisness to controll access to certain entities/endpoints, held per-location via {@link UserLocation}.

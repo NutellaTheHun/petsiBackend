@@ -39,9 +39,7 @@ export interface FindAllOptions {
  * written only through its parent extends this directly (or
  * `LocationScopedReadServiceBase` when it's location-bound).
  */
-export abstract class ReadServiceBase<
-    TEntity extends EntityBase<any, any, any>,
-> {
+export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
     /**
      * The cache of the module that provides this service
      * (`CacheModule.register()` is per module). Its controller caches reads

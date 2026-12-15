@@ -9,11 +9,7 @@ import { InventoryItem } from '../../inventory-items/entities/inventory-item.ent
 import { InventoryAreaCount } from './inventory-area-count.entity';
 
 /** Read-only on its own routes: written only as a row of its count. */
-export type InventoryAreaItemEntity = EntityBase<
-    InventoryAreaItem,
-    never,
-    never
->;
+export type InventoryAreaItemEntity = EntityBase<InventoryAreaItem, never>;
 /**
  * A single item within the process of an {@link InventoryAreaCount},
  * representing an {@link InventoryItem}, its quantity, and the {@link InventoryItemSize} of the item (its {@link InventoryItemPackage} and unit symbol)
