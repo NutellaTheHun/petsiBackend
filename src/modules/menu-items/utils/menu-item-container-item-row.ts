@@ -146,6 +146,7 @@ export async function validateMenuItemContainerItemRow(
         args.menuItemRepo,
         'sizes',
         'containedItemSize',
+        'containedMenuItem',
         errors,
     );
 

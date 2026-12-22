@@ -1,6 +1,6 @@
 ---
 module: src/modules/seed
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-15
 ---
 
 ## Overview
@@ -23,6 +23,7 @@ The owner (`admin`) is created or promoted through `bootstrapOwner` (`src/module
 - Seed order within `seedTestDb()` follows each domain's FK dependency chain (parent entities before children, e.g. category/package/vendor before item, item before size). New seed steps must be inserted at the correct point in this chain, not appended at the end.
 - Every seeding step accepts and threads through the same `DatabaseTestContext` (`ctx`) passed into `seedTestDb()`, so callers can register cleanup or share context across the whole seed run.
 - `seedRoleTestDb` and the manager/staff accounts in `seedUserTestDb` write `Role`/`User` rows via their repositories directly (find by name, then create), rather than through `RoleService`/`UserService` (the owner is the exception, see Overview).
+- Manager and staff go through `ensureSeedUser(userRepo, name, password)` (`utils/seed-user.util.ts`), which stores the password bcrypt-hashed (`hashPassword`) so `AuthService` can log them in. A row whose stored password isn't a bcrypt hash (seeded before hashing) is re-hashed and saved; a hashed one is left alone, so re-runs write nothing. Never `save` a `User` with a raw password.
 - Location-scoped services (orders, inventory areas and counts; `LocationScopedServiceBase`): `seed.service.spec.ts` reads them with `{ isOwner: true, locations: [] }` in the request context. Users, roles and locations are global and read with no request context. Every catalog entity belongs to a fixture business (inventory items, sizes, vendors, packages and categories to `InventoryItemTestingUtil`'s; menu item sizes and categories, label types and labels to `MenuItemTestingUtil`'s), and their `findAll` needs no request context either.
 
 ## Gotchas

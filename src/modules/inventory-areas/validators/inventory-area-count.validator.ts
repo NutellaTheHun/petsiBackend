@@ -206,6 +206,7 @@ export class InventoryAreaCountValidator extends ValidatorBase<
                 this.inventoryItemRepo,
                 'sizes',
                 'countedItemSize',
+                'countedInventoryItem',
                 rowErrors,
             );
         }

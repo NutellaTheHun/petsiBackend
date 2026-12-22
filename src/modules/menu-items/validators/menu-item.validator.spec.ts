@@ -1036,8 +1036,8 @@ describe('menu item validator', () => {
         });
 
         it('fail validate create: container line contained item from another business', async () => {
-            // The foreign item doesn't have the line's size either, so
-            // enforceValidSize adds INVALID_REFERENCE on containedItemSize.
+            // The foreign item doesn't have the line's size either, but
+            // enforceValidSize skips a parent that already failed.
             const dto = createDto({
                 type: MENU_ITEM_TYPES.CONTAINER,
                 containerMenuItems: [
@@ -1050,7 +1050,7 @@ describe('menu item validator', () => {
                 ],
             });
             const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 2);
+            expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
                 [{ prop: 'containerMenuItems', index: 0 }],
@@ -1062,7 +1062,7 @@ describe('menu item validator', () => {
 
         it('fail validate update: container line contained size from another business', async () => {
             // The foreign size isn't one of the contained item's sizes either,
-            // so enforceValidSize adds INVALID_REFERENCE on containedItemSize.
+            // but enforceValidSize skips a size that already failed.
             const container = await loadItem(fixedContainerItems[0].id);
             const dto = updateOf(container, {
                 containerMenuItems: [
@@ -1079,7 +1079,7 @@ describe('menu item validator', () => {
                 container.id,
                 container,
             );
-            expectValidationErrorSize(errors, 2);
+            expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
                 [{ prop: 'containerMenuItems', index: 0 }],

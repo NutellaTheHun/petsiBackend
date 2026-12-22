@@ -546,6 +546,33 @@ describe('order validator', () => {
         );
     });
 
+    it('fail validate create: a nonexistent menu item with a real size is one REFERENCE_NOT_FOUND on menuItem', async () => {
+        const dto = newOrderDto({
+            locationId: fixtureLocationId,
+            recipient: 'John Doe',
+            fulfillmentDate: new Date(),
+            fulfillmentType: 'pickup',
+            categoryId: categories[0].id,
+            orderedItems: [
+                plainToInstance(OrderMenuItemRowDto, {
+                    menuItemId: 9_999_999,
+                    sizeId: singleItems[0].sizes[0].id,
+                    quantity: 1,
+                }),
+            ],
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [{ prop: 'orderedItems', index: 0 }],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'menuItem',
+            ]),
+        );
+    });
+
     it('fail validate create: a contained item that is a container', async () => {
         const containerMenuItem = fixedContainerItems[0];
         const containerSize = containerMenuItem.sizes[0];

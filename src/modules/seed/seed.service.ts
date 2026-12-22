@@ -19,6 +19,7 @@ import { User } from '../users/entities/user.entities';
 import { UserService } from '../users/services/user.service';
 import { bootstrapOwner } from '../users/utils/bootstrap-owner';
 import { RequestContextService } from '../request-context/RequestContextService';
+import { ensureSeedUser } from './utils/seed-user.util';
 
 export interface SeedFixture {
     /** The Petsi Pies location; manager/staff roles are granted here. */
@@ -341,28 +342,16 @@ export class SeedService {
                 this.configService.get<string>('seed_admin_pwrd') || 'error',
         });
 
-        //Seed Manager account
-        let managerUser = await this.userRepo.findOne({
-            where: { name: 'manager' },
-        });
-        if (!managerUser) {
-            managerUser = await this.userRepo.save({
-                name: 'manager',
-                password: 'manager',
-            });
-        }
+        // Manager and staff accounts: hashed passwords, and a row seeded
+        // before hashing gets repaired (ensureSeedUser).
+        const managerUser = await ensureSeedUser(
+            this.userRepo,
+            'manager',
+            'manager',
+        );
         await this.ensureUserLocation(location.id, managerUser, ['manager']);
 
-        //Seed Staff account
-        let staffUser = await this.userRepo.findOne({
-            where: { name: 'staff' },
-        });
-        if (!staffUser) {
-            staffUser = await this.userRepo.save({
-                name: 'staff',
-                password: 'staff',
-            });
-        }
+        const staffUser = await ensureSeedUser(this.userRepo, 'staff', 'staff');
         await this.ensureUserLocation(location.id, staffUser, ['staff']);
     }
 }

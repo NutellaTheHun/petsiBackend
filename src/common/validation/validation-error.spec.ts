@@ -243,4 +243,22 @@ describe('ValidationErrorMap', () => {
             expect(root.collectLoggedErrors()).toEqual([]);
         });
     });
+
+    describe('hasErrorOn', () => {
+        it('is true for a field with a direct error and false for another field', () => {
+            const map = new ValidationErrorMap();
+            map.addError('REFERENCE_NOT_FOUND', undefined, ['menuItem']);
+            expect(map.hasErrorOn('menuItem')).toBe(true);
+            expect(map.hasErrorOn('size')).toBe(false);
+        });
+
+        it('ignores errors in child maps', () => {
+            const root = new ValidationErrorMap('root');
+            const row = ValidationErrorMap.forRow(0);
+            row.addError('REFERENCE_NOT_FOUND', undefined, ['menuItem']);
+            root.addChild('orderedItems', row);
+            expect(root.hasErrorOn('menuItem')).toBe(false);
+            expect(row.hasErrorOn('menuItem')).toBe(true);
+        });
+    });
 });

@@ -222,6 +222,7 @@ export async function validateOrderMenuItemRow(
         repos.menuItemRepo,
         'sizes',
         'size',
+        'menuItem',
         errors,
     );
 

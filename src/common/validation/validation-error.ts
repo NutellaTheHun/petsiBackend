@@ -206,6 +206,14 @@ export class ValidationErrorMap {
         }
     }
 
+    /**
+     * Whether an error added directly on this map lists `field`. Errors in
+     * child maps don't count.
+     */
+    public hasErrorOn(field: string): boolean {
+        return !!this.errors?.some((e) => e.fields?.includes(field));
+    }
+
     public isEmpty(): boolean {
         const hasErrs = !!this.errors && this.errors.length > 0;
         const hasChildren = !!this.children && this.children.size > 0;

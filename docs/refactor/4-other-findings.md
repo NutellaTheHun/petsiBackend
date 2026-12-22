@@ -53,6 +53,12 @@ Grill me on these. For each one: should it be done, in what order, and how far s
 - Coverage: `order.same-business.validator.spec.ts` (a menu item of another business takes the same not-found path). There's no HTTP spec with a truly nonexistent `menuItemId`.
 - Minor leftover (optional): with a nonexistent `menuItemId` and an existing `sizeId`, `enforceValidSize` (`validatator-helper.ts` ~L350) adds a second `REFERENCE_NOT_FOUND` on `size` whose value is the menu item's id. Still a 400, only misleading.
 
+### Finding B leftover: resolved (grilled and fixed 2026-12-15)
+
+- **One error per bad reference.** `enforceValidSize` takes a new `parentField` and skips when the size field or the parent field already has an error on the map (new `ValidationErrorMap.hasErrorOn(field)`, direct errors only). It also returns silently when the parent row doesn't exist, so it never emits `REFERENCE_NOT_FOUND`, only `INVALID_REFERENCE`. Callers run the parent's and size's existence or same-business checks first (all four already did).
+- This also removes the extra `INVALID_REFERENCE` a foreign (other-business) parent or size used to get. Three specs went from 2 errors to 1 (menu item container line ×2, recipe sub-category).
+- Tests: `validatator-helper.valid-size.spec.ts` (new), `hasErrorOn` in `validation-error.spec.ts`, and an order validator test where a nonexistent `menuItemId` (`9_999_999`) with a real size is exactly one `REFERENCE_NOT_FOUND` on `orderedItems[0].menuItem`.
+
 ## Finding C: `sizes: []` never clears inventory item sizes
 
 - `InventoryItemService.updateEntity` only recomposes sizes `if (dto.sizes?.length)` (`src/modules/inventory-items/services/inventory-item.service.ts:93`), so an empty array is a silent no-op.
@@ -171,3 +177,9 @@ Swagger and frontend type regeneration stays in Finding H. Finding G (standalone
 - `AuthService` checks passwords with `isPassHashMatch` (`bcrypt.compare`), so neither account can log in after `npm run seedTestDb`. The owner is fine because it goes through `bootstrapOwner` → `UserService`, which hashes.
 - Fix: hash with `hashPassword` (`src/modules/auth/utils/hash.ts`) before saving, or create both through `UserService` as the owner is. An already-seeded database keeps the plaintext rows, because the seed skips existing names, so re-seeding also has to fix or recreate them.
 - Independent of Finding A; it can land on its own.
+
+### Finding I: resolved (grilled and fixed 2026-12-15)
+
+- **Hashed directly**, not through `UserService`: `ensureSeedUser(userRepo, name, password)` (`src/modules/seed/utils/seed-user.util.ts`) creates a missing user with `hashPassword`, and both accounts use it.
+- **Repaired in place:** an existing row whose password isn't a bcrypt hash (`$2a$`/`$2b$`/`$2y$`) is re-hashed and saved; a hashed row is left alone, so a second seed run still writes nothing.
+- Tests: `seed-user.util.spec.ts` (create hashed, re-run leaves the hash unchanged, plaintext row repaired), and `seed.service.spec.ts` checks `manager` and `staff` pass `isPassHashMatch` after the full seed.

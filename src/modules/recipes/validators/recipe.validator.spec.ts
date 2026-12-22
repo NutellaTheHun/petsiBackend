@@ -1176,13 +1176,14 @@ describe('recipe validator', () => {
 
         it('fail validate create: sub-category from another business', async () => {
             // The foreign sub-category is also not under the recipe's own
-            // category, so enforceValidSize adds INVALID_REFERENCE as well.
+            // category, but enforceValidSize skips a sub-category that
+            // already failed.
             const dto = createDto({
                 categoryId: categories[0].id,
                 subCategoryId: other.subCategories[0].id,
             });
             const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 2);
+            expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
                 [],

@@ -29,6 +29,8 @@ import { RoleService } from '../roles/services/role.service';
 import { TemplateMenuItemService } from '../templates/services/template-menu-item.service';
 import { TemplateService } from '../templates/services/template.service';
 import { UserService } from '../users/services/user.service';
+import { isPassHashMatch } from '../auth/utils/hash';
+import { User } from '../users/entities/user.entities';
 import { getSeedTestingModule } from './seed-testing.module';
 import { SeedService } from './seed.service';
 
@@ -303,6 +305,13 @@ describe('Seed Service', () => {
         // Users
         const users = await userService.findAll();
         expect(users.items.length).toBeGreaterThan(0);
+
+        // Manager and staff passwords are stored hashed, so both can log in.
+        const userRepo = dataSource.getRepository(User);
+        for (const name of ['manager', 'staff']) {
+            const user = await userRepo.findOneByOrFail({ name });
+            expect(await isPassHashMatch(name, user.password)).toBe(true);
+        }
 
         // Re-running the seed against a seeded database is safe: it
         // succeeds and creates no rows in any table.

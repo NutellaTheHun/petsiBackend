@@ -312,23 +312,24 @@ export class ValidatorHelper<TEntity extends ObjectLiteral> {
     }
 
     /**
-     * Given size ID must be found within the entities list of valid sizes.
-     * Returns 'INVALID_REFERENCE' error (size id as log-only context) if not found.
-     * Returns 'REFERENCE_NOT_FOUND' on the same field (foreign entity id as log-only context) if the foreign entity doesn't exist.
+     * The size id must be one of the foreign (parent) entity's sizes, e.g. an
+     * order item's `sizeId` must be in its menu item's `sizes`. Adds
+     * `INVALID_REFERENCE` on `field` (size id as log-only context) when it
+     * isn't.
      *
-     * List of sizes to validate from will come from a foreign entity
+     * One error per bad reference: the check is skipped when `field` or
+     * `parentField` already has an error on `rootErrMap`, and when the parent
+     * row doesn't exist. So run the parent's and the size's existence or
+     * same-business checks first; they report a missing or foreign row, and
+     * this check never adds `REFERENCE_NOT_FOUND`.
      *
-     * example:
-     *
-     * validating size of an OrderMenuItem must get list of valid sizes from the MenuItem entity
-     *
-     * @param sizeId Give Id that must be validated
-     * @param foreignEntityId Entity of foreign enttiy containing valid sizes
-     * @param foreignRepo repository of entity being validated, can be from a foreign entity
-     * @param foreignEntitySizeArrayProp propery of entity contained the list of valid sizes, typically will be from a foreign entity
-     * @param field property of entity being validated
-     * @param rootErrMap error map to add error to
-     * @param id id of the entity being validated
+     * @param sizeId the size id to check; null skips the check
+     * @param foreignEntityId id of the parent entity holding the valid sizes
+     * @param foreignRepo repository of the parent entity
+     * @param foreignEntitySizeArrayProp the parent's array relation of valid sizes
+     * @param field error field for the size
+     * @param parentField error field for the parent reference
+     * @param rootErrMap error map to add the error to
      */
     public async enforceValidSize<
         Entity extends ObjectLiteral,
@@ -340,25 +341,22 @@ export class ValidatorHelper<TEntity extends ObjectLiteral> {
         foreignRepo: Repository<ForeignEntity>,
         foreignEntitySizeArrayProp: ArrayKeys<ForeignEntity>,
         field: Prop,
+        parentField: Prop,
         rootErrMap: ValidationErrorMap,
     ): Promise<void> {
-        if (sizeId == null) return;
+        if (sizeId == null || foreignEntityId == null) return;
+        if (
+            rootErrMap.hasErrorOn(String(field)) ||
+            rootErrMap.hasErrorOn(String(parentField))
+        ) {
+            return;
+        }
 
         const entity = await foreignRepo.findOne({
             where: { id: foreignEntityId } as FindOptionsWhere<ForeignEntity>,
             relations: [foreignEntitySizeArrayProp as string],
         });
-        if (!entity) {
-            rootErrMap.addError(
-                'REFERENCE_NOT_FOUND',
-                undefined,
-                [String(field)],
-                {
-                    value: foreignEntityId as number,
-                },
-            );
-            return;
-        }
+        if (!entity) return;
 
         const sizeArray = entity[foreignEntitySizeArrayProp] as Array<{
             id: number;

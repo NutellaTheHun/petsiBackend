@@ -150,6 +150,7 @@ export class RecipeValidator extends ValidatorBase<RecipeEntity> {
                 this.recipeCategoryRepo,
                 'subCategories',
                 'subCategory',
+                'category',
                 errorMap,
             );
         }
