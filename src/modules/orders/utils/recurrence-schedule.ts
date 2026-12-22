@@ -74,8 +74,8 @@ function applySchedule(
  * the schedule or updates it in place, `null` deletes it (the order DTO
  * requires the field). Updating in place is safe because nothing references a schedule
  * row by id (snapshots store its rule and dates, occurrences link to the
- * template order). A new schedule takes the order's location. Order-level
- * effects of a removal stay with the caller. Nothing is saved.
+ * template order). Order-level effects of a removal stay with the caller.
+ * Nothing is saved.
  */
 export async function syncRecurrenceSchedule(
     manager: EntityManager,
@@ -91,7 +91,6 @@ export async function syncRecurrenceSchedule(
         create: (dto) => {
             const schedule = manager.create(RecurringOrderSchedule, {
                 order: { id: order.id },
-                locationId: order.locationId,
             });
             applySchedule(schedule, dto);
             return schedule;

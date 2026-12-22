@@ -30,9 +30,8 @@ import {
  * The full order, for both `POST` and `PUT`. Every field is required
  * (nullable ones too: `null` clears them), `orderedItems` and each row's
  * `containerOrderMenuItems` are full sets, and `recurrenceSchedule` is a
- * required single nullable child (`null` removes it). `locationId` is echoed
- * on update (a change is `IMMUTABLE_FIELD`). `version` is required on `PUT`
- * and ignored on `POST`.
+ * required single nullable child (`null` removes it). `version` is required
+ * on `PUT` and ignored on `POST`.
  *
  * Recurrence is server-managed: the client sends only `recurrenceSchedule`.
  * `occurrenceType`, `occurrenceState`, `templateOrderId` and
@@ -140,8 +139,7 @@ export class OrderDto {
 
     @ApiProperty({
         example: 1,
-        description:
-            "Id of the order's OrderCategory, in the order location's business. `null` for none.",
+        description: "Id of the order's OrderCategory. `null` for none.",
         type: 'number',
         nullable: true,
     })
@@ -149,14 +147,6 @@ export class OrderDto {
     @IsInt()
     @IsPositive()
     readonly categoryId: EntityId<OrderCategory> | null;
-
-    @ApiProperty({
-        description:
-            'Id of the Location this order belongs to. Set on create and echoed on update (a change is `IMMUTABLE_FIELD`).',
-        example: 1,
-    })
-    @IsInt()
-    readonly locationId: number;
 
     @ApiProperty({
         description: ORDERED_ITEMS_DESCRIPTION,

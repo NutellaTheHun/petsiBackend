@@ -55,7 +55,6 @@ export function orderToDto(
         isFrozen: order.isFrozen,
         status: order.status,
         categoryId: order.category?.id ?? null,
-        locationId: order.locationId,
         orderedItems: (order.orderedItems ?? []).map((item) =>
             orderMenuItemToRowDto(item),
         ),

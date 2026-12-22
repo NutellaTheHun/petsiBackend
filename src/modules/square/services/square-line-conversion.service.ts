@@ -483,7 +483,7 @@ export class SquareLineConversionService implements OnModuleInit {
         Object.assign(issue, {
             squareLocationId: link.locationLink!.squareLocationId,
             squareVersion: link.squareVersion,
-            locationId: order.locationId,
+            locationId: link.locationLink!.locationId,
             orderId: order.id,
             reason: 'validation_failed',
             detail: {

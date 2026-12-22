@@ -22,8 +22,7 @@ import { Order } from '../entities/order.entity';
  * items (also a full set, required on every row). `current` is the order's items from the tree the update loaded,
  * with their contained items (`[]` on create). Nothing is saved: the
  * caller's `manager.save(order)` persists inserts and updates through the
- * two `cascade: true` relations. Items and contained items take the order's
- * location.
+ * two `cascade: true` relations.
  */
 export async function syncOrderMenuItems(
     manager: EntityManager,
@@ -40,13 +39,11 @@ export async function syncOrderMenuItems(
         create: async (row) => {
             const item = manager.create(OrderMenuItem, {
                 parentOrder: { id: order.id },
-                locationId: order.locationId,
             });
             applyOrderMenuItemFields(manager, item, row);
             await syncContainerItems(
                 manager,
                 item,
-                order.locationId,
                 [],
                 row.containerOrderMenuItems,
             );
@@ -57,7 +54,6 @@ export async function syncOrderMenuItems(
             await syncContainerItems(
                 manager,
                 item,
-                order.locationId,
                 item.containerOrderMenuItems ?? [],
                 row.containerOrderMenuItems,
             );
@@ -68,7 +64,6 @@ export async function syncOrderMenuItems(
 async function syncContainerItems(
     manager: EntityManager,
     item: OrderMenuItem,
-    locationId: number,
     current: OrderContainerItem[],
     rows: OrderContainerItemRowDto[],
 ): Promise<void> {
@@ -84,7 +79,6 @@ async function syncContainerItems(
             // issue an empty UPDATE.)
             const contained = manager.create(OrderContainerItem, {
                 ...(item.id ? { parentOrderMenuItem: { id: item.id } } : {}),
-                locationId,
             });
             applyOrderContainerItemFields(manager, contained, row);
             return contained;
@@ -151,12 +145,6 @@ export interface ValidateOrderMenuItemRowArgs {
      * contained items' ids are the ones the row's contained rows may name.
      */
     current?: CurrentOrderMenuItem;
-    /**
-     * The business of the order's location: the menu item, size, contained
-     * items and their sizes must be in it. With none known only their
-     * existence is checked.
-     */
-    businessId?: number | null;
     repos: OrderItemRowRepos;
     /** The order's error map; failures are added as the row's child entry. */
     errorMap: ValidationErrorMap;
@@ -166,9 +154,8 @@ export interface ValidateOrderMenuItemRowArgs {
  * Validates one order item row and its contained item rows, reporting
  * failures on the row's index under `field`, and a contained row's on its
  * index under the row's `containerOrderMenuItems`:
- * - the menu item and size are in the order's business
- *   (`REFERENCE_NOT_FOUND`, like a missing one), the size is one of the menu
- *   item's (`INVALID_REFERENCE`), and `quantity` is positive (`OUT_OF_RANGE`);
+ * - the menu item and size exist (`REFERENCE_NOT_FOUND`), the size is one of
+ *   the menu item's (`INVALID_REFERENCE`), and `quantity` is positive (`OUT_OF_RANGE`);
  * - contained rows only on a container menu item (`INCONSISTENT_STATE` on
  *   `menuItemType`); on a variable-max container their quantities sum to
  *   `variableMaxAmount` (`OUT_OF_RANGE` on `containerOrderMenuItems`); rows
@@ -186,33 +173,18 @@ export async function validateOrderMenuItemRow(
     const { row, repos } = args;
     const errors = ValidationErrorMap.forRow(args.index, args.current?.id);
 
-    if (args.businessId != null) {
-        await itemHelper.enforceSameBusiness(
-            args.businessId,
-            [
-                {
-                    field: 'menuItem',
-                    repo: repos.menuItemRepo,
-                    id: row.menuItemId,
-                },
-                { field: 'size', repo: repos.menuItemSizeRepo, id: row.sizeId },
-            ],
-            errors,
-        );
-    } else {
-        await itemHelper.enforceExists(
-            row.menuItemId,
-            repos.menuItemRepo,
-            'menuItem',
-            errors,
-        );
-        await itemHelper.enforceExists(
-            row.sizeId,
-            repos.menuItemSizeRepo,
-            'size',
-            errors,
-        );
-    }
+    await itemHelper.enforceExists(
+        row.menuItemId,
+        repos.menuItemRepo,
+        'menuItem',
+        errors,
+    );
+    await itemHelper.enforceExists(
+        row.sizeId,
+        repos.menuItemSizeRepo,
+        'size',
+        errors,
+    );
 
     itemHelper.enforcePositive(row.quantity, 'quantity', errors);
 
@@ -276,7 +248,6 @@ export async function validateOrderMenuItemRow(
             }
             await validateOrderContainerItemRow(
                 contained,
-                args.businessId,
                 repos,
                 containedErrors,
             );
@@ -346,50 +317,30 @@ async function validateContainedInContainer(
 }
 
 /**
- * A contained row's own fields: the contained item and size are in the
- * order's business (`REFERENCE_NOT_FOUND`), the contained item is a single
+ * A contained row's own fields: the contained item and size exist
+ * (`REFERENCE_NOT_FOUND`), the contained item is a single
  * (`INCONSISTENT_STATE` on `containedMenuItem`), and `quantity` is positive
  * (`OUT_OF_RANGE`).
  */
 async function validateOrderContainerItemRow(
     row: OrderContainerItemRowDto,
-    businessId: number | null | undefined,
     repos: OrderItemRowRepos,
     errors: ValidationErrorMap,
 ): Promise<void> {
     containedHelper.enforcePositive(row.quantity, 'quantity', errors);
 
-    if (businessId != null) {
-        await containedHelper.enforceSameBusiness(
-            businessId,
-            [
-                {
-                    field: 'containedMenuItem',
-                    repo: repos.menuItemRepo,
-                    id: row.containedMenuItemId,
-                },
-                {
-                    field: 'containedItemSize',
-                    repo: repos.menuItemSizeRepo,
-                    id: row.containedItemSizeId,
-                },
-            ],
-            errors,
-        );
-    } else {
-        await containedHelper.enforceExists(
-            row.containedItemSizeId,
-            repos.menuItemSizeRepo,
-            'containedItemSize',
-            errors,
-        );
-        await containedHelper.enforceExists(
-            row.containedMenuItemId,
-            repos.menuItemRepo,
-            'containedMenuItem',
-            errors,
-        );
-    }
+    await containedHelper.enforceExists(
+        row.containedItemSizeId,
+        repos.menuItemSizeRepo,
+        'containedItemSize',
+        errors,
+    );
+    await containedHelper.enforceExists(
+        row.containedMenuItemId,
+        repos.menuItemRepo,
+        'containedMenuItem',
+        errors,
+    );
 
     const containedItem = await repos.menuItemRepo.findOne({
         where: { id: row.containedMenuItemId },

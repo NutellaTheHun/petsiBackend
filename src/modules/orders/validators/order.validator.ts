@@ -6,7 +6,6 @@ import {
     ValidatorContext,
 } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
-import { Location } from '../../locations/entities/location.entity';
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -29,12 +28,10 @@ import {
 
 /**
  * What `OrderValidator` checks an order request against: the stored order
- * (update), the business of the order's location, and on a staff update of
- * a Square-linked order its Square-derived item ids.
+ * (update) and, on a staff update of a Square-linked order, its
+ * Square-derived item ids.
  */
 export interface OrderValidatorContext extends ValidatorContext<Order> {
-    /** Business of the order's location (the stored one on update). */
-    readonly businessId?: number;
     /** True on update of an order linked to a Square order (not detached). */
     readonly squareLinked?: boolean;
     /**
@@ -60,9 +57,6 @@ export class OrderValidator extends ValidatorBase<
 
         private readonly squareStatus: OrderSquareStatusService,
 
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
-
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
 
@@ -76,18 +70,14 @@ export class OrderValidator extends ValidatorBase<
     }
 
     /**
-     * Adds the business of the order's location (the stored location on
-     * update, since it's immutable), whether the stored order is linked to
-     * Square and, on a staff update of a linked order, its Square line ids.
+     * Adds whether the stored order is linked to Square and, on a staff
+     * update of a linked order, its Square line ids.
      */
     protected async loadContext(
-        dto: OrderDto,
+        _dto: OrderDto,
         base: ValidatorContext<Order>,
     ): Promise<OrderValidatorContext> {
         const { stored } = base;
-        const businessId = await this.resolveLocationBusinessId(
-            stored?.locationId ?? dto.locationId,
-        );
         // null when the order isn't linked (never imported, or detached)
         const lineIds = stored
             ? await this.squareStatus.squareLineIds(stored.id)
@@ -97,7 +87,7 @@ export class OrderValidator extends ValidatorBase<
             !this.requestContextService.get<boolean>('squareSystemWriter')
                 ? lineIds
                 : undefined;
-        return { ...base, businessId, squareLinked: !!lineIds, squareLineIds };
+        return { ...base, squareLinked: !!lineIds, squareLineIds };
     }
 
     /**
@@ -108,15 +98,8 @@ export class OrderValidator extends ValidatorBase<
         dto: OrderDto,
         ctx: OrderValidatorContext,
     ): Promise<ValidationErrorMap> {
-        const { stored, businessId, squareLinked, squareLineIds } = ctx;
+        const { stored, squareLinked, squareLineIds } = ctx;
         const errorMap = new ValidationErrorMap(stored?.id ?? 'root');
-
-        this.helper.enforceUnchanged(
-            stored?.locationId,
-            dto.locationId,
-            'locationId',
-            errorMap,
-        );
 
         if (stored && squareLineIds) {
             this.enforceSquareOwnership(
@@ -125,22 +108,8 @@ export class OrderValidator extends ValidatorBase<
             );
         }
 
-        // The category must be in the business of the order's location.
-        // null means none: nothing to look up. With no known business
-        // (location missing), only existence is checked.
-        if (businessId != null) {
-            await this.helper.enforceSameBusiness(
-                businessId,
-                [
-                    {
-                        field: 'category',
-                        repo: this.orderCategoryRepo,
-                        id: dto.categoryId,
-                    },
-                ],
-                errorMap,
-            );
-        } else if (dto.categoryId != null) {
+        // null means no category: nothing to look up.
+        if (dto.categoryId != null) {
             await this.helper.enforceExists(
                 dto.categoryId,
                 this.orderCategoryRepo,
@@ -157,7 +126,7 @@ export class OrderValidator extends ValidatorBase<
             errorMap,
         );
 
-        await this.validateOrderedItems(dto, stored, businessId, errorMap);
+        await this.validateOrderedItems(dto, stored, errorMap);
 
         // A single nullable child: an object is the full schedule (no id to
         // check). The recurrence fields are derived from it, so a schedule
@@ -194,7 +163,6 @@ export class OrderValidator extends ValidatorBase<
     private async validateOrderedItems(
         dto: OrderDto,
         stored: Order | undefined,
-        businessId: number | undefined,
         errorMap: ValidationErrorMap,
     ): Promise<void> {
         const rows = dto.orderedItems;
@@ -230,7 +198,6 @@ export class OrderValidator extends ValidatorBase<
                 index,
                 row,
                 current,
-                businessId,
                 repos: {
                     menuItemRepo: this.menuItemRepo,
                     menuItemSizeRepo: this.menuItemSizeRepo,
@@ -267,18 +234,5 @@ export class OrderValidator extends ValidatorBase<
             child.addError('IMMUTABLE_FIELD', undefined, line.fields);
             errorMap.addChild('orderedItems', child);
         }
-    }
-
-    /** The business of a location; undefined when there is none or it doesn't exist. */
-    private async resolveLocationBusinessId(
-        locationId: number | undefined,
-    ): Promise<number | undefined> {
-        if (locationId == null) return undefined;
-        const location = await this.locationRepo.findOne({
-            where: { id: locationId },
-            select: { id: true, businessId: true },
-            loadEagerRelations: false,
-        });
-        return location?.businessId;
     }
 }

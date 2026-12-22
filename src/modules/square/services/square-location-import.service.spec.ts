@@ -3,7 +3,7 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -25,7 +25,10 @@ import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import {
     SQUARE_IMPORT_COMPLETED_LOOKBACK_DAYS,
@@ -229,10 +232,8 @@ describe('SquareLocationImportService', () => {
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: location.id,
-            });
         });
     });
 
@@ -276,7 +277,7 @@ describe('SquareLocationImportService', () => {
             expect(futureLink?.status).toBe('linked');
             expect(
                 await orderRepo.findOneBy({ id: futureLink!.orderId! }),
-            ).toMatchObject({ locationId: location.id, recipient: 'Jane Doe' });
+            ).toMatchObject({ recipient: 'Jane Doe' });
             expect(await linkFor(past.id!)).toBeNull();
         });
 
@@ -391,24 +392,31 @@ describe('SquareLocationImportService', () => {
                     squareOrder(link.squareLocationId, {}),
                 ],
             ];
-            const counts = async () => ({
-                orders: await orderRepo.count({
-                    where: { locationId: location.id },
-                }),
-                items: await orderItemRepo.count({
-                    where: {
-                        parentOrder: {
-                            locationId: location.id,
+            // Orders carry no location: reach them through the order links
+            const counts = async () => {
+                const orderIds = (
+                    await orderLinkRepo.find({
+                        where: {
+                            connectionId: connection.id,
+                            orderId: Not(IsNull()),
                         },
-                    },
-                }),
-                unresolved: await unresolvedRepo.count({
-                    where: { connectionId: connection.id },
-                }),
-                links: await orderLinkRepo.count({
-                    where: { connectionId: connection.id },
-                }),
-            });
+                    })
+                ).map((l) => l.orderId!);
+                return {
+                    orders: await orderRepo.count({
+                        where: { id: In(orderIds) },
+                    }),
+                    items: await orderItemRepo.count({
+                        where: { parentOrder: { id: In(orderIds) } },
+                    }),
+                    unresolved: await unresolvedRepo.count({
+                        where: { connectionId: connection.id },
+                    }),
+                    links: await orderLinkRepo.count({
+                        where: { connectionId: connection.id },
+                    }),
+                };
+            };
 
             const first = await linkService.resync(connection.id, link.id);
             const afterFirst = await counts();

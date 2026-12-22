@@ -33,18 +33,6 @@ export class OrderMenuItem {
     id: number;
 
     /**
-     * The Location this line item belongs to. Denormalized scalar column (not a
-     * relation) so location filtering never needs a join. Its business is the
-     * location's business.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
-
-    /**
      * The {@link MenuItem} being bought.
      * - Example: "Classic Apple", "Blueberry Muffin", "Large T-shirt", "Box of 6 Scones"
      */

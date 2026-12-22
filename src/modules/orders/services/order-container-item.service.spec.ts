@@ -41,7 +41,6 @@ describe('order container item service', () => {
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
     let requestContext: TestRequestContextService;
-    let fixtureLocationId: number;
 
     const setAdminContext = () =>
         requestContext.setContext({
@@ -68,7 +67,6 @@ describe('order container item service', () => {
         );
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         setAdminContext();
 
         ({
@@ -148,37 +146,5 @@ describe('order container item service', () => {
         expect(serviceResult?.items.length).toEqual(
             parent.containerOrderMenuItems!.length,
         );
-    });
-
-    describe('location scoping (inherited from LocationScopedReadServiceBase)', () => {
-        it('findOne returns the row to a non-owner assigned to its location', async () => {
-            requestContext.setContext({
-                isOwner: false,
-                locations: [{ locationId: fixtureLocationId, roles: [] }],
-            });
-            const result = await service.findOne(
-                containerOrderMenuItems[0].containerOrderMenuItems![0].id,
-            );
-            expect(result.id).toBe(
-                containerOrderMenuItems[0].containerOrderMenuItems![0].id,
-            );
-        });
-
-        it("findOne rejects a non-admin caller not assigned to the item's location, isOwner bypasses that check", async () => {
-            const target =
-                containerOrderMenuItems[0].containerOrderMenuItems![0];
-
-            requestContext.setContext({
-                isOwner: false,
-                locations: [],
-            });
-            await expect(service.findOne(target.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            setAdminContext();
-            const result = await service.findOne(target.id);
-            expect(result.id).toBe(target.id);
-        });
     });
 });

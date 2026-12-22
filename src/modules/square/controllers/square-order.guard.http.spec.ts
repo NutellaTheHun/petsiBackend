@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
@@ -61,7 +61,6 @@ describe('square order controller (location scope + wiring)', () => {
             squareLocationId: `${P}-sq-loc`,
             squareName: `${P} Main`,
             enabled: true,
-            locationId: location.id,
         });
 
         ({ app } = await createHttpTestApp(module, {
@@ -90,15 +89,12 @@ describe('square order controller (location scope + wiring)', () => {
 
     async function seedLinkedOrder(): Promise<Order> {
         const order = await orderRepo.save({
-            locationId: location.id,
             recipient: `${P} Jane`,
             fulfillmentDate: new Date('2026-11-02T15:00:00Z'),
             fulfillmentType: 'pickup',
         });
         testCtx.addCleanupFunction(async () => {
-            await orderRepo.delete({
-                locationId: In([location.id, otherLocation.id]),
-            });
+            await orderRepo.delete(order.id);
         });
         await orderLinkRepo.save({
             connectionId: connection.id,
@@ -163,22 +159,8 @@ describe('square order controller (location scope + wiring)', () => {
         expect((await detach(order.id)).status).toBe(401);
     });
 
-    it('404s through another location the caller manages, leaving the link linked', async () => {
-        const order = await seedLinkedOrder();
-        currentUser = {
-            ...at(location.id, 'manager'),
-            locations: [
-                { locationId: location.id, roles: ['manager'] },
-                { locationId: otherLocation.id, roles: ['manager'] },
-            ],
-        };
-        expect((await detach(order.id, otherLocation.id)).status).toBe(404);
-        expect(await linkStatus()).toBe('linked');
-    });
-
     it('404s an order not imported from Square', async () => {
         const order = await orderRepo.save({
-            locationId: location.id,
             recipient: `${P} Walk-in`,
             fulfillmentDate: new Date('2026-11-02T15:00:00Z'),
             fulfillmentType: 'pickup',

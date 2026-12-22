@@ -31,7 +31,6 @@ const P = `t${Date.now()}`;
  */
 describe('order recurrence (HTTP)', () => {
     let app: INestApplication;
-    let locationId: number;
     let recurrenceService: TestableOrderRecurrenceService;
 
     let orderRepo: Repository<Order>;
@@ -56,7 +55,6 @@ describe('order recurrence (HTTP)', () => {
         isFrozen: false,
         status: 'ACTIVE',
         categoryId: category.id,
-        locationId,
         orderedItems: [
             {
                 menuItemId: menuItem.id,
@@ -86,7 +84,6 @@ describe('order recurrence (HTTP)', () => {
             orderRecurrenceServiceClass: TestableOrderRecurrenceService,
         });
         const testingUtil = module.get(OrderTestingUtil);
-        locationId = await testingUtil.getDefaultLocationId();
         recurrenceService = module.get(OrderRecurrenceService);
 
         orderRepo = module.get(getRepositoryToken(Order));
@@ -109,7 +106,7 @@ describe('order recurrence (HTTP)', () => {
 
         const currentUser: TestUser = {
             isOwner: false,
-            locations: [{ locationId, roles: ['staff'] }],
+            locations: [],
         };
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,

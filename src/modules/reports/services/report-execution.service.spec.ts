@@ -35,8 +35,8 @@ const P = `t${Date.now()}`;
 
 const DATE_1 = new Date('2025-01-15T00:00:00.000Z');
 const DATE_2 = new Date('2025-01-16T00:00:00.000Z');
-// No FK constraint on Order/OrderMenuItem/OrderContainerItem.locationId —
-// a real Location row isn't needed to satisfy the NOT NULL column.
+// Only the caller's `locations` claim uses a location id (visibility reads
+// roles from it until roles are flat); orders have no location.
 const FIXTURE_LOCATION_ID = 1;
 
 type ReportRow = Record<string, unknown>;
@@ -107,9 +107,7 @@ describe('ReportExecutionService', () => {
             RequestContextService,
         );
 
-        // Reports read every row and ignore locationId, so no real Location
-        // row is needed (locationId has no FK constraint). Runs are made as a
-        // manager, not the owner.
+        // Runs are made as a manager, not the owner.
         testContextService.setContext({
             isOwner: false,
             locations: [
@@ -147,21 +145,18 @@ describe('ReportExecutionService', () => {
             fulfillmentDate: DATE_1,
             fulfillmentType: 'pickup',
             isFrozen: false,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderBob = await orderRepo.save({
             recipient: `${P}-bob`,
             fulfillmentDate: DATE_2,
             fulfillmentType: 'delivery',
             isFrozen: false,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderFrozen = await orderRepo.save({
             recipient: `${P}-frozen`,
             fulfillmentDate: DATE_1,
             fulfillmentType: 'pickup',
             isFrozen: true,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderCancelled = await orderRepo.save({
             recipient: `${P}-cancelled`,
@@ -169,7 +164,6 @@ describe('ReportExecutionService', () => {
             fulfillmentType: 'pickup',
             isFrozen: false,
             status: ORDER_STATUSES.CANCELLED,
-            locationId: FIXTURE_LOCATION_ID,
         });
 
         orderMenuItemAlice = await orderMenuItemRepo.save({
@@ -177,14 +171,12 @@ describe('ReportExecutionService', () => {
             size: menuItemSize,
             quantity: 2,
             parentOrder: orderAlice,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderMenuItemBob = await orderMenuItemRepo.save({
             menuItem: menuItem2,
             size: menuItemSize,
             quantity: 3,
             parentOrder: orderBob,
-            locationId: FIXTURE_LOCATION_ID,
         });
     });
 
@@ -652,8 +644,7 @@ describe('ReportExecutionService', () => {
     });
 
     describe('unscoped runs and flat visibility', () => {
-        // Orders at two different (fake, FK-free) location ids: a run reads
-        // both, whoever runs it.
+        // A run reads every order, whoever runs it.
         const OTHER_LOCATION_ID = 2;
         let allOrders: Order[];
         let allLines: OrderMenuItem[];
@@ -705,19 +696,18 @@ describe('ReportExecutionService', () => {
             Number(metricSection(result).metrics[0].value);
 
         beforeAll(async () => {
-            const fixtures: [string, number, MenuItem, number][] = [
-                ['one', FIXTURE_LOCATION_ID, menuItem, 7],
-                ['two', OTHER_LOCATION_ID, menuItem2, 13],
+            const fixtures: [string, MenuItem, number][] = [
+                ['one', menuItem, 7],
+                ['two', menuItem2, 13],
             ];
             allOrders = [];
             allLines = [];
-            for (const [name, locationId, item, quantity] of fixtures) {
+            for (const [name, item, quantity] of fixtures) {
                 const order = await orderRepo.save({
                     recipient: `${P}-all-${name}`,
                     fulfillmentDate: DATE_1,
                     fulfillmentType: 'pickup',
                     isFrozen: false,
-                    locationId,
                 });
                 allOrders.push(order);
                 allLines.push(
@@ -725,7 +715,6 @@ describe('ReportExecutionService', () => {
                         menuItem: item,
                         quantity,
                         parentOrder: order,
-                        locationId,
                     }),
                 );
             }
@@ -738,7 +727,7 @@ describe('ReportExecutionService', () => {
             await orderRepo.delete(allOrders.map((o) => o.id));
         });
 
-        it('a run reads orders at every location in table and metric sections', async () => {
+        it('a run reads every order in table and metric sections', async () => {
             const table = await createDefinition(recipientsTable());
             const metric = await createDefinition(quantityMetric());
             asUser([ROLE_MANAGER]);
@@ -810,7 +799,6 @@ describe('ReportExecutionService', () => {
                 fulfillmentDate: DATE_1,
                 fulfillmentType: 'pickup',
                 isFrozen: false,
-                locationId: FIXTURE_LOCATION_ID,
             });
             testCtx.addCleanupFunction(async () => {
                 await orderRepo.delete(containerOrder.id);
@@ -821,19 +809,16 @@ describe('ReportExecutionService', () => {
                 size: menuItemSize,
                 quantity: 1,
                 parentOrder: containerOrder,
-                locationId: FIXTURE_LOCATION_ID,
                 containerOrderMenuItems: [
                     {
                         containedMenuItem: menuItem,
                         containedItemSize: menuItemSize,
                         quantity: 2,
-                        locationId: FIXTURE_LOCATION_ID,
                     },
                     {
                         containedMenuItem: menuItem2,
                         containedItemSize: menuItemSize,
                         quantity: 3,
-                        locationId: FIXTURE_LOCATION_ID,
                     },
                 ],
             } as DeepPartial<OrderMenuItem>);

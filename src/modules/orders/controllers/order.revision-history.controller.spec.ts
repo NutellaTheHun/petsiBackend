@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
@@ -47,7 +46,6 @@ describe('order revision history (controller)', () => {
     let orderMenuItems: OrderMenuItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
-    let fixtureLocationId: number;
     let requestContext: TestRequestContextService;
 
     const createdOrderIds: number[] = [];
@@ -69,7 +67,6 @@ describe('order revision history (controller)', () => {
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
             isOwner: true,
             locations: [],
@@ -116,7 +113,6 @@ describe('order revision history (controller)', () => {
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -222,7 +218,6 @@ describe('order revision history (controller)', () => {
                 fulfillmentDate: new Date('2026-02-01'),
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
-                locationId: fixtureLocationId,
                 orderedItems: [row(a), row(b)],
             }),
         );
@@ -287,7 +282,6 @@ describe('order revision history (controller)', () => {
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
             categoryId: categories[0].id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -342,7 +336,6 @@ describe('order revision history (controller)', () => {
                 fulfillmentDate: new Date('2026-02-01'),
                 fulfillmentType: 'pickup',
                 categoryId: cat.id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: mi.id,
@@ -365,52 +358,6 @@ describe('order revision history (controller)', () => {
         expect(rev.revisionNumber).toEqual(revisions[0].revisionNumber);
         expect(rev.changeLog).toBeDefined();
         expect(rev.payload).toBeDefined();
-    });
-
-    it('blocks revision reads/revert for an order at a location the caller is not assigned to', async () => {
-        const cat = categories[1];
-        const mi = singleItems[1];
-
-        const created = await controller.createOrderResponse(
-            newOrderDto({
-                recipient: `${P}-cross-location-order`,
-                fulfillmentDate: new Date('2026-02-01'),
-                fulfillmentType: 'pickup',
-                categoryId: cat.id,
-                locationId: fixtureLocationId,
-                orderedItems: [
-                    plainToInstance(OrderMenuItemRowDto, {
-                        menuItemId: mi.id,
-                        sizeId: mi.sizes[0].id,
-                        quantity: 1,
-                    }),
-                ],
-            }),
-        );
-        createdOrderIds.push(created.id);
-
-        try {
-            // Not an owner and no UserLocation assignment for the
-            // fixture location.
-            requestContext.setContext({
-                isOwner: false,
-                locations: [],
-            });
-            await expect(
-                controller.listOrderRevisions(created.id),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                controller.getOrderRevision(created.id, 1),
-            ).rejects.toThrow(NotFoundException);
-            await expect(controller.revertOrder(created.id, 1)).rejects.toThrow(
-                NotFoundException,
-            );
-        } finally {
-            requestContext.setContext({
-                isOwner: true,
-                locations: [],
-            });
-        }
     });
 
     it('records recurrence schedule changes from the snapshot, and an echoed schedule writes no revision', async () => {
@@ -439,7 +386,6 @@ describe('order revision history (controller)', () => {
                 fulfillmentDate: startDate,
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,

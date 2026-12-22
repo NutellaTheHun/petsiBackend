@@ -31,7 +31,10 @@ import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareSizeAlias } from '../entities/square-size-alias.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareCatalogMappingService } from './square-catalog-mapping.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
@@ -335,10 +338,8 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: location.id,
-            });
             await modifierRepo.delete({ connectionId: connection.id });
             await variationRepo.delete({ connectionId: connection.id });
             await aliasRepo.delete({ connectionId: connection.id });

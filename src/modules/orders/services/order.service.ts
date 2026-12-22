@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
@@ -54,7 +54,7 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 
 @Injectable()
-export class OrderService extends LocationScopedServiceBase<OrderEntity> {
+export class OrderService extends ServiceBase<OrderEntity> {
     /** Updates whose snapshot diff wasn't empty, from the in-transaction hook to the committed one. */
     private readonly changedUpdates = new WeakSet<Order>();
 
@@ -102,7 +102,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
             occurrenceState: null,
             recurrenceDate: schedule ? schedule.startDate : null,
             templateOrderId: null,
-            locationId: dto.locationId,
         });
 
         const savedResult = await manager.save(result);
@@ -133,8 +132,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
     }
 
     /**
-     * Applies the full DTO. `locationId` is immutable (the validator rejects
-     * a change) and isn't copied. The recurrence fields are derived from the
+     * Applies the full DTO. The recurrence fields are derived from the
      * schedule; `occurrenceState` and `templateOrderId` are only set by the
      * cloner and the generated-to-modified promotion.
      */
@@ -371,7 +369,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                         ? manager.create(MenuItemSize, { id: line.sizeId })
                         : null,
                 quantity: line.quantity,
-                locationId: order.locationId,
             });
             const savedLine = await manager.save(omi);
             for (const c of line.containerItems) {
@@ -384,7 +381,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                         id: c.containedItemSizeId,
                     }),
                     quantity: c.quantity,
-                    locationId: order.locationId,
                 });
                 await manager.save(oci);
             }
@@ -411,7 +407,6 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
                     : null,
                 timezone:
                     snap.recurrenceSchedule.timezone ?? 'America/New_York',
-                locationId: order.locationId,
             });
             order.recurrenceSchedule = await manager.save(rs);
         }
@@ -423,12 +418,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
         orderId: number,
         targetRevisionNumber: number,
     ): Promise<Order> {
-        // Authorize the order itself before touching revision history — the
-        // raw `manager.findOne` calls below intentionally bypass
-        // LocationScopedServiceBase's scoping (they need full relation graphs
-        // mid-transaction), so this is the one place in this method
-        // location authorization is enforced. RevisionHistoryService
-        // has no location awareness of its own.
+        // 404 for an unknown order before touching revision history.
         await this.findOne(orderId);
         // A revert replaces every line (new ids), which would orphan the
         // Square line map: a linked order must be detached first.
@@ -514,9 +504,7 @@ export class OrderService extends LocationScopedServiceBase<OrderEntity> {
      * filters on `status` explicitly, only `ACTIVE` orders are returned.
      */
     async findAll(
-        options?: Parameters<
-            LocationScopedServiceBase<OrderEntity>['findAll']
-        >[0],
+        options?: Parameters<ServiceBase<OrderEntity>['findAll']>[0],
     ): Promise<PaginatedResult<Order>> {
         const filters = options?.filters ?? [];
         const hasStatusFilter = filters.some((f) => f.startsWith('status='));

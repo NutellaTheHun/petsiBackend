@@ -35,8 +35,7 @@ export class OrderMenuItemRowDto {
     readonly id?: EntityId<OrderMenuItem>;
 
     @ApiProperty({
-        description:
-            "Id of the MenuItem being ordered, in the order location's business.",
+        description: 'Id of the MenuItem being ordered.',
         example: 2,
     })
     @IsInt()

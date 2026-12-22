@@ -7,7 +7,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { createHmac } from 'crypto';
 import { Square } from 'square';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { Location } from '../../locations/entities/location.entity';
@@ -28,7 +28,10 @@ import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { SquareWebhookReceipt } from '../entities/square-webhook-receipt.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import {
     SQUARE_TEST_CONFIG,
     getSquareTestingModule,
@@ -169,12 +172,19 @@ describe('Square webhook endpoint (HTTP)', () => {
 
     const newOrderId = () => `${P}-order-${++orderSeq}`;
 
-    /** Both connections' location links feed `location`. */
-    const ordersAtLocation = () =>
-        orderRepo.find({
-            where: { locationId: location.id },
+    /** The orders imported through either connection. */
+    const importedOrders = async () => {
+        const links = await orderLinkRepo.find({
+            where: {
+                connectionId: In([connection.id, reauthConnection.id]),
+                orderId: Not(IsNull()),
+            },
+        });
+        return orderRepo.find({
+            where: { id: In(links.map((link) => link.orderId!)) },
             relations: ['orderedItems'],
         });
+    };
 
     const linkFor = (squareOrderId: string) =>
         orderLinkRepo.findOne({
@@ -284,7 +294,10 @@ describe('Square webhook endpoint (HTTP)', () => {
         fake.reset();
         appendRevision.mockClear();
         testCtx.addCleanupFunction(async () => {
-            await orderRepo.delete({ locationId: location.id });
+            await deleteConnectionOrders(orderRepo.manager, [
+                connection.id,
+                reauthConnection.id,
+            ]);
             for (const c of [connection, reauthConnection]) {
                 await receiptRepo.delete({ connectionId: c.id });
                 await issueRepo.delete({ connectionId: c.id });
@@ -310,7 +323,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             ).expect(200);
 
             expect(get).toHaveBeenCalledWith({ orderId: squareOrderId });
-            const [order] = await ordersAtLocation();
+            const [order] = await importedOrders();
             expect(order.orderedItems).toHaveLength(1);
             expect(order.orderedItems[0].quantity).toBe(1);
             expect((await linkFor(squareOrderId))?.orderId).toBe(order.id);
@@ -334,7 +347,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             await post(body, '').expect(403);
 
             expect(get).not.toHaveBeenCalled();
-            expect(await ordersAtLocation()).toEqual([]);
+            expect(await importedOrders()).toEqual([]);
             expect(
                 await receiptRepo.count({
                     where: { connectionId: connection.id },
@@ -347,14 +360,14 @@ describe('Square webhook endpoint (HTTP)', () => {
             const eventId = `${P}-event-dup`;
             stubOrder(1);
             await post(orderEvent(squareOrderId, 1, { eventId })).expect(200);
-            const [before] = await ordersAtLocation();
+            const [before] = await importedOrders();
 
             // Same delivery again, though Square's order has moved on meanwhile
             const get = stubOrder(2);
             await post(orderEvent(squareOrderId, 2, { eventId })).expect(200);
 
             expect(get).not.toHaveBeenCalled();
-            const [after] = await ordersAtLocation();
+            const [after] = await importedOrders();
             expect(after.orderedItems[0].quantity).toBe(
                 before.orderedItems[0].quantity,
             );
@@ -380,7 +393,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             ).expect(200);
             expect(get).toHaveBeenCalledTimes(1);
 
-            const [order] = await ordersAtLocation();
+            const [order] = await importedOrders();
             expect(order.orderedItems[0].quantity).toBe(2);
             expect((await linkFor(squareOrderId))?.squareVersion).toBe('2');
             expect(appendRevision).not.toHaveBeenCalled();
@@ -396,7 +409,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             ).expect(200);
 
             expect(get).not.toHaveBeenCalled();
-            expect(await ordersAtLocation()).toEqual([]);
+            expect(await importedOrders()).toEqual([]);
             expect(
                 await orderLinkRepo.count({
                     where: { connectionId: reauthConnection.id },
@@ -427,7 +440,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             // The failed attempt didn't consume the event id
             stubOrder(1);
             await post(orderEvent(squareOrderId, 1, { eventId })).expect(200);
-            expect(await ordersAtLocation()).toHaveLength(1);
+            expect(await importedOrders()).toHaveLength(1);
 
             // A rejected order (here: no recipient) is still a 200
             fake.sellerApi.orders.get = (req) =>
@@ -439,7 +452,7 @@ describe('Square webhook endpoint (HTTP)', () => {
                 });
             const rejectedId = newOrderId();
             await post(orderEvent(rejectedId, 1)).expect(200);
-            expect(await ordersAtLocation()).toHaveLength(1);
+            expect(await importedOrders()).toHaveLength(1);
             expect(
                 await issueRepo.findOneBy({
                     connectionId: connection.id,

@@ -251,7 +251,11 @@ export class SquareOrderIngestService {
         // Detached orders only get the cancellation check
         if (existingLink?.status === 'detached') {
             return isSquareOrderCancelled(squareOrder)
-                ? this.flagCancelledWhileDetached(squareOrder, existingLink)
+                ? this.flagCancelledWhileDetached(
+                      squareOrder,
+                      existingLink,
+                      locationLink.locationId,
+                  )
                 : { outcome: 'skipped', reason: 'detached' };
         }
         if (
@@ -355,7 +359,7 @@ export class SquareOrderIngestService {
                 () =>
                     existingOrder
                         ? this.updateOrder(existingOrder, existingLink!, plan)
-                        : this.createOrder(connection, locationId, plan),
+                        : this.createOrder(connection, plan),
             );
         } catch (err) {
             if (!(err instanceof ValidationException)) {
@@ -380,7 +384,7 @@ export class SquareOrderIngestService {
             });
             await this.syncUnresolvedLines(manager, {
                 connectionId,
-                locationId: existingOrder?.locationId ?? locationId,
+                locationId,
                 orderId: written.orderId,
                 plan,
             });
@@ -389,13 +393,13 @@ export class SquareOrderIngestService {
                 squareOrderId: plan.squareOrderId,
                 squareVersion: plan.squareVersion,
                 orderId: written.orderId,
-                locationId: existingOrder?.locationId ?? locationId,
+                locationId,
             });
             await this.flagNewReturns(manager, {
                 connectionId,
                 squareOrder,
                 orderId: written.orderId,
-                locationId: existingOrder?.locationId ?? locationId,
+                locationId,
             });
         });
 
@@ -523,13 +527,14 @@ export class SquareOrderIngestService {
     private async flagCancelledWhileDetached(
         squareOrder: Square.Order,
         link: SquareOrderLink,
+        locationId: number | null,
     ): Promise<SquareIngestResult> {
         const connectionId = link.connectionId;
         const order =
             link.orderId != null
                 ? await this.orderRepo.findOne({
                       where: { id: link.orderId },
-                      select: { id: true, status: true, locationId: true },
+                      select: { id: true, status: true },
                       loadEagerRelations: false,
                   })
                 : null;
@@ -553,7 +558,7 @@ export class SquareOrderIngestService {
                 {
                     squareLocationId: squareOrder.locationId,
                     squareVersion: String(squareOrder.version ?? 0),
-                    locationId: order.locationId,
+                    locationId,
                     orderId: order.id,
                     reason: 'cancelled_while_detached',
                     detail: null,
@@ -630,8 +635,8 @@ export class SquareOrderIngestService {
      * stays dismissed (the attempt is still recorded), like a dismissed
      * unresolved line.
      *
-     * @param args.locationId the Petsi location the order would go to; an
-     * already imported order's own location takes precedence.
+     * @param args.locationId the Petsi location of the order's Square location
+     * link (the issue list's scope until the link loses its location).
      */
     private async reject(
         connectionId: number,
@@ -647,7 +652,7 @@ export class SquareOrderIngestService {
             existingLink?.orderId != null
                 ? await this.orderRepo.findOne({
                       where: { id: existingLink.orderId },
-                      select: { id: true, locationId: true },
+                      select: { id: true },
                       loadEagerRelations: false,
                   })
                 : null;
@@ -660,7 +665,7 @@ export class SquareOrderIngestService {
         Object.assign(issue, {
             squareLocationId: squareOrder.locationId,
             squareVersion: String(squareOrder.version ?? 0),
-            locationId: existingOrder?.locationId ?? args.locationId,
+            locationId: args.locationId,
             orderId: existingOrder?.id ?? null,
             reason: args.reason,
             detail: args.detail,
@@ -813,7 +818,6 @@ export class SquareOrderIngestService {
 
     private async createOrder(
         connection: SquareConnection,
-        locationId: number,
         plan: SquareOrderPlan,
     ): Promise<{ orderId: number; lineMap: SquareOrderLineMap }> {
         const dto = plainToInstance(OrderDto, {
@@ -824,7 +828,6 @@ export class SquareOrderIngestService {
             note: null,
             isFrozen: false,
             status: ORDER_STATUSES.ACTIVE,
-            locationId,
             orderedItems: plan.lines.map((line) => squareLineCreateDto(line)),
             recurrenceSchedule: null,
         });

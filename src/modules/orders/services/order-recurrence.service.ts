@@ -177,11 +177,6 @@ export class OrderRecurrenceService {
             occurrenceState: OCCURRENCE_STATES.GENERATED,
             templateOrderId: templateOrder.id,
             recurrenceSchedule: null,
-            // Denormalized locationId is always copied from the template
-            // order being cloned, never independently re-derived (this runs
-            // outside any request context, e.g. from the hourly cron — there
-            // is no caller location to read).
-            locationId: templateOrder.locationId,
         });
 
         clone.orderedItems = (templateOrder.orderedItems ?? []).map((omi) =>
@@ -189,7 +184,6 @@ export class OrderRecurrenceService {
                 menuItem: { id: omi.menuItem.id },
                 size: omi.size ? { id: omi.size.id } : null,
                 quantity: omi.quantity,
-                locationId: templateOrder.locationId,
                 containerOrderMenuItems: (
                     omi.containerOrderMenuItems ?? []
                 ).map((c) =>
@@ -197,7 +191,6 @@ export class OrderRecurrenceService {
                         containedMenuItem: { id: c.containedMenuItem.id },
                         containedItemSize: { id: c.containedItemSize.id },
                         quantity: c.quantity,
-                        locationId: templateOrder.locationId,
                     }),
                 ),
             }),

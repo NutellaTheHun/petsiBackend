@@ -41,13 +41,11 @@ export class SquareOrderController {
         description: 'Detached (or already detached)',
     })
     @ApiNotFoundResponse({
-        description:
-            'No order imported from Square with this id at this location',
+        description: 'No order imported from Square with this id',
     })
     async detach(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('orderId', ParseIntPipe) orderId: number,
     ): Promise<void> {
-        await this.detachService.detach(locationId, orderId);
+        await this.detachService.detach(orderId);
     }
 }

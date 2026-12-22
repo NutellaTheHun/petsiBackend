@@ -13,18 +13,6 @@ export class RecurringOrderSchedule {
     @PrimaryGeneratedColumn()
     id: number;
 
-    /**
-     * The Location this schedule belongs to. Denormalized scalar column (not a
-     * relation) so location filtering never needs a join. Its business is the
-     * location's business.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
-
     @ApiProperty({
         example: 1,
         description:

@@ -2,7 +2,12 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { rrulestr } from 'rrule';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import {
+    DataSource,
+    EntityManager,
+    QueryFailedError,
+    Repository,
+} from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -102,7 +107,6 @@ describe('OrderRecurrenceService', () => {
     let containerLines: MenuItemContainerItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
-    let fixtureLocationId: number;
 
     const linesFor = (menuItemId: number, sizeId: number) =>
         containerLines.filter(
@@ -142,7 +146,6 @@ describe('OrderRecurrenceService', () => {
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
             isOwner: true,
             locations: [],
@@ -220,7 +223,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: past,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -270,7 +272,6 @@ describe('OrderRecurrenceService', () => {
                 fulfillmentDate: past,
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: mi.id,
@@ -335,7 +336,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: future,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -385,7 +385,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -440,7 +439,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -492,7 +490,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -592,7 +589,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -668,7 +664,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -729,6 +724,63 @@ describe('OrderRecurrenceService', () => {
         expect(generatedOrders.length).toEqual(expected);
     });
 
+    it('the cron never creates two orders for the same template and recurrence date', async () => {
+        const mi = singleItems[0];
+        const startDate = new Date();
+        startDate.setHours(12, 0, 0, 0);
+
+        const created = await orderService.createEntityForTest(
+            newOrderDto({
+                recipient: `${P}-cron-unique`,
+                fulfillmentDate: startDate,
+                fulfillmentType: 'pickup',
+                categoryId: categories[0].id,
+                orderedItems: [
+                    plainToInstance(OrderMenuItemRowDto, {
+                        menuItemId: mi.id,
+                        sizeId: mi.sizes[0].id,
+                        quantity: 1,
+                    }),
+                ],
+                recurrenceSchedule: plainToInstance(RecurringOrderScheduleDto, {
+                    frequency: 'WEEKLY',
+                    interval: 1,
+                    daysOfWeek: [startDate.getDay()],
+                    startDate,
+                }),
+            }),
+            dataSource.manager,
+        );
+        registerTemplateCleanup(created.id);
+
+        const occurrences = () =>
+            orderRepo.find({ where: { templateOrderId: created.id } });
+
+        await recurrenceService.generateRecurringOrdersForTest();
+        const first = await occurrences();
+        await recurrenceService.generateRecurringOrdersForTest();
+        const second = await occurrences();
+
+        expect(first.length).toBeGreaterThan(0);
+        expect(second.map((o) => o.id).sort()).toEqual(
+            first.map((o) => o.id).sort(),
+        );
+        const dates = second.map((o) => o.recurrenceDate!.getTime());
+        expect(new Set(dates).size).toBe(dates.length);
+
+        // The table enforces it too: (templateOrderId, recurrenceDate) is unique
+        await expect(
+            orderRepo.insert({
+                recipient: `${P}-cron-unique-dupe`,
+                fulfillmentDate: first[0].fulfillmentDate,
+                fulfillmentType: 'pickup',
+                isFrozen: false,
+                templateOrderId: created.id,
+                recurrenceDate: first[0].recurrenceDate,
+            }),
+        ).rejects.toThrow(QueryFailedError);
+    });
+
     it('should remove future GENERATED occurences from startDate and keep MODIFIED', async () => {
         const cat = categories[0];
         const mi = singleItems[0];
@@ -748,7 +800,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: startDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -837,7 +888,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -874,7 +924,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -913,7 +962,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [],
             recurrenceSchedule: recurrenceCreateDto,
         });
@@ -938,7 +986,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
@@ -978,7 +1025,6 @@ describe('OrderRecurrenceService', () => {
             fulfillmentDate,
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,

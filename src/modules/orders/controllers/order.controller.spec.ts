@@ -47,7 +47,6 @@ describe('order controller', () => {
     let orderMenuItems: OrderMenuItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
-    let fixtureLocationId: number;
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
@@ -66,7 +65,6 @@ describe('order controller', () => {
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
             isOwner: true,
             locations: [],
@@ -117,7 +115,6 @@ describe('order controller', () => {
             fulfillmentType: 'delivery',
             deliveryAddress: '123 main st',
             categoryId: category.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: singleMenuItem.id,
@@ -148,7 +145,6 @@ describe('order controller', () => {
             recipient: 'DoesNotMatter',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
-            locationId: fixtureLocationId,
             version: 1,
         });
         await expect(
@@ -166,7 +162,6 @@ describe('order controller', () => {
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',
                 categoryId: category.id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: menuItem.id,

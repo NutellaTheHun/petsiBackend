@@ -15,9 +15,6 @@ import {
     RecordingLogger,
 } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { Location } from '../../locations/entities/location.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -30,7 +27,6 @@ import { OrderTestingUtil } from '../utils/order-testing.util';
 const P = `t${Date.now()}`;
 
 type Fixture = {
-    locationId: number;
     category: OrderCategory;
     size: MenuItemSize;
     /** A second size on `menuItem`, so two line items don't collide as DUPLICATE_ITEMS. */
@@ -55,23 +51,16 @@ describe('order item rows (HTTP)', () => {
     let categoryRepo: Repository<OrderCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let menuItemRepo: Repository<MenuItem>;
-    let locationRepo: Repository<Location>;
-    let otherBusiness: Business;
 
     let home: Fixture;
-    let other: Fixture;
     const orderIds: number[] = [];
 
-    const userFor = (f: Fixture): TestUser => ({
+    const staff: TestUser = {
         isOwner: false,
-        locations: [{ locationId: f.locationId, roles: ['staff'] }],
-    });
+        locations: [],
+    };
 
-    async function seedFixture(
-        locationId: number,
-        businessId: number,
-        tag: string,
-    ) {
+    async function seedFixture(businessId: number, tag: string) {
         const category = await categoryRepo.save({
             businessId,
             name: `${P}-${tag}-order-cat`,
@@ -90,7 +79,7 @@ describe('order item rows (HTTP)', () => {
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size, altSize],
         });
-        return { locationId, category, size, altSize, menuItem };
+        return { category, size, altSize, menuItem };
     }
 
     /** A full order body; `version` is added on PUT. */
@@ -106,7 +95,6 @@ describe('order item rows (HTTP)', () => {
         isFrozen: false,
         status: 'ACTIVE',
         categoryId: f.category.id,
-        locationId: f.locationId,
         orderedItems: items,
         recurrenceSchedule: null,
     });
@@ -130,7 +118,7 @@ describe('order item rows (HTTP)', () => {
         recipient: string,
         size = f.size,
     ): Promise<Order> {
-        currentUser = userFor(f);
+        currentUser = staff;
         const res = await request(app.getHttpServer())
             .post('/orders')
             .send(
@@ -160,7 +148,7 @@ describe('order item rows (HTTP)', () => {
         const { version } = await orderRepo.findOneOrFail({
             where: { id: order.id },
         });
-        currentUser = userFor(home);
+        currentUser = staff;
         return request(app.getHttpServer())
             .put(`/orders/${order.id}`)
             .send({ ...orderBody(home, order.recipient, items), version });
@@ -183,28 +171,14 @@ describe('order item rows (HTTP)', () => {
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
-        locationRepo = module.get(getRepositoryToken(Location));
 
-        // An order's category and items must be in its location's business,
-        // so the home fixture uses the default location's business.
+        // Catalog rows still need a business: the menu item fixture business.
         home = await seedFixture(
-            await testingUtil.getDefaultLocationId(),
             await testingUtil.getDefaultBusinessId(),
             'home',
         );
 
-        otherBusiness = await seedBusiness(
-            locationRepo.manager.getRepository(Business),
-            P,
-            'other-business',
-        );
-        const otherLocation = await locationRepo.save({
-            businessId: otherBusiness.id,
-            name: `${P}-other-location`,
-        });
-        other = await seedFixture(otherLocation.id, otherBusiness.id, 'other');
-
-        currentUser = userFor(home);
+        currentUser = staff;
         ({ app, logger } = await createHttpTestApp(module, {
             user: () => currentUser,
         }));
@@ -212,15 +186,9 @@ describe('order item rows (HTTP)', () => {
 
     afterAll(async () => {
         if (orderIds.length) await orderRepo.delete(orderIds);
-        for (const f of [home, other]) {
-            await menuItemRepo.delete(f.menuItem.id);
-            await sizeRepo.delete([f.size.id, f.altSize.id]);
-            await categoryRepo.delete(f.category.id);
-        }
-        await locationRepo.delete(other.locationId);
-        await locationRepo.manager
-            .getRepository(Business)
-            .delete(otherBusiness.id);
+        await menuItemRepo.delete(home.menuItem.id);
+        await sizeRepo.delete([home.size.id, home.altSize.id]);
+        await categoryRepo.delete(home.category.id);
         await app.close();
     });
 
@@ -303,41 +271,11 @@ describe('order item rows (HTTP)', () => {
         expect(await itemsOf(orderA.id)).toHaveLength(1);
     });
 
-    it("rejects another location's item id as an item of another order, and leaves it unchanged", async () => {
-        const orderA = await postOrder(home, `${P}-a-location`);
-        const orderB = await postOrder(other, `${P}-b-location`);
-        const [itemB] = await itemsOf(orderB.id);
-
-        const res = await putOrderedItems(orderA, [
-            updateItem(home, itemB.id, 7),
-        ]);
-
-        expect(res.status).toBe(400);
-        const errors = validationErrors(res);
-        expectValidationErrorSize(errors, 1);
-        // The id check doesn't look at location: it's a row under another parent.
-        expectValidationErrorPayload(
-            errors,
-            [{ prop: 'orderedItems', index: 0 }],
-            createValidationErrorPayload('INVALID_REFERENCE', undefined, [
-                'id',
-            ]),
-        );
-
-        const reloaded = await orderItemRepo.findOneOrFail({
-            where: { id: itemB.id },
-            relations: ['parentOrder'],
-        });
-        expect(reloaded.parentOrder.id).toBe(orderB.id);
-        expect(reloaded.locationId).toBe(other.locationId);
-        expect(reloaded.quantity).toBe(1);
-    });
-
     it('rejects a row id on create as INCONSISTENT_STATE and leaves the item on its order', async () => {
         const orderB = await postOrder(home, `${P}-b-create`);
         const [itemB] = await itemsOf(orderB.id);
 
-        currentUser = userFor(home);
+        currentUser = staff;
         const res = await request(app.getHttpServer())
             .post('/orders')
             .send(
@@ -401,7 +339,7 @@ describe('order item rows (HTTP)', () => {
             const order = await postOrder(home, `${P}-route-${method}`);
             const [item] = await itemsOf(order.id);
 
-            currentUser = userFor(home);
+            currentUser = staff;
             const res = await request(app.getHttpServer())
                 [method](path.replace(':id', String(item.id)))
                 .send({
@@ -418,7 +356,7 @@ describe('order item rows (HTTP)', () => {
             const order = await postOrder(home, `${P}-uncached`);
             const [item] = await itemsOf(order.id);
             const server = app.getHttpServer() as App;
-            currentUser = userFor(home);
+            currentUser = staff;
 
             const before = await request(server).get(
                 `/order-menu-items/${item.id}`,
@@ -437,7 +375,7 @@ describe('order item rows (HTTP)', () => {
                 updateItem(home, item.id, 4),
             ]);
             expect(put.status).toBe(200);
-            currentUser = userFor(home);
+            currentUser = staff;
 
             const after = await request(server).get(
                 `/order-menu-items/${item.id}`,
@@ -445,7 +383,7 @@ describe('order item rows (HTTP)', () => {
             expect((after.body as OrderMenuItem).quantity).toBe(4);
 
             await putOrderedItems(order, []);
-            currentUser = userFor(home);
+            currentUser = staff;
             const gone = await request(server).get(
                 `/order-menu-items/${item.id}`,
             );

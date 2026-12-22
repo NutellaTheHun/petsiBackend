@@ -25,7 +25,7 @@ export class OrderContainerItemRowDto {
 
     @ApiProperty({
         description:
-            "Id of the contained MenuItem, of type single, in the order location's business. It and its size must be one of the ordered container's lines for the ordered size.",
+            "Id of the contained MenuItem, of type single. It and its size must be one of the ordered container's lines for the ordered size.",
         example: 3,
     })
     @IsInt()

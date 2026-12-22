@@ -11,10 +11,9 @@ import { getReportsExecutionTestingModule } from '../reports-testing.module';
 
 const P = `t${Date.now()}`;
 
-// Order.locationId has no FK: two fake ids stand for two locations. Reports
-// ignore the column.
+// Only the caller's `locations` claim uses a location id (visibility reads
+// roles from it until roles are flat); orders have no location.
 const LOCATION_ONE = 1;
-const LOCATION_TWO = 2;
 
 /**
  * Report runs through the real global guards: every run reads all data, and
@@ -39,17 +38,13 @@ describe('report execution (HTTP)', () => {
         orderRepo = module.get(getRepositoryToken(Order));
 
         orders = [];
-        for (const [name, locationId] of [
-            ['one', LOCATION_ONE],
-            ['two', LOCATION_TWO],
-        ] as const) {
+        for (const name of ['one', 'two']) {
             orders.push(
                 await orderRepo.save({
                     recipient: `${P}-${name}`,
                     fulfillmentDate: new Date('2025-01-15T00:00:00.000Z'),
                     fulfillmentType: 'pickup',
                     isFrozen: false,
-                    locationId,
                 }),
             );
         }
@@ -97,7 +92,7 @@ describe('report execution (HTTP)', () => {
             .post(`/reports/definitions/${definition.id}/execute`)
             .send({ params });
 
-    it('a manager runs a management report over orders at every location', async () => {
+    it('a manager runs a management report over every order', async () => {
         currentUser = userWith([ROLE_MANAGER]);
         const res = await run();
         expect(res.status).toBe(200);

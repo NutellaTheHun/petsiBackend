@@ -56,7 +56,6 @@ describe('order validator', () => {
     let orderMenuItems: OrderMenuItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
-    let fixtureLocationId: number;
 
     /**
      * The full DTO echoing `order`, with `merge` on top. Rows in
@@ -165,7 +164,6 @@ describe('order validator', () => {
             menuItemCategories,
             menuItemSizes,
         } = await testingUtil.seedOrderMenuItems(P));
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
     });
 
     afterAll(async () => {
@@ -209,7 +207,6 @@ describe('order validator', () => {
         const containedItemSize2 = validContainerMenuItems[1].containedItemSize;
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -257,7 +254,6 @@ describe('order validator', () => {
     it('fail validate create: a recurrence schedule value error is reported under recurrenceSchedule', async () => {
         const singleMenuItem = singleItems[0];
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -292,7 +288,6 @@ describe('order validator', () => {
         const singleMenuItem = singleItems[0];
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'delivery',
@@ -323,7 +318,6 @@ describe('order validator', () => {
         const singleMenuItem = singleItems[0];
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'delivery',
@@ -354,7 +348,6 @@ describe('order validator', () => {
         const singleMenuItem = singleItems[0];
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -405,7 +398,6 @@ describe('order validator', () => {
         const invalidSizeId = invalidSize.id;
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -457,7 +449,6 @@ describe('order validator', () => {
         const singleMenuItem = singleItems[0];
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -485,7 +476,6 @@ describe('order validator', () => {
     it('fail validate create: errors are reported at the failing row index only', async () => {
         const [first, second] = singleItems;
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -524,7 +514,6 @@ describe('order validator', () => {
         expect(single.sizes.map((s) => s.id)).not.toContain(foreignSize.id);
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -548,7 +537,6 @@ describe('order validator', () => {
 
     it('fail validate create: a nonexistent menu item with a real size is one REFERENCE_NOT_FOUND on menuItem', async () => {
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -579,7 +567,6 @@ describe('order validator', () => {
         const otherContainer = fixedContainerItems[1];
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -627,7 +614,6 @@ describe('order validator', () => {
         const containedItemSize = lines[0].containedItemSize;
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -668,7 +654,6 @@ describe('order validator', () => {
         const containedItemSize = lines[0].containedItemSize;
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -717,7 +702,6 @@ describe('order validator', () => {
         const containedItemSize = lines[0].containedItemSize;
 
         const dto = newOrderDto({
-            locationId: fixtureLocationId,
             recipient: 'John Doe',
             fulfillmentDate: new Date(),
             fulfillmentType: 'pickup',
@@ -817,42 +801,6 @@ describe('order validator', () => {
         expect(errors).toBeNull();
     });
 
-    it('fail validate update: locationId cannot change', async () => {
-        const orderToUpdate = await loadOrder();
-
-        const dto = updateDtoOf(orderToUpdate, {
-            locationId: orderToUpdate.locationId + 1,
-        });
-
-        const errors = await validator.validateDto(
-            dto,
-            orderToUpdate.id,
-            orderToUpdate,
-        );
-        expectValidationErrorSize(errors, 1);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
-                'locationId',
-            ]),
-        );
-    });
-
-    it('successfully validate update: an echoed locationId passes', async () => {
-        const orderToUpdate = await loadOrder();
-
-        const dto = orderToDto(orderToUpdate, { note: `${P}-same-location` });
-
-        expect(dto.locationId).toBe(orderToUpdate.locationId);
-        const errors = await validator.validateDto(
-            dto,
-            orderToUpdate.id,
-            orderToUpdate,
-        );
-        expect(errors).toBeNull();
-    });
-
     it('successfully validate update: a delivery order that echoes its stored address and phone passes', async () => {
         const stored = await orderRepo.save(
             orderRepo.create({
@@ -863,7 +811,6 @@ describe('order validator', () => {
                 phoneNumber: '555-0100',
                 isFrozen: false,
                 category: categories[0],
-                locationId: fixtureLocationId,
             }),
         );
         testCtx.addCleanupFunction(async () => {
@@ -1341,7 +1288,6 @@ describe('order validator', () => {
             const foreign = itemOf(orders[0].id);
 
             const dto = newOrderDto({
-                locationId: fixtureLocationId,
                 recipient: 'John Doe',
                 fulfillmentDate: new Date(),
                 fulfillmentType: 'pickup',

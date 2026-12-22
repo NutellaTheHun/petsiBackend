@@ -18,7 +18,10 @@ import { Order } from '../../orders/entities/order.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareOrderIngestService } from './square-order-ingest.service';
 
@@ -126,7 +129,7 @@ describe('square ingest (order cache freshness)', () => {
     });
 
     afterAll(async () => {
-        await orderRepo.delete({ locationId: location.id });
+        await deleteConnectionOrders(orderRepo.manager, connection.id);
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });

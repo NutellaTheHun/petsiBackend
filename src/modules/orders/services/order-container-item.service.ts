@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
-import { LocationScopedReadServiceBase } from '../../../common/base/location-scoped-read-service.base';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     OrderContainerItem,
@@ -13,7 +13,7 @@ import {
  * (`OrderService`, each `orderedItems` row's `containerOrderMenuItems`).
  */
 @Injectable()
-export class OrderContainerItemService extends LocationScopedReadServiceBase<OrderContainerItemEntity> {
+export class OrderContainerItemService extends ReadServiceBase<OrderContainerItemEntity> {
     constructor(
         @InjectRepository(OrderContainerItem)
         repo: Repository<OrderContainerItem>,

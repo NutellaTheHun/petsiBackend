@@ -7,7 +7,6 @@ import {
 } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
 
 const P = `t${Date.now()}`;
 
@@ -27,7 +26,6 @@ interface DtoWarnPayload {
 describe('order DTO shape failures (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let locationId: number;
 
     const recipient = `${P}-recipient-Jane-Doe`;
     const badNumber = `${P}-not-a-number`;
@@ -51,7 +49,6 @@ describe('order DTO shape failures (HTTP)', () => {
         isFrozen: false,
         status: 'ACTIVE',
         categoryId: 1,
-        locationId,
         orderedItems: [validItem],
         recurrenceSchedule: null,
         version: 1,
@@ -59,11 +56,9 @@ describe('order DTO shape failures (HTTP)', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
-        const testingUtil = module.get(OrderTestingUtil);
-        locationId = await testingUtil.getDefaultLocationId();
         const currentUser: TestUser = {
             isOwner: false,
-            locations: [{ locationId, roles: ['staff'] }],
+            locations: [],
         };
 
         ({ app, logger } = await createHttpTestApp(module, {

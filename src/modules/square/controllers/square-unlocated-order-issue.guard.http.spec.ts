@@ -26,7 +26,10 @@ import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity'
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { SquareOrderIngestService } from '../services/square-order-ingest.service';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 
 const P = `t${Date.now()}`;
@@ -156,7 +159,7 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
     });
 
     afterAll(async () => {
-        await orderRepo.delete({ locationId: location.id });
+        await deleteConnectionOrders(orderRepo.manager, connection.id);
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
@@ -177,10 +180,8 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
             );
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: location.id,
-            });
         });
     });
 
@@ -318,9 +319,9 @@ describe('square unlocated order issue controller (owner + relocation)', () => {
             squareOrderId: order.id!,
         });
         expect(dto.orderId).toBe(link.orderId);
-        expect(
-            (await orderRepo.findOneByOrFail({ id: link.orderId! })).locationId,
-        ).toBe(location.id);
+        await expect(
+            orderRepo.findOneByOrFail({ id: link.orderId! }),
+        ).resolves.toBeDefined();
 
         expect((await list()).body).toEqual([]);
         currentUser = at(location.id, 'manager');

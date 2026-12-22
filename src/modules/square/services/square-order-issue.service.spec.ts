@@ -4,7 +4,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -23,7 +23,10 @@ import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareOrderIngestService } from './square-order-ingest.service';
 import { SquareOrderIssueService } from './square-order-issue.service';
@@ -192,10 +195,8 @@ describe('SquareOrderIssueService', () => {
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: In([location.id, otherLocation.id]),
-            });
         });
     });
 

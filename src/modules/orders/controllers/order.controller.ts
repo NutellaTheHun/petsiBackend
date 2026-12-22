@@ -30,7 +30,6 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -72,7 +71,6 @@ export class OrderController extends ControllerBase<OrderEntity> {
      */
     @Post()
     @HttpCode(HttpStatus.CREATED)
-    @LocationScope('body', 'locationId')
     @ApiOperation({ summary: 'Creates a Order' })
     @ApiCreatedResponse({
         description: 'Order successfully created',
@@ -121,10 +119,8 @@ export class OrderController extends ControllerBase<OrderEntity> {
     async listOrderRevisions(
         @Param('id', ParseIntPipe) id: number,
     ): Promise<RevisionHistoryListItemDto[]> {
-        // Resolve the owning entity through the location-scoped service
-        // first — RevisionHistoryService itself has no location
-        // awareness, so this is what turns an unassigned-location id into
-        // NotFoundException instead of a leak.
+        // 404 for an unknown order: RevisionHistoryService doesn't check
+        // that the owning entity exists.
         await this.orderService.findOne(id);
         return this.revisionHistoryService.listRevisions(
             REVISION_ENTITY_TYPES.ORDER,
@@ -140,7 +136,7 @@ export class OrderController extends ControllerBase<OrderEntity> {
         @Param('id', ParseIntPipe) id: number,
         @Param('revisionNumber', ParseIntPipe) revisionNumber: number,
     ): Promise<RevisionHistoryDetailDto> {
-        // See listOrderRevisions — owning-entity lookup enforces location scope.
+        // 404 for an unknown order, as in listOrderRevisions.
         await this.orderService.findOne(id);
         return this.revisionHistoryService.getRevisionOrThrow(
             REVISION_ENTITY_TYPES.ORDER,
@@ -326,13 +322,6 @@ export class OrderController extends ControllerBase<OrderEntity> {
     /**
      * Not used, but kept for reference, this endpoint returns the entity, which doesn't satisfy clients.
      */
-    @ApiQuery({
-        name: 'businessId',
-        required: false,
-        type: Number,
-        description:
-            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
-    })
     async findAll(
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
@@ -344,8 +333,6 @@ export class OrderController extends ControllerBase<OrderEntity> {
         @Query('dateBy') dateBy?: string,
         @Query('startDate') startDate?: string, // ISO format string
         @Query('endDate') endDate?: string, // ISO format string
-        @Query('businessId', new ParseIntPipe({ optional: true }))
-        businessId?: number,
     ): Promise<PaginatedResult<Order>> {
         return super.findAll(
             rawRelations,
@@ -358,7 +345,6 @@ export class OrderController extends ControllerBase<OrderEntity> {
             dateBy,
             startDate,
             endDate,
-            businessId,
         );
     }
 

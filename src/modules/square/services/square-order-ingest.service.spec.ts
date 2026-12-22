@@ -42,7 +42,10 @@ import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareOrderDetachService } from './square-order-detach.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
@@ -313,10 +316,8 @@ describe('SquareOrderIngestService', () => {
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: location.id,
-            });
         });
     });
 
@@ -341,11 +342,6 @@ describe('SquareOrderIngestService', () => {
                 expect(result.outcome).toBe('skipped');
                 expect(await linkFor(order.id!)).toBeNull();
                 expect(await linesFor(order.id!)).toEqual([]);
-                expect(
-                    await orderRepo.count({
-                        where: { locationId: location.id },
-                    }),
-                ).toBe(0);
             },
         );
 
@@ -388,7 +384,6 @@ describe('SquareOrderIngestService', () => {
 
             const petsiOrder = await loadOrder(result.orderId);
             expect(petsiOrder).toMatchObject({
-                locationId: location.id,
                 recipient: 'Jane Doe',
                 phoneNumber: '555-0100',
                 email: 'jane@example.com',
@@ -561,7 +556,10 @@ describe('SquareOrderIngestService', () => {
                 await connectionRepo.delete(otherConnection.id);
             });
             testCtx.addCleanupFunction(async () => {
-                await orderRepo.delete({ locationId: otherLocation.id });
+                await deleteConnectionOrders(
+                    orderRepo.manager,
+                    otherConnection.id,
+                );
             });
             await locationLinkRepo.save({
                 connectionId: otherConnection.id,
@@ -591,11 +589,9 @@ describe('SquareOrderIngestService', () => {
             expect(second.orderId).not.toBe(first.orderId);
             const firstOrder = await loadOrder(first.orderId);
             const secondOrder = await loadOrder(second.orderId);
-            expect(firstOrder.locationId).toBe(location.id);
             expect(items(firstOrder)).toEqual([
                 { menuItemId: applePie.id, quantity: 2 },
             ]);
-            expect(secondOrder.locationId).toBe(otherLocation.id);
             expect(items(secondOrder)).toEqual([
                 { menuItemId: otherPie.id, quantity: 2 },
             ]);
@@ -627,10 +623,8 @@ describe('SquareOrderIngestService', () => {
         afterAll(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: location.id,
-            });
         });
 
         it('imports version 1', async () => {
@@ -792,10 +786,8 @@ describe('SquareOrderIngestService', () => {
 
         afterAll(async () => {
             await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             await orderLinkRepo.delete({ connectionId: connection.id });
-            await orderRepo.delete({
-                locationId: location.id,
-            });
         });
 
         /** A weekly schedule starting tomorrow. */
@@ -988,15 +980,15 @@ describe('SquareOrderIngestService', () => {
             expect(after.version).toBe(before.version);
         });
 
-        it('404s a detach from another location', async () => {
+        it('404s a detach of an unknown order', async () => {
             await expect(
-                asStaff(() => detachService.detach(9_999_999, orderId)),
+                asStaff(() => detachService.detach(9_999_999)),
             ).rejects.toBeInstanceOf(NotFoundException);
             expect((await linkFor(squareOrderId))?.status).toBe('linked');
         });
 
         it('detach dismisses pending lines and unlocks the order', async () => {
-            await asStaff(() => detachService.detach(location.id, orderId));
+            await asStaff(() => detachService.detach(orderId));
 
             const link = await linkFor(squareOrderId);
             expect(link?.status).toBe('detached');
@@ -1070,7 +1062,7 @@ describe('SquareOrderIngestService', () => {
         });
 
         it('detaching again is a no-op', async () => {
-            await asStaff(() => detachService.detach(location.id, orderId));
+            await asStaff(() => detachService.detach(orderId));
             expect((await linkFor(squareOrderId))?.status).toBe('detached');
         });
 
@@ -1526,7 +1518,6 @@ describe('SquareOrderIngestService', () => {
                         fulfillmentDate: new Date('2026-11-05T15:00:00Z'),
                         fulfillmentType: 'pickup',
                         categoryId: otherCategory.id,
-                        locationId: location.id,
                         orderedItems: [],
                     }),
                 ),
@@ -1603,11 +1594,6 @@ describe('SquareOrderIngestService', () => {
                 expect(detail).not.toContain(leaked);
             }
             expect(await linkFor(order.id!)).toBeNull();
-            expect(
-                await orderRepo.count({
-                    where: { locationId: location.id },
-                }),
-            ).toBe(0);
         });
 
         it('records an OrderService rejection the same way', async () => {
@@ -1715,11 +1701,6 @@ describe('SquareOrderIngestService', () => {
                 detail: null,
             });
             expect(await linkFor(order.id!)).toBeNull();
-            expect(
-                await orderRepo.count({
-                    where: { locationId: location.id },
-                }),
-            ).toBe(0);
         });
 
         it('skips an out-of-scope order at an unmapped location without an issue', async () => {
@@ -2011,7 +1992,7 @@ describe('SquareOrderIngestService', () => {
 
         it('records a cancel of a detached order as an issue and leaves the order active', async () => {
             const { order, orderId } = await importOrder();
-            await asStaff(() => detachService.detach(location.id, orderId));
+            await asStaff(() => detachService.detach(orderId));
             const updateSpy = jest.spyOn(orderService, 'update');
 
             const result = await ingestService.ingest(connection, {
@@ -2251,14 +2232,13 @@ describe('SquareOrderIngestService', () => {
             });
         });
 
-        it('imports a pickup as a delivery to the override, due at pickup time, for the customer, at the link location', async () => {
+        it('imports a pickup as a delivery to the override, due at pickup time, for the customer', async () => {
             await setRule({ deliveryAddressOverride: OVERRIDE });
             const order = spotOrder();
 
             const petsiOrder = await created(order);
 
             expect(petsiOrder).toMatchObject({
-                locationId: location.id,
                 fulfillmentType: 'delivery',
                 deliveryAddress: OVERRIDE,
                 recipient: 'Jane Doe',
@@ -2461,11 +2441,6 @@ describe('SquareOrderIngestService', () => {
                 reason: 'delivery_address_missing',
             });
             expect(await linkFor(order.id!)).toBeNull();
-            expect(
-                await orderRepo.count({
-                    where: { locationId: location.id },
-                }),
-            ).toBe(0);
             const issue = await issueRepo.findOneOrFail({
                 where: { connectionId: connection.id, squareOrderId: order.id },
             });

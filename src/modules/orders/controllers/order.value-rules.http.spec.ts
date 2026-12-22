@@ -32,7 +32,6 @@ const P = `t${Date.now()}`;
 describe('order value rules vs DTO shape (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let locationId: number;
 
     let categoryRepo: Repository<OrderCategory>;
     let sizeRepo: Repository<MenuItemSize>;
@@ -53,7 +52,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         isFrozen: false,
         status: 'ACTIVE',
         categoryId: category.id,
-        locationId,
         orderedItems: [
             {
                 menuItemId: menuItem.id,
@@ -66,14 +64,12 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         ...overrides,
     });
 
-    // The catalog rows sit in the default location's business: an order's
-    // items must be in its location's business.
+    // Catalog rows still need a business (the menu item fixture business).
     let businessId: number;
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
         const testingUtil = module.get(OrderTestingUtil);
-        locationId = await testingUtil.getDefaultLocationId();
 
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
@@ -97,7 +93,7 @@ describe('order value rules vs DTO shape (HTTP)', () => {
 
         const currentUser: TestUser = {
             isOwner: false,
-            locations: [{ locationId, roles: ['staff'] }],
+            locations: [],
         };
         ({ app, logger } = await createHttpTestApp(module, {
             user: () => currentUser,

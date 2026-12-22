@@ -52,7 +52,6 @@ const order = (): Order =>
         note: null,
         isFrozen: false,
         status: 'ACTIVE',
-        locationId: 1,
         category: null,
         recurrenceSchedule: null,
         version: 3,

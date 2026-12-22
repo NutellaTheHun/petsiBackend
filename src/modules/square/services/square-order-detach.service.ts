@@ -11,8 +11,8 @@ import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity'
  * locked) and the order's pending unresolved lines are dismissed. Ingest
  * ignores later Square events for a detached order.
  *
- * `RoleGuard` authorizes the caller for the route's `locationId`; an order
- * at another location or not from Square is a 404.
+ * An order not from Square (or unknown) is a 404. The route still carries a
+ * `locationId` for `@LocationScope` only; it doesn't filter the order.
  */
 @Injectable()
 export class SquareOrderDetachService {
@@ -24,9 +24,9 @@ export class SquareOrderDetachService {
     ) {}
 
     /** Detaching a detached order is a no-op. */
-    async detach(locationId: number, orderId: number): Promise<void> {
+    async detach(orderId: number): Promise<void> {
         const order = await this.orderRepo.findOne({
-            where: { id: orderId, locationId },
+            where: { id: orderId },
             select: { id: true },
             loadEagerRelations: false,
         });

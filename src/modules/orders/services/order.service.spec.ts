@@ -84,7 +84,6 @@ describe('order service', () => {
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
     let requestContext: TestRequestContextService;
-    let fixtureLocationId: number;
 
     const setAdminContext = () =>
         requestContext.setContext({
@@ -120,7 +119,6 @@ describe('order service', () => {
         recurringOrderScheduleRepo = module.get(
             getRepositoryToken(RecurringOrderSchedule),
         );
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         setAdminContext();
 
         ({
@@ -212,7 +210,6 @@ describe('order service', () => {
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
             categoryId: categories[0].id,
-            locationId: fixtureLocationId,
             orderedItems: [singleRow(menuItem, 2)],
         });
 
@@ -260,7 +257,6 @@ describe('order service', () => {
                     fulfillmentDate: new Date('2026-02-01'),
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
-                    locationId: fixtureLocationId,
                     orderedItems: [
                         plainToInstance(OrderMenuItemRowDto, {
                             menuItemId: container().id,
@@ -289,11 +285,6 @@ describe('order service', () => {
             expect(
                 (await containedOf(containerItemId)).map((c) => c.id).sort(),
             ).toEqual([...containedIds].sort());
-            expect(
-                (await itemsOf(order.id)).every(
-                    (i) => i.locationId === fixtureLocationId,
-                ),
-            ).toBe(true);
         });
 
         it('updates, creates and deletes items and contained items in one save', async () => {
@@ -348,7 +339,6 @@ describe('order service', () => {
             );
             const added = items.find((i) => i.id !== containerItemId);
             expect(added?.menuItem.id).toBe(singleItems[3].id);
-            expect(added?.locationId).toBe(fixtureLocationId);
 
             const contained = await containedOf(containerItemId);
             expect(contained).toHaveLength(2);
@@ -360,7 +350,6 @@ describe('order service', () => {
             expect(newContained?.containedMenuItem.id).toBe(
                 dropped.containedMenuItem.id,
             );
-            expect(newContained?.locationId).toBe(fixtureLocationId);
         });
 
         it('an echo keeps the items and contained items and bumps the version', async () => {
@@ -444,7 +433,6 @@ describe('order service', () => {
                     fulfillmentDate: new Date('2026-02-01'),
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
-                    locationId: fixtureLocationId,
                     orderedItems: [singleRow(singleItems[0])],
                 }),
             );
@@ -526,7 +514,6 @@ describe('order service', () => {
                     fulfillmentDate,
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
-                    locationId: fixtureLocationId,
                     orderedItems: [singleRow(singleItems[0])],
                     recurrenceSchedule: plainToInstance(
                         RecurringOrderScheduleDto,
@@ -632,7 +619,6 @@ describe('order service', () => {
                     fulfillmentDate: new Date('2026-02-01'),
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
-                    locationId: fixtureLocationId,
                     isFrozen: true,
                     orderedItems: [singleRow(singleItems[0])],
                 }),
@@ -828,7 +814,6 @@ describe('order service', () => {
             ),
             fulfillmentType: 'pickup',
             categoryId: category.id,
-            locationId: fixtureLocationId,
             orderedItems: [
                 plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: menuItem.id,
@@ -887,7 +872,6 @@ describe('order service', () => {
                     fulfillmentDate: startDate,
                     fulfillmentType: 'pickup',
                     categoryId: categories[0].id,
-                    locationId: fixtureLocationId,
                     orderedItems: [singleRow(singleItems[0])],
                     recurrenceSchedule: plainToInstance(
                         RecurringOrderScheduleDto,
@@ -905,7 +889,6 @@ describe('order service', () => {
             if (!schedule) throw new Error('schedule not created');
             scheduleId = schedule.id;
             expect(schedule.rrule).toContain('FREQ=WEEKLY;INTERVAL=1;BYDAY=MO');
-            expect(schedule.locationId).toEqual(fixtureLocationId);
             expect(schedule.timezone).toEqual('America/New_York');
 
             // the recurrence fields are derived from the schedule
@@ -996,7 +979,6 @@ describe('order service', () => {
                 ),
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
@@ -1043,7 +1025,6 @@ describe('order service', () => {
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
@@ -1122,7 +1103,6 @@ describe('order service', () => {
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',
                 categoryId: categories[0].id,
-                locationId: fixtureLocationId,
                 orderedItems: [
                     plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: singleItems[0].id,
@@ -1146,52 +1126,58 @@ describe('order service', () => {
         });
     });
 
-    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('create stamps the DTO location on the order and its lines', async () => {
-            const dto = newOrderDto({
-                recipient: `${P}-scoping-recipient`,
-                fulfillmentDate: new Date('2026-04-01'),
-                fulfillmentType: 'pickup',
-                categoryId: categories[0].id,
-                locationId: fixtureLocationId,
-                orderedItems: [
-                    plainToInstance(OrderMenuItemRowDto, {
-                        menuItemId: singleItems[0].id,
-                        sizeId: singleItems[0].sizes[0].id,
-                        quantity: 1,
-                    }),
-                ],
-            });
+    describe('one store, no location', () => {
+        /** A caller who isn't the owner and holds no location assignment. */
+        const setNonOwnerContext = () =>
+            requestContext.setContext({ isOwner: false, locations: [] });
 
-            const created = await orderService.create(dto);
-            expect(created.locationId).toBe(fixtureLocationId);
-            expect(created.orderedItems?.[0].locationId).toBe(
-                fixtureLocationId,
+        afterEach(() => setAdminContext());
+        it('creates and updates an order without a location, and a non-owner sees it in findAll and findOne', async () => {
+            setNonOwnerContext();
+            const created = await orderService.create(
+                newOrderDto({
+                    recipient: `${P}-no-location`,
+                    fulfillmentDate: new Date('2026-04-01'),
+                    fulfillmentType: 'pickup',
+                    categoryId: categories[0].id,
+                    orderedItems: [
+                        plainToInstance(OrderMenuItemRowDto, {
+                            menuItemId: singleItems[0].id,
+                            sizeId: singleItems[0].sizes[0].id,
+                            quantity: 1,
+                        }),
+                    ],
+                }),
             );
-            await orderRepo.delete(created.id);
+            testCtx.addCleanupFunction(async () => {
+                await orderRepo.delete(created.id);
+            });
+            expect(created.version).toBe(1);
+
+            const updated = await orderService.update(
+                created.id,
+                orderToDto(await loadForUpdate(created.id), {
+                    recipient: `${P}-no-location-updated`,
+                }),
+            );
+            expect(updated.version).toBe(2);
+
+            const found = await orderService.findOne(created.id);
+            expect(found.recipient).toBe(`${P}-no-location-updated`);
+
+            const listed = await orderService.findAll({
+                search: `${P}-no-location`,
+                limit: 100,
+            });
+            expect(listed.items.map((o) => o.id)).toContain(created.id);
         });
 
-        it('findOne returns the row to a non-owner assigned to its location', async () => {
-            requestContext.setContext({
-                isOwner: false,
-                locations: [{ locationId: fixtureLocationId, roles: [] }],
-            });
-            const result = await orderService.findOne(orders[0].id);
-            expect(result.id).toBe(orders[0].id);
-        });
-
-        it("findOne rejects a non-admin caller not assigned to the order's location, isOwner bypasses that check", async () => {
-            requestContext.setContext({
-                isOwner: false,
-                locations: [],
-            });
-            await expect(orderService.findOne(orders[0].id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            setAdminContext();
-            const result = await orderService.findOne(orders[0].id);
-            expect(result.id).toBe(orders[0].id);
+        it('a non-owner with no locations sees every seeded order', async () => {
+            setNonOwnerContext();
+            for (const order of orders) {
+                const result = await orderService.findOne(order.id);
+                expect(result.id).toBe(order.id);
+            }
         });
     });
 });
