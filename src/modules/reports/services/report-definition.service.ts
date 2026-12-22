@@ -4,10 +4,9 @@ import { Repository } from 'typeorm';
 import { requireVersion } from '../../../common/base/service.base';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { LocationClaim } from '../../auth/utils/jwt-payload';
-import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportDefinition } from '../entities/report-definition.entity';
+import { canSeeManagementReports } from '../utils/report-visibility';
 
 @Injectable()
 export class ReportDefinitionService {
@@ -31,21 +30,8 @@ export class ReportDefinitionService {
     }
 
     async findAll(): Promise<ReportDefinition[]> {
-        // Listing isn't location-scoped: management definitions are listed
-        // for the owner or a manager/admin at any location. Running one is
-        // checked against the run's scope (`ReportExecutionService`).
-        const locations =
-            this.requestContextService.get<LocationClaim[]>('locations') ?? [];
-        const canSeeAll =
-            this.requestContextService.get<boolean>('isOwner') === true ||
-            locations.some(
-                (l) =>
-                    l.roles.includes(ROLE_MANAGER) ||
-                    l.roles.includes(ROLE_ADMIN),
-            );
-
         const qb = this.repo.createQueryBuilder('rd');
-        if (!canSeeAll) {
+        if (!canSeeManagementReports(this.requestContextService)) {
             qb.where('rd.visibility = :vis', { vis: 'staff' });
         }
         return qb.getMany();

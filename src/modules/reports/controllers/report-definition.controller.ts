@@ -16,7 +16,6 @@ import {
     ApiConflictResponse,
     ApiTags,
 } from '@nestjs/swagger';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
 import {
     ROLE_ADMIN,
@@ -90,13 +89,11 @@ export class ReportDefinitionController {
     }
 
     /**
-     * `params.locationId` scopes the run to a location, authorized here by
-     * `RoleGuard`. `params.businessId` scopes it to a business, and no scope
-     * means everything (owner only); the service authorizes both.
+     * Every run reads all data. A `management` definition is for managers and
+     * admins; the service enforces that.
      */
     @Post(':id/execute')
     @Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)
-    @LocationScope('body', 'params.locationId', { optional: true })
     @HttpCode(HttpStatus.OK)
     async execute(
         @Param('id', ParseIntPipe) id: number,

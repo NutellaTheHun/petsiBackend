@@ -4,55 +4,77 @@ import * as request from 'supertest';
 import { Repository } from 'typeorm';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { Location } from '../../locations/entities/location.entity';
-import { seedLocation } from '../../locations/utils/location-test.util';
-import { ROLE_ADMIN, ROLE_STAFF } from '../../roles/utils/constants';
+import { Order } from '../../orders/entities/order.entity';
+import { ROLE_MANAGER, ROLE_STAFF } from '../../roles/utils/constants';
 import { ReportDefinition } from '../entities/report-definition.entity';
 import { getReportsExecutionTestingModule } from '../reports-testing.module';
 
 const P = `t${Date.now()}`;
 
+// Order.locationId has no FK: two fake ids stand for two locations. Reports
+// ignore the column.
+const LOCATION_ONE = 1;
+const LOCATION_TWO = 2;
+
 /**
- * Report-run authorization through the real global guards: a location scope
- * is checked by `RoleGuard` (`@LocationScope` on `params.locationId`), a
- * business scope and an unscoped run by `ReportExecutionService`. Rows and
- * management visibility are covered by `report-execution.service.spec.ts`.
+ * Report runs through the real global guards: every run reads all data, and
+ * a management definition is for managers and admins.
  */
-describe('report execution (HTTP scope authorization)', () => {
+describe('report execution (HTTP)', () => {
     let app: INestApplication;
-    let businessRepo: Repository<Business>;
-    let locationRepo: Repository<Location>;
     let definitionRepo: Repository<ReportDefinition>;
-    let businessA: Business;
-    let businessB: Business;
-    let locA: Location;
-    let locB: Location;
+    let orderRepo: Repository<Order>;
     let definition: ReportDefinition;
+    let orders: Order[];
     let currentUser: TestUser | undefined;
 
-    const userAt = (locationId: number, roles: string[]): TestUser => ({
+    const userWith = (roles: string[]): TestUser => ({
         isOwner: false,
-        locations: [{ locationId, roles }],
+        locations: [{ locationId: LOCATION_ONE, roles }],
     });
 
     beforeAll(async () => {
         const module = await getReportsExecutionTestingModule();
-        businessRepo = module.get(getRepositoryToken(Business));
-        locationRepo = module.get(getRepositoryToken(Location));
         definitionRepo = module.get(getRepositoryToken(ReportDefinition));
+        orderRepo = module.get(getRepositoryToken(Order));
 
-        businessA = await seedBusiness(businessRepo, P, 'business-a');
-        businessB = await seedBusiness(businessRepo, P, 'business-b');
-        locA = await seedLocation(locationRepo, P, businessA, 'a');
-        locB = await seedLocation(locationRepo, P, businessB, 'b');
+        orders = [];
+        for (const [name, locationId] of [
+            ['one', LOCATION_ONE],
+            ['two', LOCATION_TWO],
+        ] as const) {
+            orders.push(
+                await orderRepo.save({
+                    recipient: `${P}-${name}`,
+                    fulfillmentDate: new Date('2025-01-15T00:00:00.000Z'),
+                    fulfillmentType: 'pickup',
+                    isFrozen: false,
+                    locationId,
+                }),
+            );
+        }
         definition = await definitionRepo.save({
-            name: `${P}-staff-report`,
-            visibility: 'staff',
+            name: `${P}-management-report`,
+            visibility: 'management',
             showHeader: true,
             params: [],
-            sections: [{ type: 'text', order: 1, title: 'T', content: 'c' }],
+            sections: [
+                {
+                    type: 'table',
+                    order: 1,
+                    title: 'Orders',
+                    entity: 'orders',
+                    columns: [{ fieldKey: 'recipient' }],
+                    filters: [
+                        {
+                            source: 'fixed',
+                            field: 'recipient',
+                            operator: 'LIKE',
+                            value: `${P}-%`,
+                        },
+                    ],
+                },
+            ],
         });
 
         ({ app } = await createHttpTestApp(module, {
@@ -62,8 +84,7 @@ describe('report execution (HTTP scope authorization)', () => {
 
     afterAll(async () => {
         await definitionRepo.delete(definition.id);
-        await locationRepo.delete([locA.id, locB.id]);
-        await businessRepo.delete([businessA.id, businessB.id]);
+        await orderRepo.delete(orders.map((o) => o.id));
         await app.close();
     });
 
@@ -71,34 +92,26 @@ describe('report execution (HTTP scope authorization)', () => {
         currentUser = undefined;
     });
 
-    const run = (params: Record<string, unknown>) =>
+    const run = (params: Record<string, unknown> = {}) =>
         request(app.getHttpServer())
             .post(`/reports/definitions/${definition.id}/execute`)
             .send({ params });
 
-    it('rejects a business scope without a role in that business with 403', async () => {
-        currentUser = userAt(locB.id, [ROLE_ADMIN]);
-        expect((await run({ businessId: businessA.id })).status).toBe(403);
+    it('a manager runs a management report over orders at every location', async () => {
+        currentUser = userWith([ROLE_MANAGER]);
+        const res = await run();
+        expect(res.status).toBe(200);
+        const rows = (
+            res.body as { sections: { rows: { recipient: string }[] }[] }
+        ).sections[0].rows;
+        expect(rows.map((r) => r.recipient).sort()).toEqual([
+            `${P}-one`,
+            `${P}-two`,
+        ]);
     });
 
-    it('rejects an unscoped run by a non-owner with 403', async () => {
-        currentUser = userAt(locA.id, [ROLE_ADMIN]);
-        expect((await run({})).status).toBe(403);
-    });
-
-    it('rejects a location scope at an unassigned location with 403', async () => {
-        currentUser = userAt(locB.id, [ROLE_STAFF]);
-        expect((await run({ locationId: locA.id })).status).toBe(403);
-    });
-
-    it('runs a location or business scope for a caller assigned in it', async () => {
-        currentUser = userAt(locA.id, [ROLE_STAFF]);
-        expect((await run({ locationId: locA.id })).status).toBe(200);
-        expect((await run({ businessId: businessA.id })).status).toBe(200);
-    });
-
-    it('runs an unscoped report for the owner', async () => {
-        currentUser = { isOwner: true, locations: [] };
-        expect((await run({})).status).toBe(200);
+    it('staff get 403 executing a management report', async () => {
+        currentUser = userWith([ROLE_STAFF]);
+        expect((await run()).status).toBe(403);
     });
 });

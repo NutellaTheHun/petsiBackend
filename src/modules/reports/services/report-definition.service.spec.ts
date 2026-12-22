@@ -5,7 +5,11 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { ROLE_MANAGER, ROLE_STAFF } from '../../roles/utils/constants';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../../roles/utils/constants';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportDefinition } from '../entities/report-definition.entity';
@@ -156,19 +160,19 @@ describe('ReportDefinitionService', () => {
             await repo.delete([mgmtDef.id, staffDef.id]).catch(() => {});
         });
 
-        it('manager context sees both management and staff definitions', async () => {
-            testContextService.run(() => {}, {
-                isOwner: false,
-                locations: [
-                    { locationId: 1, roles: [ROLE_STAFF] },
-                    { locationId: 2, roles: [ROLE_MANAGER] },
-                ],
-            });
-            const results = await service.findAll();
-            const ids = results.map((r) => r.id);
-            expect(ids).toContain(mgmtDef.id);
-            expect(ids).toContain(staffDef.id);
-        });
+        it.each([ROLE_MANAGER, ROLE_ADMIN])(
+            '%s context sees both management and staff definitions',
+            async (role) => {
+                testContextService.run(() => {}, {
+                    isOwner: false,
+                    locations: [{ locationId: 1, roles: [role] }],
+                });
+                const results = await service.findAll();
+                const ids = results.map((r) => r.id);
+                expect(ids).toContain(mgmtDef.id);
+                expect(ids).toContain(staffDef.id);
+            },
+        );
 
         it('staff context excludes management definitions', async () => {
             testContextService.run(() => {}, {

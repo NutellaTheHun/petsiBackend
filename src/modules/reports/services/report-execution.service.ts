@@ -7,14 +7,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { AppHttpException } from '../../../common/exceptions/app-http-exception';
-import { LocationClaim } from '../../auth/utils/jwt-payload';
-import { Location } from '../../locations/entities/location.entity';
 import { OrderContainerItem } from '../../orders/entities/order-container-item.entity';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import {
     ColumnDefDto,
     ReportResultDto,
@@ -28,34 +25,9 @@ import {
 } from '../entities/report-definition.entity';
 import { FIELD_REGISTRY } from '../registries';
 import { FieldRegistryEntry } from '../registries/field-registry.types';
+import { canSeeManagementReports } from '../utils/report-visibility';
 
 type ReportRow = Record<string, unknown>;
-
-/**
- * Which rows a report run reads, from its `locationId` / `businessId` runtime
- * params: one location, every location of one business, or (owner only)
- * everything.
- */
-export type ReportScope =
-    | { kind: 'location'; locationId: number }
-    | { kind: 'business'; businessId: number }
-    | { kind: 'all' };
-
-function parseScopeId(
-    params: Record<string, unknown>,
-    key: 'locationId' | 'businessId',
-): number | undefined {
-    const raw = params[key];
-    if (raw == null) return undefined;
-    const id = Number(raw);
-    if (!Number.isInteger(id) || id <= 0) {
-        throw new AppHttpException(
-            `${key} must be a positive integer id`,
-            HttpStatus.BAD_REQUEST,
-        );
-    }
-    return id;
-}
 
 const ENTITY_QUERY_CONFIG: Record<string, { entityClass: any; alias: string }> =
     {
@@ -70,8 +42,6 @@ export class ReportExecutionService {
         private readonly definitionRepo: Repository<ReportDefinition>,
         @InjectRepository(OrderMenuItem)
         private readonly orderMenuItemRepo: Repository<OrderMenuItem>,
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
         private readonly dataSource: DataSource,
         private readonly requestContextService: RequestContextService,
     ) {}
@@ -89,21 +59,11 @@ export class ReportExecutionService {
             );
         }
 
-        const scope = this.resolveScope(runtimeParams);
-        const scopeClaims = await this.authorizeScope(scope);
-        if (definition.visibility === 'management') {
-            const canSeeMgmt =
-                this.isOwner() ||
-                scopeClaims.some(
-                    (claim) =>
-                        claim.roles.includes(ROLE_MANAGER) ||
-                        claim.roles.includes(ROLE_ADMIN),
-                );
-            if (!canSeeMgmt) {
-                throw new ForbiddenException(
-                    'Access denied to management report',
-                );
-            }
+        if (
+            definition.visibility === 'management' &&
+            !canSeeManagementReports(this.requestContextService)
+        ) {
+            throw new ForbiddenException('Access denied to management report');
         }
 
         const sortedSections = [...definition.sections].sort(
@@ -116,19 +76,11 @@ export class ReportExecutionService {
                 sections.push(this.processTextSection(section));
             } else if (section.type === 'table') {
                 sections.push(
-                    await this.processTableSection(
-                        section,
-                        runtimeParams,
-                        scope,
-                    ),
+                    await this.processTableSection(section, runtimeParams),
                 );
             } else if (section.type === 'metric') {
                 sections.push(
-                    await this.processMetricSection(
-                        section,
-                        runtimeParams,
-                        scope,
-                    ),
+                    await this.processMetricSection(section, runtimeParams),
                 );
             }
         }
@@ -142,98 +94,20 @@ export class ReportExecutionService {
         };
     }
 
-    private isOwner(): boolean {
-        return this.requestContextService.get<boolean>('isOwner') === true;
-    }
-
     /**
-     * Reads the optional `locationId` / `businessId` runtime params. Neither
-     * means an unscoped run; both at once is a 400.
-     */
-    protected resolveScope(
-        runtimeParams: Record<string, unknown>,
-    ): ReportScope {
-        const locationId = parseScopeId(runtimeParams, 'locationId');
-        const businessId = parseScopeId(runtimeParams, 'businessId');
-        if (locationId != null && businessId != null) {
-            throw new AppHttpException(
-                'A report run takes a locationId or a businessId, not both',
-                HttpStatus.BAD_REQUEST,
-            );
-        }
-        if (locationId != null) return { kind: 'location', locationId };
-        if (businessId != null) return { kind: 'business', businessId };
-        return { kind: 'all' };
-    }
-
-    /**
-     * Authorizes the scope and returns the caller's location claims inside it,
-     * which decide management visibility. The owner passes every scope. A
-     * location scope needs an assignment at that location (`RoleGuard`
-     * already enforced this through `@LocationScope`; repeated here so the
-     * service is safe on its own). A business scope needs an assignment at
-     * some location of that business. An unscoped run is owner only.
-     */
-    protected async authorizeScope(
-        scope: ReportScope,
-    ): Promise<LocationClaim[]> {
-        if (this.isOwner()) return [];
-        const claims =
-            this.requestContextService.get<LocationClaim[]>('locations') ?? [];
-
-        let inScope: LocationClaim[] = [];
-        if (scope.kind === 'location') {
-            inScope = claims.filter((c) => c.locationId === scope.locationId);
-        } else if (scope.kind === 'business') {
-            const locationIds = new Set(
-                (
-                    await this.locationRepo.find({
-                        select: { id: true },
-                        where: { businessId: scope.businessId },
-                    })
-                ).map((l) => l.id),
-            );
-            inScope = claims.filter((c) => locationIds.has(c.locationId));
-        }
-        if (inScope.length === 0) {
-            throw new ForbiddenException(
-                scope.kind === 'all'
-                    ? 'Only the owner can run a report across every business'
-                    : 'No role in the report scope',
-            );
-        }
-        return inScope;
-    }
-
-    /**
-     * The one row-scoping step shared by table and metric sections: always
-     * drops frozen and cancelled orders from `orders` sections, then filters
-     * rows to the location, or to the business by joining the row's location.
+     * The one row-scoping step shared by table and metric sections: drops
+     * frozen and cancelled orders from `orders` sections. Every run reads
+     * all other rows.
      */
     protected applyRowScope(
         qb: SelectQueryBuilder<object>,
         entity: string,
         alias: string,
-        scope: ReportScope,
     ): void {
         if (entity === 'orders') {
             qb.andWhere(`${alias}.isFrozen = :isFrozen`, { isFrozen: false });
             qb.andWhere(`${alias}.status = :orderStatus`, {
                 orderStatus: ORDER_STATUSES.ACTIVE,
-            });
-        }
-        if (scope.kind === 'location') {
-            qb.andWhere(`${alias}.locationId = :scopeLocationId`, {
-                scopeLocationId: scope.locationId,
-            });
-        } else if (scope.kind === 'business') {
-            qb.innerJoin(
-                Location,
-                '__scopeLocation',
-                `__scopeLocation.id = ${alias}.locationId`,
-            );
-            qb.andWhere('__scopeLocation.businessId = :scopeBusinessId', {
-                scopeBusinessId: scope.businessId,
             });
         }
     }
@@ -247,7 +121,6 @@ export class ReportExecutionService {
     protected async processTableSection(
         section: JsonTableReportSection,
         runtimeParams: Record<string, any>,
-        scope: ReportScope,
     ): Promise<ReportSectionResultDto> {
         const entityConfig = ENTITY_QUERY_CONFIG[section.entity];
         if (!entityConfig) {
@@ -326,7 +199,7 @@ export class ReportExecutionService {
             qb.addSelect(`${entityConfig.alias}.id`, '__parentId');
         }
 
-        this.applyRowScope(qb, section.entity, entityConfig.alias, scope);
+        this.applyRowScope(qb, section.entity, entityConfig.alias);
 
         for (let i = 0; i < (section.filters ?? []).length; i++) {
             const filter = section.filters[i];
@@ -457,7 +330,6 @@ export class ReportExecutionService {
     protected async processMetricSection(
         section: JsonMetricReportSection,
         runtimeParams: Record<string, any>,
-        scope: ReportScope,
     ): Promise<ReportSectionResultDto> {
         const entityConfig = ENTITY_QUERY_CONFIG[section.entity];
         if (!entityConfig) {
@@ -517,7 +389,7 @@ export class ReportExecutionService {
             );
         }
 
-        this.applyRowScope(qb, section.entity, entityConfig.alias, scope);
+        this.applyRowScope(qb, section.entity, entityConfig.alias);
 
         for (let i = 0; i < (section.filters ?? []).length; i++) {
             const filter = section.filters[i];
