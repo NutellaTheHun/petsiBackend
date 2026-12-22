@@ -3,12 +3,16 @@ import {
     Column,
     CreateDateColumn,
     Entity,
+    JoinTable,
+    ManyToMany,
     PrimaryGeneratedColumn,
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { roleExample } from '../../../common/swagger/examples/roles/role.example';
+import { Role } from '../../roles/entities/role.entity';
 import { UserDto } from '../dto/user.dto';
 
 export type UserEntity = EntityBase<User, UserDto>;
@@ -16,9 +20,8 @@ export type UserEntity = EntityBase<User, UserDto>;
 /**
  * A set of credentials to control access to features such as order management, recipe costing, and inventory management.
  *
- * Roles are attached per-location via {@link UserLocation}, not directly on the user — a user's roles at one
- * location can differ from their roles at another. Users are global: the username is unique across the
- * whole app, and one login reaches every assigned location in either business.
+ * A user holds a flat set of {@link Role}s (`roles`), replaced as a whole by the
+ * user's own `POST`/`PUT` (`roleIds`). The username is unique across the app.
  */
 @Entity({ name: 'app_users' })
 @Unique(['name'])
@@ -33,7 +36,7 @@ export class User {
     @ApiProperty({
         example: false,
         description:
-            'Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment',
+            'Marks the owner: passes every role-gated route whatever roles the user holds',
     })
     @Column({ default: false })
     isOwner: boolean;
@@ -74,6 +77,21 @@ export class User {
     })
     @Column({ nullable: true, type: 'varchar' })
     email: string | null = null;
+
+    /**
+     * The user's flat role set. Eager, so every `find*` load carries it;
+     * `UserService.findAll` (a query builder, which skips eager relations)
+     * loads it separately.
+     */
+    @ApiProperty({
+        example: [roleExample(new Set<string>(), true)],
+        description: 'The roles the user holds',
+        type: () => Role,
+        isArray: true,
+    })
+    @ManyToMany(() => Role, { eager: true })
+    @JoinTable({ name: 'app_user_roles' })
+    roles: Role[];
 
     /** Optimistic version (`ServiceBase` compare-and-set). */
     @EntityVersionColumn()

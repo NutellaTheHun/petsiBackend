@@ -73,7 +73,7 @@ Every root entity with a PUT route declares the version column (`ReportDefinitio
 - **Revision history:** `version` is never part of a revision snapshot; `diffSnapshots` also ignores a top-level `version` key, so a bump alone never writes a revision.
 - **DTOs:** nullable fields of a full DTO use `@RequiredNullable()` (`src/common/decorators/RequiredNullable.ts`) instead of `@IsOptional()`.
 - **Versioned roots:** every `ServiceBase` entity with a `PUT` (inventory items, the six named lookups through `NamedLookupService`, menu items, recipes and recipe categories, templates, labels and label types, inventory areas and counts, businesses, locations, user-location assignments, roles, users, settings, dynamic-property configs, orders), plus report definitions through `ReportDefinitionService`. Each has one DTO, a context-shape validator (report definitions have none) and a `<entity>ToDto(entity, merge?)` function (`utils/entity-transformers/`) that echoes it with `version`; child rows have `<child>ToRowDto` functions for composition. `InventoryItem` is the reference example. Specs and internal writers build requests only through these, and a `*ForTest` wrapper around `updateEntity` doesn't save (the base does).
-- **Immutable fields:** `businessId` on business-partitioned roots (and `LocationDto`) and `locationId` on `UserLocationDto` are required on both create and update. An echo passes, a change is `IMMUTABLE_FIELD`.
+- **Immutable fields:** `businessId` on business-partitioned roots (and `LocationDto`) is required on both create and update. An echo passes, a change is `IMMUTABLE_FIELD`.
 
 ## Enforced Patterns
 

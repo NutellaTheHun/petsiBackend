@@ -12,13 +12,13 @@ describe('TestRequestContextService', () => {
         expect(service.get<number>('userId')).toEqual(1);
     });
 
-    it('sets and reads back isOwner and locations via setContext', () => {
-        const locations = [{ locationId: 2, roles: ['manager'] }];
+    it('sets and reads back isOwner and roles via setContext', () => {
+        const roles = ['manager'];
 
-        service.setContext({ isOwner: true, locations });
+        service.setContext({ isOwner: true, roles });
 
         expect(service.get<boolean>('isOwner')).toEqual(true);
-        expect(service.get<typeof locations>('locations')).toEqual(locations);
+        expect(service.get<string[]>('roles')).toEqual(roles);
     });
 
     it('getRequestId falls back to a stable test id when unset', () => {

@@ -44,7 +44,7 @@ describe('order menu item service', () => {
     const setAdminContext = () =>
         requestContext.setContext({
             isOwner: true,
-            locations: [],
+            roles: [],
         });
 
     beforeAll(async () => {

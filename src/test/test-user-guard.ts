@@ -12,7 +12,7 @@ import { TestRequestContextService } from './mocks/test-request-context.service'
 /** The JWT payload fields the global guards and the scoped services read. */
 export interface TestUser {
     isOwner: boolean;
-    locations: { locationId: number; roles: string[] }[];
+    roles: string[];
 }
 
 /**

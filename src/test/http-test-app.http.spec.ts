@@ -12,7 +12,13 @@ import { Request } from 'express';
 import { LoggerModule } from 'nestjs-pino';
 import * as request from 'supertest';
 import { Public } from '../common/decorators/PublicLogin';
+import { Roles } from '../common/decorators/PublicRole';
 import { RequestContextService } from '../modules/request-context/RequestContextService';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../modules/roles/utils/constants';
 import { createHttpTestApp } from './http-test-app';
 import { TestRequestContextService } from './mocks/test-request-context.service';
 import { TestUser } from './test-user-guard';
@@ -35,6 +41,12 @@ class ProbeController {
 
     @Get('authed')
     authed() {
+        return { ok: true };
+    }
+
+    @Roles(ROLE_MANAGER, ROLE_ADMIN)
+    @Get('manager-or-admin')
+    managerOrAdmin() {
         return { ok: true };
     }
 }
@@ -101,10 +113,33 @@ describe('createHttpTestApp', () => {
         });
 
         it('passes a non-public route with a user (200)', async () => {
-            currentUser = { isOwner: false, locations: [] };
+            currentUser = { isOwner: false, roles: [] };
             await request(app.getHttpServer())
                 .get('/harness-probe/authed')
                 .expect(200);
+        });
+
+        describe('a route requiring several roles (flat roles claim)', () => {
+            it.each([
+                [[ROLE_MANAGER]],
+                [[ROLE_ADMIN]],
+                [[ROLE_STAFF, ROLE_ADMIN]],
+            ])('admits a caller holding %j', async (roles: string[]) => {
+                currentUser = { isOwner: false, roles };
+                await request(app.getHttpServer())
+                    .get('/harness-probe/manager-or-admin')
+                    .expect(200);
+            });
+
+            it.each([[[]], [[ROLE_STAFF]]])(
+                'rejects a caller holding %j (403)',
+                async (roles: string[]) => {
+                    currentUser = { isOwner: false, roles };
+                    await request(app.getHttpServer())
+                        .get('/harness-probe/manager-or-admin')
+                        .expect(403);
+                },
+            );
         });
     });
 

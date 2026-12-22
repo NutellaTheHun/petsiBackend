@@ -1,19 +1,16 @@
 import { Request } from 'express';
 
-export interface LocationClaim {
-    locationId: number;
-    roles: string[];
-}
-
 /**
  * Claims `AuthService.signIn` signs into the access token. Every field is
  * optional because tokens issued before a claim existed lack it, so readers
- * check each claim before trusting it.
+ * check each claim before trusting it. `roles` is the user's flat role set
+ * (role names).
  */
 export interface JwtPayload {
     sub?: number;
+    username?: string;
+    roles?: string[];
     isOwner?: boolean;
-    locations?: LocationClaim[];
 }
 
 /**

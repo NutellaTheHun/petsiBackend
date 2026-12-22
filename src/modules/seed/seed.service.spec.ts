@@ -267,7 +267,7 @@ describe('Seed Service', () => {
         // Users and roles are global; read as the owner.
         requestContext.setContext({
             isOwner: true,
-            locations: [],
+            roles: [],
         });
 
         // Businesses: Petsi Pies and Cake Shop, each with a location

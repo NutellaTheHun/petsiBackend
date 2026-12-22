@@ -88,7 +88,7 @@ describe('order service', () => {
     const setAdminContext = () =>
         requestContext.setContext({
             isOwner: true,
-            locations: [],
+            roles: [],
         });
 
     beforeAll(async () => {
@@ -1129,7 +1129,7 @@ describe('order service', () => {
     describe('one store, no location', () => {
         /** A caller who isn't the owner and holds no location assignment. */
         const setNonOwnerContext = () =>
-            requestContext.setContext({ isOwner: false, locations: [] });
+            requestContext.setContext({ isOwner: false, roles: [] });
 
         afterEach(() => setAdminContext());
         it('creates and updates an order without a location, and a non-owner sees it in findAll and findOne', async () => {

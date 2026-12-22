@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { UserLocation } from '../../locations/entities/user-location.entity';
 import { User } from '../../users/entities/user.entities';
 import { isPassHashMatch } from '../utils/hash';
 import { JwtPayload } from '../utils/jwt-payload';
@@ -13,8 +12,6 @@ export class AuthService {
     constructor(
         @InjectRepository(User)
         private readonly userRepo: Repository<User>,
-        @InjectRepository(UserLocation)
-        private readonly userLocationRepo: Repository<UserLocation>,
         private readonly jwtService: JwtService,
         private readonly configSerivce: ConfigService,
     ) {}
@@ -26,6 +23,7 @@ export class AuthService {
         // Usernames are globally unique, so the name alone finds the user.
         const user = await this.userRepo.findOne({
             where: { name: username },
+            relations: { roles: true },
         });
         if (!user) {
             throw new UnauthorizedException('Invalid username or password');
@@ -35,23 +33,13 @@ export class AuthService {
             throw new UnauthorizedException('Invalid username or password');
         }
 
-        // Roles are held per-location via UserLocation; build the per-location
-        // claim shape the JWT payload carries, plus a flattened list for the
-        // response's frontend-rendering-only `roles` field.
-        const assignments = await this.userLocationRepo.find({
-            where: { user: { id: user.id } },
-            relations: ['roles'],
-        });
-        const locations = assignments.map((assignment) => ({
-            locationId: assignment.locationId,
-            roles: assignment.roles.map((role) => role.name),
-        }));
-        const roleNames = [...new Set(locations.flatMap((l) => l.roles))];
+        const roleNames = (user.roles ?? []).map((role) => role.name);
 
         const payload: JwtPayload = {
             sub: user.id,
+            username: user.name,
+            roles: roleNames,
             isOwner: user.isOwner,
-            locations,
         };
 
         return {

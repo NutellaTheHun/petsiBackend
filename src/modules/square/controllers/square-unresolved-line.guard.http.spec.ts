@@ -30,7 +30,7 @@ const P = `t${Date.now()}`;
 /** Roles are still carried per location until roles move onto the user. */
 const withRole = (role: string): TestUser => ({
     isOwner: false,
-    locations: [{ locationId: 1, roles: [role] }],
+    roles: [role],
 });
 
 /**

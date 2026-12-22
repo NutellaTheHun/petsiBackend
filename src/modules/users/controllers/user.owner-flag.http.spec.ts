@@ -22,7 +22,7 @@ const validationErrorsOf = (res: request.Response) =>
 
 /**
  * Owner-flag changes over HTTP. `/users` is `@Roles(ROLE_ADMIN)`, so the
- * non-owner here is a per-location admin: it gets past `RoleGuard` and is
+ * non-owner here is an admin: it gets past `RoleGuard` and is
  * stopped by the user validator. The rules themselves are covered in
  * `user.validator.spec.ts`.
  */
@@ -58,13 +58,13 @@ describe('user controller (owner flag)', () => {
         await app.close();
     });
 
-    const locationAdmin = (): TestUser => ({
+    const admin = (): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
+        roles: [ROLE_ADMIN],
     });
     const owner = (): TestUser => ({
         isOwner: true,
-        locations: [],
+        roles: [],
     });
 
     /** A full PUT of the stored target (current version), with `isOwner`. */
@@ -77,7 +77,7 @@ describe('user controller (owner flag)', () => {
     const promote = () => putOwnerFlag(true);
 
     it('rejects an owner-flag change by a non-owner admin with a validation error', async () => {
-        currentUser = locationAdmin();
+        currentUser = admin();
         const res = await promote();
 
         expect(res.status).toBe(400);
@@ -93,7 +93,7 @@ describe('user controller (owner flag)', () => {
     });
 
     it('lets a non-owner admin echo the current value back', async () => {
-        currentUser = locationAdmin();
+        currentUser = admin();
         const before = await userRepo.findOneByOrFail({ id: target.id });
         const res = await putOwnerFlag(false);
 
@@ -102,7 +102,7 @@ describe('user controller (owner flag)', () => {
     });
 
     it('rejects a non-owner creating an owner with a validation error', async () => {
-        currentUser = locationAdmin();
+        currentUser = admin();
         const res = await request(app.getHttpServer())
             .post('/users')
             .send({
@@ -110,6 +110,7 @@ describe('user controller (owner flag)', () => {
                 password: 'password123',
                 email: null,
                 isOwner: true,
+                roleIds: [],
             });
 
         expect(res.status).toBe(400);
@@ -117,10 +118,15 @@ describe('user controller (owner flag)', () => {
     });
 
     it('rejects a create without a password as INVALID_REQUEST', async () => {
-        currentUser = locationAdmin();
+        currentUser = admin();
         const res = await request(app.getHttpServer())
             .post('/users')
-            .send({ name: `${P}-no-password`, email: null, isOwner: false });
+            .send({
+                name: `${P}-no-password`,
+                email: null,
+                isOwner: false,
+                roleIds: [],
+            });
 
         expect(res.status).toBe(400);
         expect(bodyOf(res).code).toBe('INVALID_REQUEST');

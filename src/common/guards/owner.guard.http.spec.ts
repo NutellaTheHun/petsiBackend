@@ -57,11 +57,11 @@ describe('OwnerGuard (HTTP)', () => {
 
     const owner = (): TestUser => ({
         isOwner: true,
-        locations: [],
+        roles: [],
     });
     const locationAdmin = (): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
+        roles: [ROLE_ADMIN],
     });
 
     beforeAll(async () => {
@@ -109,7 +109,7 @@ describe('OwnerGuard (HTTP)', () => {
         });
 
         it('rejects a non-owner with no location assignments with 403', async () => {
-            currentUser = { isOwner: false, locations: [] };
+            currentUser = { isOwner: false, roles: [] };
             await request(app.getHttpServer())
                 .get('/owner-probe/admin-role')
                 .expect(403);

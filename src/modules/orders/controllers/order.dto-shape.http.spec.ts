@@ -58,7 +58,7 @@ describe('order DTO shape failures (HTTP)', () => {
         const module: TestingModule = await getOrdersTestingModule();
         const currentUser: TestUser = {
             isOwner: false,
-            locations: [],
+            roles: [],
         };
 
         ({ app, logger } = await createHttpTestApp(module, {

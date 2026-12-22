@@ -19,7 +19,6 @@ import { LabelType } from '../labels/entities/label-type.entity';
 import { Label } from '../labels/entities/label.entity';
 import { LabelsModule } from '../labels/labels.module';
 import { Location } from '../locations/entities/location.entity';
-import { UserLocation } from '../locations/entities/user-location.entity';
 import { LocationsModule } from '../locations/locations.module';
 import { MenuItemCategory } from '../menu-items/entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../menu-items/entities/menu-item-container-item.entity';
@@ -86,7 +85,6 @@ export async function getSeedTestingModule(): Promise<TestingModule> {
                 User,
                 Role,
                 Location,
-                UserLocation,
             ]),
             TypeOrmModule.forFeature([
                 InventoryArea,
@@ -123,7 +121,6 @@ export async function getSeedTestingModule(): Promise<TestingModule> {
                 User,
                 Role,
                 Location,
-                UserLocation,
             ]),
             SeedModule,
             UserModule,

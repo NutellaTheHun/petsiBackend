@@ -26,12 +26,12 @@ describe('location controller (HTTP)', () => {
 
     const owner = (): TestUser => ({
         isOwner: true,
-        locations: [],
+        roles: [],
     });
     // Admin at a location of the same business, but not the owner.
     const locationAdmin = (): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: locations[0].id, roles: [ROLE_ADMIN] }],
+        roles: [ROLE_ADMIN],
     });
 
     beforeAll(async () => {

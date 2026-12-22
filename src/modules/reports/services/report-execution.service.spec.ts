@@ -37,7 +37,6 @@ const DATE_1 = new Date('2025-01-15T00:00:00.000Z');
 const DATE_2 = new Date('2025-01-16T00:00:00.000Z');
 // Only the caller's `locations` claim uses a location id (visibility reads
 // roles from it until roles are flat); orders have no location.
-const FIXTURE_LOCATION_ID = 1;
 
 type ReportRow = Record<string, unknown>;
 
@@ -110,9 +109,7 @@ describe('ReportExecutionService', () => {
         // Runs are made as a manager, not the owner.
         testContextService.setContext({
             isOwner: false,
-            locations: [
-                { locationId: FIXTURE_LOCATION_ID, roles: [ROLE_MANAGER] },
-            ],
+            roles: [ROLE_MANAGER],
         });
 
         business = await seedBusiness(
@@ -645,14 +642,13 @@ describe('ReportExecutionService', () => {
 
     describe('unscoped runs and flat visibility', () => {
         // A run reads every order, whoever runs it.
-        const OTHER_LOCATION_ID = 2;
         let allOrders: Order[];
         let allLines: OrderMenuItem[];
 
-        const asUser = (roles: string[], locationId = OTHER_LOCATION_ID) =>
+        const asUser = (roles: string[]) =>
             testContextService.setContext({
                 isOwner: false,
-                locations: [{ locationId, roles }],
+                roles,
             });
 
         const recipientsTable = (): ReportDefinition['sections'] => [

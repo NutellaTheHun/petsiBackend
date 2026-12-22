@@ -12,22 +12,18 @@ import { RoleModule } from '../../roles/role.module';
 import { User } from '../../users/entities/user.entities';
 import { UserModule } from '../../users/user.module';
 import { LocationController } from '../controllers/location.controller';
-import { UserLocationController } from '../controllers/user-location.controller';
 import { Location } from '../entities/location.entity';
-import { UserLocation } from '../entities/user-location.entity';
 import { LocationsModule } from '../locations.module';
 import { LocationService } from '../services/location.service';
-import { UserLocationService } from '../services/user-location.service';
 
 export async function getLocationsTestingModule(opts?: {
     locationServiceClass?: new (...args: any[]) => LocationService;
-    userLocationServiceClass?: new (...args: any[]) => UserLocationService;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
-            TypeORMPostgresTestingModule([Location, UserLocation, User, Role]),
-            TypeOrmModule.forFeature([Location, UserLocation, User, Role]),
+            TypeORMPostgresTestingModule([Location, User, Role]),
+            TypeOrmModule.forFeature([Location, User, Role]),
             LocationsModule,
             UserModule,
             RoleModule,
@@ -40,14 +36,12 @@ export async function getLocationsTestingModule(opts?: {
                 },
             }),
         ],
-        controllers: [LocationController, UserLocationController],
+        controllers: [LocationController],
         providers: [],
     })
         .overrideProvider(RequestContextService)
         .useClass(TestRequestContextService)
         .overrideProvider(LocationService)
         .useClass(opts?.locationServiceClass || LocationService)
-        .overrideProvider(UserLocationService)
-        .useClass(opts?.userLocationServiceClass || UserLocationService)
         .compile();
 }

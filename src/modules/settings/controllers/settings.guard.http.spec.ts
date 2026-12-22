@@ -23,7 +23,7 @@ describe('settings controller (role gating and routes)', () => {
 
     const withRole = (role: string): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: 1, roles: [role] }],
+        roles: [role],
     });
 
     beforeAll(async () => {

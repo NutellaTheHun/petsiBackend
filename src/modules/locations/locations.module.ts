@@ -8,45 +8,21 @@ import { RoleModule } from '../roles/role.module';
 import { User } from '../users/entities/user.entities';
 import { UserModule } from '../users/user.module';
 import { LocationController } from './controllers/location.controller';
-import { UserLocationController } from './controllers/user-location.controller';
 import { Location } from './entities/location.entity';
-import { UserLocation } from './entities/user-location.entity';
 import { LocationService } from './services/location.service';
-import { UserLocationService } from './services/user-location.service';
 import { LocationTestUtil } from './utils/location-test.util';
-import { UserLocationTestUtil } from './utils/user-location-test.util';
 import { LocationValidator } from './validators/location.validator';
-import { UserLocationValidator } from './validators/user-location.validator';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([
-            Location,
-            Business,
-            UserLocation,
-            User,
-            Role,
-        ]),
+        TypeOrmModule.forFeature([Location, Business, User, Role]),
         UserModule,
         RoleModule,
         CacheModule.register(),
         RequestContextModule,
     ],
-    controllers: [LocationController, UserLocationController],
-    providers: [
-        LocationService,
-        LocationValidator,
-        LocationTestUtil,
-        UserLocationService,
-        UserLocationValidator,
-        UserLocationTestUtil,
-    ],
-    exports: [
-        LocationService,
-        LocationTestUtil,
-        UserLocationService,
-        UserLocationTestUtil,
-        TypeOrmModule,
-    ],
+    controllers: [LocationController],
+    providers: [LocationService, LocationValidator, LocationTestUtil],
+    exports: [LocationService, LocationTestUtil, TypeOrmModule],
 })
 export class LocationsModule {}

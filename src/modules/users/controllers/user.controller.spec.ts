@@ -52,6 +52,7 @@ describe('UserController', () => {
             password: 'x',
             isOwner: false,
             email: null,
+            roleIds: [],
         });
         try {
             await controller.create(dto);
@@ -77,6 +78,7 @@ describe('UserController', () => {
                 password: 'rm123456',
                 isOwner: false,
                 email: `${P}-ctrl-rm@example.com`,
+                roleIds: [],
             }),
         );
         await controller.remove(created.id);

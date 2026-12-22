@@ -1,8 +1,8 @@
 import { Cache } from 'cache-manager';
 
 /**
- * removes all keys for the specific service (and cache scope, e.g. a
- * caller's locations) for findAll requests.
+ * removes all keys for the specific service (and cache scope)
+ * for findAll requests.
  */
 export async function invalidateFindAllCache(
     servicePrefix: string,
@@ -26,8 +26,8 @@ export async function invalidateFindAllCache(
 
 /**
  * Adds the current findAll request key to a set of keys that are currently in
- * the cache to facilitate invalidation per service (and cache scope, e.g.
- * a caller's locations) — see `invalidateFindAllCache`.
+ * the cache to facilitate invalidation per service (and cache scope)
+ * — see `invalidateFindAllCache`.
  */
 export async function trackFindAllKey(
     servicePrefix: string,

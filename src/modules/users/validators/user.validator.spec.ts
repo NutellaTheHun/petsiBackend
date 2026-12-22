@@ -63,6 +63,7 @@ describe('user validator', () => {
             password: 'password123',
             email: null,
             isOwner: false,
+            roleIds: [],
         });
 
         const errors = await validator.validateDto(dto, 'root');
@@ -75,6 +76,7 @@ describe('user validator', () => {
             password: 'password123',
             isOwner: false,
             email: null,
+            roleIds: [],
         });
 
         const errors = await validator.validateDto(dto, 'root');
@@ -83,6 +85,26 @@ describe('user validator', () => {
             errors,
             [],
             createValidationErrorPayload('ALREADY_EXISTS', undefined, ['name']),
+        );
+    });
+
+    it('fail validate create: an unknown role id is REFERENCE_NOT_FOUND on roleIds', async () => {
+        const dto: CreateUserDto = plainToInstance(CreateUserDto, {
+            name: `${P}-unknown-role-user`,
+            password: 'password123',
+            isOwner: false,
+            email: null,
+            roleIds: [9_999_999],
+        });
+
+        const errors = await validator.validateDto(dto, 'root');
+        expectValidationErrorSize(errors, 1);
+        expectValidationErrorPayload(
+            errors,
+            [],
+            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                'roleIds',
+            ]),
         );
     });
 
@@ -140,6 +162,7 @@ describe('user validator', () => {
                 password: 'password123',
                 email: null,
                 isOwner,
+                roleIds: [],
             });
         // reloads, since the tests flip isOwner on the stored rows
         const validateUpdate = async (user: User, isOwner: boolean) => {

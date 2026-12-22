@@ -93,7 +93,7 @@ describe('read-only bases (HTTP)', () => {
     let area: InventoryArea;
     let currentUser: TestUser | undefined;
 
-    const owner = (): TestUser => ({ isOwner: true, locations: [] });
+    const owner = (): TestUser => ({ isOwner: true, roles: [] });
 
     beforeAll(async () => {
         const module = await Test.createTestingModule({

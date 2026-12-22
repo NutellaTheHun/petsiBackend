@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import {
     ValidatorBase,
     ValidatorContext,
 } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Role } from '../../roles/entities/role.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { UserDto } from '../dto/user.dto';
 import { User, UserEntity } from '../entities/user.entities';
@@ -16,6 +17,8 @@ export class UserValidator extends ValidatorBase<UserEntity> {
     constructor(
         @InjectRepository(User)
         private readonly repo: Repository<User>,
+        @InjectRepository(Role)
+        private readonly roleRepo: Repository<Role>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'User', requestContextService);
@@ -23,7 +26,8 @@ export class UserValidator extends ValidatorBase<UserEntity> {
 
     /**
      * Validates the full DTO against the stored user (`ctx.stored`; none on
-     * create): name and email unique across the app, and the owner-flag
+     * create): name and email unique across the app, every `roleIds` entry an
+     * existing role (`REFERENCE_NOT_FOUND` on `roleIds`), and the owner-flag
      * rules. The password has no business rule.
      */
     protected async validateRequest(
@@ -51,6 +55,8 @@ export class UserValidator extends ValidatorBase<UserEntity> {
             id,
         );
 
+        await this.enforceRolesExist(dto.roleIds, errorMap);
+
         await this.enforceOwnerFlagRules(
             dto.isOwner,
             ctx.stored?.isOwner ?? false,
@@ -59,6 +65,34 @@ export class UserValidator extends ValidatorBase<UserEntity> {
         );
 
         return errorMap;
+    }
+
+    /** One `REFERENCE_NOT_FOUND` on `roleIds` per unknown role id. */
+    private async enforceRolesExist(
+        roleIds: number[],
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const unique = [...new Set(roleIds)];
+        if (unique.length === 0) {
+            return;
+        }
+        const found = await this.roleRepo.find({
+            where: { id: In(unique) },
+            select: { id: true },
+        });
+        const foundIds = new Set(found.map((role) => role.id));
+        for (const id of unique) {
+            if (!foundIds.has(id)) {
+                errorMap.addError(
+                    'REFERENCE_NOT_FOUND',
+                    undefined,
+                    ['roleIds'],
+                    {
+                        value: id,
+                    },
+                );
+            }
+        }
     }
 
     /**

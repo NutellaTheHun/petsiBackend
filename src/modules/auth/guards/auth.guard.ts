@@ -49,8 +49,8 @@ export class AuthGuard implements CanActivate {
                 if (typeof payload?.isOwner === 'boolean') {
                     ns.set('isOwner', payload.isOwner);
                 }
-                if (Array.isArray(payload?.locations)) {
-                    ns.set('locations', payload.locations);
+                if (Array.isArray(payload?.roles)) {
+                    ns.set('roles', payload.roles);
                 }
             }
         } catch (_err) {

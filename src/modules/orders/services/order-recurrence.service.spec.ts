@@ -148,7 +148,7 @@ describe('OrderRecurrenceService', () => {
         );
         requestContext.setContext({
             isOwner: true,
-            locations: [],
+            roles: [],
         });
 
         ({ categories } = await testingUtil.seedCategories(P));

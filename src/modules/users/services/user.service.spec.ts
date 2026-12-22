@@ -10,6 +10,7 @@ import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { isPassHashMatch } from '../../auth/utils/hash';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Role } from '../../roles/entities/role.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { User } from '../entities/user.entities';
 import { userToDto } from '../utils/entity-transformers/user.dto.transformer';
@@ -67,6 +68,7 @@ describe('User Service', () => {
                     email: `${P}-user-create@example.com`,
                     isOwner: false,
                     version: 7, // ignored on create
+                    roleIds: [],
                 }),
             );
             expect(user.id).toBeDefined();
@@ -165,6 +167,7 @@ describe('User Service', () => {
                     name,
                     email: null,
                     isOwner: false,
+                    roleIds: [],
                 }),
             ),
         ).rejects.toThrow(DtoValidationException);
@@ -205,6 +208,7 @@ describe('User Service', () => {
                         password: 'secret123',
                         email: null,
                         isOwner: false,
+                        roleIds: [],
                     }),
                 ),
             ).rejects.toThrow(ValidationException);
@@ -249,12 +253,103 @@ describe('User Service', () => {
                     password: 'secret123',
                     email: null,
                     isOwner: false,
+                    roleIds: [],
                 }),
             );
             await userRepo.update([users[4].id, extra.id], { isOwner: true });
 
             await expect(usersService.remove(extra.id)).resolves.toBe(true);
             expect(await userRepo.findOneBy({ id: extra.id })).toBeNull();
+        });
+    });
+    describe('role set', () => {
+        let roleRepo: Repository<Role>;
+        let roles: Role[];
+        let user: User;
+
+        const roleIdsOf = (u: User) => u.roles.map((r) => r.id).sort();
+        const storedRoleIds = async (id: number) =>
+            roleIdsOf(
+                await userRepo.findOneOrFail({
+                    where: { id },
+                    relations: { roles: true },
+                }),
+            );
+
+        beforeAll(async () => {
+            roleRepo = userRepo.manager.getRepository(Role);
+            roles = await roleRepo.save([
+                { name: `${P}-role-a` } as Role,
+                { name: `${P}-role-b` } as Role,
+                { name: `${P}-role-c` } as Role,
+            ]);
+        });
+
+        afterAll(async () => {
+            if (user) await userRepo.delete(user.id);
+            await roleRepo.delete(roles.map((r) => r.id));
+        });
+
+        it('creates a user with roleIds and returns the roles with names', async () => {
+            user = await usersService.create(
+                plainToInstance(CreateUserDto, {
+                    name: `${P}-user-roles`,
+                    password: 'secret123',
+                    email: null,
+                    isOwner: false,
+                    roleIds: [roles[0].id, roles[1].id],
+                }),
+            );
+            expect(user.roles.map((r) => ({ id: r.id, name: r.name }))).toEqual(
+                expect.arrayContaining([
+                    { id: roles[0].id, name: roles[0].name },
+                    { id: roles[1].id, name: roles[1].name },
+                ]),
+            );
+            expect(user.roles).toHaveLength(2);
+            expect(await storedRoleIds(user.id)).toEqual(
+                [roles[0].id, roles[1].id].sort(),
+            );
+        });
+
+        it('replaces the full role set on update and returns it', async () => {
+            const updated = await usersService.update(
+                user.id,
+                userToDto(user, { roleIds: [roles[1].id, roles[2].id] }),
+            );
+            expect(roleIdsOf(updated)).toEqual(
+                [roles[1].id, roles[2].id].sort(),
+            );
+            expect(await storedRoleIds(user.id)).toEqual(
+                [roles[1].id, roles[2].id].sort(),
+            );
+            user = updated;
+        });
+
+        it('clears every role with []', async () => {
+            const updated = await usersService.update(
+                user.id,
+                userToDto(user, { roleIds: [] }),
+            );
+            expect(updated.roles).toEqual([]);
+            expect(await storedRoleIds(user.id)).toEqual([]);
+            user = updated;
+        });
+
+        it('findOne and findAll include the roles', async () => {
+            user = await usersService.update(
+                user.id,
+                userToDto(user, { roleIds: [roles[0].id] }),
+            );
+
+            const one = await usersService.findOne(user.id);
+            expect(one.roles.map((r) => r.name)).toEqual([roles[0].name]);
+
+            const page = await usersService.findAll({
+                search: `${P}-user-roles`,
+            });
+            const listed = page.items.find((u) => u.id === user.id);
+            expect(listed?.roles.map((r) => r.name)).toEqual([roles[0].name]);
         });
     });
 });

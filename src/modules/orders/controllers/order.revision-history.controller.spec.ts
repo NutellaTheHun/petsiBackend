@@ -69,7 +69,7 @@ describe('order revision history (controller)', () => {
         );
         requestContext.setContext({
             isOwner: true,
-            locations: [],
+            roles: [],
         });
 
         ({

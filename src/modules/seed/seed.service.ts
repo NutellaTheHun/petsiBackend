@@ -9,7 +9,6 @@ import { InventoryAreaTestUtil } from '../inventory-areas/utils/inventory-area-t
 import { InventoryItemTestingUtil } from '../inventory-items/utils/inventory-item-testing.util';
 import { LabelTestingUtil } from '../labels/utils/label-testing.util';
 import { Location } from '../locations/entities/location.entity';
-import { UserLocation } from '../locations/entities/user-location.entity';
 import { MenuItemTestingUtil } from '../menu-items/utils/menu-item-testing.util';
 import { OrderTestingUtil } from '../orders/utils/order-testing.util';
 import { RecipeTestUtil } from '../recipes/utils/recipe-test.util';
@@ -22,7 +21,7 @@ import { RequestContextService } from '../request-context/RequestContextService'
 import { ensureSeedUser } from './utils/seed-user.util';
 
 export interface SeedFixture {
-    /** The Petsi Pies location; manager/staff roles are granted here. */
+    /** The Petsi Pies location. */
     location: Location;
     /** Petsi Pies, then Cake Shop. */
     businesses: Business[];
@@ -43,8 +42,6 @@ export class SeedService {
         private readonly businessRepo: Repository<Business>,
         @InjectRepository(Location)
         private readonly locationRepo: Repository<Location>,
-        @InjectRepository(UserLocation)
-        private readonly userLocationRepo: Repository<UserLocation>,
 
         private readonly inventoryAreaTestUtil: InventoryAreaTestUtil,
         private readonly inventoryItemTestUtil: InventoryItemTestingUtil,
@@ -60,7 +57,7 @@ export class SeedService {
     /**
      * The two businesses the owner runs and one location in each. Idempotent: rows are found by
      * fixed name, so re-running the seed reuses them. `location` is the
-     * Petsi Pies one, where the manager and staff accounts get their roles.
+     * Petsi Pies one.
      */
     public static readonly SEED_BUSINESSES = {
         petsiPies: { business: 'Petsi Pies', location: 'Petsi Pies Downtown' },
@@ -103,22 +100,28 @@ export class SeedService {
         return { business, location };
     }
 
-    private async ensureUserLocation(
-        locationId: number,
+    /**
+     * Adds any of `roleNames` the user doesn't hold yet to `User.roles`.
+     * Never removes a role, so re-running the seed writes nothing.
+     */
+    private async ensureUserRoles(
         user: User,
         roleNames: string[],
     ): Promise<void> {
-        const existing = await this.userLocationRepo.findOne({
-            where: { locationId, user: { id: user.id } },
+        const stored = await this.userRepo.findOneOrFail({
+            where: { id: user.id },
+            relations: { roles: true },
         });
-        if (existing) {
+        const held = new Set(stored.roles.map((role) => role.name));
+        const missing = roleNames.filter((name) => !held.has(name));
+        if (missing.length === 0) {
             return;
         }
-
-        const roles = await this.roleRepo.find({
-            where: { name: In(roleNames) },
+        const toAdd = await this.roleRepo.find({
+            where: { name: In(missing) },
         });
-        await this.userLocationRepo.save({ locationId, user, roles });
+        stored.roles = [...stored.roles, ...toAdd];
+        await this.userRepo.save(stored);
     }
 
     async seedTestDb(inputCtx?: DatabaseTestContext) {
@@ -331,16 +334,20 @@ export class SeedService {
      */
     private async seedUserTestDb(ctx: DatabaseTestContext) {
         await this.seedRoleTestDb(ctx);
-        const { location } = await this.getSeedFixtureLocation();
 
         // Owner account: through the owner bootstrap (creates or promotes,
-        // safe to re-run). The owner reaches every location of both
-        // businesses without any UserLocation row.
-        await bootstrapOwner(this.userService, this.requestContext, {
-            username: 'admin',
-            password:
-                this.configService.get<string>('seed_admin_pwrd') || 'error',
-        });
+        // safe to re-run), and it holds `admin` too.
+        const { user: adminUser } = await bootstrapOwner(
+            this.userService,
+            this.requestContext,
+            {
+                username: 'admin',
+                password:
+                    this.configService.get<string>('seed_admin_pwrd') ||
+                    'error',
+            },
+        );
+        await this.ensureUserRoles(adminUser, ['admin']);
 
         // Manager and staff accounts: hashed passwords, and a row seeded
         // before hashing gets repaired (ensureSeedUser).
@@ -349,9 +356,9 @@ export class SeedService {
             'manager',
             'manager',
         );
-        await this.ensureUserLocation(location.id, managerUser, ['manager']);
+        await this.ensureUserRoles(managerUser, ['manager']);
 
         const staffUser = await ensureSeedUser(this.userRepo, 'staff', 'staff');
-        await this.ensureUserLocation(location.id, staffUser, ['staff']);
+        await this.ensureUserRoles(staffUser, ['staff']);
     }
 }

@@ -102,14 +102,6 @@ describe('Role Service', () => {
         expect(found).toBeDefined();
     });
 
-    it('should find one role with relations', async () => {
-        const result = await roleService.findOne(roles[0].id, [
-            'userLocations',
-        ]);
-        expect(result.id).toEqual(roles[0].id);
-        expect(Array.isArray(result.userLocations)).toBe(true);
-    });
-
     it('findOne throws NotFoundException for nonexistent id', async () => {
         await expect(roleService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,

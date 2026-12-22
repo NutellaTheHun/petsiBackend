@@ -7,7 +7,6 @@ import { InventoryAreasModule } from '../inventory-areas/inventory-areas.module'
 import { InventoryItemsModule } from '../inventory-items/inventory-items.module';
 import { LabelsModule } from '../labels/labels.module';
 import { Location } from '../locations/entities/location.entity';
-import { UserLocation } from '../locations/entities/user-location.entity';
 import { LocationsModule } from '../locations/locations.module';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { OrdersModule } from '../orders/orders.module';
@@ -20,13 +19,7 @@ import { SeedService } from './seed.service';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([
-            User,
-            Role,
-            Business,
-            Location,
-            UserLocation,
-        ]),
+        TypeOrmModule.forFeature([User, Role, Business, Location]),
         UserModule,
         RequestContextModule,
         RoleModule,

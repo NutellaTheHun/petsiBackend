@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { TypeORMPostgresTestingModule } from '../../../infrastructure/database/typeorm/configs/TypeORMPostgresTesting';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
+import { Role } from '../../roles/entities/role.entity';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { UserController } from '../controllers/user.controller';
@@ -18,8 +19,8 @@ export async function getUserTestingModule(opts?: {
     return await Test.createTestingModule({
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
-            TypeORMPostgresTestingModule([User]),
-            TypeOrmModule.forFeature([User]),
+            TypeORMPostgresTestingModule([User, Role]),
+            TypeOrmModule.forFeature([User, Role]),
             UserModule,
             RequestContextModule,
             CacheModule.register(),

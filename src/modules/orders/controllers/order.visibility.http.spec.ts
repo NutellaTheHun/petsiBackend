@@ -19,7 +19,7 @@ describe('order controller (visibility)', () => {
     let orderRepo: Repository<Order>;
     let order: Order;
 
-    const nonOwner: TestUser = { isOwner: false, locations: [] };
+    const nonOwner: TestUser = { isOwner: false, roles: [] };
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();

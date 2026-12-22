@@ -31,7 +31,7 @@ describe('square catalog controller (access + wiring)', () => {
     /** Roles are still carried per location until roles move onto the user. */
     const withRoles = (roles: string[]): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: 1, roles }],
+        roles,
     });
     const catalogUrl = (path = '', connectionId = connection.id) =>
         `/square/connections/${connectionId}/catalog${path}`;

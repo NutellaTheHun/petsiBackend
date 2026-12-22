@@ -165,7 +165,7 @@ describe('ReportDefinitionService', () => {
             async (role) => {
                 testContextService.run(() => {}, {
                     isOwner: false,
-                    locations: [{ locationId: 1, roles: [role] }],
+                    roles: [role],
                 });
                 const results = await service.findAll();
                 const ids = results.map((r) => r.id);
@@ -177,7 +177,7 @@ describe('ReportDefinitionService', () => {
         it('staff context excludes management definitions', async () => {
             testContextService.run(() => {}, {
                 isOwner: false,
-                locations: [{ locationId: 1, roles: [ROLE_STAFF] }],
+                roles: [ROLE_STAFF],
             });
             const results = await service.findAll();
             const ids = results.map((r) => r.id);

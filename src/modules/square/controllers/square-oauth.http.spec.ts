@@ -83,7 +83,7 @@ describe('square OAuth connect flow (HTTP)', () => {
         fake.reset();
         currentUser = {
             isOwner: false,
-            locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
+            roles: [ROLE_ADMIN],
         };
         testCtx.addCleanupFunction(async () => {
             // Every Square row cascades with its connection

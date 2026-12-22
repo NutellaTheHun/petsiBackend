@@ -13,7 +13,6 @@ const P = `t${Date.now()}`;
 
 // Only the caller's `locations` claim uses a location id (visibility reads
 // roles from it until roles are flat); orders have no location.
-const LOCATION_ONE = 1;
 
 /**
  * Report runs through the real global guards: every run reads all data, and
@@ -29,7 +28,7 @@ describe('report execution (HTTP)', () => {
 
     const userWith = (roles: string[]): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: LOCATION_ONE, roles }],
+        roles,
     });
 
     beforeAll(async () => {

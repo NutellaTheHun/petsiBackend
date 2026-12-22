@@ -57,7 +57,7 @@ describe('order item rows (HTTP)', () => {
 
     const staff: TestUser = {
         isOwner: false,
-        locations: [],
+        roles: [],
     };
 
     async function seedFixture(businessId: number, tag: string) {

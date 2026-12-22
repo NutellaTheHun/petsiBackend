@@ -24,17 +24,17 @@ describe('business controller (HTTP)', () => {
 
     const owner = (): TestUser => ({
         isOwner: true,
-        locations: [],
+        roles: [],
     });
     // An admin at a location is still not the owner.
     const locationAdmin = (): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
+        roles: [ROLE_ADMIN],
     });
     // No roles anywhere: authenticated only.
     const plainUser = (): TestUser => ({
         isOwner: false,
-        locations: [],
+        roles: [],
     });
 
     beforeAll(async () => {

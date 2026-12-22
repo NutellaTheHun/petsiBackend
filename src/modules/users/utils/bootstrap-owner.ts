@@ -51,6 +51,7 @@ export async function bootstrapOwner(
                     password: input.password,
                     email: null,
                     isOwner: true,
+                    roleIds: [],
                 }),
             );
             return { user, outcome: 'created' };
