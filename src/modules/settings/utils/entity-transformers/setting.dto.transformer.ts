@@ -13,7 +13,6 @@ export function settingToDto(
     merge: Partial<SettingDto> = {},
 ): SettingDto {
     return plainToInstance(SettingDto, {
-        businessId: setting.businessId,
         name: setting.name,
         value: deserializeSettingValue(setting.valueType, setting.value),
         version: setting.version,

@@ -15,13 +15,13 @@ export const SETTING_KEY_REGISTRY = {
 export type SettingKey = keyof typeof SETTING_KEY_REGISTRY;
 
 /**
- * The value each registered setting's global default row starts with.
- * `SettingsService.ensureGlobalDefaults` inserts any missing global row from
- * this map on application bootstrap, so every key always has a global
- * default; the owner changes the values afterward. Typed as a full Record so
+ * The value each registered setting's row starts with.
+ * `SettingsService.ensureGlobalDefaults` inserts any missing row from
+ * this map on application bootstrap, so every key always has a
+ * row; admins change the values afterward. Typed as a full Record so
  * registering a key without a default fails to compile.
  */
-export const SETTING_GLOBAL_DEFAULTS: {
+export const SETTING_DEFAULTS: {
     [K in SettingKey]: string | number | boolean;
 } = {
     defaultTimezone: 'America/New_York',

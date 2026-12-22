@@ -1,41 +1,26 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import {
     IsDefined,
     IsIn,
     IsInt,
     IsNotEmpty,
-    IsOptional,
     IsPositive,
     IsString,
 } from 'class-validator';
-import { RequiredNullable } from '../../../common/decorators/RequiredNullable';
 import { SETTING_KEY_REGISTRY } from '../utils/setting-key.registry';
 import { SettingValue } from '../utils/setting-value.util';
 
 /**
- * The full setting, for both `POST` and `PUT`. Every field is required.
- * `businessId` and `name` are the row's identity: required on update too,
- * where an echoed value passes and a changed one is `IMMUTABLE_FIELD` (to move
- * a value to another key or business, create a new row and delete the old
- * one). `version` is required on `PUT` and ignored on `POST`.
+ * The full setting, for `PUT /settings/:id` (the rows are a fixed set, so
+ * there's no `POST`). Every field is required. `name` is the row's identity:
+ * an echoed value passes and a changed one is `IMMUTABLE_FIELD`. `version` is
+ * the one last read; a stale one is 409 `VERSION_CONFLICT`.
  */
 export class SettingDto {
     @ApiProperty({
-        description:
-            'Id of the Business this setting overrides, or `null` for the global default. Required; it never changes after create.',
-        example: 1,
-        type: 'integer',
-        nullable: true,
-    })
-    @RequiredNullable()
-    @IsInt()
-    @IsPositive()
-    readonly businessId: number | null;
-
-    @ApiProperty({
         enum: Object.keys(SETTING_KEY_REGISTRY),
         description:
-            'Setting key. Must be a name registered in the backend SettingKey registry. It never changes after create.',
+            'Setting key, one registered in the backend SettingKey registry. It never changes.',
         example: 'taxRate',
     })
     @IsString()
@@ -51,13 +36,12 @@ export class SettingDto {
     @IsDefined()
     readonly value: SettingValue;
 
-    @ApiPropertyOptional({
+    @ApiProperty({
         description:
-            'The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.',
+            'The version last read. A stale value is 409 `VERSION_CONFLICT`.',
         example: 1,
     })
-    @IsOptional()
     @IsInt()
     @IsPositive()
-    readonly version?: number;
+    readonly version: number;
 }

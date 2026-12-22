@@ -1,8 +1,6 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Business } from '../businesses/entities/business.entity';
-import { Location } from '../locations/entities/location.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { SettingsController } from './controllers/settings.controller';
 import { Setting } from './entities/setting.entity';
@@ -12,7 +10,7 @@ import { SettingValidator } from './validators/setting.validator';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([Setting, Business, Location]),
+        TypeOrmModule.forFeature([Setting]),
         CacheModule.register(),
         RequestContextModule,
     ],

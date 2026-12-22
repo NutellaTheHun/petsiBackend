@@ -46,7 +46,7 @@ There is no tenancy. One owner runs several **businesses** (`src/modules/busines
 - **Catalog data is partitioned by business.** Menu items and their categories and sizes, recipes and their categories and sub-categories, inventory items and their categories, vendors, packages and sizes, templates, label types and order categories each carry a non-null `businessId` (FK `RESTRICT`), unique on `(businessId, name)`. Nothing is shared. `businessId` is required on create and immutable (absent from update DTOs, `IMMUTABLE_FIELD` from the validator). Child rows (container items, labels, recipe ingredients, template items) have no business column and take their parent's business.
 - **Operational data is location-scoped** (orders, recurring schedules, inventory areas and counts) through `LocationScopedServiceBase`. Its business is its location's business.
 - **Visibility is a filter, integrity is enforced.** `findAll` takes an optional `businessId` query param, and omitting it means every business. A row may only reference rows of the same business, checked by `ValidatorHelper.enforceSameBusiness` (`REFERENCE_NOT_FOUND`).
-- **Global:** users, roles, dynamic-property configs and report definitions. Settings are a global default plus an optional per-business override (`src/modules/settings/CLAUDE.md`). Reports run scoped to a location, a business or everything (owner only) (`src/modules/reports/CLAUDE.md`).
+- **Global:** users, roles, dynamic-property configs and report definitions. Settings are one fixed row per registered key, created at boot. Every role reads them and admins edit values (`src/modules/settings/CLAUDE.md`). Reports run scoped to a location, a business or everything (owner only) (`src/modules/reports/CLAUDE.md`).
 - There are no feature flags. Roles and `OwnerGuard` alone gate routes.
 
 Patterns for partitioned and location-scoped services: `src/common/base/CLAUDE.md`. Same-business and immutability helpers: `src/common/validation/CLAUDE.md`.
@@ -183,7 +183,7 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Global guards (`AuthGuard` (JWT), `RoleGuard`, `ThrottlerGuard`) are listed once in `GLOBAL_GUARDS` (`src/app.setup.ts`) and registered as `APP_GUARD`s in `AppModule`.
 - Use `@Public()` (`src/common/decorators/PublicLogin.ts`) on routes that should skip JWT verification.
 - Use `@Roles(...roles)` on routes/controllers that require specific roles.
-- `@Roles(ROLE_ADMIN)` passes an admin at *any* location. For owner-only routes use `@UseGuards(OwnerGuard)` (`src/common/guards/owner.guard.ts`, checks `isOwner === true`). The owner (`User.isOwner`, carried as the `isOwner` JWT claim) also passes every `@Roles` check and bypasses location filtering, with no per-location assignment rows. The per-location admin role is separate. Owner-only routes today: Square connection/location-link routes, `POST`/`PUT /businesses`, `POST /locations`, and `POST`/`PUT`/`DELETE /settings`.
+- `@Roles(ROLE_ADMIN)` passes an admin at *any* location. For owner-only routes use `@UseGuards(OwnerGuard)` (`src/common/guards/owner.guard.ts`, checks `isOwner === true`). The owner (`User.isOwner`, carried as the `isOwner` JWT claim) also passes every `@Roles` check and bypasses location filtering, with no per-location assignment rows. The per-location admin role is separate. Owner-only routes today: Square connection/location-link routes, `POST`/`PUT /businesses` and `POST /locations`.
 
 ### Caching
 

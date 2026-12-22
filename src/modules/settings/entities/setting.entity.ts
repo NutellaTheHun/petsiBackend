@@ -4,13 +4,10 @@ import {
     CreateDateColumn,
     Entity,
     Index,
-    JoinColumn,
-    ManyToOne,
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { Business } from '../../businesses/entities/business.entity';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { SettingDto } from '../dto/setting.dto';
 
@@ -24,24 +21,13 @@ export enum SettingValueType {
 }
 
 /**
- * A single named configuration value: either the global default
- * (`businessId: null`) or an override of that same `name` for one Business.
- * Effective values resolve location → business → business override, falling
- * back to the global default (`SettingsService`). Because Postgres treats
- * every NULL as distinct, a plain unique constraint on (businessId, name)
- * would let duplicate global defaults through, so two partial unique indexes
- * are used instead: `name` where `businessId` is null, and
- * `(businessId, name)` where it isn't.
+ * One named configuration value. The rows are a fixed set: one per key in
+ * `SETTING_KEY_REGISTRY`, created at bootstrap by
+ * `SettingsService.ensureGlobalDefaults`. Admins edit values; the API never
+ * creates or removes a row.
  */
 @Entity()
-@Index('UQ_setting_global_name', ['name'], {
-    unique: true,
-    where: '"businessId" IS NULL',
-})
-@Index('UQ_setting_business_name', ['businessId', 'name'], {
-    unique: true,
-    where: '"businessId" IS NOT NULL',
-})
+@Index('UQ_setting_name', ['name'], { unique: true })
 export class Setting {
     @ApiProperty({
         example: 1,
@@ -51,30 +37,7 @@ export class Setting {
     id: number;
 
     /**
-     * The Business this row overrides for; null for the global default. Set
-     * on create and never changed. Restrict: a business that still has
-     * overrides can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: true })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business | null;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description:
-            'The Business this setting overrides, or null for the global default',
-        nullable: true,
-        type: Number,
-    })
-    @Column({ type: 'int', nullable: true })
-    businessId: number | null;
-
-    /**
-     * The setting key, validated at write time against the backend
-     * `SettingKey` registry.
+     * The setting key, one of `SETTING_KEY_REGISTRY`. Never changes.
      */
     @ApiProperty({ example: 'taxRate', description: 'The setting key' })
     @Column()
