@@ -203,16 +203,13 @@ export class SquareCatalogSyncService {
      * also say which modifier lists they carry, so modifiers come last.
      */
     async apply(connectionId: number, batch: CatalogBatch): Promise<void> {
-        // Auto-match only ever looks at the connection's own business
-        const businessId =
-            await this.connectionService.getBusinessId(connectionId);
         await this.applyCategories(connectionId, batch.categories);
-        await this.applyItems(connectionId, businessId, batch.items);
-        await this.applyAliases(connectionId, businessId, batch.variations);
+        await this.applyItems(connectionId, batch.items);
+        await this.applyAliases(connectionId, batch.variations);
         await this.applyVariations(connectionId, batch.variations);
         const newModifierIds = await this.applyModifiers(connectionId, batch);
         await this.modifierPropagation.fillUnmappedFromSiblings(connectionId);
-        await this.autoMatchModifiers(connectionId, businessId, newModifierIds);
+        await this.autoMatchModifiers(connectionId, newModifierIds);
     }
 
     private async applyCategories(
@@ -249,7 +246,6 @@ export class SquareCatalogSyncService {
 
     private async applyItems(
         connectionId: number,
-        businessId: number,
         items: CatalogBatch['items'],
     ): Promise<void> {
         const existing = keyBy(
@@ -276,7 +272,6 @@ export class SquareCatalogSyncService {
             } else {
                 menuItemIdsByName ??= idsByName(
                     await this.menuItemRepo.find({
-                        where: { businessId },
                         select: { id: true, name: true },
                         loadEagerRelations: false,
                     }),
@@ -309,7 +304,6 @@ export class SquareCatalogSyncService {
 
     private async applyAliases(
         connectionId: number,
-        businessId: number,
         variations: CatalogBatch['variations'],
     ): Promise<void> {
         const existing = keyBy(
@@ -328,7 +322,6 @@ export class SquareCatalogSyncService {
         }
         const sizeIdsByName = idsByName(
             await this.sizeRepo.find({
-                where: { businessId },
                 select: { id: true, name: true },
             }),
         );
@@ -556,7 +549,6 @@ export class SquareCatalogSyncService {
      */
     private async autoMatchModifiers(
         connectionId: number,
-        businessId: number,
         newModifierIds: string[],
     ): Promise<void> {
         if (newModifierIds.length === 0) {
@@ -575,7 +567,7 @@ export class SquareCatalogSyncService {
             return;
         }
         const singles = await this.menuItemRepo.find({
-            where: { type: MENU_ITEM_TYPES.SINGLE, businessId },
+            where: { type: MENU_ITEM_TYPES.SINGLE },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

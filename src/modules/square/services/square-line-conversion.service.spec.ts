@@ -4,12 +4,9 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
-import { expectValidationErrorPayload } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -125,11 +122,9 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let menuItemRepo: Repository<MenuItem>;
     let containerItemRepo: Repository<MenuItemContainerItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
     let business: Business;
-    let location: Location;
     let connection: SquareConnection;
     let large: MenuItemSize;
     let each: MenuItemSize;
@@ -142,10 +137,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
     /** A manager resolving lines (the services read the user from the context). */
     const asManager = <T>(fn: () => Promise<T>) =>
-        requestContext.runWithContext(
-            { isOwner: true, userId: MANAGER_ID },
-            fn,
-        );
+        requestContext.runWithContext({ userId: MANAGER_ID }, fn);
 
     const ingest = (order: Square.Order) =>
         ingestService.ingest(connection, order);
@@ -211,7 +203,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
 
     const setFrozen = (orderId: number, isFrozen: boolean) =>
-        requestContext.runWithContext({ isOwner: true }, async () =>
+        requestContext.runWithContext({}, async () =>
             orderService.update(
                 orderId,
                 orderToDto(
@@ -250,15 +242,10 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             getRepositoryToken(MenuItemContainerItem),
         );
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-
-        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, 1, business));
         [large, each, boxSize] = await sizeRepo.save(
             ['Large', 'Each', 'Box'].map((name) => ({
                 businessId: business.id,
@@ -304,16 +291,13 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             }),
         );
 
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         await locationLinkRepo.save({
             connectionId: connection.id,
             squareLocationId: SQ_LOCATION,
             squareName: `${P} Main`,
             timezone: 'America/New_York',
             enabled: true,
-            locationId: location.id,
         });
     });
 
@@ -322,7 +306,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -330,11 +313,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     beforeEach(async () => {
         testCtx = new DatabaseTestContext();
         // Ingest runs without a request context (webhooks, import)
-        requestContext.setContext({
-            isOwner: undefined,
-            userId: undefined,
-            locations: undefined,
-        });
+        requestContext.setContext({ userId: undefined });
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
@@ -536,7 +515,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                 status: 'open',
                 reason: 'validation_failed',
                 orderId: failingId,
-                locationId: location.id,
             });
             expect(issue.detail?.unresolvedLineIds).toEqual([failedLine.id]);
             expect(issue.detail?.validationErrors).toBeDefined();
@@ -553,9 +531,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                 { id: link.id },
                 { menuItemId: cherryPie.id },
             );
-            const retried = await asManager(() =>
-                issueService.retry({ locationId: location.id }, issue.id),
-            );
+            const retried = await asManager(() => issueService.retry(issue.id));
             expect(retried.status).toBe('resolved');
             expect((await lineOf(failing.id!, 'l-new')).status).toBe(
                 'resolved',
@@ -711,9 +687,10 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             await imported(first);
             await imported(second);
 
-            const groups = await asManager(() =>
-                lineService.findGroups(location.id),
-            );
+            // Only this spec's lines: other specs' rows may share the table
+            const groups = (
+                await asManager(() => lineService.findGroups())
+            ).filter((g) => g.lines.some((l) => l.squareOrderId.startsWith(P)));
 
             expect(groups).toHaveLength(2);
             const variationGroup = groups.find(
@@ -738,7 +715,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const pending = await lineOf(order.id!, 'l-adhoc');
 
             const mapped = await asManager(() =>
-                lineService.mapAdHoc(location.id, pending.id, {
+                lineService.mapAdHoc(pending.id, {
                     menuItemId: cherryPie.id,
                     menuItemSizeId: large.id,
                 }),
@@ -772,62 +749,12 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
             await expect(
                 asManager(() =>
-                    lineService.mapAdHoc(location.id, pending.id, {
+                    lineService.mapAdHoc(pending.id, {
                         menuItemId: cherryPie.id,
                         menuItemSizeId: each.id,
                     }),
                 ),
             ).rejects.toThrow(ValidationException);
-            expect((await lineOf(order.id!, 'l-adhoc')).status).toBe('pending');
-        });
-
-        it("rejects an ad-hoc mapping to the other business's menu item", async () => {
-            const businessRepo = sizeRepo.manager.getRepository(Business);
-            const otherBusiness = await seedBusiness(
-                businessRepo,
-                `${P}-adhoc-other`,
-            );
-            const foreignSize = await sizeRepo.save({
-                businessId: otherBusiness.id,
-                name: `${P} Large`,
-            });
-            const foreignPie = await menuItemRepo.save(
-                menuItemRepo.create({
-                    businessId: otherBusiness.id,
-                    name: `${P} Cherry Pie`,
-                    type: MENU_ITEM_TYPES.SINGLE,
-                    sizes: [foreignSize],
-                }),
-            );
-            testCtx.addCleanupFunction(async () => {
-                await menuItemRepo.delete(foreignPie.id);
-                await sizeRepo.delete(foreignSize.id);
-                await businessRepo.delete(otherBusiness.id);
-            });
-            const order = squareOrder([line('l-adhoc', undefined)]);
-            await imported(order);
-            const pending = await lineOf(order.id!, 'l-adhoc');
-
-            const err = await asManager(() =>
-                lineService.mapAdHoc(location.id, pending.id, {
-                    menuItemId: foreignPie.id,
-                    menuItemSizeId: foreignSize.id,
-                }),
-            ).then(
-                () => undefined,
-                (e: unknown) => e,
-            );
-
-            expect(err).toBeInstanceOf(ValidationException);
-            expectValidationErrorPayload(
-                (err as ValidationException).errors,
-                [],
-                {
-                    errorCode: 'REFERENCE_NOT_FOUND',
-                    ids: undefined,
-                    fields: ['menuItemId'],
-                },
-            );
             expect((await lineOf(order.id!, 'l-adhoc')).status).toBe('pending');
         });
 
@@ -838,7 +765,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const pending = await lineOf(order.id!, 'l-new');
 
             const dismissed = await asManager(() =>
-                lineService.dismiss(location.id, pending.id),
+                lineService.dismiss(pending.id),
             );
 
             expect(dismissed.status).toBe('dismissed');
@@ -853,9 +780,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             await imported(second);
             const pending = await lineOf(first.id!, 'l-new');
 
-            await asManager(() =>
-                lineService.disableVariation(location.id, pending.id),
-            );
+            await asManager(() => lineService.disableVariation(pending.id));
 
             expect(
                 await variationRepo.findOneByOrFail({ id: link.id }),
@@ -907,9 +832,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
             // Lemon isn't allowed in the box yet: still pending
             expect(
-                await asManager(() =>
-                    lineService.retry(location.id, pending.id),
-                ),
+                await asManager(() => lineService.retry(pending.id)),
             ).toMatchObject({ status: 'pending' });
 
             const allowLemon = await containerItemRepo.save({
@@ -925,7 +848,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             );
 
             const retried = await asManager(() =>
-                lineService.retry(location.id, pending.id),
+                lineService.retry(pending.id),
             );
 
             expect(retried.status).toBe('resolved');
@@ -940,14 +863,9 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             ]);
         });
 
-        it('404s for a line at another location', async () => {
-            await seedVariation(VAR_NEW);
-            const order = squareOrder([line('l-new', VAR_NEW)]);
-            await imported(order);
-            const pending = await lineOf(order.id!, 'l-new');
-
+        it('404s for an unknown line', async () => {
             await expect(
-                asManager(() => lineService.dismiss(9_999_999, pending.id)),
+                asManager(() => lineService.dismiss(9_999_999)),
             ).rejects.toThrow('Not Found');
         });
     });

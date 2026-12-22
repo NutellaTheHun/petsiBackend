@@ -191,9 +191,7 @@ describe('Square catalog sync', () => {
                 sizes: [large],
             }),
         ]);
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
     });
 
     afterAll(async () => {
@@ -337,14 +335,9 @@ describe('Square catalog sync', () => {
     });
 
     it("keeps two connections' rows and cursors apart for the same Square ids", async () => {
-        const businessRepo = sizeRepo.manager.getRepository(Business);
-        const otherBusiness = await seedBusiness(businessRepo, `${P}-other`);
         const otherConnection = await module
             .get(SquareTestUtil)
-            .seedConnection(P, otherBusiness);
-        testCtx.addCleanupFunction(async () => {
-            await businessRepo.delete(otherBusiness.id);
-        });
+            .seedConnection(P);
         testCtx.addCleanupFunction(async () => {
             // Cascades the other connection's Square rows
             await connectionRepo.delete(otherConnection.id);

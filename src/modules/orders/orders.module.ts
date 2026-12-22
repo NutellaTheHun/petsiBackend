@@ -5,7 +5,7 @@ import { Business } from '../businesses/entities/business.entity';
 import { MenuItemContainerItem } from '../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
-import { Location } from '../locations/entities/location.entity';
+
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { SquareConnection } from '../square/entities/square-connection.entity';
 import { SquareLocationLink } from '../square/entities/square-location-link.entity';
@@ -48,9 +48,6 @@ import { OrderValidator } from './validators/order.validator';
             // connection only for the link tables' relation metadata)
             SquareConnection,
             SquareLocationLink,
-            // Only for SquareLocationLink.location's relation metadata, until
-            // the link loses its Petsi location
-            Location,
             SquareOrderLink,
             SquareUnresolvedLine,
         ]),

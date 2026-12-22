@@ -32,6 +32,7 @@ export const ERROR_RESPONSE_CODES = [
     'SQUARE_NOT_FOUND',
     'SQUARE_CONNECTION_NOT_DISCONNECTED',
     'SQUARE_CONNECTION_HAS_ORDERS',
+    'SQUARE_ALREADY_CONNECTED',
 ] as const;
 
 export type ErrorResponseCode = (typeof ERROR_RESPONSE_CODES)[number];

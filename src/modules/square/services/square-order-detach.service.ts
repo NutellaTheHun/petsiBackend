@@ -11,8 +11,7 @@ import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity'
  * locked) and the order's pending unresolved lines are dismissed. Ingest
  * ignores later Square events for a detached order.
  *
- * An order not from Square (or unknown) is a 404. The route still carries a
- * `locationId` for `@LocationScope` only; it doesn't filter the order.
+ * An order not from Square (or unknown) is a 404.
  */
 @Injectable()
 export class SquareOrderDetachService {

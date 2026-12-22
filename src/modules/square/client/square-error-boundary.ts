@@ -8,8 +8,9 @@ export const SQUARE_NOT_FOUND = 'SQUARE_NOT_FOUND';
 export const SQUARE_CONNECTION_NOT_DISCONNECTED =
     'SQUARE_CONNECTION_NOT_DISCONNECTED';
 export const SQUARE_CONNECTION_HAS_ORDERS = 'SQUARE_CONNECTION_HAS_ORDERS';
+export const SQUARE_ALREADY_CONNECTED = 'SQUARE_ALREADY_CONNECTED';
 
-/** The business has no usable connection (none, or `disconnected`). */
+/** There is no usable connection (none, or `disconnected`). */
 export class SquareNotConnectedException extends AppHttpException {
     constructor() {
         super(
@@ -67,6 +68,20 @@ export class SquareConnectionHasOrdersException extends AppHttpException {
             'The Square connection has imported orders and cannot be removed',
             HttpStatus.CONFLICT,
             SQUARE_CONNECTION_HAS_ORDERS,
+        );
+    }
+}
+
+/**
+ * Connecting was started while the Square connection is `connected`. A
+ * `needs_reauth` or `disconnected` connection can be reconnected.
+ */
+export class SquareAlreadyConnectedException extends AppHttpException {
+    constructor() {
+        super(
+            'Square is already connected',
+            HttpStatus.CONFLICT,
+            SQUARE_ALREADY_CONNECTED,
         );
     }
 }

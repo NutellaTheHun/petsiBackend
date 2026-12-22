@@ -10,10 +10,6 @@ export class SquareOAuthState {
     @PrimaryColumn()
     nonce: string;
 
-    /** The business being connected. */
-    @Column()
-    businessId: number;
-
     @Column({ type: 'timestamptz' })
     expiresAt: Date;
 }

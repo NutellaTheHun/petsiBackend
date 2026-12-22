@@ -2,13 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidationErrorMap } from '../../../common/validation/validation-error';
-import { ValidationException } from '../../../common/validation/validation-exception';
-import { Business } from '../../businesses/entities/business.entity';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
+    SquareAlreadyConnectedException,
     SquareUpstreamException,
     callSquare,
 } from '../client/square-error-boundary';
@@ -30,16 +28,14 @@ export const SQUARE_DEFAULT_CATEGORY_NAME = 'Square';
 /**
  * What the callback tells the frontend, as `?square=<outcome>` on the
  * settings URL. Only `connected` stores anything.
- * - `merchant_in_use`: this Square account is connected to another business.
- * - `business_has_other_merchant`: the business already has a connection
- *   (any status) to a different Square account; remove it first.
+ * - `other_merchant_connected`: there is already a connection (any status)
+ *   to a different Square account; remove it first.
  */
 export const SQUARE_OAUTH_OUTCOMES = [
     'connected',
     'declined',
     'invalid_state',
-    'merchant_in_use',
-    'business_has_other_merchant',
+    'other_merchant_connected',
     'invalid_request',
 ] as const;
 
@@ -59,8 +55,6 @@ export class SquareOAuthService {
         private readonly connectionRepo: Repository<SquareConnection>,
         @InjectRepository(OrderCategory)
         private readonly categoryRepo: Repository<OrderCategory>,
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
         private readonly connectionService: SquareConnectionService,
         private readonly stateService: SquareOAuthStateService,
         private readonly postConnect: SquarePostConnectService,
@@ -71,27 +65,16 @@ export class SquareOAuthService {
     ) {}
 
     /**
-     * The authorize URL for connecting `businessId`, with a fresh single-use
-     * state. The business must exist (`REFERENCE_NOT_FOUND` on `businessId`).
+     * The authorize URL for connecting Square, with a fresh single-use state.
+     * 409 `SQUARE_ALREADY_CONNECTED` while the connection is `connected`; a
+     * `needs_reauth` or `disconnected` one can be reconnected.
      */
-    async start(businessId: number): Promise<SquareAuthorizeUrlDto> {
-        if (!(await this.businessRepo.existsBy({ id: businessId }))) {
-            const errorMap = new ValidationErrorMap();
-            errorMap.addError(
-                'REFERENCE_NOT_FOUND',
-                undefined,
-                ['businessId'],
-                {
-                    value: businessId,
-                },
-            );
-            throw new ValidationException(errorMap);
+    async start(): Promise<SquareAuthorizeUrlDto> {
+        if (await this.connectionService.hasConnected()) {
+            throw new SquareAlreadyConnectedException();
         }
         const userId = this.requestContextService.get<number>('userId') ?? null;
-        const state = await this.stateService.issue({
-            businessId,
-            userId,
-        });
+        const state = await this.stateService.issue({ userId });
         return {
             authorizeUrl: buildSquareAuthorizeUrl(
                 this.config.get<string>('NODE_ENV'),
@@ -104,15 +87,14 @@ export class SquareOAuthService {
     }
 
     /**
-     * Handles Square's redirect. The business comes only from the verified
-     * state. Resolution, in order:
-     * 1. the merchant is connected to another business → `merchant_in_use`;
-     * 2. the business has a connection to a different merchant →
-     *    `business_has_other_merchant`;
-     * 3. the business's connection to this merchant → refresh tokens and
-     *    status, keeping all links;
-     * 4. otherwise create the connection.
-     * Nothing is written or revoked for 1 and 2. Runs the post-connect syncs;
+     * Handles Square's redirect, which must carry a verified state.
+     * Resolution, in order:
+     * 1. a connection (any status) to a different merchant exists →
+     *    `other_merchant_connected`, nothing written or revoked;
+     * 2. the connection to this merchant → refresh tokens and status,
+     *    keeping all links;
+     * 3. otherwise create the connection.
+     * Runs the post-connect syncs;
      * never imports orders. Square failures propagate (the global filter logs
      * them).
      */
@@ -136,7 +118,6 @@ export class SquareOAuthService {
         if (!query.code) {
             return 'invalid_request';
         }
-        const { businessId } = verified;
 
         const token = await callSquare(() =>
             this.clientFactory.forApp().oAuth.obtainToken({
@@ -157,27 +138,19 @@ export class SquareOAuthService {
             throw new SquareUpstreamException('incomplete token response');
         }
 
-        const merchantOwner = await this.connectionService.findByMerchant(
+        if (await this.connectionService.hasOtherMerchant(token.merchantId)) {
+            // merchantId never changes on a row: the old account's links stay
+            // with it until an admin removes the connection. Don't revoke:
+            // that would cut off the existing connection's access too
+            return 'other_merchant_connected';
+        }
+        const existing = await this.connectionService.findByMerchant(
             token.merchantId,
         );
-        if (merchantOwner && merchantOwner.businessId !== businessId) {
-            // Don't revoke: that would cut off the other business's access too
-            return 'merchant_in_use';
-        }
-        const existing =
-            await this.connectionService.findByBusiness(businessId);
-        if (existing && existing.merchantId !== token.merchantId) {
-            // merchantId never changes on a row: the old account's links stay
-            // with it until the owner removes the connection
-            return 'business_has_other_merchant';
-        }
 
         const connection =
             existing ??
-            this.connectionRepo.create({
-                businessId,
-                merchantId: token.merchantId,
-            });
+            this.connectionRepo.create({ merchantId: token.merchantId });
         connection.accessToken = this.tokenCrypto.encrypt(token.accessToken);
         connection.refreshToken = this.tokenCrypto.encrypt(token.refreshToken);
         connection.accessTokenExpiresAt = token.expiresAt
@@ -187,7 +160,7 @@ export class SquareOAuthService {
         connection.status = 'connected';
         if (connection.defaultOrderCategoryId == null) {
             connection.defaultOrderCategoryId =
-                await this.findDefaultCategoryId(connection.businessId);
+                await this.findDefaultCategoryId();
         }
 
         const { merchant } = await this.connectionService.callSeller(
@@ -211,16 +184,12 @@ export class SquareOAuthService {
     }
 
     /**
-     * The business's "Square" order category, if exactly one matches. Never
-     * creates one.
+     * The "Square" order category, if exactly one matches. Never creates one.
      */
-    private async findDefaultCategoryId(
-        businessId: number,
-    ): Promise<number | null> {
+    private async findDefaultCategoryId(): Promise<number | null> {
         const matches = await this.categoryRepo
             .createQueryBuilder('category')
-            .where('category.businessId = :businessId', { businessId })
-            .andWhere('LOWER(category.name) = LOWER(:name)', {
+            .where('LOWER(category.name) = LOWER(:name)', {
                 name: SQUARE_DEFAULT_CATEGORY_NAME,
             })
             .getMany();

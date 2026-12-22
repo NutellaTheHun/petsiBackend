@@ -13,20 +13,19 @@ export const SQUARE_OAUTH_STATE_TTL_SECONDS = 600;
 const STATE_AUDIENCE = 'square-oauth-state';
 
 interface StatePayload {
-    bid: number;
     uid: number | null;
     nonce: string;
 }
 
-/** Who started the connect flow, and for which business. */
+/** Who started the connect flow. */
 export interface SquareOAuthStateSubject {
-    businessId: number;
     userId: number | null;
 }
 
 /**
- * Issues and consumes the OAuth `state`: a short-lived JWT holding business,
- * user and nonce, the only thing tying Square's browser redirect to a business.
+ * Issues and consumes the OAuth `state`: a short-lived JWT holding the user
+ * and a nonce, the only thing tying Square's browser redirect to a connect
+ * flow Petsi started.
  *
  * Signed with a key derived from the Square application secret, not
  * `JWT_SECRET`, so a state can never pass `AuthGuard` as an access token.
@@ -51,11 +50,9 @@ export class SquareOAuthStateService {
         const nonce = randomBytes(16).toString('base64url');
         await this.stateRepo.insert({
             nonce,
-            businessId: subject.businessId,
             expiresAt: new Date(Date.now() + ttlSeconds * 1000),
         });
         const payload: StatePayload = {
-            bid: subject.businessId,
             uid: subject.userId,
             nonce,
         };
@@ -80,21 +77,16 @@ export class SquareOAuthStateService {
         } catch {
             return null;
         }
-        if (
-            typeof payload.nonce !== 'string' ||
-            !Number.isInteger(payload.bid)
-        ) {
+        if (typeof payload.nonce !== 'string') {
             return null;
         }
         const { affected } = await this.stateRepo.delete({
             nonce: payload.nonce,
-            businessId: payload.bid,
         });
         if (!affected) {
             return null;
         }
         return {
-            businessId: payload.bid,
             userId: payload.uid ?? null,
         };
     }

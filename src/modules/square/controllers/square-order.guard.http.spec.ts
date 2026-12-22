@@ -6,56 +6,48 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Business } from '../../businesses/entities/business.entity';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Order } from '../../orders/entities/order.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareTestUtil } from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../../roles/utils/constants';
 
 const P = `t${Date.now()}`;
 
+/** Roles are still carried per location until roles move onto the user. */
+const withRole = (role: string): TestUser => ({
+    isOwner: false,
+    locations: [{ locationId: 1, roles: [role] }],
+});
+
 /**
- * Access and wiring for Detach: an admin or manager at the order's location.
- * Detach behaviour is covered by `square-order-ingest.service.spec.ts`.
+ * Access and wiring for Detach: an admin or manager. Detach behaviour is
+ * covered by `square-order-ingest.service.spec.ts`.
  */
-describe('square order controller (location scope + wiring)', () => {
+describe('square order controller (access + wiring)', () => {
     let app: INestApplication;
     let orderRepo: Repository<Order>;
     let orderLinkRepo: Repository<SquareOrderLink>;
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
-    let locationTestUtil: LocationTestUtil;
 
-    let business: Business;
     let connection: SquareConnection;
     let locationLink: SquareLocationLink;
-    let location: Location;
-    let otherLocation: Location;
     let currentUser: TestUser | undefined;
-
-    const at = (locationId: number, ...roles: string[]): TestUser => ({
-        isOwner: false,
-        locations: [{ locationId, roles }],
-    });
 
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
         orderRepo = module.get(getRepositoryToken(Order));
         orderLinkRepo = module.get(getRepositoryToken(SquareOrderLink));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        locationTestUtil = module.get(LocationTestUtil);
 
-        ({
-            business,
-            locations: [location, otherLocation],
-        } = await module.get(LocationTestUtil).seedLocations(P, 2));
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         locationLink = await connectionRepo.manager.save(SquareLocationLink, {
             connectionId: connection.id,
             squareLocationId: `${P}-sq-loc`,
@@ -71,16 +63,12 @@ describe('square order controller (location scope + wiring)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
-        await connectionRepo.manager
-            .getRepository(Business)
-            .delete(business.id);
         await app.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = at(location.id, 'manager');
+        currentUser = withRole(ROLE_MANAGER);
     });
 
     afterEach(async () => {
@@ -110,10 +98,8 @@ describe('square order controller (location scope + wiring)', () => {
         return order;
     }
 
-    const detach = (orderId: number, locationId = location.id) =>
-        request(app.getHttpServer()).post(
-            `/square/locations/${locationId}/orders/${orderId}/detach`,
-        );
+    const detach = (orderId: number) =>
+        request(app.getHttpServer()).post(`/square/orders/${orderId}/detach`);
 
     const linkStatus = async () =>
         (
@@ -123,32 +109,16 @@ describe('square order controller (location scope + wiring)', () => {
             })
         ).status;
 
-    it.each([
-        ['a manager at the location', () => at(location.id, 'manager')],
-        ['an admin at the location', () => at(location.id, 'admin')],
-        [
-            'an owner',
-            (): TestUser => ({
-                isOwner: true,
-                locations: [],
-            }),
-        ],
-    ])('lets %s detach', async (_label, user) => {
+    it.each([ROLE_MANAGER, ROLE_ADMIN])('lets a %s detach', async (role) => {
         const order = await seedLinkedOrder();
-        currentUser = user();
+        currentUser = withRole(role);
         expect((await detach(order.id)).status).toBe(204);
         expect(await linkStatus()).toBe('detached');
     });
 
-    it.each([
-        ['staff at the location', () => at(location.id, 'staff')],
-        [
-            'a manager at another location',
-            () => at(otherLocation.id, 'manager'),
-        ],
-    ])('rejects %s with 403', async (_label, user) => {
+    it('rejects staff with 403', async () => {
         const order = await seedLinkedOrder();
-        currentUser = user();
+        currentUser = withRole(ROLE_STAFF);
         expect((await detach(order.id)).status).toBe(403);
         expect(await linkStatus()).toBe('linked');
     });

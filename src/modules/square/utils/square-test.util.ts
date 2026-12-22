@@ -1,33 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
-import { Business } from '../../businesses/entities/business.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareTokenCryptoService } from '../services/square-token-crypto.service';
 import { SQUARE_OAUTH_SCOPES } from './square-config';
 
+let seededConnections = 0;
+
 /**
- * Shared spec seed helper, next to `seedBusiness` and `seedLocation`: saves a
- * `connected` Square connection for `business` and returns it. Merchant id
- * `${P}-merchant-${business.id}`, encrypted tokens `${P}-access-token` /
- * `${P}-refresh-token`. A business has at most one connection, so a second
- * connection needs a second business. It registers no cleanup. Spec cleanup
- * order: the spec's orders, then the connection (every Square table cascades
- * from it), then locations, then the business (its FK restricts deletes).
+ * Shared spec seed helper: saves a `connected` Square connection and returns
+ * it. Merchant id `${P}-merchant-<n>` (a new one per call), encrypted tokens
+ * `${P}-access-token` / `${P}-refresh-token`. Only the OAuth flow enforces a
+ * single connection, so a spec may seed several. It registers no cleanup.
+ * Spec cleanup order: the spec's orders (`deleteConnectionOrders`), then the
+ * connection (every Square table cascades from it), then the catalog.
  */
 export async function seedSquareConnection(
     repo: Repository<SquareConnection>,
     tokenCrypto: SquareTokenCryptoService,
     P: string,
-    business: Pick<Business, 'id'>,
     overrides: Partial<SquareConnection> = {},
 ): Promise<SquareConnection> {
+    seededConnections += 1;
     return repo.save(
         repo.create({
-            businessId: business.id,
-            merchantId: `${P}-merchant-${business.id}`,
+            merchantId: `${P}-merchant-${seededConnections}`,
             businessName: `${P}-business`,
             accessToken: tokenCrypto.encrypt(`${P}-access-token`),
             refreshToken: tokenCrypto.encrypt(`${P}-refresh-token`),
@@ -74,14 +73,12 @@ export class SquareTestUtil {
     /** {@link seedSquareConnection} with the module's repo and crypto service. */
     async seedConnection(
         P: string,
-        business: Pick<Business, 'id'>,
         overrides: Partial<SquareConnection> = {},
     ): Promise<SquareConnection> {
         return seedSquareConnection(
             this.connectionRepo,
             this.tokenCrypto,
             P,
-            business,
             overrides,
         );
     }

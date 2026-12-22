@@ -1,11 +1,8 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Business } from '../businesses/entities/business.entity';
-import { Location } from '../locations/entities/location.entity';
 import { MenuItemSize } from '../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
-import { LocationsModule } from '../locations/locations.module';
 import { OrderCategory } from '../orders/entities/order-category.entity';
 import { Order } from '../orders/entities/order.entity';
 import { OrdersModule } from '../orders/orders.module';
@@ -15,7 +12,6 @@ import { SquareCatalogController } from './controllers/square-catalog.controller
 import { SquareConnectionController } from './controllers/square-connection.controller';
 import { SquareLocationLinkController } from './controllers/square-location-link.controller';
 import { SquareOrderIssueController } from './controllers/square-order-issue.controller';
-import { SquareUnlocatedOrderIssueController } from './controllers/square-unlocated-order-issue.controller';
 import { SquareOAuthCallbackController } from './controllers/square-oauth-callback.controller';
 import { SquareWebhookController } from './controllers/square-webhook.controller';
 import { SquareAttentionController } from './controllers/square-attention.controller';
@@ -33,7 +29,6 @@ import { SquareSizeAlias } from './entities/square-size-alias.entity';
 import { SquareUnresolvedLine } from './entities/square-unresolved-line.entity';
 import { SquareVariationLink } from './entities/square-variation-link.entity';
 import { SquareWebhookReceipt } from './entities/square-webhook-receipt.entity';
-import { OwnerGuard } from '../../common/guards/owner.guard';
 import { SquareCatalogDerivationService } from './services/square-catalog-derivation.service';
 import { SquareCatalogSyncService } from './services/square-catalog-sync.service';
 import { SquareCatalogMappingService } from './services/square-catalog-mapping.service';
@@ -79,15 +74,10 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
             MenuItem,
             MenuItemSize,
             OrderCategory,
-            Location,
-            Business,
         ]),
         // No default secret: SquareOAuthStateService passes its own on each call
         JwtModule.register({}),
         RequestContextModule,
-        // LocationService, and the cache its controller reads (see
-        // SquareLocationLinkService.createLocation)
-        LocationsModule,
         // OrderService: ingest writes orders through it as a system writer
         OrdersModule,
     ],
@@ -98,7 +88,6 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareCatalogController,
         SquareWebhookController,
         SquareOrderIssueController,
-        SquareUnlocatedOrderIssueController,
         SquareUnresolvedLineController,
         SquareAttentionController,
         SquareOrderController,
@@ -129,7 +118,6 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareUnresolvedLineService,
         SquareAttentionService,
         SquareOrderDetachService,
-        OwnerGuard,
         SquareTestUtil,
     ],
     exports: [

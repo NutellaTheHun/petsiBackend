@@ -6,10 +6,9 @@ import * as request from 'supertest';
 import { Repository } from 'typeorm';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -68,13 +67,15 @@ describe('square ingest (order cache freshness)', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationUtil: LocationTestUtil;
 
     let business: Business;
-    let location: Location;
     let connection: SquareConnection;
 
-    const owner: TestUser = { isOwner: true, locations: [] };
+    /** Roles are still carried per location until roles move onto the user. */
+    const admin: TestUser = {
+        isOwner: false,
+        locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
+    };
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
@@ -83,15 +84,11 @@ describe('square ingest (order cache freshness)', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationUtil = module.get(LocationTestUtil);
 
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, 1, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,
@@ -104,16 +101,13 @@ describe('square ingest (order cache freshness)', () => {
                 sizes: [large],
             }),
         );
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         await connectionRepo.manager.save(SquareLocationLink, {
             connectionId: connection.id,
             squareLocationId: SQ_LOCATION,
             squareName: `${P} Main`,
             timezone: 'America/New_York',
             enabled: true,
-            locationId: location.id,
         });
         await connectionRepo.manager.save(SquareVariationLink, {
             connectionId: connection.id,
@@ -125,7 +119,7 @@ describe('square ingest (order cache freshness)', () => {
             menuItemSizeId: large.id,
         });
 
-        ({ app } = await createHttpTestApp(module, { user: () => owner }));
+        ({ app } = await createHttpTestApp(module, { user: () => admin }));
     });
 
     afterAll(async () => {
@@ -134,7 +128,6 @@ describe('square ingest (order cache freshness)', () => {
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });

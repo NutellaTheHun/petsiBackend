@@ -9,7 +9,6 @@ import {
     ParseIntPipe,
     Patch,
     Post,
-    UseGuards,
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
@@ -23,18 +22,18 @@ import {
     ApiTags,
 } from '@nestjs/swagger';
 import { SquareAuthorizeUrlDto } from '../dto/square-authorize-url.dto';
-import { SquareAuthorizeDto } from '../dto/square-authorize.dto';
 import { SquareConnectionDto } from '../dto/square-connection.dto';
 import { UpdateSquareDefaultCategoryDto } from '../dto/update-square-default-category.dto';
-import { OwnerGuard } from '../../../common/guards/owner.guard';
+import { Roles } from '../../../common/decorators/PublicRole';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { SquareConnectionService } from '../services/square-connection.service';
 import { SquareOAuthService } from '../services/square-oauth.service';
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@UseGuards(OwnerGuard)
+@Roles(ROLE_ADMIN)
 @ApiForbiddenResponse({
-    description: 'Caller is not an owner',
+    description: 'Caller is not an admin',
 })
 @Controller('square/connections')
 export class SquareConnectionController {
@@ -46,8 +45,7 @@ export class SquareConnectionController {
     @Get()
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
-        summary:
-            'Lists the Square connections, one per business at most (owners)',
+        summary: 'Lists the Square connection, zero or one (admins)',
     })
     @ApiOkResponse({ type: SquareConnectionDto, isArray: true })
     async list(): Promise<SquareConnectionDto[]> {
@@ -58,23 +56,22 @@ export class SquareConnectionController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Starts connecting a Square account to a business: returns the Square authorize URL to navigate to (owners)',
+            'Starts connecting the Square account: returns the Square authorize URL to navigate to (admins)',
     })
     @ApiOkResponse({ type: SquareAuthorizeUrlDto })
-    @ApiBadRequestResponse({
-        description: 'VALIDATION_ERROR: the business does not exist',
+    @ApiConflictResponse({
+        description:
+            'SQUARE_ALREADY_CONNECTED: the connection is connected (a needs_reauth or disconnected one can be reconnected)',
     })
-    async authorize(
-        @Body() dto: SquareAuthorizeDto,
-    ): Promise<SquareAuthorizeUrlDto> {
-        return this.oauthService.start(dto.businessId);
+    async authorize(): Promise<SquareAuthorizeUrlDto> {
+        return this.oauthService.start();
     }
 
     @Delete(':id')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Disconnects one Square connection: revokes access and keeps all its mappings for a later reconnect (owners)',
+            'Disconnects the Square connection: revokes access and keeps all its mappings for a later reconnect (admins)',
     })
     @ApiOkResponse({ type: SquareConnectionDto })
     @ApiNotFoundResponse({ description: 'No connection with this id' })
@@ -88,7 +85,7 @@ export class SquareConnectionController {
     @HttpCode(HttpStatus.NO_CONTENT)
     @ApiOperation({
         summary:
-            'Removes a disconnected Square connection and all its mappings, so the business can connect a different Square account (owners)',
+            'Removes a disconnected Square connection and all its mappings, so a different Square account can be connected (admins)',
     })
     @ApiNoContentResponse({ description: 'Connection removed' })
     @ApiConflictResponse({
@@ -104,7 +101,7 @@ export class SquareConnectionController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Sets or clears the order category stamped on this connection's imported orders (owners)",
+            "Sets or clears the order category stamped on this connection's imported orders (admins)",
     })
     @ApiOkResponse({ type: SquareConnectionDto })
     @ApiBadRequestResponse({

@@ -41,9 +41,9 @@ import { SquareModifierPropagationService } from './square-modifier-propagation.
 
 /**
  * The catalog-mapping screen's writes, for one connection: an unknown
- * connection, or a row of another connection, is a 404. Every menu item and
- * size target must belong to the connection's business (`REFERENCE_NOT_FOUND`
- * otherwise, like a missing one). Every change that can map a variation link ends in
+ * connection, or a row of another connection, is a 404. A missing menu item
+ * or size target is `REFERENCE_NOT_FOUND`. Every change that can map a
+ * variation link ends in
  * `afterMappingChange`, which re-derives `derived` links and hands newly
  * mapped ones to pending-line conversion.
  */
@@ -84,13 +84,7 @@ export class SquareCatalogMappingService {
         const hint = await this.findOrThrow(this.hintRepo, connectionId, id);
         if (menuItemId != null) {
             this.enforceFound(
-                await this.menuItemRepo.existsBy({
-                    id: menuItemId,
-                    businessId:
-                        await this.connectionService.getBusinessId(
-                            connectionId,
-                        ),
-                }),
+                await this.menuItemRepo.existsBy({ id: menuItemId }),
                 hint.id,
                 menuItemId,
                 'menuItemId',
@@ -120,13 +114,7 @@ export class SquareCatalogMappingService {
         const alias = await this.findOrThrow(this.aliasRepo, connectionId, id);
         if (menuItemSizeId != null) {
             this.enforceFound(
-                await this.sizeRepo.existsBy({
-                    id: menuItemSizeId,
-                    businessId:
-                        await this.connectionService.getBusinessId(
-                            connectionId,
-                        ),
-                }),
+                await this.sizeRepo.existsBy({ id: menuItemSizeId }),
                 alias.id,
                 menuItemSizeId,
                 'menuItemSizeId',
@@ -161,11 +149,7 @@ export class SquareCatalogMappingService {
                     : link.menuItemSizeId,
             modifierMode: dto.modifierMode ?? link.modifierMode,
         };
-        const errorMap = await this.validator.validate(
-            link,
-            mapping,
-            await this.connectionService.getBusinessId(connectionId),
-        );
+        const errorMap = await this.validator.validate(link, mapping);
         if (errorMap) {
             throw new ValidationException(errorMap);
         }
@@ -249,11 +233,7 @@ export class SquareCatalogMappingService {
             menuItemId: dto.menuItemId ?? null,
             menuItemSizeId: dto.menuItemSizeId ?? null,
         };
-        const errorMap = await this.modifierValidator.validate(
-            link,
-            mapping,
-            await this.connectionService.getBusinessId(connectionId),
-        );
+        const errorMap = await this.modifierValidator.validate(link, mapping);
         if (errorMap) {
             throw new ValidationException(errorMap);
         }

@@ -7,10 +7,11 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../../roles/utils/constants';
 import { SquareAttentionDto } from '../dto/square-attention.dto';
 import {
     SquareUnresolvedLineDto,
@@ -26,13 +27,18 @@ import { getSquareTestingModule } from '../utils/square-testing.module';
 
 const P = `t${Date.now()}`;
 
+/** Roles are still carried per location until roles move onto the user. */
+const withRole = (role: string): TestUser => ({
+    isOwner: false,
+    locations: [{ locationId: 1, roles: [role] }],
+});
+
 /**
- * Access and wiring for the resolution routes (an admin or manager at the
- * line's location) and the attention counts (anyone who can read the
- * location's orders). Conversion behaviour is covered by
+ * Access and wiring for the resolution routes (an admin or manager) and the
+ * attention counts (any signed-in user). Conversion behaviour is covered by
  * `square-line-conversion.service.spec.ts`.
  */
-describe('square unresolved line + attention controllers (location scope + wiring)', () => {
+describe('square unresolved line + attention controllers (access + wiring)', () => {
     let app: INestApplication;
     let lineRepo: Repository<SquareUnresolvedLine>;
     let issueRepo: Repository<SquareOrderIssue>;
@@ -40,20 +46,10 @@ describe('square unresolved line + attention controllers (location scope + wirin
     let modifierRepo: Repository<SquareModifierLink>;
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
-    let locationTestUtil: LocationTestUtil;
 
-    let business: Business;
     let connection: SquareConnection;
-    let otherBusiness: Business;
     let otherConnection: SquareConnection;
-    let location: Location;
-    let otherLocation: Location;
     let currentUser: TestUser | undefined;
-
-    const at = (locationId: number, ...roles: string[]): TestUser => ({
-        isOwner: false,
-        locations: [{ locationId, roles }],
-    });
 
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
@@ -62,23 +58,9 @@ describe('square unresolved line + attention controllers (location scope + wirin
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        locationTestUtil = module.get(LocationTestUtil);
 
-        ({
-            business,
-            locations: [location, otherLocation],
-        } = await module.get(LocationTestUtil).seedLocations(P, 2));
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
-        otherBusiness = await seedBusiness(
-            connectionRepo.manager.getRepository(Business),
-            P,
-            'other-business',
-        );
-        otherConnection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, otherBusiness);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
+        otherConnection = await module.get(SquareTestUtil).seedConnection(P);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -88,23 +70,19 @@ describe('square unresolved line + attention controllers (location scope + wirin
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
-        await connectionRepo.manager
-            .getRepository(Business)
-            .delete([business.id, otherBusiness.id]);
         await app.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = at(location.id, 'manager');
+        currentUser = withRole(ROLE_MANAGER);
         testCtx.addCleanupFunction(async () => {
-            await lineRepo.delete({ connectionId: connection.id });
-            await issueRepo.delete({ connectionId: connection.id });
-            await modifierRepo.delete({ connectionId: connection.id });
-            await variationRepo.delete({ connectionId: connection.id });
-            await issueRepo.delete({ connectionId: otherConnection.id });
-            await variationRepo.delete({ connectionId: otherConnection.id });
+            for (const connectionId of [connection.id, otherConnection.id]) {
+                await lineRepo.delete({ connectionId });
+                await issueRepo.delete({ connectionId });
+                await modifierRepo.delete({ connectionId });
+                await variationRepo.delete({ connectionId });
+            }
         });
     });
 
@@ -113,14 +91,10 @@ describe('square unresolved line + attention controllers (location scope + wirin
     });
 
     let lineSeq = 0;
-    const seedLine = (
-        locationId: number,
-        overrides: Partial<SquareUnresolvedLine> = {},
-    ) =>
+    const seedLine = (overrides: Partial<SquareUnresolvedLine> = {}) =>
         lineRepo.save(
             lineRepo.create({
                 connectionId: connection.id,
-                locationId,
                 orderId: null,
                 squareOrderId: `${P}-order-${++lineSeq}`,
                 squareLineUid: 'l-1',
@@ -137,13 +111,12 @@ describe('square unresolved line + attention controllers (location scope + wirin
 
     let issueSeq = 0;
     const seedIssue = (
-        locationId: number | null,
         status: SquareOrderIssue['status'],
+        connectionId = connection.id,
     ) =>
         issueRepo.save({
-            connectionId: connection.id,
+            connectionId,
             squareLocationId: `${P}-sq-loc`,
-            locationId,
             squareOrderId: `${P}-issue-order-${++issueSeq}`,
             squareVersion: '1',
             reason: 'validation_failed',
@@ -153,65 +126,47 @@ describe('square unresolved line + attention controllers (location scope + wirin
         });
 
     describe('resolution routes', () => {
-        const base = (locationId = location.id) =>
-            `/square/locations/${locationId}/unresolved-lines`;
+        const base = '/square/unresolved-lines';
 
-        it("lists the location's pending lines for a manager there", async () => {
-            const line = await seedLine(location.id);
-            await seedLine(otherLocation.id);
+        it('lists pending lines for a manager, grouped by variation', async () => {
+            const line = await seedLine();
+            await seedLine({ status: 'dismissed' });
 
-            const res = await request(app.getHttpServer()).get(base());
+            const res = await request(app.getHttpServer()).get(base);
 
             expect(res.status).toBe(200);
-            const groups = res.body as SquareUnresolvedLineGroupDto[];
+            const groups = (res.body as SquareUnresolvedLineGroupDto[]).filter(
+                (g) => g.key === `unmapped_variation:${P}-var`,
+            );
             expect(groups).toHaveLength(1);
             expect(groups[0]).toMatchObject({
-                key: `unmapped_variation:${P}-var`,
                 variationLinkId: null,
                 lines: [{ id: line.id, status: 'pending' }],
             });
         });
 
-        it.each([
-            ['an admin at the location', () => at(location.id, 'admin')],
-            [
-                'an owner',
-                (): TestUser => ({
-                    isOwner: true,
-                    locations: [],
-                }),
-            ],
-        ])('lets %s through', async (_label, user) => {
-            currentUser = user();
-            expect(
-                (await request(app.getHttpServer()).get(base())).status,
-            ).toBe(200);
+        it('lets an admin through', async () => {
+            currentUser = withRole(ROLE_ADMIN);
+            expect((await request(app.getHttpServer()).get(base)).status).toBe(
+                200,
+            );
         });
 
-        it.each([
-            ['staff at the location', () => at(location.id, 'staff')],
-            [
-                'a manager at another location',
-                () => at(otherLocation.id, 'manager'),
-            ],
-        ])('rejects %s with 403', async (_label, user) => {
-            const line = await seedLine(location.id);
-            currentUser = user();
+        it('rejects staff with 403', async () => {
+            const line = await seedLine();
+            currentUser = withRole(ROLE_STAFF);
             const server = app.getHttpServer() as App;
-            expect((await request(server).get(base())).status).toBe(403);
+            expect((await request(server).get(base)).status).toBe(403);
             for (const action of ['dismiss', 'retry', 'disable-variation']) {
                 expect(
-                    (
-                        await request(server).post(
-                            `${base()}/${line.id}/${action}`,
-                        )
-                    ).status,
+                    (await request(server).post(`${base}/${line.id}/${action}`))
+                        .status,
                 ).toBe(403);
             }
             expect(
                 (
                     await request(server)
-                        .post(`${base()}/${line.id}/map`)
+                        .post(`${base}/${line.id}/map`)
                         .send({ menuItemId: 1, menuItemSizeId: 1 })
                 ).status,
             ).toBe(403);
@@ -222,31 +177,20 @@ describe('square unresolved line + attention controllers (location scope + wirin
 
         it('rejects an unauthenticated caller with 401', async () => {
             currentUser = undefined;
-            expect(
-                (await request(app.getHttpServer()).get(base())).status,
-            ).toBe(401);
+            expect((await request(app.getHttpServer()).get(base)).status).toBe(
+                401,
+            );
         });
 
-        it('dismisses a line for a manager there, and 404s from another location', async () => {
-            const line = await seedLine(location.id);
-            currentUser = {
-                ...at(location.id, 'manager'),
-                locations: [
-                    { locationId: location.id, roles: ['manager'] },
-                    { locationId: otherLocation.id, roles: ['manager'] },
-                ],
-            };
+        it('dismisses a line for a manager, and 404s an unknown id', async () => {
+            const line = await seedLine();
             const server = app.getHttpServer() as App;
 
             expect(
-                (
-                    await request(server).post(
-                        `${base(otherLocation.id)}/${line.id}/dismiss`,
-                    )
-                ).status,
+                (await request(server).post(`${base}/9999999/dismiss`)).status,
             ).toBe(404);
             const res = await request(server).post(
-                `${base()}/${line.id}/dismiss`,
+                `${base}/${line.id}/dismiss`,
             );
             expect(res.status).toBe(200);
             expect((res.body as SquareUnresolvedLineDto).status).toBe(
@@ -255,30 +199,33 @@ describe('square unresolved line + attention controllers (location scope + wirin
         });
 
         it('rejects a malformed ad-hoc mapping with 400', async () => {
-            const line = await seedLine(location.id, {
+            const line = await seedLine({
                 reason: 'ad_hoc',
                 squareVariationId: null,
             });
             const res = await request(app.getHttpServer())
-                .post(`${base()}/${line.id}/map`)
+                .post(`${base}/${line.id}/map`)
                 .send({ menuItemId: 'pie' });
             expect(res.status).toBe(400);
         });
     });
 
     describe('attention counts', () => {
-        const attention = () =>
-            request(app.getHttpServer()).get('/square/attention');
+        const attention = async () => {
+            const res = await request(app.getHttpServer()).get(
+                '/square/attention',
+            );
+            expect(res.status).toBe(200);
+            return res.body as SquareAttentionDto;
+        };
 
         async function seedAttention(): Promise<void> {
-            await seedLine(location.id);
-            await seedLine(location.id);
-            await seedLine(location.id, { status: 'dismissed' });
-            await seedLine(otherLocation.id);
-            await seedIssue(location.id, 'open');
-            await seedIssue(location.id, 'resolved');
-            // An issue no location can see
-            await seedIssue(null, 'open');
+            await seedLine();
+            await seedLine();
+            await seedLine({ status: 'dismissed' });
+            await seedIssue('open');
+            await seedIssue('resolved');
+            await seedIssue('open', otherConnection.id);
 
             const variation = (
                 id: string,
@@ -326,7 +273,7 @@ describe('square unresolved line + attention controllers (location scope + wirin
                 modifier('deleted', { isDeleted: true, reviewedAt: null }),
             ]);
 
-            // The other business's connection: its own counts
+            // The other connection: its own counts
             await variationRepo.save(
                 variationRepo.create({
                     connectionId: otherConnection.id,
@@ -339,97 +286,44 @@ describe('square unresolved line + attention controllers (location scope + wirin
                     reviewedAt: new Date(),
                 }),
             );
-            await issueRepo.save([
-                ...[1, 2].map((n) => ({
-                    connectionId: otherConnection.id,
-                    squareLocationId: `${P}-other-sq-loc`,
-                    locationId: null,
-                    squareOrderId: `${P}-other-issue-${n}`,
-                    squareVersion: '1',
-                    reason: 'location_unmapped' as const,
-                    detail: null,
-                    status: 'open' as const,
-                    lastAttemptAt: new Date(),
-                })),
-            ]);
         }
 
         const connectionsOf = (body: SquareAttentionDto) =>
             body.connections.filter((c) =>
                 [connection.id, otherConnection.id].includes(c.connectionId),
             );
-        const ownLocations = (body: SquareAttentionDto) =>
-            body.locations.filter((l) =>
-                [location.id, otherLocation.id].includes(l.locationId),
-            );
-        const expectedConnections = (owner: boolean) => [
-            {
-                connectionId: connection.id,
-                businessId: business.id,
-                unmappedLinks: { variations: 1, modifiers: 1 },
-                unreviewedLinks: { variations: 1, modifiers: 1 },
-                ...(owner && { unlocatedIssues: 1 }),
-            },
-            {
-                connectionId: otherConnection.id,
-                businessId: otherBusiness.id,
-                unmappedLinks: { variations: 1, modifiers: 0 },
-                unreviewedLinks: { variations: 0, modifiers: 0 },
-                ...(owner && { unlocatedIssues: 2 }),
-            },
-        ];
 
-        it('counts every location, and unlocated issues per connection, for an owner', async () => {
-            currentUser = {
-                isOwner: true,
-                locations: [],
-            };
+        it('counts pending lines, open issues and links per connection, for staff with no role required', async () => {
+            currentUser = withRole(ROLE_STAFF);
+            // The line and issue counts cover every connection, so compare
+            // against the counts before seeding
+            const before = await attention();
             await seedAttention();
 
-            const res = await attention();
+            const body = await attention();
 
-            expect(res.status).toBe(200);
-            const body = res.body as SquareAttentionDto;
-            expect(ownLocations(body)).toEqual([
-                { locationId: location.id, pendingLines: 2, openIssues: 1 },
+            expect(body.pendingLines - before.pendingLines).toBe(2);
+            expect(body.openIssues - before.openIssues).toBe(2);
+            expect(connectionsOf(body)).toEqual([
                 {
-                    locationId: otherLocation.id,
-                    pendingLines: 1,
-                    openIssues: 0,
+                    connectionId: connection.id,
+                    unmappedLinks: { variations: 1, modifiers: 1 },
+                    unreviewedLinks: { variations: 1, modifiers: 1 },
+                },
+                {
+                    connectionId: otherConnection.id,
+                    unmappedLinks: { variations: 1, modifiers: 0 },
+                    unreviewedLinks: { variations: 0, modifiers: 0 },
                 },
             ]);
-            expect(connectionsOf(body)).toEqual(expectedConnections(true));
-        });
-
-        it("counts only the caller's own locations for staff, with no role required and no unlocated issues", async () => {
-            currentUser = at(location.id, 'staff');
-            await seedAttention();
-
-            const res = await attention();
-
-            expect(res.status).toBe(200);
-            const body = res.body as SquareAttentionDto;
-            expect(body.locations).toEqual([
-                { locationId: location.id, pendingLines: 2, openIssues: 1 },
-            ]);
-            expect(connectionsOf(body)).toEqual(expectedConnections(false));
-        });
-
-        it('hides unlocated issues from a manager', async () => {
-            currentUser = at(location.id, 'manager');
-            await seedAttention();
-
-            const body = (await attention()).body as SquareAttentionDto;
-
-            expect(body.connections.length).toBeGreaterThan(0);
-            for (const c of body.connections) {
-                expect(c).not.toHaveProperty('unlocatedIssues');
-            }
         });
 
         it('rejects an unauthenticated caller with 401', async () => {
             currentUser = undefined;
-            expect((await attention()).status).toBe(401);
+            expect(
+                (await request(app.getHttpServer()).get('/square/attention'))
+                    .status,
+            ).toBe(401);
         });
     });
 });

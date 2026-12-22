@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     SquareAttentionDto,
     SquareConnectionAttentionDto,
-    SquareLocationAttentionDto,
 } from '../dto/square-attention.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
@@ -14,12 +12,10 @@ import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity'
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 
 /**
- * The attention queue as data (there are no notifications): per-location
- * pending lines and open issues, limited to the locations whose orders the
- * caller can read (all of them for an owner), plus per-connection counts of
- * unmapped and unreviewed links (anyone) and of open issues with no Petsi
- * location (owner only). Deleted and archived links are hidden from the
- * mapping view, so they aren't counted.
+ * The attention queue as data (there are no notifications): the pending
+ * lines and open issues, plus per-connection counts of unmapped and
+ * unreviewed links. Deleted and archived links are hidden from the mapping
+ * view, so they aren't counted.
  */
 @Injectable()
 export class SquareAttentionService {
@@ -34,50 +30,19 @@ export class SquareAttentionService {
         private readonly variationRepo: Repository<SquareVariationLink>,
         @InjectRepository(SquareModifierLink)
         private readonly modifierRepo: Repository<SquareModifierLink>,
-        private readonly requestContextService: RequestContextService,
     ) {}
 
     async get(): Promise<SquareAttentionDto> {
-        const locationIds = this.readableLocationIds();
-
-        const [pendingLines, openIssues] = await Promise.all([
-            this.countByLocation(
-                this.lineRepo
-                    .createQueryBuilder('row')
-                    .where("row.status = 'pending'"),
-                locationIds,
-            ),
-            this.countByLocation(
-                this.issueRepo
-                    .createQueryBuilder('row')
-                    .where("row.status = 'open'")
-                    .andWhere('row.locationId IS NOT NULL'),
-                locationIds,
-            ),
+        const [pendingLines, openIssues, connections] = await Promise.all([
+            this.lineRepo.count({ where: { status: 'pending' } }),
+            this.issueRepo.count({ where: { status: 'open' } }),
+            this.connectionCounts(),
         ]);
-        const locations: SquareLocationAttentionDto[] = [
-            ...new Set([...pendingLines.keys(), ...openIssues.keys()]),
-        ]
-            .sort((a, b) => a - b)
-            .map((locationId) => ({
-                locationId,
-                pendingLines: pendingLines.get(locationId) ?? 0,
-                openIssues: openIssues.get(locationId) ?? 0,
-            }));
-
-        return {
-            locations,
-            connections: await this.connectionCounts(),
-        };
+        return { pendingLines, openIssues, connections };
     }
 
-    /**
-     * Link counts for every connection, plus open issues with no Petsi
-     * location for an owner (only an owner can work them).
-     */
+    /** Link counts for every connection. */
     private async connectionCounts(): Promise<SquareConnectionAttentionDto[]> {
-        const isOwner =
-            this.requestContextService.get<boolean>('isOwner') === true;
         const liveVariations = () =>
             this.variationRepo
                 .createQueryBuilder('row')
@@ -94,10 +59,9 @@ export class SquareAttentionService {
             unmappedModifiers,
             unreviewedVariations,
             unreviewedModifiers,
-            unlocatedIssues,
         ] = await Promise.all([
             this.connectionRepo.find({
-                select: { id: true, businessId: true },
+                select: { id: true },
                 order: { id: 'ASC' },
             }),
             // modifier_is_item takes its products from the modifiers
@@ -123,19 +87,10 @@ export class SquareAttentionService {
             countByConnection(
                 liveModifiers().andWhere('row.reviewedAt IS NULL'),
             ),
-            isOwner
-                ? countByConnection(
-                      this.issueRepo
-                          .createQueryBuilder('row')
-                          .where("row.status = 'open'")
-                          .andWhere('row.locationId IS NULL'),
-                  )
-                : null,
         ]);
 
-        return connections.map(({ id, businessId }) => ({
+        return connections.map(({ id }) => ({
             connectionId: id,
-            businessId,
             unmappedLinks: {
                 variations: unmappedVariations.get(id) ?? 0,
                 modifiers: unmappedModifiers.get(id) ?? 0,
@@ -144,45 +99,7 @@ export class SquareAttentionService {
                 variations: unreviewedVariations.get(id) ?? 0,
                 modifiers: unreviewedModifiers.get(id) ?? 0,
             },
-            ...(unlocatedIssues && {
-                unlocatedIssues: unlocatedIssues.get(id) ?? 0,
-            }),
         }));
-    }
-
-    /** Row counts per `locationId`, within `locationIds` unless null. */
-    private async countByLocation<T extends object>(
-        query: SelectQueryBuilder<T>,
-        locationIds: number[] | null,
-    ): Promise<Map<number, number>> {
-        if (locationIds?.length === 0) {
-            return new Map();
-        }
-        if (locationIds) {
-            query.andWhere('row.locationId IN (:...locationIds)', {
-                locationIds,
-            });
-        }
-        const rows = await query
-            .select('row.locationId', 'locationId')
-            .addSelect('COUNT(*)', 'count')
-            .groupBy('row.locationId')
-            .getRawMany<{ locationId: number; count: string }>();
-        return new Map(
-            rows.map((row) => [Number(row.locationId), Number(row.count)]),
-        );
-    }
-
-    /** Null for an owner (every location), else the assigned ones. */
-    private readableLocationIds(): number[] | null {
-        if (this.requestContextService.get<boolean>('isOwner') === true) {
-            return null;
-        }
-        return (
-            this.requestContextService.get<{ locationId: number }[]>(
-                'locations',
-            ) ?? []
-        ).map((l) => l.locationId);
     }
 }
 

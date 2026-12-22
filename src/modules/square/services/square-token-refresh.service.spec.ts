@@ -73,15 +73,9 @@ describe('SquareTokenRefreshService', () => {
         business: Business,
         expiresInDays: number,
     ) {
-        const connection = await squareTestUtil.seedConnection(
-            prefix,
-            business,
-            {
-                accessTokenExpiresAt: new Date(
-                    Date.now() + expiresInDays * DAY,
-                ),
-            },
-        );
+        const connection = await squareTestUtil.seedConnection(prefix, {
+            accessTokenExpiresAt: new Date(Date.now() + expiresInDays * DAY),
+        });
         testCtx.addCleanupFunction(async () => {
             await connectionRepo.delete(connection.id);
         });
@@ -236,14 +230,10 @@ describe('SquareTokenRefreshService', () => {
     });
 
     it('skips connections that are not connected', async () => {
-        const connection = await squareTestUtil.seedConnection(
-            `${P}-reauth`,
-            businessA,
-            {
-                status: 'needs_reauth',
-                accessTokenExpiresAt: new Date(Date.now() + DAY),
-            },
-        );
+        const connection = await squareTestUtil.seedConnection(`${P}-reauth`, {
+            status: 'needs_reauth',
+            accessTokenExpiresAt: new Date(Date.now() + DAY),
+        });
         testCtx.addCleanupFunction(async () => {
             await connectionRepo.delete(connection.id);
         });

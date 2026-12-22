@@ -10,8 +10,6 @@ import * as request from 'supertest';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -54,8 +52,6 @@ describe('Square webhook endpoint (HTTP)', () => {
         RevisionHistoryService['appendRevision']
     >;
     let testCtx: DatabaseTestContext;
-
-    let locationUtil: LocationTestUtil;
     let connectionRepo: Repository<SquareConnection>;
     let locationLinkRepo: Repository<SquareLocationLink>;
     let variationRepo: Repository<SquareVariationLink>;
@@ -70,7 +66,6 @@ describe('Square webhook endpoint (HTTP)', () => {
 
     let business: Business;
     let reauthBusiness: Business;
-    let location: Location;
     let connection: SquareConnection;
     let reauthConnection: SquareConnection;
     let large: MenuItemSize;
@@ -215,8 +210,6 @@ describe('Square webhook endpoint (HTTP)', () => {
         orderRepo = module.get(getRepositoryToken(Order));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-
-        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
@@ -226,9 +219,6 @@ describe('Square webhook endpoint (HTTP)', () => {
             P,
             'reauth-business',
         );
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, 1, business));
 
         large = await sizeRepo.save({
             businessId: business.id,
@@ -244,14 +234,12 @@ describe('Square webhook endpoint (HTTP)', () => {
         );
 
         const squareTestUtil = module.get(SquareTestUtil);
-        connection = await squareTestUtil.seedConnection(P, business, {
+        connection = await squareTestUtil.seedConnection(P, {
             catalogSyncedAt: CATALOG_CURSOR,
         });
-        reauthConnection = await squareTestUtil.seedConnection(
-            P,
-            reauthBusiness,
-            { status: 'needs_reauth' },
-        );
+        reauthConnection = await squareTestUtil.seedConnection(P, {
+            status: 'needs_reauth',
+        });
         await locationLinkRepo.save(
             [connection, reauthConnection].map((c) => ({
                 connectionId: c.id,
@@ -259,7 +247,6 @@ describe('Square webhook endpoint (HTTP)', () => {
                 squareName: `${P} Main`,
                 timezone: 'America/New_York',
                 enabled: true,
-                locationId: location.id,
             })),
         );
         await variationRepo.save(
@@ -282,7 +269,6 @@ describe('Square webhook endpoint (HTTP)', () => {
         await connectionRepo.delete([connection.id, reauthConnection.id]);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager
             .getRepository(Business)
             .delete([business.id, reauthBusiness.id]);

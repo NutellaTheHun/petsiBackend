@@ -3,7 +3,7 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { expectValidationErrorPayload } from '../../../common/validation/validation-error';
 import { ValidationErrorCode } from '../../../common/validation/validation-error-codes';
 import { ValidationException } from '../../../common/validation/validation-exception';
@@ -111,7 +111,6 @@ describe('Square catalog mapping', () => {
     let testCtx: DatabaseTestContext;
 
     let business: Business;
-    let otherBusiness: Business;
     let connection: SquareConnection;
     let otherConnection: SquareConnection;
     let large: MenuItemSize;
@@ -120,11 +119,6 @@ describe('Square catalog mapping', () => {
     let applePie: MenuItem;
     let cherryPie: MenuItem;
     let cookieBox: MenuItem;
-    // The other business's catalog, with the same names as this one's
-    let foreignLarge: MenuItemSize;
-    let foreignPie: MenuItem;
-    let foreignCherryPie: MenuItem;
-    let foreignBox: MenuItem;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
@@ -143,10 +137,9 @@ describe('Square catalog mapping', () => {
 
         const businessRepo = sizeRepo.manager.getRepository(Business);
         business = await seedBusiness(businessRepo, P);
-        otherBusiness = await seedBusiness(businessRepo, `${P}-other`);
         const squareTestUtil = module.get(SquareTestUtil);
-        connection = await squareTestUtil.seedConnection(P, business);
-        otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);
+        connection = await squareTestUtil.seedConnection(P);
+        otherConnection = await squareTestUtil.seedConnection(P);
         [large, small, boxSize] = await sizeRepo.save([
             { businessId: business.id, name: `${P} Large` },
             { businessId: business.id, name: `${P} Small` },
@@ -173,44 +166,14 @@ describe('Square catalog mapping', () => {
                 sizes: [boxSize],
             }),
         ]);
-        [foreignLarge] = await sizeRepo.save([
-            { businessId: otherBusiness.id, name: `${P} Large` },
-        ]);
-        [foreignPie, foreignCherryPie, foreignBox] = await menuItemRepo.save([
-            menuItemRepo.create({
-                businessId: otherBusiness.id,
-                name: `${P} Apple Pie`,
-                type: MENU_ITEM_TYPES.SINGLE,
-                sizes: [foreignLarge],
-            }),
-            menuItemRepo.create({
-                businessId: otherBusiness.id,
-                name: `${P} Cherry Pie`,
-                type: MENU_ITEM_TYPES.SINGLE,
-                sizes: [foreignLarge],
-            }),
-            menuItemRepo.create({
-                businessId: otherBusiness.id,
-                name: `${P} Cookie Box`,
-                type: MENU_ITEM_TYPES.CONTAINER,
-                variableMaxAmount: 6,
-                sizes: [foreignLarge],
-            }),
-        ]);
     });
 
     afterAll(async () => {
-        await menuItemRepo.delete({
-            businessId: In([business.id, otherBusiness.id]),
-        });
-        await sizeRepo.delete({
-            businessId: In([business.id, otherBusiness.id]),
-        });
+        await menuItemRepo.delete({ businessId: business.id });
+        await sizeRepo.delete({ businessId: business.id });
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await sizeRepo.manager
-            .getRepository(Business)
-            .delete([business.id, otherBusiness.id]);
+        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 
@@ -344,32 +307,6 @@ describe('Square catalog mapping', () => {
             );
         });
 
-        it("auto-matches the connection's own item and size when the other business has the same names", async () => {
-            await seedCatalog();
-            expect((await findHint('pie')).menuItemId).toBe(applePie.id);
-            expect((await findAlias(`${P} Large`)).menuItemSizeId).toBe(
-                large.id,
-            );
-            expect(await findVariation('pie-large')).toMatchObject({
-                menuItemId: applePie.id,
-                menuItemSizeId: large.id,
-            });
-        });
-
-        it("rejects the other business's menu item", async () => {
-            await seedCatalog();
-            await expectValidationError(
-                mappingService.setItemHint(
-                    connection.id,
-                    (await findHint('pie')).id,
-                    foreignPie.id,
-                ),
-                'REFERENCE_NOT_FOUND',
-                'menuItemId',
-            );
-            expect((await findHint('pie')).menuItemId).toBe(applePie.id);
-        });
-
         it('rejects a menu item that does not exist', async () => {
             await seedCatalog();
             await expectValidationError(
@@ -431,22 +368,6 @@ describe('Square catalog mapping', () => {
                 menuItemId: null,
                 menuItemSizeId: null,
             });
-        });
-
-        it("rejects the other business's size", async () => {
-            await seedCatalog();
-            await expectValidationError(
-                mappingService.setSizeAlias(
-                    connection.id,
-                    (await findAlias(`${P} Large`)).id,
-                    foreignLarge.id,
-                ),
-                'REFERENCE_NOT_FOUND',
-                'menuItemSizeId',
-            );
-            expect((await findAlias(`${P} Large`)).menuItemSizeId).toBe(
-                large.id,
-            );
         });
 
         it('rejects an unknown size', async () => {
@@ -601,42 +522,6 @@ describe('Square catalog mapping', () => {
                 ),
                 'MISSING_PROPERTY',
                 'menuItemSizeId',
-            );
-        });
-
-        it("rejects the other business's menu item", async () => {
-            await seedCatalog();
-            await expectValidationError(
-                mappingService.overrideVariationLink(
-                    connection.id,
-                    (await findVariation('pie-large')).id,
-                    {
-                        menuItemId: foreignPie.id,
-                        menuItemSizeId: foreignLarge.id,
-                    },
-                ),
-                'REFERENCE_NOT_FOUND',
-                'menuItemId',
-            );
-            expect((await findVariation('pie-large')).mappingSource).toBe(
-                'derived',
-            );
-        });
-
-        it("rejects the other business's container", async () => {
-            await seedCatalog();
-            await expectValidationError(
-                mappingService.overrideVariationLink(
-                    connection.id,
-                    (await findVariation('box-6')).id,
-                    {
-                        menuItemId: foreignBox.id,
-                        menuItemSizeId: foreignLarge.id,
-                        modifierMode: 'container_contents',
-                    },
-                ),
-                'REFERENCE_NOT_FOUND',
-                'menuItemId',
             );
         });
 
@@ -882,42 +767,6 @@ describe('Square catalog mapping', () => {
                 kind: 'item',
                 menuItemId: null,
                 menuItemSizeId: null,
-            });
-        });
-
-        it("rejects the other business's menu item", async () => {
-            await seedBoxes();
-            await expectValidationError(
-                mappingService.setModifierMapping(
-                    connection.id,
-                    (await findModifier('slot-1-cc')).id,
-                    {
-                        kind: 'item',
-                        menuItemId: foreignCherryPie.id,
-                        menuItemSizeId: foreignLarge.id,
-                    },
-                ),
-                'REFERENCE_NOT_FOUND',
-                'menuItemId',
-            );
-        });
-
-        it("auto-matches a new modifier to the connection's own item when the other business has the same name", async () => {
-            await syncService.apply(connection.id, {
-                categories: [],
-                items: [
-                    item('flav', `${P} Flavored`, undefined, ['flav-list']),
-                ],
-                variations: [],
-                modifierLists: [modifierList('flav-list', 'Flavor')],
-                modifiers: [
-                    modifier('flav-cherry', 'flav-list', `${P} Cherry Pie`),
-                ],
-            });
-            expect(mapping(await findModifier('flav-cherry'))).toEqual({
-                kind: 'item',
-                menuItemId: cherryPie.id,
-                menuItemSizeId: large.id,
             });
         });
 

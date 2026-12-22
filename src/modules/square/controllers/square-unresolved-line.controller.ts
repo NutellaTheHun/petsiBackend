@@ -17,7 +17,6 @@ import {
     ApiOperation,
     ApiTags,
 } from '@nestjs/swagger';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import {
@@ -27,15 +26,14 @@ import {
 } from '../dto/square-unresolved-line.dto';
 import { SquareUnresolvedLineService } from '../services/square-unresolved-line.service';
 
-/** Unresolved Square lines are resolved by an admin or manager at the order's location. */
+/** Unresolved Square lines are resolved by an admin or manager. */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
-@LocationScope('params', 'locationId')
 @ApiForbiddenResponse({
-    description: 'Caller is not an admin or manager at the location',
+    description: 'Caller is not an admin or manager',
 })
-@Controller('square/locations/:locationId/unresolved-lines')
+@Controller('square/unresolved-lines')
 export class SquareUnresolvedLineController {
     constructor(private readonly lineService: SquareUnresolvedLineService) {}
 
@@ -43,13 +41,11 @@ export class SquareUnresolvedLineController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Lists the location's pending Square lines, grouped by the Square product that resolves them",
+            'Lists the pending Square lines, grouped by the Square product that resolves them',
     })
     @ApiOkResponse({ type: [SquareUnresolvedLineGroupDto] })
-    async findGroups(
-        @Param('locationId', ParseIntPipe) locationId: number,
-    ): Promise<SquareUnresolvedLineGroupDto[]> {
-        return this.lineService.findGroups(locationId);
+    async findGroups(): Promise<SquareUnresolvedLineGroupDto[]> {
+        return this.lineService.findGroups();
     }
 
     @Post(':id/map')
@@ -63,13 +59,12 @@ export class SquareUnresolvedLineController {
         description:
             'VALIDATION_ERROR: the line is not a pending ad-hoc line, or the menu item or size is invalid',
     })
-    @ApiNotFoundResponse({ description: 'No such line at this location' })
+    @ApiNotFoundResponse({ description: 'No such line' })
     async mapAdHoc(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: MapSquareAdHocLineDto,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.mapAdHoc(locationId, id, dto);
+        return this.lineService.mapAdHoc(id, dto);
     }
 
     @Post(':id/retry')
@@ -82,12 +77,11 @@ export class SquareUnresolvedLineController {
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the line is not pending',
     })
-    @ApiNotFoundResponse({ description: 'No such line at this location' })
+    @ApiNotFoundResponse({ description: 'No such line' })
     async retry(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.retry(locationId, id);
+        return this.lineService.retry(id);
     }
 
     @Post(':id/dismiss')
@@ -97,12 +91,11 @@ export class SquareUnresolvedLineController {
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the line is already resolved',
     })
-    @ApiNotFoundResponse({ description: 'No such line at this location' })
+    @ApiNotFoundResponse({ description: 'No such line' })
     async dismiss(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.dismiss(locationId, id);
+        return this.lineService.dismiss(id);
     }
 
     @Post(':id/disable-variation')
@@ -116,11 +109,10 @@ export class SquareUnresolvedLineController {
         description:
             'VALIDATION_ERROR: the line is not pending, or has no known variation',
     })
-    @ApiNotFoundResponse({ description: 'No such line at this location' })
+    @ApiNotFoundResponse({ description: 'No such line' })
     async disableVariation(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareUnresolvedLineDto> {
-        return this.lineService.disableVariation(locationId, id);
+        return this.lineService.disableVariation(id);
     }
 }

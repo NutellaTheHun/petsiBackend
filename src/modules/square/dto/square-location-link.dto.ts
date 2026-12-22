@@ -4,7 +4,7 @@ import {
     SquarePickupHandling,
 } from '../entities/square-location-link.entity';
 
-/** A Square location and how the owner has mapped it. */
+/** A Square location and whether, and how, its orders are imported. */
 export class SquareLocationLinkDto {
     @ApiProperty({ example: 1 })
     id: number;
@@ -60,14 +60,6 @@ export class SquareLocationLinkDto {
         description: "Whether this location's orders are imported",
     })
     enabled: boolean;
-
-    @ApiProperty({
-        type: Number,
-        nullable: true,
-        example: 3,
-        description: 'The Petsi location it maps to, or null when unmapped',
-    })
-    locationId: number | null;
 }
 
 /**

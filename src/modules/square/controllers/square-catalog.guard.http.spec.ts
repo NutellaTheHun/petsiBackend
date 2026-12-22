@@ -6,9 +6,6 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Business } from '../../businesses/entities/business.entity';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { SquareCatalogDto } from '../dto/square-catalog.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
@@ -25,24 +22,16 @@ describe('square catalog controller (access + wiring)', () => {
     let variationRepo: Repository<SquareVariationLink>;
     let modifierRepo: Repository<SquareModifierLink>;
     let connectionRepo: Repository<SquareConnection>;
-    let locationTestUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
-    let otherBusiness: Business;
-    let location: Location;
-    /** In the other business, whose connection isn't the one under test. */
-    let otherLocation: Location;
     let connection: SquareConnection;
     let otherConnection: SquareConnection;
     let currentUser: TestUser | undefined;
 
-    const withRoles = (
-        roles: string[],
-        at: () => Location = () => location,
-    ): TestUser => ({
+    /** Roles are still carried per location until roles move onto the user. */
+    const withRoles = (roles: string[]): TestUser => ({
         isOwner: false,
-        locations: [{ locationId: at().id, roles }],
+        locations: [{ locationId: 1, roles }],
     });
     const catalogUrl = (path = '', connectionId = connection.id) =>
         `/square/connections/${connectionId}/catalog${path}`;
@@ -54,18 +43,9 @@ describe('square catalog controller (access + wiring)', () => {
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
-        locationTestUtil = module.get(LocationTestUtil);
-        ({
-            business,
-            locations: [location],
-        } = await locationTestUtil.seedLocations(P, 1));
-        ({
-            business: otherBusiness,
-            locations: [otherLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, 1));
         const squareTestUtil = module.get(SquareTestUtil);
-        connection = await squareTestUtil.seedConnection(P, business);
-        otherConnection = await squareTestUtil.seedConnection(P, otherBusiness);
+        connection = await squareTestUtil.seedConnection(P);
+        otherConnection = await squareTestUtil.seedConnection(P);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -75,10 +55,6 @@ describe('square catalog controller (access + wiring)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
-        await connectionRepo.manager
-            .getRepository(Business)
-            .delete([business.id, otherBusiness.id]);
         await app.close();
     });
 
@@ -194,23 +170,8 @@ describe('square catalog controller (access + wiring)', () => {
     });
 
     it.each([
-        ['an admin at a location', () => withRoles(['admin'])],
-        ['a manager at a location', () => withRoles(['manager'])],
-        [
-            "an admin at the other business's location",
-            () => withRoles(['admin'], () => otherLocation),
-        ],
-        [
-            "a manager at the other business's location",
-            () => withRoles(['manager'], () => otherLocation),
-        ],
-        [
-            'an owner',
-            (): TestUser => ({
-                isOwner: true,
-                locations: [],
-            }),
-        ],
+        ['an admin', () => withRoles(['admin'])],
+        ['a manager', () => withRoles(['manager'])],
     ])('allows %s', async (_who, user) => {
         currentUser = user();
         expect((await getCatalog()).status).toBe(200);
@@ -228,8 +189,8 @@ describe('square catalog controller (access + wiring)', () => {
                 .send(body);
 
         it.each([
-            ['an admin at a location', 'admin', 200],
-            ['a manager at a location', 'manager', 200],
+            ['an admin', 'admin', 200],
+            ['a manager', 'manager', 200],
             ['staff', 'staff', 403],
         ])('%s (%s) gets %i', async (_who, role, status) => {
             const { link } = await seedItem();

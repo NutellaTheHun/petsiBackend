@@ -57,9 +57,6 @@ export class SquareUnresolvedLine {
     @JoinColumn({ name: 'connectionId' })
     connection?: SquareConnection;
 
-    @Column()
-    locationId: number;
-
     @Column({ type: 'int', nullable: true })
     orderId: number | null;
 

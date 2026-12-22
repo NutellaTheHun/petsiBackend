@@ -4,22 +4,10 @@ import {
     SquareConnectionStatus,
 } from '../entities/square-connection.entity';
 
-/** One business's Square connection as the settings screen sees it. No tokens. */
+/** The Square connection as the settings screen sees it. No tokens. */
 export class SquareConnectionDto {
     @ApiProperty({ example: 1, description: 'The connection id' })
     id: number;
-
-    @ApiProperty({
-        example: 1,
-        description: 'The Petsi business this Square account belongs to',
-    })
-    businessId: number;
-
-    @ApiProperty({
-        example: 'Petsi Pies',
-        description: 'Name of the Petsi business',
-    })
-    businessName: string;
 
     @ApiProperty({
         type: String,

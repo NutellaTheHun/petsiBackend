@@ -2,10 +2,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
-import { Location } from '../src/modules/locations/entities/location.entity';
-import { LocationTestUtil } from '../src/modules/locations/utils/location-test.util';
 import { Order } from '../src/modules/orders/entities/order.entity';
-import { Business } from '../src/modules/businesses/entities/business.entity';
 import { SquareClientFactory } from '../src/modules/square/client/square-client.factory';
 import { SquareConnection } from '../src/modules/square/entities/square-connection.entity';
 import { SquareLocationLink } from '../src/modules/square/entities/square-location-link.entity';
@@ -17,7 +14,10 @@ import { SquareLocationImportService } from '../src/modules/square/services/squa
 import { SquareLocationSyncService } from '../src/modules/square/services/square-location-sync.service';
 import { SquareOrderIngestService } from '../src/modules/square/services/square-order-ingest.service';
 import { SquareTokenCryptoService } from '../src/modules/square/services/square-token-crypto.service';
-import { SquareTestUtil } from '../src/modules/square/utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../src/modules/square/utils/square-test.util';
 import { getSquareTestingModule } from '../src/modules/square/utils/square-testing.module';
 
 /**
@@ -72,11 +72,7 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
     let variationRepo: Repository<SquareVariationLink>;
     let orderLinkRepo: Repository<SquareOrderLink>;
     let orderRepo: Repository<Order>;
-    let locationRepo: Repository<Location>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
-    let location: Location;
     let connection: SquareConnection;
 
     beforeAll(async () => {
@@ -96,36 +92,20 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
         orderLinkRepo = module.get(getRepositoryToken(SquareOrderLink));
         orderRepo = module.get(getRepositoryToken(Order));
-        locationRepo = module.get(getRepositoryToken(Location));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        const locationUtil = module.get(LocationTestUtil);
-        ({
-            business,
-            locations: [location],
-        } = await locationUtil.seedLocations(P, 1));
 
         // The merchant id is a placeholder: it's unique, the real one may
-        // already be connected to a dev business, and calls only use the token
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business, {
-                accessToken: module
-                    .get(SquareTokenCryptoService)
-                    .encrypt(TOKEN!),
-            });
+        // already be connected in the dev database, and calls only use the
+        // token
+        connection = await module.get(SquareTestUtil).seedConnection(P, {
+            accessToken: module.get(SquareTokenCryptoService).encrypt(TOKEN!),
+        });
     });
 
     afterAll(async () => {
-        if (business) {
-            await orderRepo.delete({ locationId: location.id });
+        if (connection) {
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
             // Every Square row cascades with its connection
-            if (connection) {
-                await connectionRepo.delete(connection.id);
-            }
-            // The seeded location and any the import created
-            await locationRepo.delete({ businessId: business.id });
-            await businessRepo.delete(business.id);
+            await connectionRepo.delete(connection.id);
         }
         await module?.close();
     });
@@ -220,10 +200,7 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
         });
 
         it('ingests the order into a Petsi order', async () => {
-            await locationLinkRepo.update(link.id, {
-                locationId: location.id,
-                enabled: true,
-            });
+            await locationLinkRepo.update(link.id, { enabled: true });
 
             const result = await ingest.ingest(connection, squareOrder);
 
@@ -238,7 +215,6 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
             const order = await orderRepo.findOneByOrFail({
                 id: orderLink.orderId!,
             });
-            expect(order.locationId).toBe(location.id);
             const fulfillment = importableFulfillment(squareOrder)!;
             const recipient = (
                 fulfillment.pickupDetails ?? fulfillment.deliveryDetails

@@ -7,7 +7,6 @@ import {
     PrimaryGeneratedColumn,
     UpdateDateColumn,
 } from 'typeorm';
-import { Business } from '../../businesses/entities/business.entity';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 
 export const SQUARE_CONNECTION_STATUSES = [
@@ -20,9 +19,9 @@ export type SquareConnectionStatus =
     (typeof SQUARE_CONNECTION_STATUSES)[number];
 
 /**
- * A business's OAuth link to one Square seller. At most one per business, and
- * a Square merchant can belong to only one connection (webhooks are routed by
- * merchant id). `merchantId` never changes on a row once set.
+ * Petsi's OAuth link to its Square seller. There is at most one: the OAuth
+ * flow refuses to connect a different merchant while one exists.
+ * `merchantId` never changes on a row once set, and webhooks are routed by it.
  *
  * Never returned from an endpoint: the tokens must not reach any response,
  * DTO, log or revision snapshot. Map to `SquareConnectionDto` instead.
@@ -31,14 +30,6 @@ export type SquareConnectionStatus =
 export class SquareConnection {
     @PrimaryGeneratedColumn()
     id: number;
-
-    /** Set on create and never changed. At most one connection per business. */
-    @Column({ unique: true })
-    businessId: number;
-
-    @ManyToOne(() => Business, { nullable: false, onDelete: 'RESTRICT' })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
 
     @Column({ unique: true })
     merchantId: string;

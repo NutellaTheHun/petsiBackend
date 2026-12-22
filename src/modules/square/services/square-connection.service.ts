@@ -19,7 +19,7 @@ import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
 
 /**
- * Reads and writes `SquareConnection`s, one per business. Not a
+ * Reads and writes the `SquareConnection` (at most one). Not a
  * `ServiceBase`: a connection is written by the OAuth flow and read on the
  * webhook path (no request context), never through generic CRUD, so every
  * method takes the connection (or its id) explicitly. Route methods take the
@@ -40,8 +40,14 @@ export class SquareConnectionService {
         return this.connectionRepo.findOne({ where: { id } });
     }
 
-    async findByBusiness(businessId: number): Promise<SquareConnection | null> {
-        return this.connectionRepo.findOne({ where: { businessId } });
+    /** Whether a `connected` connection exists. */
+    async hasConnected(): Promise<boolean> {
+        return this.connectionRepo.existsBy({ status: 'connected' });
+    }
+
+    /** Whether a connection (any status) to a merchant other than this one exists. */
+    async hasOtherMerchant(merchantId: string): Promise<boolean> {
+        return this.connectionRepo.existsBy({ merchantId: Not(merchantId) });
     }
 
     async findByMerchant(merchantId: string): Promise<SquareConnection | null> {
@@ -55,21 +61,6 @@ export class SquareConnectionService {
             throw new NotFoundException();
         }
         return connection;
-    }
-
-    /**
-     * The business a connection belongs to, or 404. Every catalog mapping
-     * target and auto-match is limited to this business.
-     */
-    async getBusinessId(id: number): Promise<number> {
-        const connection = await this.connectionRepo.findOne({
-            where: { id },
-            select: { id: true, businessId: true },
-        });
-        if (!connection) {
-            throw new NotFoundException();
-        }
-        return connection.businessId;
     }
 
     /**
@@ -112,11 +103,10 @@ export class SquareConnectionService {
         );
     }
 
-    /** Every connection with its business, ordered by business name. */
+    /** The connection, as a list of zero or one. */
     async list(): Promise<SquareConnectionDto[]> {
         const connections = await this.connectionRepo.find({
-            relations: { business: true },
-            order: { business: { name: 'ASC' }, id: 'ASC' },
+            order: { id: 'ASC' },
         });
         return connections.map(toDto);
     }
@@ -137,7 +127,7 @@ export class SquareConnectionService {
 
     /**
      * Hard-deletes a disconnected connection; every Square table cascades from
-     * it, so the business can then connect a different merchant. 409
+     * it, so a different merchant can then be connected. 409
      * `SQUARE_CONNECTION_NOT_DISCONNECTED` unless it is `disconnected`, and 409
      * `SQUARE_CONNECTION_HAS_ORDERS` while any of its order links still has a
      * Petsi order (linked or detached). Order links whose order is gone and
@@ -184,23 +174,17 @@ export class SquareConnectionService {
         );
     }
 
-    /**
-     * `null` clears it. A category of another business is `REFERENCE_NOT_FOUND`,
-     * like a missing one.
-     */
+    /** `null` clears it. A missing category is `REFERENCE_NOT_FOUND`. */
     async setDefaultOrderCategory(
         id: number,
         orderCategoryId: number | null,
     ): Promise<SquareConnectionDto> {
         const connection = await this.getById(id);
         if (orderCategoryId != null) {
-            const category = await this.categoryRepo.findOne({
-                where: {
-                    id: orderCategoryId,
-                    businessId: connection.businessId,
-                },
+            const exists = await this.categoryRepo.existsBy({
+                id: orderCategoryId,
             });
-            if (!category) {
+            if (!exists) {
                 const errorMap = new ValidationErrorMap(connection.id);
                 errorMap.addError(
                     'REFERENCE_NOT_FOUND',
@@ -219,12 +203,7 @@ export class SquareConnectionService {
     }
 
     private async getDto(id: number): Promise<SquareConnectionDto> {
-        return toDto(
-            await this.connectionRepo.findOneOrFail({
-                where: { id },
-                relations: { business: true },
-            }),
-        );
+        return toDto(await this.connectionRepo.findOneByOrFail({ id }));
     }
 
     /**
@@ -255,12 +234,9 @@ export class SquareConnectionService {
     }
 }
 
-/** `connection.business` must be loaded. */
 function toDto(connection: SquareConnection): SquareConnectionDto {
     return {
         id: connection.id,
-        businessId: connection.businessId,
-        businessName: connection.business?.name ?? '',
         merchantName: connection.businessName,
         status: connection.status,
         defaultOrderCategoryId: connection.defaultOrderCategoryId,

@@ -8,13 +8,11 @@ import {
     ParseIntPipe,
     Patch,
     Post,
-    UseGuards,
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiConflictResponse,
-    ApiCreatedResponse,
     ApiForbiddenResponse,
     ApiNotFoundResponse,
     ApiOkResponse,
@@ -30,8 +28,8 @@ import {
 } from '../dto/square-location-link.dto';
 import { UpdateSquareLocationLinkEnabledDto } from '../dto/update-square-location-link-enabled.dto';
 import { UpdateSquareLocationLinkPickupRuleDto } from '../dto/update-square-location-link-pickup-rule.dto';
-import { UpdateSquareLocationLinkLocationDto } from '../dto/update-square-location-link-location.dto';
-import { OwnerGuard } from '../../../common/guards/owner.guard';
+import { Roles } from '../../../common/decorators/PublicRole';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { SquareLocationLinkService } from '../services/square-location-link.service';
 
 /**
@@ -42,9 +40,9 @@ export const SQUARE_RESYNC_THROTTLE = { limit: 3, ttl: 60_000 };
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@UseGuards(OwnerGuard)
+@Roles(ROLE_ADMIN)
 @ApiForbiddenResponse({
-    description: 'Caller is not an owner',
+    description: 'Caller is not an admin',
 })
 @Controller('square/connections/:connectionId/location-links')
 export class SquareLocationLinkController {
@@ -54,7 +52,7 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Lists a connection's Square locations and their mapping (owners)",
+            "Lists a connection's Square locations and their import settings (admins)",
     })
     @ApiOkResponse({ type: [SquareLocationLinkDto] })
     @ApiNotFoundResponse({ description: 'No such connection' })
@@ -64,60 +62,13 @@ export class SquareLocationLinkController {
         return this.linkService.findAll(connectionId);
     }
 
-    @Patch(':id/location')
-    @HttpCode(HttpStatus.OK)
-    @ApiOperation({
-        summary:
-            'Maps a Square location to a Petsi location, or unmaps and disables it with null (owners)',
-    })
-    @ApiOkResponse({ type: SquareLocationLinkDto })
-    @ApiBadRequestResponse({
-        description:
-            "VALIDATION_ERROR: the Petsi location does not exist in the connection's business",
-    })
-    @ApiNotFoundResponse({
-        description: 'No such connection, or no such location link on it',
-    })
-    async setLocation(
-        @Param('connectionId', ParseIntPipe) connectionId: number,
-        @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateSquareLocationLinkLocationDto,
-    ): Promise<SquareLocationLinkDto> {
-        return this.linkService.setLocation(connectionId, id, dto.locationId);
-    }
-
-    @Post(':id/create-location')
-    @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({
-        summary:
-            "Creates a Petsi location named after the Square location, in the connection's business, and maps the link to it (owners)",
-    })
-    @ApiCreatedResponse({ type: SquareLocationLinkDto })
-    @ApiBadRequestResponse({
-        description:
-            "VALIDATION_ERROR: the new location is invalid, e.g. its name is taken in the connection's business",
-    })
-    @ApiNotFoundResponse({
-        description: 'No such connection, or no such location link on it',
-    })
-    async createLocation(
-        @Param('connectionId', ParseIntPipe) connectionId: number,
-        @Param('id', ParseIntPipe) id: number,
-    ): Promise<SquareLocationLinkDto> {
-        return this.linkService.createLocation(connectionId, id);
-    }
-
     @Patch(':id/enabled')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Enables or disables importing a Square location's orders; enabling runs the initial import (owners)",
+            "Enables or disables importing a Square location's orders; enabling runs the initial import (admins)",
     })
     @ApiOkResponse({ type: SquareLocationLinkDto })
-    @ApiBadRequestResponse({
-        description:
-            'VALIDATION_ERROR (MISSING_PROPERTY on locationId): enabling an unmapped link',
-    })
     @ApiNotFoundResponse({
         description: 'No such connection, or no such location link on it',
     })
@@ -136,7 +87,7 @@ export class SquareLocationLinkController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Sets how a Square location's pickups are imported (as is, or as deliveries to the location) and the delivery address override (owners)",
+            "Sets how a Square location's pickups are imported (as is, or as deliveries to the location) and the delivery address override (admins)",
     })
     @ApiOkResponse({
         type: SquareLocationLinkPickupRuleResultDto,
@@ -163,7 +114,7 @@ export class SquareLocationLinkController {
     @Throttle({ default: SQUARE_RESYNC_THROTTLE })
     @ApiOperation({
         summary:
-            "Re-imports an enabled Square location's upcoming orders, e.g. after an outage; safe to repeat (owners, rate-limited)",
+            "Re-imports an enabled Square location's upcoming orders, e.g. after an outage; safe to repeat (admins, rate-limited)",
     })
     @ApiOkResponse({ type: SquareLocationImportResultDto })
     @ApiBadRequestResponse({

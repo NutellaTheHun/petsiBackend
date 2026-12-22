@@ -54,4 +54,4 @@ Key relationships:
 
 2026-11-30 — Assumed `order-recurrence.service.ts` could import `OrderService` for a `ModuleRef` lookup; the files then import each other, and a spec that imported the recurrence service first got an undefined `@Inject(OrderRecurrenceService)` token ("can't resolve dependencies of the OrderService … index [3]") — `OrderService` injects it with `forwardRef(() => OrderRecurrenceService)`.
 
-2026-12-22 — Dropping `LocationsModule` from `OrdersModule` made every orders testing module hang in TypeORM connection retries ("Entity metadata for SquareLocationLink#location was not found") — an entity registered with `forFeature` needs its relation targets registered too; `OrdersModule` registers `Location` until `SquareLocationLink` loses its location.
+2026-12-22 — Dropping `LocationsModule` from `OrdersModule` made every orders testing module hang in TypeORM connection retries ("Entity metadata for SquareLocationLink#location was not found") — an entity registered with `forFeature` needs its relation targets registered too; `SquareLocationLink` no longer has a location, so `OrdersModule` doesn't register `Location`.

@@ -8,8 +8,6 @@ import { Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -77,12 +75,9 @@ describe('SquareOrderIssueService', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
     let business: Business;
-    let location: Location;
-    let otherLocation: Location;
     let connection: SquareConnection;
 
     /** Records a `validation_failed` issue the way a webhook would. */
@@ -128,17 +123,12 @@ describe('SquareOrderIssueService', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationUtil = module.get(LocationTestUtil);
 
-        // The catalog and the locations share one business: an order's items
-        // must be in its location's business.
+        // Catalog rows still belong to a business
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
-        ({
-            locations: [location, otherLocation],
-        } = await module.get(LocationTestUtil).seedLocations(P, 2, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,
@@ -151,15 +141,12 @@ describe('SquareOrderIssueService', () => {
                 sizes: [large],
             }),
         );
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         await locationLinkRepo.save({
             connectionId: connection.id,
             squareLocationId: SQ_LOCATION,
             squareName: `${P} Main`,
             enabled: true,
-            locationId: location.id,
         });
         await variationRepo.save({
             connectionId: connection.id,
@@ -177,7 +164,6 @@ describe('SquareOrderIssueService', () => {
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationUtil.deleteLocations(P, [location, otherLocation]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -186,12 +172,8 @@ describe('SquareOrderIssueService', () => {
         testCtx = new DatabaseTestContext();
         fake.reset();
         // Ingest runs without a request context; the service calls run as a
-        // manager at `location` (RoleGuard has already authorized the route)
-        requestContext.setContext({
-            isOwner: undefined,
-            userId: undefined,
-            locations: undefined,
-        });
+        // manager (RoleGuard has already authorized the route)
+        requestContext.setContext({ userId: undefined });
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
@@ -205,23 +187,22 @@ describe('SquareOrderIssueService', () => {
     });
 
     const asManager = () =>
-        requestContext.setContext({
-            isOwner: false,
-            userId: ACTOR_USER_ID,
-            locations: [{ locationId: location.id, roles: ['manager'] }],
-        });
+        requestContext.setContext({ userId: ACTOR_USER_ID });
+
+    /** Only this spec's issues: other specs' rows may share the table. */
+    const ours = async (status: 'open' | 'resolved') =>
+        (await issueService.findAll(status)).filter((i) =>
+            i.squareOrderId.startsWith(P),
+        );
 
     describe('list', () => {
-        it("lists the location's open issues, not resolved ones or another location's", async () => {
+        it('lists open issues and not resolved ones', async () => {
             const { issue } = await seedRejectedOrder();
             const resolved = await seedRejectedOrder();
             await issueRepo.update(resolved.issue.id, { status: 'resolved' });
             asManager();
 
-            const open = await issueService.findAll(
-                { locationId: location.id },
-                'open',
-            );
+            const open = await ours('open');
             expect(open.map((i) => i.id)).toEqual([issue.id]);
             expect(open[0]).toMatchObject({
                 squareOrderId: issue.squareOrderId,
@@ -230,20 +211,9 @@ describe('SquareOrderIssueService', () => {
                 orderId: null,
                 squareVersion: '1',
             });
-            expect(
-                (
-                    await issueService.findAll(
-                        { locationId: location.id },
-                        'resolved',
-                    )
-                ).map((i) => i.id),
-            ).toEqual([resolved.issue.id]);
-            expect(
-                await issueService.findAll(
-                    { locationId: otherLocation.id },
-                    'open',
-                ),
-            ).toEqual([]);
+            expect((await ours('resolved')).map((i) => i.id)).toEqual([
+                resolved.issue.id,
+            ]);
         });
     });
 
@@ -253,10 +223,7 @@ describe('SquareOrderIssueService', () => {
             const get = squareReturnsFixed(order);
             asManager();
 
-            const dto = await issueService.retry(
-                { locationId: location.id },
-                issue.id,
-            );
+            const dto = await issueService.retry(issue.id);
 
             expect(get).toHaveBeenCalledWith({ orderId: order.id });
             expect(dto).toMatchObject({
@@ -276,10 +243,7 @@ describe('SquareOrderIssueService', () => {
                 Promise.resolve({ order: { ...order, version: 2 } });
             asManager();
 
-            const dto = await issueService.retry(
-                { locationId: location.id },
-                issue.id,
-            );
+            const dto = await issueService.retry(issue.id);
 
             expect(dto).toMatchObject({ status: 'open', squareVersion: '2' });
             expect(dto.lastAttemptAt.getTime()).toBeGreaterThanOrEqual(
@@ -293,7 +257,7 @@ describe('SquareOrderIssueService', () => {
             asManager();
 
             const err: unknown = await issueService
-                .retry({ locationId: location.id }, issue.id)
+                .retry(issue.id)
                 .catch((e: unknown) => e);
 
             expect(err).toBeInstanceOf(ValidationException);
@@ -310,10 +274,7 @@ describe('SquareOrderIssueService', () => {
             const { order, issue } = await seedRejectedOrder();
             asManager();
 
-            const dto = await issueService.dismiss(
-                { locationId: location.id },
-                issue.id,
-            );
+            const dto = await issueService.dismiss(issue.id);
             expect(dto.status).toBe('dismissed');
 
             await ingestService.ingest(connection, { ...order, version: 2 });
@@ -327,29 +288,19 @@ describe('SquareOrderIssueService', () => {
             await issueRepo.update(issue.id, { status: 'resolved' });
             asManager();
 
-            await expect(
-                issueService.dismiss({ locationId: location.id }, issue.id),
-            ).rejects.toThrow(ValidationException);
+            await expect(issueService.dismiss(issue.id)).rejects.toThrow(
+                ValidationException,
+            );
         });
     });
 
-    describe('scoping', () => {
-        it('404s for an issue at another location or a missing id', async () => {
-            const { issue } = await seedRejectedOrder();
-            asManager();
-
-            await expect(
-                issueService.dismiss(
-                    { locationId: otherLocation.id },
-                    issue.id,
-                ),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                issueService.retry({ locationId: location.id }, 9_999_999),
-            ).rejects.toThrow(NotFoundException);
-            expect(
-                (await issueRepo.findOneByOrFail({ id: issue.id })).status,
-            ).toBe('open');
-        });
+    it('404s for a missing id', async () => {
+        asManager();
+        await expect(issueService.retry(9_999_999)).rejects.toThrow(
+            NotFoundException,
+        );
+        await expect(issueService.dismiss(9_999_999)).rejects.toThrow(
+            NotFoundException,
+        );
     });
 });

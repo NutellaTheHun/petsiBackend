@@ -10,7 +10,7 @@ import { SquareAttentionService } from '../services/square-attention.service';
 
 /**
  * Readable by anyone who can read orders (no role required, like
- * `GET /orders`); per-location counts cover only the caller's locations.
+ * `GET /orders`).
  */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
@@ -22,7 +22,7 @@ export class SquareAttentionController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Counts of pending Square lines and open issues per location, and of unmapped and unreviewed links',
+            'Counts of pending Square lines and open issues, and of unmapped and unreviewed links',
     })
     @ApiOkResponse({ type: SquareAttentionDto })
     async get(): Promise<SquareAttentionDto> {

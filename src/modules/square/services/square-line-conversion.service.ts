@@ -483,7 +483,6 @@ export class SquareLineConversionService implements OnModuleInit {
         Object.assign(issue, {
             squareLocationId: link.locationLink!.squareLocationId,
             squareVersion: link.squareVersion,
-            locationId: link.locationLink!.locationId,
             orderId: order.id,
             reason: 'validation_failed',
             detail: {
@@ -543,7 +542,7 @@ export class SquareLineConversionService implements OnModuleInit {
             variations,
             modifiers,
             adHocMappings,
-            containers: await this.ingest.loadContainers(connectionId, [
+            containers: await this.ingest.loadContainers([
                 ...mappedMenuItemIds(variations.values()),
                 ...mappedMenuItemIds(adHocMappings.values()),
             ]),

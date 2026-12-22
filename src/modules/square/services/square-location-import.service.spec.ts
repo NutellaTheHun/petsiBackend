@@ -7,8 +7,6 @@ import { In, IsNull, Not, Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -72,11 +70,9 @@ describe('SquareLocationImportService', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
     let business: Business;
-    let location: Location;
     let connection: SquareConnection;
 
     /**
@@ -107,7 +103,7 @@ describe('SquareLocationImportService', () => {
         ...overrides,
     });
 
-    /** A mapped location link, disabled unless `enabled` is set. */
+    /** A location link, disabled unless `enabled` is set. */
     async function seedLink(
         suffix: string,
         overrides: Partial<SquareLocationLink> = {},
@@ -118,7 +114,6 @@ describe('SquareLocationImportService', () => {
             squareName: `${P} ${suffix}`,
             timezone: 'America/New_York',
             enabled: false,
-            locationId: location.id,
             ...overrides,
         });
         testCtx.addCleanupFunction(async () => {
@@ -151,14 +146,11 @@ describe('SquareLocationImportService', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
 
-        locationUtil = module.get(LocationTestUtil);
+        // Catalog rows still belong to a business
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, 1, business));
         const large = await sizeRepo.save({
             businessId: business.id,
             name: `${P} Large`,
@@ -171,9 +163,7 @@ describe('SquareLocationImportService', () => {
                 sizes: [large],
             }),
         );
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         await variationRepo.save([
             variationRepo.create({
                 connectionId: connection.id,
@@ -199,7 +189,6 @@ describe('SquareLocationImportService', () => {
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
-        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -223,12 +212,8 @@ describe('SquareLocationImportService', () => {
                 cursor: page + 1 < pages.length ? String(page + 1) : undefined,
             });
         };
-        // The owner who enables or re-syncs
-        requestContext.setContext({
-            isOwner: true,
-            userId: ACTOR_USER_ID,
-            locations: undefined,
-        });
+        // The admin who enables or re-syncs
+        requestContext.setContext({ userId: ACTOR_USER_ID });
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });

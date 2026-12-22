@@ -3,8 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationService } from '../../locations/services/location.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { SquareLocationImportResultDto } from '../dto/square-location-import-result.dto';
 import {
@@ -22,21 +20,16 @@ import { SquareConnectionService } from './square-connection.service';
 import { SquareLocationImportService } from './square-location-import.service';
 
 /**
- * The owner's actions on one connection's location links: list, map/unmap,
- * create a Petsi location from a Square one, enable/disable, set the pickup
- * rule. Every method
- * takes the connection id from the route; an unknown connection, or a link
- * of another connection, is a 404. Rows are created only by
- * `SquareLocationSyncService`.
+ * An admin's actions on one connection's location links: list,
+ * enable/disable, set the pickup rule, re-sync. Every method takes the
+ * connection id from the route; an unknown connection, or a link of another
+ * connection, is a 404. Rows are created only by `SquareLocationSyncService`.
  */
 @Injectable()
 export class SquareLocationLinkService {
     constructor(
         @InjectRepository(SquareLocationLink)
         private readonly linkRepo: Repository<SquareLocationLink>,
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
-        private readonly locationService: LocationService,
         private readonly importService: SquareLocationImportService,
         private readonly connectionService: SquareConnectionService,
         private readonly linkValidator: SquareLocationLinkValidator,
@@ -53,69 +46,8 @@ export class SquareLocationLinkService {
     }
 
     /**
-     * Maps the link to a Petsi location in the connection's business, or
-     * unmaps it with `null`. Unmapping also disables it, since only a mapped
-     * link can be enabled.
-     */
-    async setLocation(
-        connectionId: number,
-        id: number,
-        locationId: number | null,
-    ): Promise<SquareLocationLinkDto> {
-        const connection = await this.connectionService.getById(connectionId);
-        const link = await this.findLinkOrThrow(connectionId, id);
-        if (locationId != null) {
-            const location = await this.locationRepo.findOne({
-                where: { id: locationId, businessId: connection.businessId },
-            });
-            if (!location) {
-                const errorMap = new ValidationErrorMap(link.id);
-                errorMap.addError(
-                    'REFERENCE_NOT_FOUND',
-                    undefined,
-                    ['locationId'],
-                    { value: locationId },
-                );
-                throw new ValidationException(errorMap);
-            }
-        }
-        await this.linkRepo.update(
-            { id: link.id },
-            locationId == null
-                ? { locationId: null, enabled: false }
-                : { locationId },
-        );
-        return toDto(await this.linkRepo.findOneByOrFail({ id: link.id }));
-    }
-
-    /**
-     * Creates a Petsi location named after the Square location, through
-     * `LocationService` and its validator, in the connection's business, and
-     * maps the link to it.
-     */
-    async createLocation(
-        connectionId: number,
-        id: number,
-    ): Promise<SquareLocationLinkDto> {
-        const connection = await this.connectionService.getById(connectionId);
-        const link = await this.findLinkOrThrow(connectionId, id);
-        const location = await this.locationService.create({
-            businessId: connection.businessId,
-            name: link.squareName,
-            address: null,
-            phoneNumber: null,
-            email: null,
-        });
-        await this.linkRepo.update(
-            { id: link.id },
-            { locationId: location.id },
-        );
-        return toDto(await this.linkRepo.findOneByOrFail({ id: link.id }));
-    }
-
-    /**
-     * Enabling requires a mapped Petsi location and a live Square connection,
-     * and runs the location's initial order import as the caller. Setting the
+     * Enabling requires a live Square connection, and runs the location's
+     * initial order import as the caller. Setting the
      * current value again does nothing. If the import itself fails, the link
      * stays enabled and "Re-sync location" retries it.
      */
@@ -127,11 +59,6 @@ export class SquareLocationLinkService {
         const link = await this.findLinkOrThrow(connectionId, id);
         if (link.enabled === enabled) {
             return toDto(link);
-        }
-        if (enabled && link.locationId == null) {
-            const errorMap = new ValidationErrorMap(link.id);
-            errorMap.addError('MISSING_PROPERTY', undefined, ['locationId']);
-            throw new ValidationException(errorMap);
         }
         if (enabled) {
             await this.importService.requireConnection(link.connectionId);
@@ -233,6 +160,5 @@ function toDto(link: SquareLocationLink): SquareLocationLinkDto {
         pickupHandling: link.pickupHandling,
         deliveryAddressOverride: link.deliveryAddressOverride,
         enabled: link.enabled,
-        locationId: link.locationId,
     };
 }

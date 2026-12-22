@@ -9,7 +9,6 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { SquareConnection } from './square-connection.entity';
-import { Location } from '../../locations/entities/location.entity';
 
 /**
  * What ingest does with a Square PICKUP at this location: `as_is` imports it
@@ -23,9 +22,8 @@ export type SquarePickupHandling = (typeof SQUARE_PICKUP_HANDLINGS)[number];
 /**
  * One row per Square location the connection's seller has. The location sync
  * writes the Square-side fields (`squareName`, `squareStatus`, `timezone`,
- * `squareAddress`); `enabled`, `locationId`, `pickupHandling` and
- * `deliveryAddressOverride` are the user's choices and a sync never
- * overwrites them. Several links may map to the same Petsi location.
+ * `squareAddress`); `enabled`, `pickupHandling` and `deliveryAddressOverride`
+ * are the user's choices and a sync never overwrites them.
  */
 @Entity()
 @Unique(['connectionId', 'squareLocationId'])
@@ -70,16 +68,9 @@ export class SquareLocationLink {
     @Column({ type: 'text', nullable: true })
     deliveryAddressOverride: string | null;
 
-    /** Only enabled, mapped links feed orders into Petsi. */
+    /** Only enabled links feed orders into Petsi. */
     @Column({ default: false })
     enabled: boolean;
-
-    @Column({ type: 'int', nullable: true })
-    locationId: number | null;
-
-    @ManyToOne(() => Location, { nullable: true, onDelete: 'SET NULL' })
-    @JoinColumn({ name: 'locationId' })
-    location?: Location | null;
 
     @CreateDateColumn()
     createdAt: Date;

@@ -12,8 +12,6 @@ import {
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -57,7 +55,6 @@ const P = `t${Date.now()}`;
 
 const SQ_LOCATION = `${P}-sq-loc`;
 const SQ_LOCATION_DISABLED = `${P}-sq-loc-disabled`;
-const SQ_LOCATION_UNMAPPED = `${P}-sq-loc-unmapped`;
 const VAR_PIE = `${P}-var-pie`;
 const VAR_CHERRY = `${P}-var-cherry`;
 const VAR_UNMAPPED = `${P}-var-unmapped`;
@@ -122,11 +119,9 @@ describe('SquareOrderIngestService', () => {
     let categoryRepo: Repository<OrderCategory>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationUtil: LocationTestUtil;
     let testCtx: DatabaseTestContext;
 
     let business: Business;
-    let location: Location;
     let squareCategory: OrderCategory;
     let otherCategory: OrderCategory;
     let connection: SquareConnection;
@@ -136,9 +131,9 @@ describe('SquareOrderIngestService', () => {
     let cherryPie: MenuItem;
     let scone: MenuItem;
 
-    /** Staff and controller calls run as an owner. */
+    /** Staff and controller calls run in a request context. */
     const asStaff = <T>(fn: () => Promise<T>) =>
-        requestContext.runWithContext({ isOwner: true }, fn);
+        requestContext.runWithContext({}, fn);
 
     const loadOrder = (id: number) =>
         orderRepo.findOneOrFail({
@@ -216,15 +211,10 @@ describe('SquareOrderIngestService', () => {
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-
-        locationUtil = module.get(LocationTestUtil);
         business = await seedBusiness(
             sizeRepo.manager.getRepository(Business),
             P,
         );
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, 1, business));
         [squareCategory, otherCategory] = await categoryRepo.save([
             { businessId: business.id, name: `${P} Square` },
             { businessId: business.id, name: `${P} Catering` },
@@ -244,11 +234,9 @@ describe('SquareOrderIngestService', () => {
             ),
         );
 
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, business, {
-                defaultOrderCategoryId: squareCategory.id,
-            });
+        connection = await module.get(SquareTestUtil).seedConnection(P, {
+            defaultOrderCategoryId: squareCategory.id,
+        });
         [mainLink] = await locationLinkRepo.save([
             {
                 connectionId: connection.id,
@@ -256,21 +244,12 @@ describe('SquareOrderIngestService', () => {
                 squareName: `${P} Main`,
                 timezone: 'America/New_York',
                 enabled: true,
-                locationId: location.id,
             },
             {
                 connectionId: connection.id,
                 squareLocationId: SQ_LOCATION_DISABLED,
                 squareName: `${P} Disabled`,
                 enabled: false,
-                locationId: location.id,
-            },
-            {
-                connectionId: connection.id,
-                squareLocationId: SQ_LOCATION_UNMAPPED,
-                squareName: `${P} Unmapped`,
-                enabled: true,
-                locationId: null,
             },
         ]);
         const variation = (
@@ -300,7 +279,6 @@ describe('SquareOrderIngestService', () => {
         await menuItemRepo.delete({ businessId: business.id });
         await sizeRepo.delete({ businessId: business.id });
         await categoryRepo.delete({ businessId: business.id });
-        await locationUtil.deleteLocations(P, [location]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -308,11 +286,7 @@ describe('SquareOrderIngestService', () => {
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
         // Ingest runs without a request context (webhooks, import)
-        requestContext.setContext({
-            isOwner: undefined,
-            userId: undefined,
-            locations: undefined,
-        });
+        requestContext.setContext({ userId: undefined });
         testCtx.addCleanupFunction(async () => {
             await issueRepo.delete({ connectionId: connection.id });
             await unresolvedRepo.delete({ connectionId: connection.id });
@@ -474,7 +448,6 @@ describe('SquareOrderIngestService', () => {
                     note: 'blue',
                     status: 'pending',
                     orderId: result.orderId,
-                    locationId: location.id,
                 },
                 {
                     squareLineUid: 'l-new',
@@ -515,23 +488,13 @@ describe('SquareOrderIngestService', () => {
         });
 
         it("keeps two connections' orders apart for the same Square order, location and variation ids", async () => {
-            const businessRepo = sizeRepo.manager.getRepository(Business);
-            const otherBusiness = await seedBusiness(
-                businessRepo,
-                `${P}-other`,
-            );
-            const {
-                locations: [otherLocation],
-            } = await module
-                .get(LocationTestUtil)
-                .seedLocations(`${P}-other`, 1, otherBusiness);
             const otherSize = await sizeRepo.save({
-                businessId: otherBusiness.id,
+                businessId: business.id,
                 name: `${P} Other Large`,
             });
             const otherPie = await menuItemRepo.save(
                 menuItemRepo.create({
-                    businessId: otherBusiness.id,
+                    businessId: business.id,
                     name: `${P} Other Apple Pie`,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [otherSize],
@@ -539,15 +502,8 @@ describe('SquareOrderIngestService', () => {
             );
             const otherConnection = await module
                 .get(SquareTestUtil)
-                .seedConnection(P, otherBusiness);
-            // LIFO: orders, connection (cascades its Square rows), catalog,
-            // location, business
-            testCtx.addCleanupFunction(async () => {
-                await businessRepo.delete(otherBusiness.id);
-            });
-            testCtx.addCleanupFunction(async () => {
-                await locationUtil.deleteLocations(P, [otherLocation]);
-            });
+                .seedConnection(P);
+            // LIFO: orders, connection (cascades its Square rows), catalog
             testCtx.addCleanupFunction(async () => {
                 await menuItemRepo.delete(otherPie.id);
                 await sizeRepo.delete(otherSize.id);
@@ -566,7 +522,6 @@ describe('SquareOrderIngestService', () => {
                 squareLocationId: SQ_LOCATION,
                 squareName: `${P} Other Main`,
                 enabled: true,
-                locationId: otherLocation.id,
             });
             await variationRepo.save(
                 variationRepo.create({
@@ -1574,7 +1529,6 @@ describe('SquareOrderIngestService', () => {
                 status: 'open',
                 reason: 'validation_failed',
                 squareLocationId: SQ_LOCATION,
-                locationId: location.id,
                 orderId: null,
                 squareVersion: '1',
                 detail: {
@@ -1672,7 +1626,6 @@ describe('SquareOrderIngestService', () => {
             expect(await issueFor(order.id!)).toMatchObject({
                 status: 'open',
                 orderId: created.orderId,
-                locationId: location.id,
                 squareVersion: '2',
             });
             const saved = await loadOrder(created.orderId);
@@ -1682,37 +1635,6 @@ describe('SquareOrderIngestService', () => {
             ]);
             // The link keeps the last imported version, so version 2 retries
             expect((await linkFor(order.id!))?.squareVersion).toBe('1');
-        });
-
-        it('records an in-scope order at an unmapped location as location_unmapped', async () => {
-            const order = squareOrder({ locationId: SQ_LOCATION_UNMAPPED });
-
-            const result = await ingestService.ingest(connection, order);
-
-            expect(result).toMatchObject({
-                outcome: 'rejected',
-                reason: 'location_unmapped',
-            });
-            expect(await issueFor(order.id!)).toMatchObject({
-                status: 'open',
-                reason: 'location_unmapped',
-                squareLocationId: SQ_LOCATION_UNMAPPED,
-                locationId: null,
-                detail: null,
-            });
-            expect(await linkFor(order.id!)).toBeNull();
-        });
-
-        it('skips an out-of-scope order at an unmapped location without an issue', async () => {
-            const order = squareOrder({
-                locationId: SQ_LOCATION_UNMAPPED,
-                fulfillments: [{ type: 'IN_STORE' }],
-            });
-
-            const result = await ingestService.ingest(connection, order);
-
-            expect(result.outcome).toBe('skipped');
-            expect(await issueFor(order.id!)).toBeNull();
         });
 
         it('keeps a dismissed issue dismissed when the order is rejected again', async () => {
@@ -2013,7 +1935,6 @@ describe('SquareOrderIngestService', () => {
                 reason: 'cancelled_while_detached',
                 status: 'open',
                 orderId,
-                locationId: location.id,
             });
 
             // Dismissed by staff: a redelivered cancel doesn't reopen it
@@ -2074,7 +1995,6 @@ describe('SquareOrderIngestService', () => {
                 reason: 'refund_received',
                 status: 'open',
                 orderId,
-                locationId: location.id,
                 squareVersion: '2',
                 detail: {
                     refund: {
@@ -2216,7 +2136,6 @@ describe('SquareOrderIngestService', () => {
                 timezone: 'America/New_York',
                 squareAddress: SPOT_ADDRESS,
                 enabled: true,
-                locationId: location.id,
             });
         });
 
@@ -2447,7 +2366,6 @@ describe('SquareOrderIngestService', () => {
             expect(issue).toMatchObject({
                 reason: 'delivery_address_missing',
                 status: 'open',
-                locationId: location.id,
                 orderId: null,
                 squareLocationId: SQ_SPOT,
             });
@@ -2457,9 +2375,7 @@ describe('SquareOrderIngestService', () => {
                 SquareClientFactory,
             ).sellerApi.orders.get = () => Promise.resolve({ order });
             const retried = await asStaff(() =>
-                module
-                    .get(SquareOrderIssueService)
-                    .retry({ locationId: location.id }, issue.id),
+                module.get(SquareOrderIssueService).retry(issue.id),
             );
 
             expect(retried.status).toBe('resolved');

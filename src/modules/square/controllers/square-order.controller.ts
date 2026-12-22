@@ -14,20 +14,18 @@ import {
     ApiOperation,
     ApiTags,
 } from '@nestjs/swagger';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { SquareOrderDetachService } from '../services/square-order-detach.service';
 
-/** Actions on imported orders, by an admin or manager at the order's location. */
+/** Actions on imported orders, by an admin or manager. */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
-@LocationScope('params', 'locationId')
 @ApiForbiddenResponse({
-    description: 'Caller is not an admin or manager at the location',
+    description: 'Caller is not an admin or manager',
 })
-@Controller('square/locations/:locationId/orders')
+@Controller('square/orders')
 export class SquareOrderController {
     constructor(private readonly detachService: SquareOrderDetachService) {}
 

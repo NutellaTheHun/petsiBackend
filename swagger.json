@@ -237,7 +237,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateUserDto"
+                "$ref": "#/components/schemas/UserDto"
               }
             }
           }
@@ -258,6 +258,9 @@
           },
           "404": {
             "description": "User to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -347,7 +350,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateRoleDto"
+                "$ref": "#/components/schemas/RoleDto"
               }
             }
           }
@@ -535,7 +538,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateRoleDto"
+                "$ref": "#/components/schemas/RoleDto"
               }
             }
           }
@@ -556,6 +559,9 @@
           },
           "404": {
             "description": "Role to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -646,7 +652,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateLocationDto"
+                "$ref": "#/components/schemas/LocationDto"
               }
             }
           }
@@ -837,7 +843,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateLocationDto"
+                "$ref": "#/components/schemas/LocationDto"
               }
             }
           }
@@ -858,6 +864,9 @@
           },
           "404": {
             "description": "Location to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -947,7 +956,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateUserLocationDto"
+                "$ref": "#/components/schemas/UserLocationDto"
               }
             }
           }
@@ -1133,7 +1142,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateUserLocationDto"
+                "$ref": "#/components/schemas/UserLocationDto"
               }
             }
           }
@@ -1157,6 +1166,9 @@
           },
           "404": {
             "description": "UserLocation to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -1246,7 +1258,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInventoryAreaDto"
+                "$ref": "#/components/schemas/InventoryAreaDto"
               }
             }
           }
@@ -1434,7 +1446,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInventoryAreaDto"
+                "$ref": "#/components/schemas/InventoryAreaDto"
               }
             }
           }
@@ -1455,6 +1467,9 @@
           },
           "404": {
             "description": "Inventory Area to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -1544,7 +1559,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInventoryAreaCountDto"
+                "$ref": "#/components/schemas/InventoryAreaCountDto"
               }
             }
           }
@@ -1736,7 +1751,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateInventoryAreaCountDto"
+                "$ref": "#/components/schemas/InventoryAreaCountDto"
               }
             }
           }
@@ -1757,6 +1772,9 @@
           },
           "404": {
             "description": "Inventory Area Count to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -3414,7 +3432,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateLabelDto"
+                "$ref": "#/components/schemas/LabelDto"
               }
             }
           }
@@ -3604,7 +3622,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateLabelDto"
+                "$ref": "#/components/schemas/LabelDto"
               }
             }
           }
@@ -3625,6 +3643,9 @@
           },
           "404": {
             "description": "Label to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -3714,7 +3735,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateLabelTypeDto"
+                "$ref": "#/components/schemas/LabelTypeDto"
               }
             }
           }
@@ -3902,7 +3923,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateLabelTypeDto"
+                "$ref": "#/components/schemas/LabelTypeDto"
               }
             }
           }
@@ -3923,6 +3944,9 @@
           },
           "404": {
             "description": "Label Type to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -4614,7 +4638,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateMenuItemDto"
+                "$ref": "#/components/schemas/MenuItemDto"
               }
             }
           }
@@ -4804,7 +4828,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateMenuItemDto"
+                "$ref": "#/components/schemas/MenuItemDto"
               }
             }
           }
@@ -4825,6 +4849,9 @@
           },
           "404": {
             "description": "Menu Item to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -5222,7 +5249,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateDynamicPropertyConfigDto"
+                "$ref": "#/components/schemas/DynamicPropertyConfigDto"
               }
             }
           }
@@ -5379,7 +5406,7 @@
       }
     },
     "/dynamic-property-configs/{id}": {
-      "patch": {
+      "put": {
         "operationId": "DynamicPropertyConfigController_update",
         "parameters": [
           {
@@ -5396,7 +5423,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateDynamicPropertyConfigDto"
+                "$ref": "#/components/schemas/DynamicPropertyConfigDto"
               }
             }
           }
@@ -5417,6 +5444,9 @@
           },
           "404": {
             "description": "DynamicPropertyConfig not found"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -5506,7 +5536,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateOrderDto"
+                "$ref": "#/components/schemas/OrderDto"
               }
             }
           }
@@ -5690,7 +5720,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateOrderDto"
+                "$ref": "#/components/schemas/OrderDto"
               }
             }
           }
@@ -5711,6 +5741,9 @@
           },
           "404": {
             "description": "Order to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -6590,7 +6623,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateRecipeDto"
+                "$ref": "#/components/schemas/RecipeDto"
               }
             }
           }
@@ -6780,7 +6813,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateRecipeDto"
+                "$ref": "#/components/schemas/RecipeDto"
               }
             }
           }
@@ -6801,6 +6834,9 @@
           },
           "404": {
             "description": "Recipe to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -6890,7 +6926,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateRecipeCategoryDto"
+                "$ref": "#/components/schemas/RecipeCategoryDto"
               }
             }
           }
@@ -7080,7 +7116,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateRecipeCategoryDto"
+                "$ref": "#/components/schemas/RecipeCategoryDto"
               }
             }
           }
@@ -7101,6 +7137,9 @@
           },
           "404": {
             "description": "Recipe Category to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -7552,7 +7591,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateTemplateDto"
+                "$ref": "#/components/schemas/TemplateDto"
               }
             }
           }
@@ -7740,7 +7779,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateTemplateDto"
+                "$ref": "#/components/schemas/TemplateDto"
               }
             }
           }
@@ -7761,6 +7800,9 @@
           },
           "404": {
             "description": "Template to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -8032,7 +8074,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateReportDefinitionDto"
+                "$ref": "#/components/schemas/ReportDefinitionDto"
               }
             }
           }
@@ -8113,14 +8155,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateReportDefinitionDto"
+                "$ref": "#/components/schemas/ReportDefinitionDto"
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": ""
+          "400": {
+            "description": "INVALID_REQUEST: a field or `version` is missing (the body is the full definition)"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -8225,7 +8270,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateBusinessDto"
+                "$ref": "#/components/schemas/BusinessDto"
               }
             }
           }
@@ -8416,7 +8461,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateBusinessDto"
+                "$ref": "#/components/schemas/BusinessDto"
               }
             }
           }
@@ -8440,6 +8485,9 @@
           },
           "404": {
             "description": "Business to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -8499,7 +8547,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateSettingDto"
+                "$ref": "#/components/schemas/SettingDto"
               }
             }
           }
@@ -8527,7 +8575,7 @@
             "access-token": []
           }
         ],
-        "summary": "Creates a Setting (global default if businessId is omitted, business override otherwise; owner only)",
+        "summary": "Creates a Setting (global default if businessId is null, business override otherwise; owner only)",
         "tags": [
           "Settings"
         ]
@@ -8678,7 +8726,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateSettingDto"
+                "$ref": "#/components/schemas/SettingDto"
               }
             }
           }
@@ -8702,6 +8750,9 @@
           },
           "404": {
             "description": "Setting to update not found."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
           }
         },
         "security": [
@@ -10719,6 +10770,11 @@
             "description": "Email address",
             "format": "email",
             "nullable": true
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -10728,7 +10784,8 @@
           "updatedAt",
           "name",
           "password",
-          "email"
+          "email",
+          "version"
         ]
       },
       "CreateUserDto": {
@@ -10736,60 +10793,73 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "",
+            "description": "Unique username",
             "example": "jsmith123"
           },
           "password": {
             "type": "string",
-            "description": "",
+            "description": "Write-only; hashed before it is stored. Never returned.",
             "example": "strongPassword1234"
           },
           "email": {
             "type": "string",
-            "description": "",
+            "description": "Unique email address, or null",
             "example": "jjsmithy@email.com",
-            "format": "email"
+            "format": "email",
+            "nullable": true
           },
           "isOwner": {
             "type": "boolean",
-            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment. Defaults to false.",
+            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment. Anyone may echo the current value; only an owner may change it.",
             "example": false
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "name",
-          "password"
+          "email",
+          "isOwner"
         ]
       },
-      "UpdateUserDto": {
+      "UserDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "",
+            "description": "Unique username",
             "example": "jsmith123"
           },
           "password": {
             "type": "string",
-            "description": "",
+            "description": "Write-only. On update, omit it to keep the current password; a value replaces it. Never returned.",
             "example": "strongPassword1234"
           },
           "email": {
             "type": "string",
-            "description": "",
+            "description": "Unique email address, or null",
             "example": "jjsmithy@email.com",
-            "format": "email"
+            "format": "email",
+            "nullable": true
           },
           "isOwner": {
             "type": "boolean",
-            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment.",
+            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment. Anyone may echo the current value; only an owner may change it.",
             "example": false
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "name",
-          "password",
-          "email"
+          "email",
+          "isOwner"
         ]
       },
       "Role": {
@@ -10821,12 +10891,18 @@
             "items": {
               "$ref": "#/components/schemas/UserLocation"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "name",
-          "userLocations"
+          "userLocations",
+          "version"
         ]
       },
       "UserLocation": {
@@ -10845,8 +10921,8 @@
           "user": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:05.848Z",
-              "updatedAt": "2026-11-29T22:35:05.848Z",
+              "createdAt": "2026-12-22T19:03:18.139Z",
+              "updatedAt": "2026-12-22T19:03:18.139Z",
               "name": "jim",
               "email": "jim@email.com"
             },
@@ -10872,35 +10948,33 @@
             "items": {
               "$ref": "#/components/schemas/Role"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "locationId",
           "user",
-          "roles"
+          "roles",
+          "version"
         ]
       },
-      "CreateRoleDto": {
+      "RoleDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Name of the Role entity.",
+            "description": "Name of the Role entity (unique).",
             "example": "staff"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "UpdateRoleDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the Role entity.",
-            "example": "manager"
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -10955,6 +11029,11 @@
             "type": "string",
             "example": "2025-06-06T19:22:07.102Z",
             "description": "Date the location was last modified"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -10962,15 +11041,16 @@
           "businessId",
           "name",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ]
       },
-      "CreateLocationDto": {
+      "LocationDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the location belongs to. Set once on create; a location never changes business.",
+            "description": "Id of the Business the location belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
@@ -10980,62 +11060,38 @@
           },
           "address": {
             "type": "string",
-            "description": "Street address of the location.",
+            "description": "Street address of the location. Required; `null` for none.",
             "example": "1 Broken Dreams Blvd",
             "nullable": true
           },
           "phoneNumber": {
             "type": "string",
-            "description": "Contact phone number for the location.",
+            "description": "Contact phone number for the location. Required; `null` for none.",
             "example": "555-420-6969",
             "nullable": true
           },
           "email": {
             "type": "string",
-            "description": "Contact email for the location.",
+            "description": "Contact email for the location. Required; `null` for none.",
             "example": "downtown@petsi.com",
             "nullable": true,
             "format": "email"
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "businessId",
-          "name"
+          "name",
+          "address",
+          "phoneNumber",
+          "email"
         ]
       },
-      "UpdateLocationDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the Location entity.",
-            "example": "Downtown"
-          },
-          "address": {
-            "type": "string",
-            "description": "Street address of the location.",
-            "example": "1 Broken Dreams Blvd",
-            "nullable": true
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "Contact phone number for the location.",
-            "example": "555-420-6969",
-            "nullable": true
-          },
-          "email": {
-            "type": "string",
-            "description": "Contact email for the location.",
-            "example": "downtown@petsi.com",
-            "nullable": true,
-            "format": "email"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "CreateUserLocationDto": {
+      "UserLocationDto": {
         "type": "object",
         "properties": {
           "userId": {
@@ -11045,11 +11101,11 @@
           },
           "locationId": {
             "type": "number",
-            "description": "Id of the Location the user is being assigned to.",
+            "description": "Id of the Location the user is assigned to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "roleIds": {
-            "description": "Ids of the roles the user holds at this location.",
+            "description": "Ids of the roles the user holds at this location: the full set (`[]` for none).",
             "example": [
               1,
               2
@@ -11058,34 +11114,15 @@
             "items": {
               "type": "number"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "userId",
-          "locationId"
-        ]
-      },
-      "UpdateUserLocationDto": {
-        "type": "object",
-        "properties": {
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location the user is assigned to.",
-            "example": 1
-          },
-          "roleIds": {
-            "description": "Ids of the roles the user holds at this location.",
-            "example": [
-              1,
-              2
-            ],
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          }
-        },
-        "required": [
           "locationId",
           "roleIds"
         ]
@@ -11111,7 +11148,7 @@
           "inventoryCounts": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-29T22:35:06.066Z",
+              "countDate": "2026-12-22T19:03:18.474Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11122,13 +11159,19 @@
             "items": {
               "$ref": "#/components/schemas/InventoryAreaCount"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "locationId",
           "name",
-          "inventoryCounts"
+          "inventoryCounts",
+          "version"
         ]
       },
       "InventoryItemCategory": {
@@ -11468,7 +11511,7 @@
           "parentInventoryCount": {
             "example": {
               "id": 1,
-              "countDate": "2026-11-29T22:35:06.066Z",
+              "countDate": "2026-12-22T19:03:18.473Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11558,6 +11601,11 @@
             "items": {
               "$ref": "#/components/schemas/InventoryAreaItem"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -11565,45 +11613,32 @@
           "locationId",
           "countDate",
           "inventoryArea",
-          "countedInventoryItems"
+          "countedInventoryItems",
+          "version"
         ]
       },
-      "CreateInventoryAreaDto": {
+      "InventoryAreaDto": {
         "type": "object",
         "properties": {
+          "locationId": {
+            "type": "number",
+            "description": "Id of the Location this area belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
+            "example": 1
+          },
           "name": {
             "type": "string",
             "description": "Name of the inventory area.",
             "example": "Dry Storage"
           },
-          "locationId": {
+          "version": {
             "type": "number",
-            "description": "Id of the Location this area belongs to.",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
             "example": 1
           }
         },
         "required": [
-          "name",
-          "locationId"
-        ]
-      },
-      "UpdateInventoryAreaDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the inventory area.",
-            "example": "Dry Storage"
-          },
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location this area belongs to.",
-            "example": 1
-          }
-        },
-        "required": [
-          "name",
-          "locationId"
+          "locationId",
+          "name"
         ]
       },
       "NewInventoryItemSizeDto": {
@@ -11675,27 +11710,33 @@
           "amount"
         ]
       },
-      "CreateInventoryAreaCountDto": {
+      "InventoryAreaCountDto": {
         "type": "object",
         "properties": {
+          "locationId": {
+            "type": "number",
+            "description": "Id of the Location the count belongs to: the area's location. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
+            "example": 1
+          },
           "inventoryAreaId": {
             "type": "number",
-            "description": "Id for InventoryArea entity.",
+            "description": "Id of the InventoryArea counted. Must be an area of the count's location; on update it may change to another area of that location.",
             "example": 1
           },
           "countedInventoryItems": {
-            "description": "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). Existing count items missing from the array are deleted, `[]` deletes all of them, and omitting the array (update) leaves them unchanged.",
+            "description": "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). The array is required: existing count items missing from it are deleted, and `[]` deletes all of them. On create, rows have no `id`.",
             "example": [
               {
-                "countedInventoryItemId": 1,
-                "amount": 2,
-                "countedItemSizeId": 3
+                "id": 1,
+                "countedInventoryItemId": 4,
+                "amount": 5,
+                "countedItemSizeId": 6
               },
               {
-                "countedInventoryItemId": 4,
+                "countedInventoryItemId": 7,
                 "amount": 1,
                 "newItemSize": {
-                  "packageId": 7,
+                  "packageId": 8,
                   "unit": "lb",
                   "measureAmount": 6,
                   "cost": 8.99
@@ -11706,44 +11747,17 @@
             "items": {
               "$ref": "#/components/schemas/InventoryAreaItemRowDto"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
+          "locationId",
           "inventoryAreaId",
           "countedInventoryItems"
-        ]
-      },
-      "UpdateInventoryAreaCountDto": {
-        "type": "object",
-        "properties": {
-          "inventoryAreaId": {
-            "type": "number",
-            "description": "Id for Inventory-Area entity.",
-            "example": 1
-          },
-          "countedInventoryItems": {
-            "description": "The full set of the count's counted items. A row without `id` creates a count item; a row with `id` updates that count item of this count (every field is required either way). Existing count items missing from the array are deleted, `[]` deletes all of them, and omitting the array (update) leaves them unchanged.",
-            "example": [
-              {
-                "id": 1,
-                "countedInventoryItemId": 4,
-                "amount": 5,
-                "countedItemSizeId": 6
-              },
-              {
-                "countedInventoryItemId": 7,
-                "amount": 8,
-                "countedItemSizeId": 9
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InventoryAreaItemRowDto"
-            }
-          }
-        },
-        "required": [
-          "inventoryAreaId"
         ]
       },
       "InventoryItemSizeRowDto": {
@@ -11938,8 +11952,8 @@
             "example": [
               {
                 "id": 1,
-                "createdAt": "2026-11-29T22:35:05.996Z",
-                "updatedAt": "2026-11-29T22:35:05.996Z",
+                "createdAt": "2026-12-22T19:03:18.393Z",
+                "updatedAt": "2026-12-22T19:03:18.393Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -12071,6 +12085,11 @@
             "example": 6,
             "description": "The maximum amount of items that can be in the container",
             "nullable": true
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -12081,7 +12100,8 @@
           "name",
           "category",
           "sizes",
-          "variableMaxAmount"
+          "variableMaxAmount",
+          "version"
         ]
       },
       "LabelType": {
@@ -12111,6 +12131,11 @@
             "type": "number",
             "description": "Width of the label in hundreths of an inch",
             "example": 200
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -12118,7 +12143,8 @@
           "businessId",
           "name",
           "length",
-          "width"
+          "width",
+          "version"
         ]
       },
       "Label": {
@@ -12137,8 +12163,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:06.112Z",
-              "updatedAt": "2026-11-29T22:35:06.112Z",
+              "createdAt": "2026-12-22T19:03:18.518Z",
+              "updatedAt": "2026-12-22T19:03:18.518Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12173,16 +12199,22 @@
                 "$ref": "#/components/schemas/LabelType"
               }
             ]
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "imageUrl",
           "menuItem",
-          "labelType"
+          "labelType",
+          "version"
         ]
       },
-      "CreateLabelDto": {
+      "LabelDto": {
         "type": "object",
         "properties": {
           "imageUrl": {
@@ -12192,13 +12224,18 @@
           },
           "menuItemId": {
             "type": "number",
-            "description": "Id of MenuItem entity.",
+            "description": "Id of MenuItem entity. The label takes the menu item's business.",
             "example": 1
           },
           "labelTypeId": {
             "type": "number",
-            "description": "Id of LabelType entity.",
+            "description": "Id of LabelType entity, in the menu item's business.",
             "example": 2
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -12207,37 +12244,12 @@
           "labelTypeId"
         ]
       },
-      "UpdateLabelDto": {
-        "type": "object",
-        "properties": {
-          "imageUrl": {
-            "type": "string",
-            "description": "URL to image on offsite storage.",
-            "example": "url/image.com"
-          },
-          "menuItemId": {
-            "type": "number",
-            "description": "Id of MenuItem entity.",
-            "example": 1
-          },
-          "labelTypeId": {
-            "type": "number",
-            "description": "Id of LabelType entity.",
-            "example": 2
-          }
-        },
-        "required": [
-          "imageUrl",
-          "menuItemId",
-          "labelTypeId"
-        ]
-      },
-      "CreateLabelTypeDto": {
+      "LabelTypeDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the label type belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the label type belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
@@ -12252,37 +12264,17 @@
           },
           "width": {
             "type": "number",
-            "description": "The length of the label type in hundreths of an inch",
+            "description": "The width of the label type in hundreths of an inch",
             "example": 200
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "businessId",
-          "name",
-          "length",
-          "width"
-        ]
-      },
-      "UpdateLabelTypeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the LabelType entity.",
-            "example": "2x1"
-          },
-          "length": {
-            "type": "number",
-            "description": "The length of the label type in hundreths of an inch",
-            "example": 200
-          },
-          "width": {
-            "type": "number",
-            "description": "The length of the label type in hundreths of an inch",
-            "example": 100
-          }
-        },
-        "required": [
           "name",
           "length",
           "width"
@@ -12620,7 +12612,7 @@
           },
           "value": {
             "type": "object",
-            "description": "Value to store; null to clear the existing value",
+            "description": "Value to store. Required; `null` stores no value (same as leaving the entry out).",
             "example": "42",
             "nullable": true
           }
@@ -12630,12 +12622,12 @@
           "value"
         ]
       },
-      "CreateMenuItemDto": {
+      "MenuItemDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the menu item belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the menu item belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
@@ -12649,89 +12641,17 @@
               "single",
               "container"
             ],
-            "description": "Either single or container",
-            "example": "single",
-            "nullable": true
-          },
-          "categoryId": {
-            "type": "number",
-            "description": "Id of MenuItemCategory entity.",
-            "example": 1,
-            "nullable": true
-          },
-          "sizeIds": {
-            "description": "Ids of MenuItemSize entities. Represents the sizes available for the referencing MenuItem.",
-            "example": [
-              5,
-              6
-            ],
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
-          "containerMenuItems": {
-            "description": "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). Existing lines missing from the array are deleted, `[]` deletes all of them, and omitting `containerMenuItems` (update) leaves them unchanged. Only a container may have lines.",
-            "example": [
-              {
-                "parentItemSizeId": 6,
-                "containedMenuItemId": 2,
-                "containedItemSizeId": 3,
-                "quantity": 4
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MenuItemContainerItemRowDto"
-            }
-          },
-          "variableMaxAmount": {
-            "type": "number",
-            "description": "Total size limit of item, when item is of type fixed_container or variable_container",
-            "example": 7,
-            "nullable": true
-          },
-          "dynamicProperties": {
-            "description": "Dynamic property values to persist with this menu item",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DynamicPropertyValueDto"
-            }
-          }
-        },
-        "required": [
-          "businessId",
-          "name",
-          "type",
-          "categoryId",
-          "sizeIds"
-        ]
-      },
-      "UpdateMenuItemDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of MenuItem entity.",
-            "example": "box of 6 muffins"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "single",
-              "container"
-            ],
-            "description": "Either single or container",
+            "description": "Either single or container. Turning a container single deletes its lines (send `containerMenuItems: []`) and clears `variableMaxAmount`.",
             "example": "single"
           },
           "categoryId": {
             "type": "number",
-            "description": "Id of MenuItemCategory entity. Pass a null value to remove category",
+            "description": "Id of MenuItemCategory entity. Required; `null` for none.",
             "example": 1,
             "nullable": true
           },
           "sizeIds": {
-            "description": "When present, replaces all sizes for this menu item. Omit to leave sizes unchanged.",
+            "description": "Ids of MenuItemSize entities: the full set of sizes the menu item is available in.",
             "example": [
               5,
               6
@@ -12742,7 +12662,7 @@
             }
           },
           "containerMenuItems": {
-            "description": "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). Existing lines missing from the array are deleted, `[]` deletes all of them, and omitting `containerMenuItems` (update) leaves them unchanged. Only a container may have lines.",
+            "description": "The full set of the menu item's container lines. A row without `id` creates a line; a row with `id` updates that line of this menu item (every field is required either way). The array is required. Existing lines missing from it are deleted, and `[]` deletes all of them. Only a container may have lines. On create, rows have no `id`.",
             "example": [
               {
                 "id": 1,
@@ -12765,22 +12685,38 @@
           },
           "variableMaxAmount": {
             "type": "number",
-            "description": "Total size limit of item, when item is of type fixed_container or variable_container",
+            "description": "Every line quantity of a variable-max container. Required; `null` for a fixed container or a single.",
             "example": 6,
             "nullable": true
           },
           "dynamicProperties": {
-            "description": "Dynamic property values to upsert or clear. Omit a configId to leave that value unchanged.",
+            "description": "The full set of the menu item's dynamic property values, one entry per config. An entry with a value creates or updates that config's value; a config left out (or sent with `value: null`) has its value deleted, and `[]` deletes all of them. The array is required.",
+            "example": [
+              {
+                "configId": 1,
+                "value": "/images/apple.jpg"
+              }
+            ],
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DynamicPropertyValueDto"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
+          "businessId",
           "name",
           "type",
-          "categoryId"
+          "categoryId",
+          "sizeIds",
+          "containerMenuItems",
+          "variableMaxAmount",
+          "dynamicProperties"
         ]
       },
       "MenuItemContainerItem": {
@@ -12794,8 +12730,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:05.995Z",
-              "updatedAt": "2026-11-29T22:35:05.995Z",
+              "createdAt": "2026-12-22T19:03:18.392Z",
+              "updatedAt": "2026-12-22T19:03:18.392Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12837,8 +12773,8 @@
           "parentMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:05.995Z",
-              "updatedAt": "2026-11-29T22:35:05.995Z",
+              "createdAt": "2026-12-22T19:03:18.392Z",
+              "updatedAt": "2026-12-22T19:03:18.392Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12931,6 +12867,11 @@
               "entity-select",
               "file-upload"
             ]
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -12941,10 +12882,11 @@
           "valueType",
           "valueEntityType",
           "valueEntityCategory",
-          "fieldRenderType"
+          "fieldRenderType",
+          "version"
         ]
       },
-      "CreateDynamicPropertyConfigDto": {
+      "DynamicPropertyConfigDto": {
         "type": "object",
         "properties": {
           "holderEntityType": {
@@ -12954,7 +12896,8 @@
             ]
           },
           "holderCategoryId": {
-            "type": "number",
+            "type": "integer",
+            "description": "Id of the menu item category the config is limited to. Required; `null` for every category.",
             "nullable": true
           },
           "propertyName": {
@@ -12968,52 +12911,29 @@
             ]
           },
           "valueEntityType": {
-            "type": "object",
+            "type": "string",
+            "description": "Entity type a reference value points at. Required; `null` for none. Must be non-null when `valueType` is `entityReference` (`MISSING_PROPERTY`).",
             "nullable": true
           },
           "valueEntityCategoryId": {
-            "type": "number",
+            "type": "integer",
+            "description": "Id of the menu item category a referenced menu item must belong to. Required; `null` for any.",
             "nullable": true
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
           "holderEntityType",
+          "holderCategoryId",
           "propertyName",
-          "valueType"
+          "valueType",
+          "valueEntityType",
+          "valueEntityCategoryId"
         ]
-      },
-      "UpdateDynamicPropertyConfigDto": {
-        "type": "object",
-        "properties": {
-          "holderEntityType": {
-            "type": "string",
-            "enum": [
-              "menuItem"
-            ]
-          },
-          "holderCategoryId": {
-            "type": "number",
-            "nullable": true
-          },
-          "propertyName": {
-            "type": "string"
-          },
-          "valueType": {
-            "type": "string",
-            "enum": [
-              "entityReference",
-              "filepath"
-            ]
-          },
-          "valueEntityType": {
-            "type": "object",
-            "nullable": true
-          },
-          "valueEntityCategoryId": {
-            "type": "number",
-            "nullable": true
-          }
-        }
       },
       "OrderContainerItem": {
         "type": "object",
@@ -13031,8 +12951,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:06.079Z",
-              "updatedAt": "2026-11-29T22:35:06.079Z",
+              "createdAt": "2026-12-22T19:03:18.487Z",
+              "updatedAt": "2026-12-22T19:03:18.487Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13077,8 +12997,8 @@
               "parentOrder": {},
               "menuItem": {
                 "id": 1,
-                "createdAt": "2026-11-29T22:35:06.079Z",
-                "updatedAt": "2026-11-29T22:35:06.079Z",
+                "createdAt": "2026-12-22T19:03:18.487Z",
+                "updatedAt": "2026-12-22T19:03:18.487Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -13135,8 +13055,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:06.079Z",
-              "updatedAt": "2026-11-29T22:35:06.079Z",
+              "createdAt": "2026-12-22T19:03:18.487Z",
+              "updatedAt": "2026-12-22T19:03:18.487Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13182,8 +13102,8 @@
                 "parentOrderMenuItem": {},
                 "containedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-29T22:35:06.079Z",
-                  "updatedAt": "2026-11-29T22:35:06.079Z",
+                  "createdAt": "2026-12-22T19:03:18.487Z",
+                  "updatedAt": "2026-12-22T19:03:18.487Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13216,9 +13136,9 @@
               "id": 1,
               "category": {},
               "recipient": "alberto",
-              "createdAt": "2026-11-29T22:35:06.080Z",
-              "updatedAt": "2026-11-29T22:35:06.080Z",
-              "fulfillmentDate": "2026-11-29T22:35:06.080Z",
+              "createdAt": "2026-12-22T19:03:18.487Z",
+              "updatedAt": "2026-12-22T19:03:18.487Z",
+              "fulfillmentDate": "2026-12-22T19:03:18.487Z",
               "fulfilllmentType": "delivery",
               "fulfillmentContactName": "not alberto",
               "deliveryAddress": "123 main st",
@@ -13407,8 +13327,8 @@
                 "parentOrder": {},
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-29T22:35:06.081Z",
-                  "updatedAt": "2026-11-29T22:35:06.081Z",
+                  "createdAt": "2026-12-22T19:03:18.488Z",
+                  "updatedAt": "2026-12-22T19:03:18.488Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13434,8 +13354,8 @@
                     "parentOrderMenuItem": {},
                     "containedMenuItem": {
                       "id": 1,
-                      "createdAt": "2026-11-29T22:35:06.081Z",
-                      "updatedAt": "2026-11-29T22:35:06.081Z",
+                      "createdAt": "2026-12-22T19:03:18.488Z",
+                      "updatedAt": "2026-12-22T19:03:18.488Z",
                       "type": "container",
                       "name": "Classic Apple",
                       "category": {},
@@ -13470,8 +13390,8 @@
               "id": 1,
               "order": {},
               "rrule": "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR",
-              "startDate": "2026-11-29T22:35:06.082Z",
-              "endDate": "2026-11-29T22:35:06.082Z"
+              "startDate": "2026-12-22T19:03:18.489Z",
+              "endDate": "2026-12-22T19:03:18.489Z"
             },
             "description": "The schedule of the recurring order",
             "nullable": true,
@@ -13501,6 +13421,11 @@
             "example": 1,
             "description": "The unique identifier of the template order that this occurence is based on",
             "nullable": true
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -13523,7 +13448,8 @@
           "occurrenceType",
           "occurrenceState",
           "recurrenceDate",
-          "templateOrderId"
+          "templateOrderId",
+          "version"
         ]
       },
       "OrderCategory": {
@@ -13550,9 +13476,9 @@
                 "id": 1,
                 "category": {},
                 "recipient": "alberto",
-                "createdAt": "2026-11-29T22:35:06.082Z",
-                "updatedAt": "2026-11-29T22:35:06.082Z",
-                "fulfillmentDate": "2026-11-29T22:35:06.082Z",
+                "createdAt": "2026-12-22T19:03:18.489Z",
+                "updatedAt": "2026-12-22T19:03:18.489Z",
+                "fulfillmentDate": "2026-12-22T19:03:18.489Z",
                 "fulfilllmentType": "delivery",
                 "fulfillmentContactName": "not alberto",
                 "deliveryAddress": "123 main st",
@@ -13642,7 +13568,7 @@
             "example": 1
           },
           "containerOrderMenuItems": {
-            "description": "The full set of the order item's contained items (only for a container menu item). A row without `id` creates one; a row with `id` updates that contained item of this order item (every field is required either way). Existing contained items missing from the array are deleted, `[]` deletes all of them, and omitting `containerOrderMenuItems` leaves them unchanged (none on a new order item).",
+            "description": "The full set of the order item's contained items (only for a container menu item). A row without `id` creates one; a row with `id` updates that contained item of this order item (every field is required either way). Existing contained items missing from the array are deleted, `[]` deletes all of them (and is the value for a non-container item). Required on every row: leaving it out is a 400.",
             "example": [
               {
                 "id": 7,
@@ -13665,7 +13591,8 @@
         "required": [
           "menuItemId",
           "sizeId",
-          "quantity"
+          "quantity",
+          "containerOrderMenuItems"
         ]
       },
       "RecurringOrderScheduleDto": {
@@ -13739,7 +13666,7 @@
           "startDate"
         ]
       },
-      "CreateOrderDto": {
+      "OrderDto": {
         "type": "object",
         "properties": {
           "recipient": {
@@ -13770,13 +13697,13 @@
           },
           "deliveryAddress": {
             "type": "string",
-            "description": "for delivery contact information",
+            "description": "for delivery contact information. Required (non-null) on a delivery order.",
             "example": "123 main st",
             "nullable": true
           },
           "phoneNumber": {
             "type": "string",
-            "description": "for delivery contact information",
+            "description": "for delivery contact information. Required (non-null) on a delivery order.",
             "example": "1234568",
             "nullable": true
           },
@@ -13798,36 +13725,37 @@
             "description": "A frozen order is inactive and is not included for typical buisness logic opeations. Not included in aggregates or reports.",
             "example": false
           },
-          "isWeekly": {
-            "type": "boolean",
-            "description": "Is true if the order occurs on a weekly basis.",
-            "example": true
-          },
-          "weeklyFulfillment": {
+          "status": {
             "type": "string",
-            "description": "If is weekly, is the day of the week the order is fulfilled",
-            "example": "sunday",
-            "nullable": true
+            "enum": [
+              "ACTIVE",
+              "CANCELLED"
+            ],
+            "example": "ACTIVE",
+            "description": "The status of the order. Cancelled orders are not included in reports or default order lists. Cancelling is a PUT with status CANCELLED."
           },
           "categoryId": {
             "type": "number",
             "example": 1,
-            "description": "Id of OrderType entity."
+            "description": "Id of the order's OrderCategory, in the order location's business. `null` for none.",
+            "nullable": true
           },
           "locationId": {
             "type": "number",
-            "description": "Id of the Location this order belongs to.",
+            "description": "Id of the Location this order belongs to. Set on create and echoed on update (a change is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "orderedItems": {
-            "description": "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them, and omitting `orderedItems` (update) leaves them unchanged. On create every row is new (no `id`).",
+            "description": "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them. Required: leaving `orderedItems` out is a 400. On create every row is new (no `id`).",
             "example": [
               {
+                "id": 5,
                 "menuItemId": 10,
                 "sizeId": 2,
                 "quantity": 1,
                 "containerOrderMenuItems": [
                   {
+                    "id": 7,
                     "containedMenuItemId": 2,
                     "containedItemSizeId": 3,
                     "quantity": 4
@@ -13838,6 +13766,12 @@
                     "quantity": 2
                   }
                 ]
+              },
+              {
+                "menuItemId": 2,
+                "sizeId": 3,
+                "quantity": 4,
+                "containerOrderMenuItems": []
               }
             ],
             "type": "array",
@@ -13845,56 +13779,19 @@
               "$ref": "#/components/schemas/OrderMenuItemRowDto"
             }
           },
-          "templateOrderId": {
-            "type": "number",
-            "example": 1,
-            "description": "The unique identifier of the template order that this occurence is based on",
-            "nullable": true
-          },
-          "occurrenceType": {
-            "type": "string",
-            "enum": [
-              "TEMPLATE",
-              "OCCURRENCE"
-            ],
-            "example": "TEMPLATE",
-            "description": "The type of the occurence",
-            "nullable": true
-          },
-          "occurrenceState": {
-            "type": "string",
-            "enum": [
-              "GENERATED",
-              "MODIFIED",
-              "CANCELLED"
-            ],
-            "example": "GENERATED",
-            "description": "The state of the occurence",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "ACTIVE",
-              "CANCELLED"
-            ],
-            "example": "ACTIVE",
-            "description": "The status of the order. Cancelled orders are not included in reports or default order lists. Defaults to ACTIVE."
-          },
-          "recurrenceDate": {
-            "type": "object",
-            "example": "2025-01-01",
-            "description": "The original of the occurence, used to properly regenerated orders",
-            "nullable": true
-          },
           "recurrenceSchedule": {
-            "description": "The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type), and leaving it out keeps the schedule unchanged.",
+            "description": "The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type). Required: leaving it out is a 400.",
             "nullable": true,
             "allOf": [
               {
                 "$ref": "#/components/schemas/RecurringOrderScheduleDto"
               }
             ]
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -13907,15 +13804,11 @@
           "email",
           "note",
           "isFrozen",
-          "isWeekly",
-          "weeklyFulfillment",
+          "status",
           "categoryId",
           "locationId",
           "orderedItems",
-          "templateOrderId",
-          "occurrenceType",
-          "occurrenceState",
-          "recurrenceDate"
+          "recurrenceSchedule"
         ]
       },
       "RecurringOrderScheduleResponseDto": {
@@ -14195,14 +14088,35 @@
           },
           "occurrenceType": {
             "type": "string",
+            "enum": [
+              "TEMPLATE",
+              "OCCURRENCE"
+            ],
             "example": "TEMPLATE",
-            "description": "The type of the occurence",
+            "description": "Read-only, derived by the server: TEMPLATE when the order has a recurrence schedule, OCCURRENCE for an order the recurrence generated, null otherwise.",
             "nullable": true
           },
           "occurrenceState": {
             "type": "string",
+            "enum": [
+              "GENERATED",
+              "MODIFIED"
+            ],
             "example": "GENERATED",
-            "description": "The state of the occurence",
+            "description": "Read-only. On an occurrence: GENERATED until it is edited, then MODIFIED (regeneration keeps it). Null otherwise.",
+            "nullable": true
+          },
+          "templateOrderId": {
+            "type": "number",
+            "example": 1,
+            "description": "Read-only. On an occurrence, the id of the template order that generated it. Null otherwise.",
+            "nullable": true
+          },
+          "recurrenceDate": {
+            "type": "string",
+            "example": "2025-01-01T00:00:00.000Z",
+            "description": "Read-only. A template's recurrence anchor (its schedule's start date), or an occurrence's generated date. Null otherwise.",
+            "format": "date-time",
             "nullable": true
           },
           "status": {
@@ -14273,6 +14187,11 @@
             "type": "string",
             "description": "The date the order was last modified.",
             "example": "2025-06-06T19:22:07.102Z"
+          },
+          "version": {
+            "type": "number",
+            "description": "The optimistic version. Send it back on `PUT`; a stale value is 409 `VERSION_CONFLICT`.",
+            "example": 1
           }
         },
         "required": [
@@ -14290,6 +14209,8 @@
           "orderedItems",
           "occurrenceType",
           "occurrenceState",
+          "templateOrderId",
+          "recurrenceDate",
           "status",
           "recurrenceSchedule",
           "squareLinked",
@@ -14297,164 +14218,8 @@
           "hasUnresolvedSquareLines",
           "unresolvedSquareLines",
           "createdAt",
-          "updatedAt"
-        ]
-      },
-      "UpdateOrderDto": {
-        "type": "object",
-        "properties": {
-          "recipient": {
-            "type": "string",
-            "description": "Name of the owner of the order",
-            "example": "John Smith"
-          },
-          "fulfillmentDate": {
-            "type": "string",
-            "description": "Date the order is to be available or delivered.",
-            "example": "2025-06-08T20:26:45.883Z"
-          },
-          "fulfillmentType": {
-            "type": "string",
-            "enum": [
-              "pickup",
-              "delivery"
-            ],
-            "description": "Method of Order's dispersal.",
-            "example": "delivery"
-          },
-          "fulfillmentContactName": {
-            "type": "string",
-            "description": "Name of who is picking up the order or reciving the delivery",
-            "example": "Jane Doe",
-            "nullable": true
-          },
-          "deliveryAddress": {
-            "type": "string",
-            "description": "for delivery contact information",
-            "example": "123 main st",
-            "nullable": true
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "for delivery contact information",
-            "example": "1234568",
-            "nullable": true
-          },
-          "email": {
-            "type": "string",
-            "description": "for delivery contact information",
-            "example": "email@email.com",
-            "format": "email",
-            "nullable": true
-          },
-          "note": {
-            "type": "string",
-            "description": "special instruction for order",
-            "example": "note information",
-            "nullable": true
-          },
-          "isFrozen": {
-            "type": "boolean",
-            "description": "A frozen order is inactive and is not included for typical buisness logic opeations. Not included in aggregates or reports.",
-            "example": false
-          },
-          "isWeekly": {
-            "type": "boolean",
-            "description": "Is true if the order occurs on a weekly basis.",
-            "example": true
-          },
-          "weeklyFulfillment": {
-            "type": "string",
-            "description": "If is weekly, is the day of the week the order is fulfilled",
-            "example": "sunday",
-            "nullable": true
-          },
-          "categoryId": {
-            "type": "number",
-            "description": "Id of OrderType entity.",
-            "example": 1
-          },
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location this order belongs to.",
-            "example": 1
-          },
-          "orderedItems": {
-            "description": "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them, and omitting `orderedItems` (update) leaves them unchanged.",
-            "example": [
-              {
-                "id": 5,
-                "menuItemId": 6,
-                "sizeId": 7,
-                "quantity": 8
-              },
-              {
-                "menuItemId": 2,
-                "sizeId": 3,
-                "quantity": 4
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OrderMenuItemRowDto"
-            }
-          },
-          "occurrenceType": {
-            "type": "string",
-            "enum": [
-              "TEMPLATE",
-              "OCCURRENCE"
-            ],
-            "example": "TEMPLATE",
-            "description": "The type of the occurence",
-            "nullable": true
-          },
-          "occurrenceState": {
-            "type": "string",
-            "enum": [
-              "GENERATED",
-              "MODIFIED",
-              "CANCELLED"
-            ],
-            "example": "GENERATED",
-            "description": "The state of the occurence",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "ACTIVE",
-              "CANCELLED"
-            ],
-            "example": "ACTIVE",
-            "description": "The status of the order. Cancelled orders are not included in reports or default order lists. Defaults to ACTIVE."
-          },
-          "recurrenceSchedule": {
-            "description": "The schedule of a recurring (TEMPLATE) order. An order has at most one schedule, so this object has no id: sending it creates the schedule or replaces the current one in place, null removes the schedule (and clears the occurrence type), and leaving it out keeps the schedule unchanged.",
-            "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RecurringOrderScheduleDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "recipient",
-          "fulfillmentDate",
-          "fulfillmentType",
-          "fulfillmentContactName",
-          "deliveryAddress",
-          "phoneNumber",
-          "email",
-          "note",
-          "isFrozen",
-          "isWeekly",
-          "weeklyFulfillment",
-          "categoryId",
-          "locationId",
-          "occurrenceType",
-          "occurrenceState"
+          "updatedAt",
+          "version"
         ]
       },
       "OrderCategoryDto": {
@@ -14533,8 +14298,8 @@
               "name": "Classic Apple Pie",
               "producedMenuItem": {
                 "id": 1,
-                "createdAt": "2026-11-29T22:35:06.166Z",
-                "updatedAt": "2026-11-29T22:35:06.166Z",
+                "createdAt": "2026-12-22T19:03:18.574Z",
+                "updatedAt": "2026-12-22T19:03:18.574Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -14599,8 +14364,8 @@
           "producedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:06.166Z",
-              "updatedAt": "2026-11-29T22:35:06.166Z",
+              "createdAt": "2026-12-22T19:03:18.574Z",
+              "updatedAt": "2026-12-22T19:03:18.574Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -14721,6 +14486,11 @@
             "items": {
               "$ref": "#/components/schemas/RecipeIngredient"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -14736,7 +14506,8 @@
           "isIngredient",
           "category",
           "subCategory",
-          "ingredients"
+          "ingredients",
+          "version"
         ]
       },
       "RecipeSubCategory": {
@@ -14764,8 +14535,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-29T22:35:06.169Z",
-                  "updatedAt": "2026-11-29T22:35:06.169Z",
+                  "createdAt": "2026-12-22T19:03:18.575Z",
+                  "updatedAt": "2026-12-22T19:03:18.575Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14868,8 +14639,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-29T22:35:06.170Z",
-                  "updatedAt": "2026-11-29T22:35:06.170Z",
+                  "createdAt": "2026-12-22T19:03:18.575Z",
+                  "updatedAt": "2026-12-22T19:03:18.575Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14902,6 +14673,11 @@
             "items": {
               "$ref": "#/components/schemas/Recipe"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -14909,7 +14685,8 @@
           "businessId",
           "name",
           "subCategories",
-          "recipes"
+          "recipes",
+          "version"
         ]
       },
       "RecipeIngredientRowDto": {
@@ -14948,12 +14725,12 @@
           "unit"
         ]
       },
-      "CreateRecipeDto": {
+      "RecipeDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the recipe belongs to. Set once on create; it never changes business.",
+            "description": "Id of the Business the recipe belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
             "example": 1
           },
           "name": {
@@ -14963,38 +14740,39 @@
           },
           "producedMenuItemId": {
             "type": "number",
-            "description": "Id of the MenuItem that the recipe produces.",
+            "description": "Id of the MenuItem that the recipe produces. Required; `null` for none.",
             "example": 1,
             "nullable": true
           },
           "batchResultQuantity": {
             "type": "number",
-            "description": "The unit amount the recipe produces.",
+            "description": "The unit amount the recipe produces. Required; `null` for none. Sent together with `batchResultUnit`.",
             "example": 2,
             "format": "decimal",
             "nullable": true
           },
           "batchResultUnit": {
-            "type": "object",
-            "description": "Unit symbol expressing the unit size of what the recipe produces.",
+            "type": "string",
+            "description": "Unit symbol expressing the unit size of what the recipe produces. Required; `null` for none.",
             "example": "oz",
             "nullable": true
           },
           "servingSizeQuantity": {
             "type": "number",
-            "description": "The unit amount of the servingSizeUnit describing the amount that is sold.",
+            "description": "The unit amount of the servingSizeUnit describing the amount that is sold. Required; `null` for none. Sent together with `servingSizeUnit`.",
             "example": 4,
-            "format": "decimal"
+            "format": "decimal",
+            "nullable": true
           },
           "servingSizeUnit": {
-            "type": "object",
-            "description": "Unit symbol representing the unit size of what is sold.",
+            "type": "string",
+            "description": "Unit symbol representing the unit size of what is sold. Required; `null` for none.",
             "example": "oz",
             "nullable": true
           },
           "salesPrice": {
             "type": "number",
-            "description": "The price of purchasing the serving size amount.",
+            "description": "The price of purchasing the serving size amount. Required; `null` for none.",
             "example": 6,
             "format": "decimal",
             "nullable": true
@@ -15006,121 +14784,28 @@
           },
           "categoryId": {
             "type": "number",
-            "description": "Id of the RecipeCategory entity",
+            "description": "Id of the RecipeCategory entity. Required; `null` for none.",
             "example": 7,
             "nullable": true
           },
           "subCategoryId": {
             "type": "number",
-            "description": "Id of the RecipeSubCategory entity. Must be a child subcategory to the referenced RecipeCategory",
+            "description": "Id of the RecipeSubCategory entity. Must be a sub-category of the referenced RecipeCategory. Required; `null` for none.",
             "example": 8,
             "nullable": true
           },
           "ingredients": {
-            "description": "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). Existing ingredients missing from the array are deleted, `[]` deletes all of them, and omitting `ingredients` (update) leaves them unchanged. Rows have no `id` on create.",
-            "example": [
-              {
-                "ingredientInventoryItemId": 2,
-                "quantity": 3,
-                "unit": "oz"
-              },
-              {
-                "ingredientRecipeId": 5,
-                "quantity": 6,
-                "unit": "oz"
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RecipeIngredientRowDto"
-            }
-          }
-        },
-        "required": [
-          "businessId",
-          "name",
-          "producedMenuItemId",
-          "batchResultUnit",
-          "servingSizeQuantity",
-          "servingSizeUnit",
-          "salesPrice",
-          "isIngredient",
-          "categoryId",
-          "subCategoryId",
-          "ingredients"
-        ]
-      },
-      "UpdateRecipeDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the Recipe entity.",
-            "example": "Blueberry Pie"
-          },
-          "producedMenuItemId": {
-            "type": "number",
-            "description": "Id of the MenuItem that the recipe produces.",
-            "example": "Blueberry Pie",
-            "nullable": true
-          },
-          "batchResultQuantity": {
-            "type": "number",
-            "description": "The unit amount the recipe produces.",
-            "example": 1,
-            "nullable": true
-          },
-          "batchResultUnit": {
-            "type": "string",
-            "description": "Unit symbol expressing the unit size of what the recipe produces.",
-            "example": "oz",
-            "nullable": true
-          },
-          "servingSizeQuantity": {
-            "type": "number",
-            "description": "The unit amount of the servingSizeUnit describing the amount that is sold.",
-            "example": 3,
-            "nullable": true
-          },
-          "servingSizeUnit": {
-            "type": "string",
-            "description": "Unit symbol representing the unit size of what is sold.",
-            "example": "oz",
-            "nullable": true
-          },
-          "salesPrice": {
-            "type": "number",
-            "description": "The price of purchasing the serving size amount.",
-            "example": 5.99,
-            "nullable": true
-          },
-          "isIngredient": {
-            "type": "boolean",
-            "description": "If the recipe is used as an ingredient.(Not sold directly)",
-            "example": false
-          },
-          "categoryId": {
-            "type": "number",
-            "description": "Id of the RecipeCategory entity",
-            "example": 6,
-            "nullable": true
-          },
-          "subCategoryId": {
-            "type": "number",
-            "description": "Id of the RecipeSubCategory entity. Must be a child subcategory to the referenced RecipeCategory",
-            "example": 7,
-            "nullable": true
-          },
-          "ingredients": {
-            "description": "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). Existing ingredients missing from the array are deleted, `[]` deletes all of them, and omitting `ingredients` (update) leaves them unchanged.",
+            "description": "The full set of the recipe's ingredients. A row without `id` creates an ingredient; a row with `id` updates that ingredient of this recipe (every field is required either way). The array is required. Existing ingredients missing from it are deleted, and `[]` deletes all of them. On create, rows have no `id`.",
             "example": [
               {
                 "id": 1,
                 "ingredientInventoryItemId": 2,
+                "ingredientRecipeId": null,
                 "quantity": 3,
                 "unit": "oz"
               },
               {
+                "ingredientInventoryItemId": null,
                 "ingredientRecipeId": 5,
                 "quantity": 6,
                 "unit": "oz"
@@ -15130,9 +14815,15 @@
             "items": {
               "$ref": "#/components/schemas/RecipeIngredientRowDto"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
+          "businessId",
           "name",
           "producedMenuItemId",
           "batchResultQuantity",
@@ -15142,7 +14833,8 @@
           "salesPrice",
           "isIngredient",
           "categoryId",
-          "subCategoryId"
+          "subCategoryId",
+          "ingredients"
         ]
       },
       "RecipeSubCategoryRowDto": {
@@ -15163,12 +14855,12 @@
           "name"
         ]
       },
-      "CreateRecipeCategoryDto": {
+      "RecipeCategoryDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the category belongs to. Set once on create; it never changes business. Its sub-categories take the same business.",
+            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`). Its sub-categories take the same business.",
             "example": 1
           },
           "name": {
@@ -15177,36 +14869,7 @@
             "example": "Pies"
           },
           "subCategories": {
-            "description": "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). Existing sub-categories missing from the array are deleted (their recipes stay, with no sub-category), `[]` deletes all of them, and omitting `subCategories` (update) leaves them unchanged.",
-            "example": [
-              {
-                "name": "savory pies"
-              },
-              {
-                "name": "sweet pies"
-              }
-            ],
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RecipeSubCategoryRowDto"
-            }
-          }
-        },
-        "required": [
-          "businessId",
-          "name"
-        ]
-      },
-      "UpdateRecipeCategoryDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the RecipeCategory entity.",
-            "example": "Pies"
-          },
-          "subCategories": {
-            "description": "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). Existing sub-categories missing from the array are deleted (their recipes stay, with no sub-category), `[]` deletes all of them, and omitting `subCategories` (update) leaves them unchanged.",
+            "description": "The full set of the category's sub-categories. A row without `id` creates a sub-category; a row with `id` updates that sub-category of this category (every field is required either way). The array is required. Existing sub-categories missing from it are deleted (their recipes stay, with no sub-category), and `[]` deletes all of them. On create, rows have no `id`.",
             "example": [
               {
                 "id": 1,
@@ -15220,10 +14883,17 @@
             "items": {
               "$ref": "#/components/schemas/RecipeSubCategoryRowDto"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
-          "name"
+          "businessId",
+          "name",
+          "subCategories"
         ]
       },
       "Template": {
@@ -15251,8 +14921,8 @@
                 "displayName": "CLAPPLE",
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-11-29T22:35:06.205Z",
-                  "updatedAt": "2026-11-29T22:35:06.205Z",
+                  "createdAt": "2026-12-22T19:03:18.604Z",
+                  "updatedAt": "2026-12-22T19:03:18.604Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -15276,13 +14946,19 @@
             "items": {
               "$ref": "#/components/schemas/TemplateMenuItem"
             }
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "businessId",
           "name",
-          "templateMenuItems"
+          "templateMenuItems",
+          "version"
         ]
       },
       "TemplateMenuItem": {
@@ -15306,8 +14982,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-11-29T22:35:06.205Z",
-              "updatedAt": "2026-11-29T22:35:06.205Z",
+              "createdAt": "2026-12-22T19:03:18.606Z",
+              "updatedAt": "2026-12-22T19:03:18.606Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -15384,12 +15060,12 @@
           "menuItemId"
         ]
       },
-      "CreateTemplateDto": {
+      "TemplateDto": {
         "type": "object",
         "properties": {
           "businessId": {
             "type": "number",
-            "description": "Id of the Business the template belongs to. Set once on create; it never changes business. Its template items take the same business.",
+            "description": "Id of the Business the template belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`). Its template items take the same business.",
             "example": 1
           },
           "name": {
@@ -15398,9 +15074,10 @@
             "example": "Summer Pies"
           },
           "templateMenuItems": {
-            "description": "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). Existing template items missing from the array are deleted, `[]` deletes all of them, and omitting `templateMenuItems` (update) leaves them unchanged.",
+            "description": "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). The array is required. Existing template items missing from it are deleted, and `[]` deletes all of them. On create, rows have no `id`.",
             "example": [
               {
+                "id": 3,
                 "displayName": "CLAPPLE",
                 "menuItemId": 2,
                 "tablePosIndex": 1
@@ -15415,6 +15092,11 @@
             "items": {
               "$ref": "#/components/schemas/TemplateMenuItemRowDto"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -15423,46 +15105,49 @@
           "templateMenuItems"
         ]
       },
-      "UpdateTemplateDto": {
+      "ReportDefinitionDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "Name of the Template entity.",
-            "example": "Spring Pastries"
+            "example": "Daily sales"
           },
-          "templateMenuItems": {
-            "description": "The full set of the template's rows. A row without `id` creates a template item; a row with `id` updates that template item of this template (every field is required either way). Existing template items missing from the array are deleted, `[]` deletes all of them, and omitting `templateMenuItems` (update) leaves them unchanged.",
-            "example": [
-              {
-                "id": 3,
-                "displayName": "MIX",
-                "menuItemId": 4,
-                "tablePosIndex": 1
-              },
-              {
-                "displayName": "CLAPPLE",
-                "menuItemId": 2,
-                "tablePosIndex": 2
-              }
-            ],
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "management",
+              "staff"
+            ]
+          },
+          "showHeader": {
+            "type": "boolean",
+            "example": true
+          },
+          "params": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TemplateMenuItemRowDto"
+              "type": "object"
             }
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
-          "name"
+          "name",
+          "visibility",
+          "showHeader",
+          "params",
+          "sections"
         ]
-      },
-      "CreateReportDefinitionDto": {
-        "type": "object",
-        "properties": {}
-      },
-      "UpdateReportDefinitionDto": {
-        "type": "object",
-        "properties": {}
       },
       "ExecuteReportDto": {
         "type": "object",
@@ -15501,35 +15186,33 @@
             "type": "string",
             "example": "2025-06-06T19:22:07.102Z",
             "description": "Date the business was last modified"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
           "id",
           "name",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ]
       },
-      "CreateBusinessDto": {
+      "BusinessDto": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
             "description": "Unique name of the Business.",
             "example": "Petsi Pies"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "UpdateBusinessDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Unique name of the Business.",
-            "example": "Petsi Pies"
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
@@ -15577,6 +15260,11 @@
           "updatedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
           }
         },
         "required": [
@@ -15586,16 +15274,18 @@
           "valueType",
           "value",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "version"
         ]
       },
-      "CreateSettingDto": {
+      "SettingDto": {
         "type": "object",
         "properties": {
           "businessId": {
-            "type": "number",
-            "description": "Id of the Business this setting overrides. Omit to write the global default.",
-            "example": 1
+            "type": "integer",
+            "description": "Id of the Business this setting overrides, or `null` for the global default. Required; it never changes after create.",
+            "example": 1,
+            "nullable": true
           },
           "name": {
             "type": "string",
@@ -15604,30 +15294,23 @@
               "taxRate",
               "orderNumberPrefix"
             ],
-            "description": "Setting key. Must be a name registered in the backend SettingKey registry.",
+            "description": "Setting key. Must be a name registered in the backend SettingKey registry. It never changes after create.",
             "example": "taxRate"
           },
           "value": {
             "type": "object",
             "description": "Value for the setting. Its type must match the SettingKey registry's declared valueType for `name` (string, number, boolean, or a JSON object/array).",
             "example": 0.08
+          },
+          "version": {
+            "type": "number",
+            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "example": 1
           }
         },
         "required": [
+          "businessId",
           "name",
-          "value"
-        ]
-      },
-      "UpdateSettingDto": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "object",
-            "description": "New value for the setting. Its type must match the SettingKey registry's declared valueType for this setting's `name`.",
-            "example": 0.0825
-          }
-        },
-        "required": [
           "value"
         ]
       },
@@ -15933,7 +15616,7 @@
           "skipped": {
             "type": "number",
             "example": 0,
-            "description": "Not imported by ingest (e.g. detached, draft, cancelled)"
+            "description": "Not imported by ingest (e.g. detached, draft, cancelled, or changed by someone else during the import; the next re-sync applies it)"
           },
           "rejected": {
             "type": "number",

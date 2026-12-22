@@ -13,16 +13,13 @@ import {
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareConnectionService } from './square-connection.service';
 import { SquareLineConversionService } from './square-line-conversion.service';
 
 /**
- * The resolution screen's actions on one Petsi location's unresolved lines:
- * list (grouped), map an ad-hoc line, dismiss, retry, disable the variation.
- * `RoleGuard` authorizes the caller for the route's `locationId`; every
- * method then scopes to that location, so a line
- * elsewhere is a 404. Mapping a variation or modifier is done through the
- * catalog-mapping routes, which convert these lines too.
+ * The resolution screen's actions on unresolved lines: list (grouped), map
+ * an ad-hoc line, dismiss, retry, disable the variation. An unknown line is
+ * a 404. Mapping a variation or modifier is done through the catalog-mapping
+ * routes, which convert these lines too.
  */
 @Injectable()
 export class SquareUnresolvedLineService {
@@ -36,18 +33,15 @@ export class SquareUnresolvedLineService {
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
         private readonly lineConversion: SquareLineConversionService,
-        private readonly connectionService: SquareConnectionService,
     ) {}
 
     /**
      * Pending lines, grouped by what fixes them: a Square variation and
      * reason, or (ad-hoc lines) one group per line. Oldest first.
      */
-    async findGroups(
-        locationId: number,
-    ): Promise<SquareUnresolvedLineGroupDto[]> {
+    async findGroups(): Promise<SquareUnresolvedLineGroupDto[]> {
         const lines = await this.lineRepo.find({
-            where: { locationId, status: 'pending' },
+            where: { status: 'pending' },
             order: { id: 'ASC' },
         });
         const variationIds = [
@@ -57,8 +51,8 @@ export class SquareUnresolvedLineService {
                     .filter((id): id is string => id != null),
             ),
         ];
-        // A location's lines come from one connection in practice, but the
-        // Square ids are only unique within a connection
+        // Lines come from one connection in practice, but the Square ids are
+        // only unique within a connection
         const connectionIds = [...new Set(lines.map((l) => l.connectionId))];
         const variationLinkIds = new Map(
             (variationIds.length
@@ -144,11 +138,10 @@ export class SquareUnresolvedLineService {
      * frozen order it stays pending (with the mapping) until unfrozen.
      */
     async mapAdHoc(
-        locationId: number,
         id: number,
         dto: MapSquareAdHocLineDto,
     ): Promise<SquareUnresolvedLineDto> {
-        const line = await this.findLineOrThrow(locationId, id);
+        const line = await this.findLineOrThrow(id);
         const errorMap = new ValidationErrorMap(line.id);
         if (line.status !== 'pending') {
             errorMap.addError('INCONSISTENT_STATE', undefined, ['status']);
@@ -157,13 +150,7 @@ export class SquareUnresolvedLineService {
             errorMap.addError('INCONSISTENT_STATE', undefined, ['reason']);
         }
         const menuItem = await this.menuItemRepo.findOne({
-            // Another business's item looks missing
-            where: {
-                id: dto.menuItemId,
-                businessId: await this.connectionService.getBusinessId(
-                    line.connectionId,
-                ),
-            },
+            where: { id: dto.menuItemId },
             relations: { sizes: true },
         });
         if (!menuItem) {
@@ -210,11 +197,8 @@ export class SquareUnresolvedLineService {
     }
 
     /** Staff have dealt with it outside Petsi. Dismissing twice is a no-op. */
-    async dismiss(
-        locationId: number,
-        id: number,
-    ): Promise<SquareUnresolvedLineDto> {
-        const line = await this.findLineOrThrow(locationId, id);
+    async dismiss(id: number): Promise<SquareUnresolvedLineDto> {
+        const line = await this.findLineOrThrow(id);
         if (line.status === 'resolved') {
             const errorMap = new ValidationErrorMap(line.id);
             errorMap.addError('INCONSISTENT_STATE', undefined, ['status']);
@@ -228,11 +212,8 @@ export class SquareUnresolvedLineService {
      * Re-runs the line with the current links and menu (e.g. after allowing
      * a flavor in a box). It stays pending if it still can't be placed.
      */
-    async retry(
-        locationId: number,
-        id: number,
-    ): Promise<SquareUnresolvedLineDto> {
-        const line = await this.findLineOrThrow(locationId, id);
+    async retry(id: number): Promise<SquareUnresolvedLineDto> {
+        const line = await this.findLineOrThrow(id);
         this.enforcePending(line);
         await this.lineConversion.convertLines(line.connectionId, [line.id]);
         return this.reload(line.id);
@@ -240,14 +221,11 @@ export class SquareUnresolvedLineService {
 
     /**
      * Disables the line's variation link (a manual, reviewed override):
-     * future lines for it are skipped, and its pending lines at every
-     * location are dismissed.
+     * future lines for it are skipped, and all its pending lines are
+     * dismissed.
      */
-    async disableVariation(
-        locationId: number,
-        id: number,
-    ): Promise<SquareUnresolvedLineDto> {
-        const line = await this.findLineOrThrow(locationId, id);
+    async disableVariation(id: number): Promise<SquareUnresolvedLineDto> {
+        const line = await this.findLineOrThrow(id);
         this.enforcePending(line);
         const link =
             line.squareVariationId != null
@@ -289,13 +267,8 @@ export class SquareUnresolvedLineService {
         return toLineDto(await this.lineRepo.findOneByOrFail({ id }));
     }
 
-    private async findLineOrThrow(
-        locationId: number,
-        id: number,
-    ): Promise<SquareUnresolvedLine> {
-        const line = await this.lineRepo.findOne({
-            where: { id, locationId },
-        });
+    private async findLineOrThrow(id: number): Promise<SquareUnresolvedLine> {
+        const line = await this.lineRepo.findOne({ where: { id } });
         if (!line) {
             throw new NotFoundException();
         }

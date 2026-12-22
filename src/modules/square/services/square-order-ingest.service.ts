@@ -22,7 +22,6 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
 import { SquareConnection } from '../entities/square-connection.entity';
-import { SquareConnectionService } from './square-connection.service';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { pickupDestinationAddress } from '../validators/square-location-link.validator';
@@ -95,7 +94,6 @@ export type SquareIngestResult =
 
 export type SquareIngestRejectReason =
     | 'validation_failed'
-    | 'location_unmapped'
     | 'delivery_address_missing';
 
 /** The first write plus one retry from a fresh load on `VERSION_CONFLICT`. */
@@ -197,7 +195,6 @@ export class SquareOrderIngestService {
         private readonly unresolvedLineRepo: Repository<SquareUnresolvedLine>,
         private readonly orderService: OrderService,
         private readonly requestContext: RequestContextService,
-        private readonly connectionService: SquareConnectionService,
     ) {}
 
     /**
@@ -251,11 +248,7 @@ export class SquareOrderIngestService {
         // Detached orders only get the cancellation check
         if (existingLink?.status === 'detached') {
             return isSquareOrderCancelled(squareOrder)
-                ? this.flagCancelledWhileDetached(
-                      squareOrder,
-                      existingLink,
-                      locationLink.locationId,
-                  )
+                ? this.flagCancelledWhileDetached(squareOrder, existingLink)
                 : { outcome: 'skipped', reason: 'detached' };
         }
         if (
@@ -282,15 +275,6 @@ export class SquareOrderIngestService {
             }
             return { outcome: 'skipped', reason: skipReason };
         }
-        // The link's Petsi location was deleted: nowhere to put the order
-        if (locationLink.locationId == null) {
-            return this.reject(connectionId, squareOrder, existingLink, {
-                reason: 'location_unmapped',
-                detail: null,
-                locationId: null,
-            });
-        }
-        const locationId = locationLink.locationId;
 
         const existingOrder =
             existingLink?.orderId != null
@@ -311,7 +295,6 @@ export class SquareOrderIngestService {
             return this.reject(connectionId, squareOrder, existingLink, {
                 reason: 'delivery_address_missing',
                 detail: null,
-                locationId,
             });
         }
 
@@ -326,7 +309,7 @@ export class SquareOrderIngestService {
                 order: squareOrder,
                 variations,
                 modifiers: await this.loadModifiers(connectionId, squareOrder),
-                containers: await this.loadContainers(connectionId, [
+                containers: await this.loadContainers([
                     ...mappedMenuItemIds(variations.values()),
                     ...mappedMenuItemIds(adHocMappings.values()),
                 ]),
@@ -343,7 +326,6 @@ export class SquareOrderIngestService {
             return this.reject(connectionId, squareOrder, existingLink, {
                 reason: 'validation_failed',
                 detail: { validationErrors: err.errors },
-                locationId,
             });
         }
         if (mapping.kind === 'skip') {
@@ -369,7 +351,6 @@ export class SquareOrderIngestService {
             return this.reject(connectionId, squareOrder, existingLink, {
                 reason: 'validation_failed',
                 detail: { validationErrors: err.errors },
-                locationId,
             });
         }
 
@@ -384,7 +365,6 @@ export class SquareOrderIngestService {
             });
             await this.syncUnresolvedLines(manager, {
                 connectionId,
-                locationId,
                 orderId: written.orderId,
                 plan,
             });
@@ -393,13 +373,11 @@ export class SquareOrderIngestService {
                 squareOrderId: plan.squareOrderId,
                 squareVersion: plan.squareVersion,
                 orderId: written.orderId,
-                locationId,
             });
             await this.flagNewReturns(manager, {
                 connectionId,
                 squareOrder,
                 orderId: written.orderId,
-                locationId,
             });
         });
 
@@ -488,7 +466,6 @@ export class SquareOrderIngestService {
                 return this.reject(connectionId, squareOrder, link, {
                     reason: 'validation_failed',
                     detail: { validationErrors: err.errors },
-                    locationId: null,
                 });
             }
         }
@@ -527,7 +504,6 @@ export class SquareOrderIngestService {
     private async flagCancelledWhileDetached(
         squareOrder: Square.Order,
         link: SquareOrderLink,
-        locationId: number | null,
     ): Promise<SquareIngestResult> {
         const connectionId = link.connectionId;
         const order =
@@ -558,7 +534,6 @@ export class SquareOrderIngestService {
                 {
                     squareLocationId: squareOrder.locationId,
                     squareVersion: String(squareOrder.version ?? 0),
-                    locationId,
                     orderId: order.id,
                     reason: 'cancelled_while_detached',
                     detail: null,
@@ -585,7 +560,6 @@ export class SquareOrderIngestService {
             connectionId: number;
             squareOrder: Square.Order;
             orderId: number;
-            locationId: number;
         },
     ): Promise<void> {
         const refund = squareRefundSummary(args.squareOrder);
@@ -617,7 +591,6 @@ export class SquareOrderIngestService {
                 {
                     squareLocationId: args.squareOrder.locationId,
                     squareVersion: String(args.squareOrder.version ?? 0),
-                    locationId: args.locationId,
                     orderId: args.orderId,
                     reason: 'refund_received',
                     detail: { refund },
@@ -634,9 +607,6 @@ export class SquareOrderIngestService {
      * issue as open with this attempt's reason and detail; a dismissed issue
      * stays dismissed (the attempt is still recorded), like a dismissed
      * unresolved line.
-     *
-     * @param args.locationId the Petsi location of the order's Square location
-     * link (the issue list's scope until the link loses its location).
      */
     private async reject(
         connectionId: number,
@@ -645,7 +615,6 @@ export class SquareOrderIngestService {
         args: {
             reason: SquareIngestRejectReason;
             detail: SquareOrderIssueDetail | null;
-            locationId: number | null;
         },
     ): Promise<SquareIngestResult> {
         const existingOrder =
@@ -665,7 +634,6 @@ export class SquareOrderIngestService {
         Object.assign(issue, {
             squareLocationId: squareOrder.locationId,
             squareVersion: String(squareOrder.version ?? 0),
-            locationId: args.locationId,
             orderId: existingOrder?.id ?? null,
             reason: args.reason,
             detail: args.detail,
@@ -676,12 +644,7 @@ export class SquareOrderIngestService {
         return { outcome: 'rejected', reason: args.reason, issueId: saved.id };
     }
 
-    /**
-     * A successful ingest (or a cancel) resolves the order's open retryable
-     * issue. A write passes the order's location, so an issue that had none
-     * (`location_unmapped`) moves onto it and leaves the owner's unlocated
-     * list.
-     */
+    /** A successful ingest (or a cancel) resolves the order's open retryable issue. */
     private async resolveIssue(
         manager: EntityManager,
         args: {
@@ -689,7 +652,6 @@ export class SquareOrderIngestService {
             squareOrderId: string;
             squareVersion: string;
             orderId: number | null;
-            locationId?: number;
         },
     ): Promise<void> {
         await manager.update(
@@ -704,9 +666,6 @@ export class SquareOrderIngestService {
                 status: 'resolved',
                 squareVersion: args.squareVersion,
                 orderId: args.orderId,
-                ...(args.locationId !== undefined && {
-                    locationId: args.locationId,
-                }),
                 lastAttemptAt: new Date(),
             },
         );
@@ -775,7 +734,6 @@ export class SquareOrderIngestService {
      * the others are left out.
      */
     async loadContainers(
-        connectionId: number,
         menuItemIds: number[],
     ): Promise<Map<number, SquareOrderContainerDefinition>> {
         const ids = [...new Set(menuItemIds)];
@@ -783,12 +741,8 @@ export class SquareOrderIngestService {
             return new Map();
         }
         const containers = await this.menuItemRepo.find({
-            // Only the connection's business; another business's item is
-            // rejected by OrderService anyway
             where: {
                 id: In(ids),
-                businessId:
-                    await this.connectionService.getBusinessId(connectionId),
                 type: MENU_ITEM_TYPES.CONTAINER,
             },
             relations: {
@@ -1042,7 +996,6 @@ export class SquareOrderIngestService {
         manager: EntityManager,
         args: {
             connectionId: number;
-            locationId: number;
             orderId: number;
             plan: SquareOrderPlan;
         },
@@ -1070,7 +1023,6 @@ export class SquareOrderIngestService {
                 continue;
             }
             Object.assign(row, planned, {
-                locationId: args.locationId,
                 orderId: args.orderId,
                 status: 'pending',
             });

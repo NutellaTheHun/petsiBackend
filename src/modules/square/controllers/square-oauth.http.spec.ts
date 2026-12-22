@@ -3,19 +3,18 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
-import { ValidationErrorResponse } from '../../../common/validation/validation-error';
+import { Like, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
 import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareOAuthState } from '../entities/square-oauth-state.entity';
 import { SquareOAuthStateService } from '../services/square-oauth-state.service';
 import { SquareTokenCryptoService } from '../services/square-token-crypto.service';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
@@ -34,14 +33,12 @@ describe('square OAuth connect flow (HTTP)', () => {
     let connectionRepo: Repository<SquareConnection>;
     let linkRepo: Repository<SquareLocationLink>;
     let variationRepo: Repository<SquareVariationLink>;
-    let stateRepo: Repository<SquareOAuthState>;
     let categoryRepo: Repository<OrderCategory>;
     let stateService: SquareOAuthStateService;
     let tokenCrypto: SquareTokenCryptoService;
     let squareTestUtil: SquareTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let otherBusiness: Business;
     let business: Business;
     let currentUser: TestUser | undefined;
 
@@ -53,20 +50,22 @@ describe('square OAuth connect flow (HTTP)', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
-        stateRepo = module.get(getRepositoryToken(SquareOAuthState));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         stateService = module.get(SquareOAuthStateService);
         tokenCrypto = module.get(SquareTokenCryptoService);
         squareTestUtil = module.get(SquareTestUtil);
 
+        // The OAuth flow allows one connection, so this spec needs the table
+        // to itself
+        if ((await connectionRepo.count()) > 0) {
+            throw new Error(
+                'square_connection must be empty for the OAuth spec: delete leftover rows from an earlier run',
+            );
+        }
+        // Order categories still belong to a business
         business = await seedBusiness(
             categoryRepo.manager.getRepository(Business),
             P,
-        );
-        otherBusiness = await seedBusiness(
-            categoryRepo.manager.getRepository(Business),
-            P,
-            'other-business',
         );
 
         ({ app } = await createHttpTestApp(module, {
@@ -75,10 +74,7 @@ describe('square OAuth connect flow (HTTP)', () => {
     });
 
     afterAll(async () => {
-        await stateRepo.delete({ businessId: business.id });
-        await categoryRepo.manager
-            .getRepository(Business)
-            .delete([business.id, otherBusiness.id]);
+        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -86,12 +82,12 @@ describe('square OAuth connect flow (HTTP)', () => {
         testCtx = new DatabaseTestContext();
         fake.reset();
         currentUser = {
-            isOwner: true,
-            locations: [],
+            isOwner: false,
+            locations: [{ locationId: 1, roles: [ROLE_ADMIN] }],
         };
         testCtx.addCleanupFunction(async () => {
             // Every Square row cascades with its connection
-            await connectionRepo.delete({ businessId: business.id });
+            await connectionRepo.delete({ merchantId: Like(`${P}-%`) });
         });
     });
 
@@ -184,9 +180,9 @@ describe('square OAuth connect flow (HTTP)', () => {
     }
 
     async function startState(): Promise<string> {
-        const res = await request(app.getHttpServer())
-            .post('/square/connections/authorize')
-            .send({ businessId: business.id });
+        const res = await request(app.getHttpServer()).post(
+            '/square/connections/authorize',
+        );
         expect(res.status).toBe(200);
         const url = new URL(
             (res.body as { authorizeUrl: string }).authorizeUrl,
@@ -211,16 +207,13 @@ describe('square OAuth connect flow (HTTP)', () => {
         expect(location.searchParams.get('square')).toBe(outcome);
     }
 
+    /** The connection the callback stores for `merchantId`. */
     const findConnection = () =>
-        connectionRepo.findOne({ where: { businessId: business.id } });
+        connectionRepo.findOne({ where: { merchantId } });
 
-    /** Seeds a connection for `business` (cleaned up after the test). */
+    /** Seeds a connection (cleaned up after the test). */
     async function seedOwn(overrides: Partial<SquareConnection> = {}) {
-        const seeded = await squareTestUtil.seedConnection(
-            P,
-            business,
-            overrides,
-        );
+        const seeded = await squareTestUtil.seedConnection(P, overrides);
         testCtx.addCleanupFunction(async () => {
             await connectionRepo.delete(seeded.id);
         });
@@ -229,9 +222,9 @@ describe('square OAuth connect flow (HTTP)', () => {
 
     describe('start', () => {
         it('returns the Sandbox authorize URL with only the read scopes', async () => {
-            const res = await request(app.getHttpServer())
-                .post('/square/connections/authorize')
-                .send({ businessId: business.id });
+            const res = await request(app.getHttpServer()).post(
+                '/square/connections/authorize',
+            );
             expect(res.status).toBe(200);
             const raw = (res.body as { authorizeUrl: string }).authorizeUrl;
             const url = new URL(raw);
@@ -244,6 +237,18 @@ describe('square OAuth connect flow (HTTP)', () => {
                 'scope=ORDERS_READ+ITEMS_READ+MERCHANT_PROFILE_READ',
             );
             expect(url.searchParams.has('session')).toBe(false);
+        });
+
+        it('is a 409 SQUARE_ALREADY_CONNECTED while a connection is connected', async () => {
+            await seedOwn();
+
+            const res = await request(app.getHttpServer()).post(
+                '/square/connections/authorize',
+            );
+            expect(res.status).toBe(409);
+            expect(res.body).toMatchObject({
+                code: 'SQUARE_ALREADY_CONNECTED',
+            });
         });
     });
 
@@ -299,7 +304,7 @@ describe('square OAuth connect flow (HTTP)', () => {
 
             expect(listLocations).toHaveBeenCalledTimes(1);
             const links = await linkRepo.find({
-                where: { connection: { businessId: business.id } },
+                where: { connection: { merchantId } },
                 order: { squareLocationId: 'ASC' },
             });
             expect(links).toEqual([
@@ -308,13 +313,11 @@ describe('square OAuth connect flow (HTTP)', () => {
                     squareName: `${P} Kiosk`,
                     squareStatus: 'ACTIVE',
                     enabled: false,
-                    locationId: null,
                 }),
                 expect.objectContaining({
                     squareLocationId: `${P}-sq-loc-2`,
                     squareStatus: 'INACTIVE',
                     enabled: false,
-                    locationId: null,
                 }),
             ]);
         });
@@ -328,9 +331,7 @@ describe('square OAuth connect flow (HTTP)', () => {
 
             expect(searchCatalog).toHaveBeenCalledTimes(1);
             expect(
-                await variationRepo.findBy({
-                    connection: { businessId: business.id },
-                }),
+                await variationRepo.findBy({ connection: { merchantId } }),
             ).toEqual([
                 expect.objectContaining({
                     squareVariationId: `${P}-sq-var`,
@@ -349,7 +350,7 @@ describe('square OAuth connect flow (HTTP)', () => {
             const { obtainToken } = stubSquare();
             const state = await startState();
             expectOutcome(await callback({ code: 'c', state }), 'connected');
-            await connectionRepo.delete({ businessId: business.id });
+            await connectionRepo.delete({ merchantId });
 
             const replay = await callback({ code: 'c', state });
             expectOutcome(replay, 'invalid_state');
@@ -366,7 +367,7 @@ describe('square OAuth connect flow (HTTP)', () => {
                     ...(JSON.parse(
                         Buffer.from(payload, 'base64url').toString(),
                     ) as object),
-                    bid: otherBusiness.id,
+                    uid: 12345,
                 }),
             ).toString('base64url');
 
@@ -377,19 +378,11 @@ describe('square OAuth connect flow (HTTP)', () => {
             expectOutcome(res, 'invalid_state');
             expect(obtainToken).not.toHaveBeenCalled();
             expect(await findConnection()).toBeNull();
-            expect(
-                await connectionRepo.findOne({
-                    where: { businessId: otherBusiness.id },
-                }),
-            ).toBeNull();
         });
 
         it('rejects an expired state', async () => {
             const { obtainToken } = stubSquare();
-            const state = await stateService.issue(
-                { businessId: business.id, userId: null },
-                -60,
-            );
+            const state = await stateService.issue({ userId: null }, -60);
 
             const res = await callback({ code: 'c', state });
             expectOutcome(res, 'invalid_state');
@@ -422,35 +415,8 @@ describe('square OAuth connect flow (HTTP)', () => {
             );
         });
 
-        it('rejects a merchant already connected to another business', async () => {
-            const other = await squareTestUtil.seedConnection(
-                P,
-                otherBusiness,
-                { merchantId },
-            );
-            testCtx.addCleanupFunction(async () => {
-                await connectionRepo.delete(other.id);
-            });
-            const { revokeToken } = stubSquare();
-            const state = await startState();
-
-            const res = await callback({ code: 'c', state });
-            expectOutcome(res, 'merchant_in_use');
-            expect(await findConnection()).toBeNull();
-            // Revoking would also cut off the other business
-            expect(revokeToken).not.toHaveBeenCalled();
-            const otherReloaded = await connectionRepo.findOneByOrFail({
-                id: other.id,
-            });
-            expect(otherReloaded).toMatchObject({
-                status: 'connected',
-                businessId: otherBusiness.id,
-                accessToken: other.accessToken,
-            });
-        });
-
         it.each(['connected', 'disconnected'] as const)(
-            'rejects a different merchant for a business that already has a %s connection, writing nothing',
+            'rejects a different merchant while a %s connection exists, writing nothing',
             async (status) => {
                 const existing = await seedOwn({
                     merchantId: `${P}-old-merchant`,
@@ -458,10 +424,12 @@ describe('square OAuth connect flow (HTTP)', () => {
                 });
                 const { revokeToken, listLocations, searchCatalog } =
                     stubSquare();
-                const state = await startState();
+                // Starting is refused while connected, so issue the state
+                // directly (e.g. one started before the connection existed)
+                const state = await stateService.issue({ userId: null });
 
                 const res = await callback({ code: 'c', state });
-                expectOutcome(res, 'business_has_other_merchant');
+                expectOutcome(res, 'other_merchant_connected');
                 expect(revokeToken).not.toHaveBeenCalled();
                 expect(listLocations).not.toHaveBeenCalled();
                 expect(searchCatalog).not.toHaveBeenCalled();
@@ -502,10 +470,8 @@ describe('square OAuth connect flow (HTTP)', () => {
             expect(connection?.id).not.toBe(existing.id);
         });
 
-        it('lists business_has_other_merchant among the outcomes the frontend reads', () => {
-            expect(SQUARE_OAUTH_OUTCOMES).toContain(
-                'business_has_other_merchant',
-            );
+        it('lists other_merchant_connected among the outcomes the frontend reads', () => {
+            expect(SQUARE_OAUTH_OUTCOMES).toContain('other_merchant_connected');
         });
     });
 
@@ -527,38 +493,6 @@ describe('square OAuth connect flow (HTTP)', () => {
             );
         });
 
-        it('pre-selects the business\'s own "Square" category when the other business has one too', async () => {
-            const [own, foreign] = await categoryRepo.save([
-                { businessId: business.id, name: 'Square' },
-                { businessId: otherBusiness.id, name: 'Square' },
-            ]);
-            testCtx.addCleanupFunction(async () => {
-                await categoryRepo.delete([own.id, foreign.id]);
-            });
-            stubSquare();
-            const state = await startState();
-
-            expectOutcome(await callback({ code: 'c', state }), 'connected');
-            expect((await findConnection())?.defaultOrderCategoryId).toBe(
-                own.id,
-            );
-        });
-
-        it('does not pre-select the other business\'s "Square" category', async () => {
-            const foreign = await categoryRepo.save({
-                businessId: otherBusiness.id,
-                name: 'Square',
-            });
-            testCtx.addCleanupFunction(async () => {
-                await categoryRepo.delete(foreign.id);
-            });
-            stubSquare();
-            const state = await startState();
-
-            expectOutcome(await callback({ code: 'c', state }), 'connected');
-            expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
-        });
-
         it('leaves it empty when no "Square" category exists, and creates none', async () => {
             stubSquare();
             const state = await startState();
@@ -569,7 +503,7 @@ describe('square OAuth connect flow (HTTP)', () => {
             expect(await categoryRepo.count()).toBe(before);
         });
 
-        it('lets the owner set and clear it on one connection', async () => {
+        it('lets an admin set and clear it on one connection', async () => {
             const own = await seedOwn();
             const category = await categoryRepo.save({
                 businessId: business.id,
@@ -592,7 +526,10 @@ describe('square OAuth connect flow (HTTP)', () => {
                 .patch(`/square/connections/${own.id}/default-category`)
                 .send({ orderCategoryId: null });
             expect(cleared.status).toBe(200);
-            expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
+            expect(
+                (await connectionRepo.findOneByOrFail({ id: own.id }))
+                    .defaultOrderCategoryId,
+            ).toBeNull();
         });
 
         it('rejects a category that does not exist', async () => {
@@ -602,32 +539,23 @@ describe('square OAuth connect flow (HTTP)', () => {
                 .patch(`/square/connections/${own.id}/default-category`)
                 .send({ orderCategoryId: 9_999_999 });
             expect(res.status).toBe(400);
-            expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
-            expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
-        });
-
-        it("rejects the other business's category as REFERENCE_NOT_FOUND", async () => {
-            const own = await seedOwn();
-            const foreign = await categoryRepo.save({
-                businessId: otherBusiness.id,
-                name: `${P}-foreign`,
+            expect(res.body).toMatchObject({
+                code: 'VALIDATION_ERROR',
+                details: {
+                    validationErrors: {
+                        errorPayload: [
+                            {
+                                errorCode: 'REFERENCE_NOT_FOUND',
+                                fields: ['orderCategoryId'],
+                            },
+                        ],
+                    },
+                },
             });
-            testCtx.addCleanupFunction(async () => {
-                await categoryRepo.delete(foreign.id);
-            });
-
-            const res = await request(app.getHttpServer())
-                .patch(`/square/connections/${own.id}/default-category`)
-                .send({ orderCategoryId: foreign.id });
-            expect(res.status).toBe(400);
-            const body = res.body as {
-                details: { validationErrors: ValidationErrorResponse };
-            };
-            expect(body.details.validationErrors.errorPayload).toContainEqual({
-                errorCode: 'REFERENCE_NOT_FOUND',
-                fields: ['orderCategoryId'],
-            });
-            expect((await findConnection())?.defaultOrderCategoryId).toBeNull();
+            expect(
+                (await connectionRepo.findOneByOrFail({ id: own.id }))
+                    .defaultOrderCategoryId,
+            ).toBeNull();
         });
     });
 
@@ -641,14 +569,14 @@ describe('square OAuth connect flow (HTTP)', () => {
             const connected = await findConnection();
             // A user choice on a synced link, which reconnecting must keep
             const [variation] = await variationRepo.findBy({
-                connection: { businessId: business.id },
+                connection: { merchantId },
             });
             await variationRepo.update(variation.id, {
                 enabled: false,
                 mappingSource: 'manual',
             });
             const linksBefore = await linkRepo.find({
-                where: { connection: { businessId: business.id } },
+                where: { connection: { merchantId } },
                 order: { id: 'ASC' },
             });
 
@@ -696,7 +624,7 @@ describe('square OAuth connect flow (HTTP)', () => {
             expect(
                 (
                     await linkRepo.find({
-                        where: { connection: { businessId: business.id } },
+                        where: { connection: { merchantId } },
                         order: { id: 'ASC' },
                     })
                 ).map((l) => l.id),
@@ -746,7 +674,6 @@ describe('square OAuth connect flow (HTTP)', () => {
             expect(list.body).toContainEqual(
                 expect.objectContaining({
                     id: stale.id,
-                    businessId: business.id,
                     status: 'needs_reauth',
                 }),
             );

@@ -52,11 +52,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
     });
 
     async function seed(overrides: Partial<SquareConnection> = {}) {
-        const connection = await squareTestUtil.seedConnection(
-            P,
-            business,
-            overrides,
-        );
+        const connection = await squareTestUtil.seedConnection(P, overrides);
         testCtx.addCleanupFunction(async () => {
             await connectionRepo.delete(connection.id);
         });

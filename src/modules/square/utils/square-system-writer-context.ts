@@ -3,7 +3,6 @@ import { RequestContextService } from '../../request-context/RequestContextServi
 /**
  * Runs `fn` as the Square system writer. Both order ingest and pending-line
  * conversion go through here so their contexts can't drift apart:
- * - owner flag, so it may write at any location,
  * - the triggering user, or the `square_webhook` revision actor when there is
  *   none,
  * - `squareSystemWriter`, so it may write the Square-owned order fields and
@@ -16,9 +15,7 @@ export function runAsSquareSystemWriter<T>(
 ): Promise<T> {
     return requestContext.runWithContext(
         {
-            isOwner: true,
             userId: opts.actorUserId,
-            locations: undefined,
             revisionActorType:
                 opts.actorUserId == null ? 'square_webhook' : undefined,
             squareSystemWriter: true,

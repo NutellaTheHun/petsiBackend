@@ -9,13 +9,12 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
+    SquareAlreadyConnectedException,
     SquareConnectionHasOrdersException,
     SquareConnectionNotDisconnectedException,
     SquareReauthRequiredException,
     SquareUpstreamException,
 } from '../client/square-error-boundary';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { Order } from '../../orders/entities/order.entity';
 import { SquareCategoryLink } from '../entities/square-category-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -32,6 +31,7 @@ import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareTestUtil } from '../utils/square-test.util';
 import { SquareConnectionService } from './square-connection.service';
+import { SquareOAuthService } from './square-oauth.service';
 
 const P = `t${Date.now()}`;
 
@@ -42,8 +42,6 @@ describe('SquareConnection', () => {
     let businessRepo: Repository<Business>;
     let squareTestUtil: SquareTestUtil;
     let business: Business;
-    let otherBusiness: Business;
-    let location: Location;
     let orderRepo: Repository<Order>;
     let testCtx: DatabaseTestContext;
     let connectionService: SquareConnectionService;
@@ -58,16 +56,12 @@ describe('SquareConnection', () => {
         connectionService = module.get(SquareConnectionService);
         fake = module.get(SquareClientFactory);
         orderRepo = module.get(getRepositoryToken(Order));
+        // Order categories still belong to a business
         business = await seedBusiness(businessRepo, P);
-        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
-        ({
-            locations: [location],
-        } = await module.get(LocationTestUtil).seedLocations(P, 1, business));
     });
 
     afterAll(async () => {
-        await module.get(LocationTestUtil).deleteLocations(P, [location]);
-        await businessRepo.delete([business.id, otherBusiness.id]);
+        await businessRepo.delete(business.id);
         await module.close();
     });
 
@@ -80,15 +74,8 @@ describe('SquareConnection', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    async function seed(
-        forBusiness: Business = business,
-        overrides: Partial<SquareConnection> = {},
-    ) {
-        const connection = await squareTestUtil.seedConnection(
-            P,
-            forBusiness,
-            overrides,
-        );
+    async function seed(overrides: Partial<SquareConnection> = {}) {
+        const connection = await squareTestUtil.seedConnection(P, overrides);
         testCtx.addCleanupFunction(async () => {
             await connectionRepo.delete(connection.id);
         });
@@ -103,7 +90,7 @@ describe('SquareConnection', () => {
         testCtx.addCleanupFunction(async () => {
             await categoryRepo.delete(category.id);
         });
-        const connection = await seed(business, {
+        const connection = await seed({
             defaultOrderCategoryId: category.id,
         });
 
@@ -115,25 +102,18 @@ describe('SquareConnection', () => {
         expect(reloaded.defaultOrderCategoryId).toBeNull();
     });
 
-    it('allows one connection per business', async () => {
-        await seed(business);
+    it('rejects a second row for the same merchant', async () => {
+        const first = await seed();
         await expect(
-            squareTestUtil.seedConnection(`${P}-dup`, business),
-        ).rejects.toThrow();
-    });
-
-    it('rejects a merchant already linked to another business', async () => {
-        const first = await seed(business);
-        await expect(
-            squareTestUtil.seedConnection(P, otherBusiness, {
+            squareTestUtil.seedConnection(P, {
                 merchantId: first.merchantId,
             }),
         ).rejects.toThrow();
     });
 
-    it('lists every connection with its business, merchant name and status, and no tokens', async () => {
-        const a = await seed(business);
-        const b = await seed(otherBusiness, { status: 'needs_reauth' });
+    it('lists every connection with its merchant name and status, and no tokens', async () => {
+        const a = await seed();
+        const b = await seed({ status: 'needs_reauth' });
 
         const list = await connectionService.list();
         const ours = list.filter((c) => [a.id, b.id].includes(c.id));
@@ -142,15 +122,12 @@ describe('SquareConnection', () => {
             expect.arrayContaining([
                 {
                     id: a.id,
-                    businessId: business.id,
-                    businessName: business.name,
                     merchantName: `${P}-business`,
                     status: 'connected',
                     defaultOrderCategoryId: null,
                 },
                 expect.objectContaining({
                     id: b.id,
-                    businessId: otherBusiness.id,
                     status: 'needs_reauth',
                 }),
             ]),
@@ -171,10 +148,20 @@ describe('SquareConnection', () => {
         ).rejects.toThrow(NotFoundException);
     });
 
+    describe('connect', () => {
+        it('rejects starting OAuth while a connection is connected', async () => {
+            await seed();
+
+            await expect(
+                module.get(SquareOAuthService).start(),
+            ).rejects.toBeInstanceOf(SquareAlreadyConnectedException);
+        });
+    });
+
     describe('disconnect', () => {
         it('revokes by merchant and disconnects only that connection', async () => {
-            const target = await seed(business);
-            const other = await seed(otherBusiness);
+            const target = await seed();
+            const other = await seed();
             const revokeToken = jest.fn(
                 (): Promise<Square.RevokeTokenResponse> =>
                     Promise.resolve({ success: true }),
@@ -232,7 +219,6 @@ describe('SquareConnection', () => {
                 ...c,
                 squareLocationId: `${tag}-loc`,
                 squareName: `${tag} Kiosk`,
-                locationId: location.id,
             });
             await m.save(SquareCategoryLink, {
                 ...c,
@@ -274,7 +260,6 @@ describe('SquareConnection', () => {
             await m.save(SquareOrderIssue, {
                 ...c,
                 squareLocationId: `${tag}-loc`,
-                locationId: location.id,
                 squareOrderId: `${tag}-rejected`,
                 squareVersion: '1',
                 reason: 'validation_failed',
@@ -282,7 +267,6 @@ describe('SquareConnection', () => {
             });
             await m.save(SquareUnresolvedLine, {
                 ...c,
-                locationId: location.id,
                 squareOrderId: `${tag}-rejected`,
                 squareLineUid: 'l-1',
                 reason: 'ad_hoc',
@@ -306,7 +290,7 @@ describe('SquareConnection', () => {
         }
 
         it('refuses a connection that is not disconnected, deleting nothing', async () => {
-            const connection = await seed(business, { status: 'needs_reauth' });
+            const connection = await seed({ status: 'needs_reauth' });
             await seedSquareRows(connection);
 
             await expect(
@@ -322,10 +306,9 @@ describe('SquareConnection', () => {
         });
 
         it('refuses with 409 while an order link has a Petsi order, deleting nothing', async () => {
-            const connection = await seed(business, { status: 'disconnected' });
+            const connection = await seed({ status: 'disconnected' });
             const locationLink = await seedSquareRows(connection);
             const order = await orderRepo.save({
-                locationId: location.id,
                 recipient: `${P} Jane`,
                 fulfillmentDate: new Date('2026-11-02T15:00:00Z'),
                 fulfillmentType: 'pickup',
@@ -359,8 +342,8 @@ describe('SquareConnection', () => {
         });
 
         it('hard-deletes a disconnected connection with only orphaned or rejected order links, cascading every Square table', async () => {
-            const connection = await seed(business, { status: 'disconnected' });
-            const other = await seed(otherBusiness, { status: 'disconnected' });
+            const connection = await seed({ status: 'disconnected' });
+            const other = await seed({ status: 'disconnected' });
             await seedSquareRows(connection);
             await seedSquareRows(other);
 
@@ -370,14 +353,8 @@ describe('SquareConnection', () => {
                 false,
             );
             expect(await countSquareRows(connection.id)).toBe(0);
-            // The other business's connection is untouched
+            // Another connection's rows are untouched
             expect(await countSquareRows(other.id)).toBe(ROW_ENTITIES.length);
-
-            // The business is free to connect a different merchant
-            const replacement = await seed(business, {
-                merchantId: `${P}-new-merchant`,
-            });
-            expect(replacement.businessId).toBe(business.id);
         });
 
         it('404s an unknown connection id', async () => {
