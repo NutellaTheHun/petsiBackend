@@ -111,9 +111,7 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any>> {
             return this.entityService.findAll(options);
         }
 
-        // Build cache key — for location-scoped entities, scoped by the
-        // caller's authorized locations so a cached response for one set of
-        // locations can never be served to another.
+        // Build cache key, including the service's cache scope.
         // The business filter is part of the serialized options, so a list
         // for one business is never served for another.
         const cacheScope = this.entityService.getCacheScope();
@@ -162,8 +160,7 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any>> {
             return this.entityService.findOne(id, relations);
         }
 
-        // Build cache key — for location-scoped entities, scoped by the
-        // caller's authorized locations; see findAll above.
+        // Build cache key, including the service's cache scope.
         const cacheKey = this.findOneCacheKey(id);
 
         // Check cache

@@ -1,22 +1,16 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { expectValidationErrorCode } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Business } from '../../businesses/entities/business.entity';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
@@ -29,23 +23,11 @@ import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
 import { InventoryAreaCountService } from './inventory-area-count.service';
 
-/** Exposes createEntity, to check its own location authorization directly. */
-class TestableInventoryAreaCountService extends InventoryAreaCountService {
-    async createEntityForTest(
-        dto: InventoryAreaCountDto,
-        manager: EntityManager,
-    ) {
-        return this.createEntity(dto, manager);
-    }
-}
-
 const P = `t${Date.now()}`;
 
 describe('Inventory area count service', () => {
     let testingUtil: InventoryAreaTestUtil;
-    let locationTestUtil: LocationTestUtil;
-    let countService: TestableInventoryAreaCountService;
-    let dataSource: DataSource;
+    let countService: InventoryAreaCountService;
     let testCtx: DatabaseTestContext;
 
     let areaRepo: Repository<InventoryArea>;
@@ -56,21 +38,12 @@ describe('Inventory area count service', () => {
     let packageRepo: Repository<InventoryItemPackage>;
     let itemRepo: Repository<InventoryItem>;
     let sizeRepo: Repository<InventoryItemSize>;
-    let requestContext: TestRequestContextService;
-    let location: Location;
-    let otherLocation: Location;
     let areas: InventoryArea[];
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
     let packages: InventoryItemPackage[];
     let items: InventoryItem[];
     let sizes: InventoryItemSize[];
-
-    const setAdminContext = () =>
-        requestContext.setContext({
-            isOwner: true,
-            locations: [],
-        });
 
     /** A row counting items[idx] in its first seeded size (sizes[idx * 2]). */
     const sizeIdRow = (idx: number, fields: Record<string, unknown> = {}) =>
@@ -101,7 +74,6 @@ describe('Inventory area count service', () => {
     ): Promise<InventoryAreaCount> => {
         const count = await countService.create(
             plainToInstance(InventoryAreaCountDto, {
-                locationId: location.id,
                 inventoryAreaId: areaId,
                 countedInventoryItems: rows,
             }),
@@ -164,15 +136,11 @@ describe('Inventory area count service', () => {
     };
 
     beforeAll(async () => {
-        const module: TestingModule = await getInventoryAreasTestingModule({
-            countServiceClass: TestableInventoryAreaCountService,
-        });
+        const module: TestingModule = await getInventoryAreasTestingModule();
         testingUtil = module.get<InventoryAreaTestUtil>(InventoryAreaTestUtil);
-        locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
-        countService = module.get<TestableInventoryAreaCountService>(
+        countService = module.get<InventoryAreaCountService>(
             InventoryAreaCountService,
         );
-        dataSource = module.get(DataSource);
 
         areaRepo = module.get(getRepositoryToken(InventoryArea));
         countRepo = module.get(getRepositoryToken(InventoryAreaCount));
@@ -182,30 +150,7 @@ describe('Inventory area count service', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        // InventoryAreaCount derives its location from its area; seed a
-        // location to authorize against, plus a second one for scoping tests.
-        // Counted items must be in the location's business, so the primary
-        // location sits in the business seedInventoryItems uses.
-        const stockBusiness = await module
-            .get<Repository<Business>>(getRepositoryToken(Business))
-            .findOneByOrFail({
-                id: await module
-                    .get(InventoryItemTestingUtil)
-                    .getDefaultBusinessId(),
-            });
-        ({
-            locations: [location],
-        } = await locationTestUtil.seedLocations(P, 1, stockBusiness));
-        ({
-            locations: [otherLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, 1));
-        setAdminContext();
-
-        ({ areas } = await testingUtil.seedAreas(P, location.id));
+        ({ areas } = await testingUtil.seedAreas(P));
         ({ categories, vendors, packages, items, sizes } =
             await testingUtil.seedInventoryItems(P));
     });
@@ -218,7 +163,6 @@ describe('Inventory area count service', () => {
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
         await areaRepo.delete(areas.map((a) => a.id));
-        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
     });
 
     beforeEach(() => {
@@ -226,7 +170,6 @@ describe('Inventory area count service', () => {
         // registered first so it runs last (LIFO), after the counts that
         // reference the new sizes are gone
         testCtx.addCleanupFunction(deleteNewSizes);
-        setAdminContext();
     });
 
     afterEach(async () => {
@@ -241,7 +184,6 @@ describe('Inventory area count service', () => {
         it('creates the count at version 1 with its items, returned in incoming order', async () => {
             count = await countService.create(
                 plainToInstance(InventoryAreaCountDto, {
-                    locationId: location.id,
                     inventoryAreaId: areas[0].id,
                     countedInventoryItems: [
                         sizeIdRow(2, { amount: 3 }),
@@ -258,11 +200,6 @@ describe('Inventory area count service', () => {
             expect(count.countedInventoryItems.map((i) => i.amount)).toEqual([
                 3, 1, 2,
             ]);
-            expect(
-                count.countedInventoryItems.every(
-                    (i) => i.locationId === location.id,
-                ),
-            ).toBe(true);
             expect(count.version).toBe(1);
             createdIds = count.countedInventoryItems.map((i) => i.id);
 
@@ -316,7 +253,6 @@ describe('Inventory area count service', () => {
                 relations: ['inventoryArea'],
             });
             expect(reloaded.inventoryArea.id).toBe(areas[1].id);
-            expect(reloaded.locationId).toBe(location.id);
             expect(await itemsOf(count.id)).toEqual(before);
         });
 
@@ -478,7 +414,6 @@ describe('Inventory area count service', () => {
                 const err: unknown = await countService
                     .create(
                         plainToInstance(InventoryAreaCountDto, {
-                            locationId: location.id,
                             inventoryAreaId: areas[0].id,
                             countedInventoryItems: [sizeIdRow(0), bad()],
                         }),
@@ -552,59 +487,5 @@ describe('Inventory area count service', () => {
         await expect(countService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
-        it("createEntity rejects a caller not authorized for the target area's (derived) location", async () => {
-            requestContext.setContext({
-                isOwner: false,
-                locations: [],
-            });
-            // createEntity directly: ServiceBase.create wraps what it throws
-            // as a DatabaseException
-            await expect(
-                dataSource.transaction((manager) =>
-                    countService.createEntityForTest(
-                        plainToInstance(InventoryAreaCountDto, {
-                            locationId: location.id,
-                            inventoryAreaId: areas[0].id,
-                            countedInventoryItems: [],
-                        }),
-                        manager,
-                    ),
-                ),
-            ).rejects.toThrow(ForbiddenException);
-        });
-
-        it('findOne throws NotFoundException for a count at a location the caller is not assigned to', async () => {
-            const otherArea = await areaRepo.save({
-                name: `${P}-other-location-area`,
-                locationId: otherLocation.id,
-            } as InventoryArea);
-            const otherCount = await countRepo.save({
-                inventoryArea: otherArea,
-                locationId: otherLocation.id,
-            } as InventoryAreaCount);
-
-            requestContext.setContext({
-                isOwner: false,
-                locations: [{ locationId: location.id, roles: ['staff'] }],
-            });
-            await expect(countService.findOne(otherCount.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            await countRepo.delete(otherCount.id);
-            await areaRepo.delete(otherArea.id);
-        });
-
-        it('isOwner bypasses per-location authorization when deriving the location from the target area', async () => {
-            requestContext.setContext({
-                isOwner: true,
-                locations: [],
-            });
-            const count = await createSeededCount(areas[0].id);
-            expect(count.locationId).toBe(areas[0].locationId);
-        });
     });
 });

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import {
@@ -11,7 +11,7 @@ import {
 import { InventoryAreaValidator } from '../validators/inventory-area.validator';
 
 @Injectable()
-export class InventoryAreaService extends LocationScopedServiceBase<InventoryAreaEntity> {
+export class InventoryAreaService extends ServiceBase<InventoryAreaEntity> {
     constructor(
         @InjectRepository(InventoryArea)
         repo: Repository<InventoryArea>,
@@ -28,14 +28,10 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
     ): Promise<InventoryArea> {
         const result = manager.create(InventoryArea, {
             name: dto.name,
-            locationId: dto.locationId,
         });
         return await manager.save(result);
     }
-    /**
-     * Applies the full DTO. `locationId` never changes (the validator
-     * rejects a different value), and `version` is the base's.
-     */
+    /** Applies the full DTO. `version` is the base's. */
     protected updateEntity(
         dto: InventoryAreaDto,
         _manager: EntityManager,

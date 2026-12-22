@@ -1,7 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsArray } from 'class-validator';
 import {
-    Column,
     CreateDateColumn,
     Entity,
     ManyToOne,
@@ -34,18 +33,6 @@ export class InventoryAreaCount {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Location this count belongs to. Denormalized scalar column (not a
-     * relation) so location filtering never needs a join. Its business is the
-     * location's business.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
 
     /**
      * The date the {@link InventoryAreaCount} occurs (automatically handled by the database)

@@ -15,9 +15,8 @@ import {
 
 /**
  * Validates the full `InventoryAreaDto` against the stored area
- * (`ctx.stored`; none on create). An area's location never changes (an
- * echoed `locationId` passes, a changed one is `IMMUTABLE_FIELD`), and its
- * name is unique within that location.
+ * (`ctx.stored`; none on create). Its name is unique across all areas
+ * (`ALREADY_EXISTS` on `name`).
  */
 @Injectable()
 export class InventoryAreaValidator extends ValidatorBase<InventoryAreaEntity> {
@@ -37,24 +36,12 @@ export class InventoryAreaValidator extends ValidatorBase<InventoryAreaEntity> {
         const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        this.helper.enforceUnchanged(
-            stored?.locationId,
-            dto.locationId,
-            'locationId',
-            errorMap,
-        );
-
-        // the stored location on update, so a rejected change can't move
-        // the uniqueness check to another location
         await this.helper.enforceUnique(
             dto.name,
             this.repo,
             'name',
             errorMap,
             id,
-            {
-                locationId: stored?.locationId ?? dto.locationId,
-            },
         );
 
         return errorMap;

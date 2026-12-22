@@ -13,13 +13,11 @@ import {
     createHttpTestApp,
     RecordingLogger,
 } from '../../../test/http-test-app';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -78,7 +76,6 @@ describe('inventory count items (HTTP)', () => {
         const res = await request(server())
             .post('/inventory-area-counts')
             .send({
-                locationId: areas[0].locationId,
                 inventoryAreaId: areas[0].id,
                 countedInventoryItems,
             });
@@ -92,7 +89,6 @@ describe('inventory count items (HTTP)', () => {
     const putCount = async (id: number, countedInventoryItems: object[]) => {
         const { version } = await countRepo.findOneByOrFail({ id });
         return request(server()).put(`/inventory-area-counts/${id}`).send({
-            locationId: areas[0].locationId,
             inventoryAreaId: areas[0].id,
             countedInventoryItems,
             version,
@@ -133,11 +129,7 @@ describe('inventory count items (HTTP)', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        module
-            .get<TestRequestContextService>(RequestContextService)
-            .setContext({ isOwner: true, locations: [] });
 
-        // the fixture location shares the stock's business
         ({ areas } = await testingUtil.seedAreas(P));
         seeded = await testingUtil.seedInventoryItems(P);
 

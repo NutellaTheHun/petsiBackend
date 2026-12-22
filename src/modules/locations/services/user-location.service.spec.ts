@@ -370,22 +370,4 @@ describe('user location service', () => {
             expect(rows.every((a) => a.roles[0].id === roles[0].id)).toBe(true);
         });
     });
-
-    describe('location scoping', () => {
-        it('findOne throws NotFoundException for an id at a location the caller is not assigned to', async () => {
-            await expect(
-                service.findOne(otherLocationAssignment.id),
-            ).rejects.toThrow(NotFoundException);
-        });
-
-        it('isOwner bypasses location authorization', async () => {
-            requestContext.setContext({
-                isOwner: true,
-                locations: [],
-            });
-
-            const result = await service.findOne(otherLocationAssignment.id);
-            expect(result.id).toBe(otherLocationAssignment.id);
-        });
-    });
 });

@@ -181,15 +181,6 @@ describe('Seed Service', () => {
     it('should seed the entire database', async () => {
         await seedService.seedTestDb(textContext);
 
-        // inventory areas — InventoryAreaService/InventoryAreaCountService/
-        // InventoryAreaItemService are location-scoped
-        // (LocationScopedServiceBase) — read as the owner so findAll sees
-        // every location's seeded rows.
-        requestContext.setContext({
-            isOwner: true,
-            locations: [],
-        });
-
         const invAreaCounts = await inventoryAreaCountService.findAll();
         expect(invAreaCounts.items.length).toBeGreaterThan(0);
 
@@ -239,13 +230,8 @@ describe('Seed Service', () => {
         const menuSizes = await menuItemSizeService.findAll();
         expect(menuSizes.items.length).toBeGreaterThan(0);
 
-        // Orders — Order/OrderMenuItem/OrderContainerItem are location-scoped
-        // (LocationScopedServiceBase); read as the owner so findAll sees every
-        // seeded row. OrderCategory is business-partitioned and unscoped.
-        requestContext.setContext({
-            isOwner: true,
-            locations: [],
-        });
+        // Orders are global. OrderCategory is business-partitioned and
+        // unscoped.
         const orders = await orderService.findAll();
         expect(orders.items.length).toBeGreaterThan(0);
 

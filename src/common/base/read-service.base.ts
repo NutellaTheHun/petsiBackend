@@ -25,7 +25,6 @@ export interface FindAllOptions {
     dateBy?: string;
     startDate?: string;
     endDate?: string;
-    locationId?: number;
     businessId?: number;
 }
 
@@ -36,8 +35,7 @@ export interface FindAllOptions {
  * update or remove.
  *
  * `ServiceBase` extends this with the write path. A child entity that is
- * written only through its parent extends this directly (or
- * `LocationScopedReadServiceBase` when it's location-bound).
+ * written only through its parent extends this directly.
  */
 export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
     /**
@@ -69,10 +67,8 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
         const query = this.entityRepo.createQueryBuilder('entity');
 
         // Unconditional (unlike applyFilters/applySearch/applyDate below, which only
-        // run when the caller supplied the relevant option): location scoping
-        // must never depend on the caller passing anything. See
-        // LocationScopedServiceBase. The optional business filter
-        // (options.businessId) is applied here too.
+        // run when the caller supplied the relevant option). Applies the
+        // optional business filter (options.businessId).
         this.applyScope(query, options);
 
         if (options.relations && options.relations.length > 0) {
@@ -237,9 +233,8 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
     /**
      * Always runs on `findAll`, regardless of what the caller passed in
      * `options` — a domain subclass overriding `applyFilters` for its own
-     * filters never affects this, since it's a distinct hook. Overrides
-     * (`LocationScopedServiceBase` / `LocationScopedReadServiceBase`, which
-     * add the caller's location scoping) must call `super.applyScope`.
+     * filters never affects this, since it's a distinct hook. An override
+     * must call `super.applyScope`.
      *
      * The base applies the optional business filter: with
      * `options.businessId`, only rows whose `businessId` column equals it.
@@ -249,7 +244,7 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
      */
     protected applyScope(
         query: SelectQueryBuilder<TEntity['__Entity']>,
-        options?: { locationId?: number; businessId?: number },
+        options?: { businessId?: number },
     ): void {
         if (options?.businessId == null) {
             return;
@@ -272,13 +267,11 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
     /**
      * Default: no scoping (a constant, so every caller shares one cache entry
      * per set of `findAll` options; the business filter is one of those
-     * options and so already part of the key). Overridden by the
-     * location-scoped bases so that the controller's cache keys fold in the
-     * caller's authorized locations, which affect its query results —
-     * otherwise a cached response for one caller's locations could be served
-     * to a caller with different locations within the cache TTL. Public (unlike
-     * `applyScope`) because the controller — a sibling class, not a
-     * subclass — needs to call it when building cache keys.
+     * options and so already part of the key). Override it only if a
+     * service's results vary by caller, so the controller's cache keys fold
+     * that in. Public (unlike `applyScope`) because the controller — a
+     * sibling class, not a subclass — needs to call it when building cache
+     * keys.
      */
     public getCacheScope(): string {
         return '';
@@ -287,9 +280,8 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
     /**
      * The scope the controller uses when tracking/invalidating `findAll`
      * cache entries on create/update/remove. Defaults to `getCacheScope()`.
-     * The location-scoped bases override this to drop the location
-     * component so a single write invalidates every location-view variant of
-     * the `findAll` cache, not just the writer's own location scope.
+     * A caller-varying `getCacheScope()` override would override this to
+     * drop the caller part, so one write invalidates every caller's view.
      */
     public getCacheInvalidationScope(): string {
         return this.getCacheScope();

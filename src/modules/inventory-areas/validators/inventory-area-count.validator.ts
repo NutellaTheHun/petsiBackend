@@ -10,7 +10,6 @@ import { ValidationErrorMap } from '../../../common/validation/validation-error'
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { validateInventoryItemSizeFields } from '../../inventory-items/utils/inventory-item-size-row';
-import { Location } from '../../locations/entities/location.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
@@ -26,13 +25,8 @@ const rowHelper = new ValidatorHelper<InventoryAreaItem>();
 
 /** The stored count plus the lookups its tree doesn't cover. */
 interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount> {
-    /** The DTO's area (`id`, `locationId`); `null` when it doesn't exist. */
-    readonly area: Pick<InventoryArea, 'id' | 'locationId'> | null;
-    /**
-     * Business of the count's location (the stored location on update, the
-     * DTO's on create). Undefined when the location doesn't resolve.
-     */
-    readonly businessId?: number;
+    /** The DTO's area (`id`); `null` when it doesn't exist. */
+    readonly area: Pick<InventoryArea, 'id'> | null;
 }
 
 /**
@@ -40,11 +34,8 @@ interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount>
  * (`ctx.stored`, loaded with its area and count items by
  * `ServiceBase.update`; none on create).
  *
- * A count's location never changes (an echoed `locationId` passes, a changed
- * one is `IMMUTABLE_FIELD`). Its `inventoryAreaId` must be an area of that
- * location (`REFERENCE_NOT_FOUND` on `inventoryArea` when missing or at
- * another location); on update it may move to another area of the same
- * location.
+ * Its `inventoryAreaId` must be an existing area (`REFERENCE_NOT_FOUND` on
+ * `inventoryArea`); on update it may move to another area.
  *
  * `countedInventoryItems` is the full set (see `InventoryAreaItemRowDto`).
  * Each row is reported at its index:
@@ -52,12 +43,12 @@ interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount>
  *   count item of this count is `INVALID_REFERENCE`;
  * - both or neither of `countedItemSizeId`/`newItemSize` is
  *   `INCONSISTENT_STATE`;
- * - the counted item must be in the business of the count's location
- *   (`REFERENCE_NOT_FOUND`), a `countedItemSizeId` must be one of that item's
- *   sizes, and `amount` must be positive;
+ * - the counted item must exist (`REFERENCE_NOT_FOUND`), a
+ *   `countedItemSizeId` must be one of that item's sizes, and `amount` must
+ *   be positive;
  * - a `newItemSize` follows the inventory item's size rules
- *   (`validateInventoryItemSizeFields`), reported under the row's
- *   `newItemSize` entry.
+ *   (`validateInventoryItemSizeFields`, its package in the counted item's
+ *   business), reported under the row's `newItemSize` entry.
  */
 @Injectable()
 export class InventoryAreaCountValidator extends ValidatorBase<
@@ -77,54 +68,32 @@ export class InventoryAreaCountValidator extends ValidatorBase<
 
         @InjectRepository(InventoryItemPackage)
         private readonly packageRepo: Repository<InventoryItemPackage>,
-
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
     ) {
         super(repo, 'InventoryAreaCount', requestContextService);
     }
 
-    /** Adds the DTO's area and the business of the count's location. */
+    /** Adds the DTO's area. */
     protected async loadContext(
         dto: InventoryAreaCountDto,
         base: ValidatorContext<InventoryAreaCount>,
     ): Promise<InventoryAreaCountContext> {
         const area = await this.inventoryAreaRepo.findOne({
             where: { id: dto.inventoryAreaId },
-            select: { id: true, locationId: true },
+            select: { id: true },
             loadEagerRelations: false,
         });
-        const locationId = base.stored?.locationId ?? dto.locationId;
-        const location =
-            locationId != null
-                ? await this.locationRepo.findOne({
-                      where: { id: locationId },
-                      select: { id: true, businessId: true },
-                      loadEagerRelations: false,
-                  })
-                : null;
-        return { ...base, area, businessId: location?.businessId };
+        return { ...base, area };
     }
 
     protected async validateRequest(
         dto: InventoryAreaCountDto,
         ctx: InventoryAreaCountContext,
     ): Promise<ValidationErrorMap> {
-        const { stored, area, businessId } = ctx;
+        const { stored, area } = ctx;
         const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        this.helper.enforceUnchanged(
-            stored?.locationId,
-            dto.locationId,
-            'locationId',
-            errorMap,
-        );
-
-        // the stored location on update, so a rejected location change
-        // can't let the area follow it
-        const locationId = stored?.locationId ?? dto.locationId;
-        if (!area || area.locationId !== locationId) {
+        if (!area) {
             errorMap.addError(
                 'REFERENCE_NOT_FOUND',
                 undefined,
@@ -153,7 +122,7 @@ export class InventoryAreaCountValidator extends ValidatorBase<
                     { value: row.id },
                 );
             }
-            await this.validateRow(row, businessId, rowErrors);
+            await this.validateRow(row, rowErrors);
             if (!rowErrors.isEmpty()) {
                 errorMap.addChild('countedInventoryItems', rowErrors);
             }
@@ -164,7 +133,6 @@ export class InventoryAreaCountValidator extends ValidatorBase<
 
     private async validateRow(
         row: InventoryAreaItemRowDto,
-        businessId: number | undefined,
         rowErrors: ValidationErrorMap,
     ): Promise<void> {
         const hasSizeId = row.countedItemSizeId != null;
@@ -176,28 +144,12 @@ export class InventoryAreaCountValidator extends ValidatorBase<
             ]);
         }
 
-        // The counted item must be in the business of the count's location.
-        // With no known business, only existence is checked.
-        if (businessId != null) {
-            await rowHelper.enforceSameBusiness(
-                businessId,
-                [
-                    {
-                        field: 'countedInventoryItem',
-                        repo: this.inventoryItemRepo,
-                        id: row.countedInventoryItemId,
-                    },
-                ],
-                rowErrors,
-            );
-        } else {
-            await rowHelper.enforceExists(
-                row.countedInventoryItemId,
-                this.inventoryItemRepo,
-                'countedInventoryItem',
-                rowErrors,
-            );
-        }
+        await rowHelper.enforceExists(
+            row.countedInventoryItemId,
+            this.inventoryItemRepo,
+            'countedInventoryItem',
+            rowErrors,
+        );
 
         if (hasSizeId) {
             await rowHelper.enforceValidSize(
@@ -212,10 +164,17 @@ export class InventoryAreaCountValidator extends ValidatorBase<
         }
 
         if (row.newItemSize) {
+            // the new size belongs to the counted item: its package must be
+            // in the item's business (only existence when the item is unknown)
+            const item = await this.inventoryItemRepo.findOne({
+                where: { id: row.countedInventoryItemId },
+                select: { id: true, businessId: true },
+                loadEagerRelations: false,
+            });
             const sizeErrors = new ValidationErrorMap();
             await validateInventoryItemSizeFields({
                 row: row.newItemSize,
-                businessId,
+                businessId: item?.businessId,
                 packageRepo: this.packageRepo,
                 errors: sizeErrors,
             });

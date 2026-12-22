@@ -5,8 +5,6 @@ import { InventoryItemPackage } from '../inventory-items/entities/inventory-item
 import { InventoryItemSize } from '../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItem } from '../inventory-items/entities/inventory-item.entity';
 import { InventoryItemsModule } from '../inventory-items/inventory-items.module';
-import { Location } from '../locations/entities/location.entity';
-import { LocationsModule } from '../locations/locations.module';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { InventoryAreaCountController } from './controllers/inventory-area-count.controller';
 import { InventoryAreaItemController } from './controllers/inventory-area-item.controller';
@@ -30,10 +28,8 @@ import { InventoryAreaValidator } from './validators/inventory-area.validator';
             InventoryItem,
             InventoryItemPackage,
             InventoryItemSize,
-            Location,
         ]),
         InventoryItemsModule,
-        LocationsModule,
         CacheModule.register(),
         RequestContextModule,
     ],

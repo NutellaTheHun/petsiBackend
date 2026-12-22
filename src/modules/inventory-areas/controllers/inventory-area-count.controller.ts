@@ -33,7 +33,6 @@ import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import {
     InventoryAreaCount,
@@ -62,7 +61,6 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
     }
 
     @Post()
-    @LocationScope('body', 'locationId')
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({ summary: 'Creates an Inventory Area Count' })
     @ApiCreatedResponse({

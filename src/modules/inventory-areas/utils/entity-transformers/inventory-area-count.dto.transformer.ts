@@ -16,7 +16,6 @@ export function inventoryAreaCountToDto(
     merge: Partial<InventoryAreaCountDto> = {},
 ): InventoryAreaCountDto {
     return plainToInstance(InventoryAreaCountDto, {
-        locationId: inventoryAreaCount.locationId,
         inventoryAreaId: inventoryAreaCount.inventoryArea.id,
         countedInventoryItems: inventoryAreaCount.countedInventoryItems.map(
             (item) => inventoryAreaItemToRowDto(item),

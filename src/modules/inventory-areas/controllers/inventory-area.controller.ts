@@ -30,7 +30,6 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -63,7 +62,6 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
 
     @Post()
     @HttpCode(HttpStatus.CREATED)
-    @LocationScope('body', 'locationId')
     @ApiOperation({ summary: 'Creates a Inventory Area' })
     @ApiCreatedResponse({
         description: 'Inventory Area successfully created',

@@ -81,7 +81,7 @@ export abstract class ServiceBase<
     /**
      * Load-first update:
      * 1. load the stored entity with `getUpdateDiffRelations()` through
-     *    `findOne`, so not-found and location scoping come before validation
+     *    `findOne`, so not-found comes before validation
      * 2. validate the request against the stored entity
      * 3. in one transaction: compare-and-set the version (versioned entities
      *    only), apply (`updateEntity`), save, in-transaction hooks
@@ -211,7 +211,7 @@ export abstract class ServiceBase<
 
     /**
      * Drops this service's cached reads: every `findAll` list key (across
-     * every location view, via `getCacheInvalidationScope()`) and every
+     * every scope variant, via `getCacheInvalidationScope()`) and every
      * cache-scope variant of the `findOne` key for each of `ids`. `create`,
      * `update` and `remove` call it after commit. Any other write to a root
      * or its children (a revert, a cron advance, another module's write)

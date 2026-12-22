@@ -17,8 +17,8 @@ export interface SyncSingleChildOptions<
     /** The incoming value: an object creates or updates, `null` deletes, `undefined` leaves it alone. */
     value: TValue | null | undefined;
     /**
-     * Builds the child from the value, with its parent reference (and
-     * inherited location, if any). Must not save it.
+     * Builds the child from the value, with its parent reference. Must not
+     * save it.
      */
     create: (value: TValue) => TChild | Promise<TChild>;
     /** Applies the full value to the existing child, in place. Must not save it. */

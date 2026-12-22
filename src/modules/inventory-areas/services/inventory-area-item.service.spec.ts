@@ -3,15 +3,11 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -27,7 +23,6 @@ const P = `t${Date.now()}`;
  */
 describe('Inventory area item service', () => {
     let testingUtil: InventoryAreaTestUtil;
-    let locationTestUtil: LocationTestUtil;
     let areaItemService: InventoryAreaItemService;
     let testCtx: DatabaseTestContext;
 
@@ -47,20 +42,10 @@ describe('Inventory area item service', () => {
     let packages: InventoryItemPackage[];
     let items: InventoryItem[];
     let sizes: InventoryItemSize[];
-    let requestContext: TestRequestContextService;
-    let location: Location;
-    let otherLocation: Location;
-
-    const setAdminContext = () =>
-        requestContext.setContext({
-            isOwner: true,
-            locations: [],
-        });
 
     beforeAll(async () => {
         const module: TestingModule = await getInventoryAreasTestingModule();
         testingUtil = module.get<InventoryAreaTestUtil>(InventoryAreaTestUtil);
-        locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
         areaItemService = module.get(InventoryAreaItemService);
 
         areaRepo = module.get(getRepositoryToken(InventoryArea));
@@ -71,19 +56,7 @@ describe('Inventory area item service', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        ({
-            locations: [location],
-        } = await locationTestUtil.seedLocations(P, 1));
-        ({
-            locations: [otherLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, 1));
-        setAdminContext();
-
-        ({ areas, counts } = await testingUtil.seedCounts(P, location.id));
+        ({ areas, counts } = await testingUtil.seedCounts(P));
         ({ categories, vendors, packages, items, sizes } =
             await testingUtil.seedInventoryItems(P));
     });
@@ -96,12 +69,10 @@ describe('Inventory area item service', () => {
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
         await areaRepo.delete(areas.map((a) => a.id));
-        await locationTestUtil.deleteLocations(P, [location, otherLocation]);
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        setAdminContext();
     });
 
     afterEach(async () => {
@@ -119,7 +90,6 @@ describe('Inventory area item service', () => {
             countedInventoryItem: { id: item.id },
             countedItemSize: { id: size.id },
             amount: 1,
-            locationId: count.locationId,
         } as InventoryAreaItem);
         testCtx.addCleanupFunction(async () => {
             await areaItemRepo.delete(created.id);
@@ -172,49 +142,5 @@ describe('Inventory area item service', () => {
         await expect(areaItemService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('findOne throws NotFoundException for an item at a location the caller is not assigned to', async () => {
-            const otherArea = await areaRepo.save({
-                name: `${P}-other-location-area`,
-                locationId: otherLocation.id,
-            } as InventoryArea);
-            const otherCount = await countRepo.save({
-                inventoryArea: otherArea,
-                locationId: otherLocation.id,
-            } as InventoryAreaCount);
-            const otherItem = await areaItemRepo.save({
-                parentInventoryCount: otherCount,
-                countedInventoryItem: { id: items[0].id },
-                countedItemSize: { id: sizes[0].id },
-                amount: 1,
-                locationId: otherLocation.id,
-            } as InventoryAreaItem);
-
-            requestContext.setContext({
-                isOwner: false,
-                locations: [{ locationId: location.id, roles: ['staff'] }],
-            });
-            await expect(areaItemService.findOne(otherItem.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            await areaItemRepo.delete(otherItem.id);
-            await countRepo.delete(otherCount.id);
-            await areaRepo.delete(otherArea.id);
-        });
-
-        it('findAll excludes items belonging to a location the caller is not assigned to (non-admin)', async () => {
-            requestContext.setContext({
-                isOwner: false,
-                locations: [{ locationId: location.id, roles: ['staff'] }],
-            });
-
-            const result = await areaItemService.findAll({ limit: 100 });
-            expect(
-                result.items.every((i) => i.locationId === location.id),
-            ).toBe(true);
-        });
     });
 });

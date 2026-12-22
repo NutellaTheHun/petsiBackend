@@ -13,7 +13,7 @@ An `InventoryItem` has a `name` (unique within its business), an optional `categ
 
 Same-business edges (`helper.enforceSameBusiness`, `REFERENCE_NOT_FOUND` on a missing or foreign row):
 - `InventoryItemValidator` checks `category` and `vendor` against the item's business in one call, then passes that business to `validateInventoryItemSizeRow` for each size row.
-- A count row's `newItemSize` (`inventory-areas`) gets the same package check, against the count location's business, through `validateInventoryItemSizeFields`.
+- A count row's `newItemSize` (`inventory-areas`) gets the same package check, against the counted item's business, through `validateInventoryItemSizeFields`.
 - A size row `id` that isn't one of this item's sizes (including another business's) is `INVALID_REFERENCE` at the row's index; any row `id` on create is `INCONSISTENT_STATE`.
 
 `InventoryItemTestingUtil` seeds into its fixed-name fixture business (`getDefaultBusinessId()`) unless a `businessId` is passed (`seedVendors(P, businessId)`, `seedItems(P, businessId)`, `seedSizes(P, businessId)`, ...). Partitioning specs seed their own with `seedBusiness`.

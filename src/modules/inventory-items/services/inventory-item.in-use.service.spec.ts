@@ -117,7 +117,6 @@ describe('inventory item sizes in use by counts', () => {
         countRows = await areaItemRepo.save(
             counted.map((size, i) =>
                 areaItemRepo.create({
-                    locationId: counts[i].locationId,
                     parentInventoryCount: { id: counts[i].id },
                     countedInventoryItem: { id: item.id },
                     countedItemSize: { id: size.id },

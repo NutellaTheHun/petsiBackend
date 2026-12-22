@@ -10,7 +10,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
@@ -21,7 +20,6 @@ import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-ar
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryAreaCountController } from './inventory-area-count.controller';
 
 const P = `t${Date.now()}`;
@@ -57,14 +55,6 @@ describe('inventory area count controller', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        const requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        requestContext.setContext({
-            isOwner: true,
-            locations: [],
-        });
 
         ({ areas } = await testingUtil.seedAreas(P));
         ({ categories, vendors, packages, items, sizes } =
@@ -90,7 +80,6 @@ describe('inventory area count controller', () => {
 
     it('create throws ValidationException when nested item amount is invalid', async () => {
         const dto = plainToInstance(InventoryAreaCountDto, {
-            locationId: areas[0].locationId,
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
                 plainToInstance(InventoryAreaItemRowDto, {
@@ -120,7 +109,6 @@ describe('inventory area count controller', () => {
 
     it('remove deletes a count then findOne fails', async () => {
         const createDto = plainToInstance(InventoryAreaCountDto, {
-            locationId: areas[0].locationId,
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
                 plainToInstance(InventoryAreaItemRowDto, {

@@ -8,7 +8,6 @@ import { InventoryItemSize } from '../../inventory-items/entities/inventory-item
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { Location } from '../../locations/entities/location.entity';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -35,40 +34,7 @@ export class InventoryAreaTestUtil {
         private readonly inventoryItemRepo: Repository<InventoryItem>,
 
         private readonly inventoryItemTestUtil: InventoryItemTestingUtil,
-
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
     ) {}
-
-    /**
-     * InventoryArea requires a locationId (NOT NULL). Most inventory-areas
-     * fixtures don't care about location scoping themselves — they only need
-     * a valid id to satisfy the column — so this lazily provisions (or reuses,
-     * by fixed name, across the whole test run) one shared fixture Location.
-     * Tests that actually exercise location scoping
-     * (inventory-area.*.spec.ts) seed and pass their own location.
-     */
-    private defaultLocation?: Location;
-    public async getDefaultLocation(): Promise<Location> {
-        if (!this.defaultLocation) {
-            // A counted item must be in the business of its count's location,
-            // so the fixture location shares the inventory item fixture
-            // business that seedInventoryItems uses.
-            const businessId =
-                await this.inventoryItemTestUtil.getDefaultBusinessId();
-            let location = await this.locationRepo.findOne({
-                where: { businessId, name: 'fixture-location' },
-            });
-            if (!location) {
-                location = await this.locationRepo.save({
-                    businessId,
-                    name: 'fixture-location',
-                });
-            }
-            this.defaultLocation = location;
-        }
-        return this.defaultLocation;
-    }
 
     /**
      * Dependencies initialized: None
@@ -79,12 +45,9 @@ export class InventoryAreaTestUtil {
     ): Promise<InventoryArea[]> {
         const results: InventoryArea[] = [];
         const names = getAreaNames();
-        const location = await this.getDefaultLocation();
 
         for (const name of names) {
-            results.push(
-                this.areaRepo.create({ name, locationId: location.id }),
-            );
+            results.push(this.areaRepo.create({ name }));
         }
         return results;
     }
@@ -98,20 +61,14 @@ export class InventoryAreaTestUtil {
         testContext: DatabaseTestContext,
     ): Promise<InventoryAreaCount[]> {
         await this.initInventoryAreaTestDatabase(testContext);
-        const location = await this.getDefaultLocation();
 
-        // Area names are unique per location, so the lookup is scoped to the
-        // fixture location the areas were seeded in.
         const buildForArea = async (
             name: string,
         ): Promise<InventoryAreaCount> => {
             const area = await this.areaRepo.findOneOrFail({
-                where: { name, locationId: location.id },
+                where: { name },
             });
-            return this.areaCountRepo.create({
-                inventoryArea: area,
-                locationId: area.locationId,
-            });
+            return this.areaCountRepo.create({ inventoryArea: area });
         };
 
         return [
@@ -162,7 +119,6 @@ export class InventoryAreaTestUtil {
                     countedInventoryItem: itemA,
                     countedItemSize: sizeA,
                     amount: 1,
-                    locationId: counts[i].locationId,
                 }),
             );
 
@@ -177,7 +133,6 @@ export class InventoryAreaTestUtil {
                     countedInventoryItem: itemB,
                     countedItemSize: sizeB,
                     amount: 1,
-                    locationId: counts[i].locationId,
                 }),
             );
         }
@@ -206,7 +161,7 @@ export class InventoryAreaTestUtil {
         for (const area of areas) {
             if (
                 await this.areaRepo.findOne({
-                    where: { name: area.name, locationId: area.locationId },
+                    where: { name: area.name },
                 })
             ) {
                 continue;
@@ -292,28 +247,16 @@ export class InventoryAreaTestUtil {
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
     // These do not register cleanup — callers are responsible for deleting by ID.
 
-    /**
-     * `locationId` defaults to a shared fixture Location (see
-     * `getDefaultLocation`) — pass it explicitly when the test actually
-     * exercises location scoping.
-     */
     public async seedAreas(
         P: string = '',
-        locationId?: number,
     ): Promise<{ areas: InventoryArea[] }> {
-        const effectiveLocationId =
-            locationId ?? (await this.getDefaultLocation()).id;
-
         const names = getAreaNames();
         const areas: InventoryArea[] = [];
         for (const name of names) {
             const areaName = P ? `${P}-${name}` : name;
             areas.push(
                 await this.areaRepo.save(
-                    this.areaRepo.create({
-                        name: areaName,
-                        locationId: effectiveLocationId,
-                    }),
+                    this.areaRepo.create({ name: areaName }),
                 ),
             );
         }
@@ -337,14 +280,11 @@ export class InventoryAreaTestUtil {
      * areas order: [A, B, C, D].
      * counts order: 1 for A, 1 for B, 2 for C, 3 for D (7 total).
      */
-    public async seedCounts(
-        P: string = '',
-        locationId?: number,
-    ): Promise<{
+    public async seedCounts(P: string = ''): Promise<{
         areas: InventoryArea[];
         counts: InventoryAreaCount[];
     }> {
-        const { areas } = await this.seedAreas(P, locationId);
+        const { areas } = await this.seedAreas(P);
         const countsPerArea = [1, 1, 2, 3];
 
         const counts: InventoryAreaCount[] = [];
@@ -352,10 +292,7 @@ export class InventoryAreaTestUtil {
             for (let c = 0; c < countsPerArea[i]; c++) {
                 counts.push(
                     await this.areaCountRepo.save(
-                        this.areaCountRepo.create({
-                            inventoryArea: areas[i],
-                            locationId: areas[i].locationId,
-                        }),
+                        this.areaCountRepo.create({ inventoryArea: areas[i] }),
                     ),
                 );
             }
@@ -393,7 +330,6 @@ export class InventoryAreaTestUtil {
                             countedInventoryItem: items[idx],
                             countedItemSize: sizes[idx * 2],
                             amount: 1,
-                            locationId: count.locationId,
                         }),
                     ),
                 );

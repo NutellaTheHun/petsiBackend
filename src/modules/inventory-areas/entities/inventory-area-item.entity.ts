@@ -26,18 +26,6 @@ export class InventoryAreaItem {
     id: number;
 
     /**
-     * The Location this item belongs to. Denormalized scalar column (not a
-     * relation) so location filtering never needs a join. Its business is the
-     * location's business.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
-
-    /**
      * The {@link InventoryItem} being counted during the {@link InventoryAreaCount}.
      * - example: 6 pack of 28oz can of evaporated milk(countedItem.name)
      * - example: 10 lb flour(countedItem.name)

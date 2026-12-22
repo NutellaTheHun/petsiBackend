@@ -11,7 +11,6 @@ export function inventoryAreaToDto(
     merge: Partial<InventoryAreaDto> = {},
 ): InventoryAreaDto {
     return plainToInstance(InventoryAreaDto, {
-        locationId: inventoryArea.locationId,
         name: inventoryArea.name,
         version: inventoryArea.version,
         ...merge,

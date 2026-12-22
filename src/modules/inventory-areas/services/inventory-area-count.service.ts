@@ -2,7 +2,7 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { syncChildren } from '../../../common/base/child-sync';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemService } from '../../inventory-items/services/inventory-item.service';
@@ -32,7 +32,7 @@ import { InventoryAreaCountValidator } from '../validators/inventory-area-count.
  * after commit.
  */
 @Injectable()
-export class InventoryAreaCountService extends LocationScopedServiceBase<InventoryAreaCountEntity> {
+export class InventoryAreaCountService extends ServiceBase<InventoryAreaCountEntity> {
     constructor(
         @InjectRepository(InventoryAreaCount)
         repo: Repository<InventoryAreaCount>,
@@ -54,14 +54,8 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
         dto: InventoryAreaCountDto,
         manager: EntityManager,
     ): Promise<InventoryAreaCount> {
-        // The route authorizes `locationId` (`@LocationScope`); this also
-        // covers internal callers. The validator has checked that the area
-        // is at that location.
-        this.assertLocationAuthorized(dto.locationId);
-
         const entity = manager.create(InventoryAreaCount, {
             inventoryArea: { id: dto.inventoryAreaId },
-            locationId: dto.locationId,
         });
 
         // Saved first: count items built against an unsaved count (which also
@@ -77,9 +71,8 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
     }
 
     /**
-     * Applies the full DTO: the area (another area of the same location;
-     * `locationId` never changes, the validator rejects a different value)
-     * and `countedInventoryItems` as the full set. `version` is the base's.
+     * Applies the full DTO: the area (any area may be chosen) and
+     * `countedInventoryItems` as the full set. `version` is the base's.
      */
     protected async updateEntity(
         dto: InventoryAreaCountDto,
@@ -123,13 +116,11 @@ export class InventoryAreaCountService extends LocationScopedServiceBase<Invento
             create: async (row) =>
                 manager.create(InventoryAreaItem, {
                     parentInventoryCount: { id: count.id },
-                    locationId: count.locationId,
                     countedInventoryItem: { id: row.countedInventoryItemId },
                     amount: row.amount,
                     countedItemSize: await resolveSize(row),
                 }),
             update: async (item, row) => {
-                item.locationId = count.locationId;
                 item.countedInventoryItem = manager.create(InventoryItem, {
                     id: row.countedInventoryItemId,
                 });

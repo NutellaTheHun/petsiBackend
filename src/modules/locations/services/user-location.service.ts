@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { User } from '../../users/entities/user.entities';
@@ -13,7 +13,7 @@ import {
 import { UserLocationValidator } from '../validators/user-location.validator';
 
 @Injectable()
-export class UserLocationService extends LocationScopedServiceBase<UserLocationEntity> {
+export class UserLocationService extends ServiceBase<UserLocationEntity> {
     constructor(
         @InjectRepository(UserLocation)
         repo: Repository<UserLocation>,

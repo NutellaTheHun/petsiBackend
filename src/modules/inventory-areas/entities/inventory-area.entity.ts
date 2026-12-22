@@ -19,7 +19,7 @@ export type InventoryAreaEntity = EntityBase<InventoryArea, InventoryAreaDto>;
  * Is the context of when a inventory count occurs.
  */
 @Entity()
-@Unique(['locationId', 'name'])
+@Unique(['name'])
 export class InventoryArea {
     @ApiProperty({
         example: 1,
@@ -27,18 +27,6 @@ export class InventoryArea {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Location this area belongs to. Denormalized scalar column (not a
-     * relation) so location filtering never needs a join. Its business is the
-     * location's business.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
 
     /**
      * Name of a physical location that stores inventory items.

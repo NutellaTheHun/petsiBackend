@@ -22,8 +22,8 @@ export interface SyncChildrenOptions<
     /** The incoming rows, the full set of children, in the order received. */
     rows: TRow[];
     /**
-     * Builds a new child from a row without an `id`, with its parent reference
-     * (and inherited location, if any). Must not save it.
+     * Builds a new child from a row without an `id`, with its parent
+     * reference. Must not save it.
      */
     create: (row: TRow) => TChild | Promise<TChild>;
     /** Applies a full row to the existing child it names. Must not save it. */

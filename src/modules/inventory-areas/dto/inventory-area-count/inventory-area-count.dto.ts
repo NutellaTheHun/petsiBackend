@@ -9,7 +9,6 @@ import {
     ValidateNested,
 } from 'class-validator';
 import { EntityId } from '../../../../common/types';
-import { Location } from '../../../locations/entities/location.entity';
 import { InventoryArea } from '../../entities/inventory-area.entity';
 import {
     COUNTED_INVENTORY_ITEMS_DESCRIPTION,
@@ -24,16 +23,7 @@ import {
 export class InventoryAreaCountDto {
     @ApiProperty({
         description:
-            "Id of the Location the count belongs to: the area's location. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly locationId: EntityId<Location>;
-
-    @ApiProperty({
-        description:
-            "Id of the InventoryArea counted. Must be an area of the count's location; on update it may change to another area of that location.",
+            'Id of the InventoryArea counted. On update it may change to another area.',
         example: 1,
     })
     @IsInt()

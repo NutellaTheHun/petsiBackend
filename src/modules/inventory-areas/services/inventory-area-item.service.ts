@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
-import { LocationScopedReadServiceBase } from '../../../common/base/location-scoped-read-service.base';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     InventoryAreaItem,
@@ -13,7 +13,7 @@ import {
  * (`InventoryAreaCountService`, `countedInventoryItems` array).
  */
 @Injectable()
-export class InventoryAreaItemService extends LocationScopedReadServiceBase<InventoryAreaItemEntity> {
+export class InventoryAreaItemService extends ReadServiceBase<InventoryAreaItemEntity> {
     constructor(
         @InjectRepository(InventoryAreaItem)
         repo: Repository<InventoryAreaItem>,

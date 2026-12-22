@@ -68,7 +68,7 @@ export abstract class ValidatorBase<
     /**
      * Optional hook: extend the base context (`stored`) with lookups the
      * stored tree doesn't cover, such as Square link and line ids, in-use
-     * counts, or a location's business on create. The default returns the
+     * counts or an inventory area. The default returns the
      * base context unchanged, so a validator that adds nothing needs no
      * override (and `C` stays `ValidatorContext`).
      */
