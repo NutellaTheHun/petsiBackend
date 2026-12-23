@@ -53,8 +53,8 @@ export interface ValidateRecipeIngredientRowArgs {
     /** The current ingredient the row updates, if any (its id goes in the logged path). */
     current?: { id: number };
     /**
-     * The recipe's business, which the inventory item or sub-recipe must be
-     * in. With none known only existence is checked.
+     * The recipe's business, which a sub-recipe must be in. With none known
+     * only existence is checked. Inventory items are global.
      */
     businessId?: number | null;
     /** The recipe's own id on update: a recipe can't be its own ingredient. */
@@ -70,8 +70,8 @@ export interface ValidateRecipeIngredientRowArgs {
  * row's index under `field`:
  * - exactly one of `ingredientInventoryItemId`/`ingredientRecipeId`
  *   (`INCONSISTENT_STATE`);
- * - the source is in the recipe's business (`REFERENCE_NOT_FOUND`, like a
- *   missing one);
+ * - the inventory item exists, and a sub-recipe is in the recipe's business
+ *   (`REFERENCE_NOT_FOUND`, like a missing one);
  * - a sub-recipe is marked `isIngredient` and isn't the recipe itself
  *   (`INVALID_REFERENCE` / `INCONSISTENT_STATE`);
  * - `quantity` is positive (`OUT_OF_RANGE`).
@@ -93,15 +93,18 @@ export async function validateRecipeIngredientRow(
         ]);
     }
 
+    if (itemId !== undefined) {
+        await helper.enforceExists(
+            itemId,
+            args.inventoryItemRepo,
+            'ingredientInventoryItem',
+            errors,
+        );
+    }
     if (args.businessId != null) {
         await helper.enforceSameBusiness(
             args.businessId,
             [
-                {
-                    field: 'ingredientInventoryItem',
-                    repo: args.inventoryItemRepo,
-                    id: itemId,
-                },
                 {
                     field: 'ingredientRecipe',
                     repo: args.recipeRepo,
@@ -111,14 +114,6 @@ export async function validateRecipeIngredientRow(
             errors,
         );
     } else {
-        if (itemId !== undefined) {
-            await helper.enforceExists(
-                itemId,
-                args.inventoryItemRepo,
-                'ingredientInventoryItem',
-                errors,
-            );
-        }
         if (subRecipeId !== undefined) {
             await helper.enforceExists(
                 subRecipeId,

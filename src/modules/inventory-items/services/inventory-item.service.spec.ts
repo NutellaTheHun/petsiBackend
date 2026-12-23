@@ -5,8 +5,6 @@ import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
 import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
@@ -48,9 +46,7 @@ describe('Inventory Item Service', () => {
     let packageRepo: Repository<InventoryItemPackage>;
     let sizeRepo: Repository<InventoryItemSize>;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
     let packages: InventoryItemPackage[];
@@ -73,11 +69,9 @@ describe('Inventory Item Service', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
         ({ categories, vendors, packages, items, sizes } =
-            await testingUtil.seedSizes(P, business.id));
+            await testingUtil.seedSizes(P));
     });
 
     afterAll(async () => {
@@ -86,7 +80,6 @@ describe('Inventory Item Service', () => {
         await packageRepo.delete(packages.map((p) => p.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -127,7 +120,6 @@ describe('Inventory Item Service', () => {
         it('creates the item with its sizes at version 1, returned in incoming order', async () => {
             item = await itemService.create(
                 plainToInstance(InventoryItemDto, {
-                    businessId: business.id,
                     name: `${P}-lifecycle-item`,
                     categoryId: categories[3].id,
                     vendorId: vendors[0].id,
@@ -368,85 +360,5 @@ describe('Inventory Item Service', () => {
         await expect(itemService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    it('create through the service stores the business from the DTO', async () => {
-        const created = await itemService.create(
-            plainToInstance(InventoryItemDto, {
-                name: `${P}-item-via-service`,
-                categoryId: null,
-                vendorId: null,
-                businessId: business.id,
-                sizes: [
-                    row({
-                        packageId: packages[0].id,
-                        unit: 'lb',
-                        measureAmount: 2,
-                    }),
-                ],
-            }),
-        );
-        testCtx.addCleanupFunction(async () => {
-            await itemRepo.delete(created.id);
-        });
-        expect(created.businessId).toBe(business.id);
-    });
-
-    // The one test of ServiceBase's generic business filter (findAll's
-    // options.businessId); other services don't repeat it.
-    describe('business filter', () => {
-        let otherBusiness: Business;
-        let otherBusinessItem: InventoryItem;
-
-        beforeAll(async () => {
-            otherBusiness = await seedBusiness(
-                businessRepo,
-                P,
-                'filter-other-business',
-            );
-            otherBusinessItem = await itemRepo.save(
-                itemRepo.create({
-                    name: `${P}-other-business-item`,
-                    businessId: otherBusiness.id,
-                }),
-            );
-        });
-
-        afterAll(async () => {
-            await itemRepo.delete(otherBusinessItem.id);
-            await businessRepo.delete(otherBusiness.id);
-        });
-
-        it('includes a row under its own business', async () => {
-            const result = await itemService.findAll({
-                businessId: business.id,
-                limit: 0,
-            });
-            const ids = result.items.map((i) => i.id);
-            expect(ids).toEqual(expect.arrayContaining(items.map((i) => i.id)));
-            expect(ids).not.toContain(otherBusinessItem.id);
-        });
-
-        it('excludes a row under the other business', async () => {
-            const result = await itemService.findAll({
-                businessId: otherBusiness.id,
-                limit: 0,
-            });
-            expect(result.items.map((i) => i.id)).toEqual([
-                otherBusinessItem.id,
-            ]);
-        });
-
-        it('omitted means every business', async () => {
-            const result = await itemService.findAll({ limit: 0 });
-            expect(result.items.map((i) => i.id)).toEqual(
-                expect.arrayContaining([items[0].id, otherBusinessItem.id]),
-            );
-        });
-
-        it('findOne by id ignores business', async () => {
-            const found = await itemService.findOne(otherBusinessItem.id);
-            expect(found.businessId).toBe(otherBusiness.id);
-        });
     });
 });

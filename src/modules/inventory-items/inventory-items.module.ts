@@ -1,7 +1,6 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Business } from '../businesses/entities/business.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { InventoryItemCategoryController } from './controllers/inventory-item-category.controller';
 import { InventoryItemPackageController } from './controllers/inventory-item-package.controller';
@@ -24,7 +23,6 @@ import { InventoryItemValidator } from './validators/inventory-item.validator';
 @Module({
     imports: [
         TypeOrmModule.forFeature([
-            Business,
             InventoryItem,
             InventoryItemCategory,
             InventoryItemPackage,

@@ -1184,7 +1184,8 @@ describe('recipe validator', () => {
             );
         });
 
-        it("fail validate create: ingredient's inventory item from another business", async () => {
+        it('successfully validate create: inventory items are global, any one is an ingredient', async () => {
+            // other.invItems were seeded alongside another business's recipes
             const dto = createDto({
                 ingredients: [
                     plainToInstance(RecipeIngredientRowDto, {
@@ -1194,15 +1195,7 @@ describe('recipe validator', () => {
                     }),
                 ],
             });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'ingredients', index: 0 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'ingredientInventoryItem',
-                ]),
-            );
+            expect(await validator.validateDto(dto, 'root')).toBeNull();
         });
 
         it("fail validate create: ingredient's sub-recipe from another business", async () => {

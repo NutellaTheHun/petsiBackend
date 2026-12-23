@@ -3,8 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { ObjectLiteral, Repository } from 'typeorm';
 import { Business } from '../../modules/businesses/entities/business.entity';
 import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
-import { InventoryItem } from '../../modules/inventory-items/entities/inventory-item.entity';
-import { getInventoryItemTestingModule } from '../../modules/inventory-items/utils/inventory-item-testing-module';
+import { Recipe } from '../../modules/recipes/entities/recipe.entity';
+import { getRecipeTestingModule } from '../../modules/recipes/utils/recipes-testing.module';
 import { SameBusinessReference, ValidatorHelper } from './validatator-helper';
 import { ValidationErrorMap } from './validation-error';
 
@@ -17,14 +17,14 @@ describe('ValidatorHelper.enforceSameBusiness', () => {
     const helper = new ValidatorHelper<Referencing>();
 
     let businessRepo: Repository<Business>;
-    let itemRepo: Repository<InventoryItem>;
+    let itemRepo: Repository<Recipe>;
 
     let business: Business;
     let otherBusiness: Business;
-    // business-owned rows (inventory items carry a businessId)
-    let item: InventoryItem;
-    let otherItem: InventoryItem;
-    let item2: InventoryItem;
+    // business-owned rows (recipes carry a businessId)
+    let item: Recipe;
+    let otherItem: Recipe;
+    let item2: Recipe;
 
     const ref = (
         field: 'first' | 'second',
@@ -33,9 +33,9 @@ describe('ValidatorHelper.enforceSameBusiness', () => {
     ): SameBusinessReference<Referencing> => ({ field, repo, id });
 
     beforeAll(async () => {
-        const module: TestingModule = await getInventoryItemTestingModule();
+        const module: TestingModule = await getRecipeTestingModule();
         businessRepo = module.get(getRepositoryToken(Business));
-        itemRepo = module.get(getRepositoryToken(InventoryItem));
+        itemRepo = module.get(getRepositoryToken(Recipe));
 
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');

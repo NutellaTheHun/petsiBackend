@@ -14,8 +14,6 @@ import {
     createHttpTestApp,
     RecordingLogger,
 } from '../../../test/http-test-app';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
@@ -40,9 +38,7 @@ describe('inventory item sizes (HTTP)', () => {
     let packageRepo: Repository<InventoryItemPackage>;
     let categoryRepo: Repository<InventoryItemCategory>;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let seeded: Awaited<ReturnType<InventoryItemTestingUtil['seedSizes']>>;
     const createdItemIds: number[] = [];
 
@@ -57,7 +53,6 @@ describe('inventory item sizes (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .post('/inventory-items')
             .send({
-                businessId: business.id,
                 name,
                 categoryId: null,
                 vendorId: null,
@@ -117,10 +112,8 @@ describe('inventory item sizes (HTTP)', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
-        seeded = await testingUtil.seedSizes(P, business.id);
+        seeded = await testingUtil.seedSizes(P);
 
         // not about access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
@@ -133,7 +126,6 @@ describe('inventory item sizes (HTTP)', () => {
         await packageRepo.delete(seeded.packages.map((p) => p.id));
         await categoryRepo.delete(seeded.categories.map((c) => c.id));
         await vendorRepo.delete(seeded.vendors.map((v) => v.id));
-        await businessRepo.delete(business.id);
         await app.close();
     });
 
@@ -318,7 +310,6 @@ describe('inventory item sizes (HTTP)', () => {
 
         it.each([
             ['a required field', 'name'],
-            ['the immutable business', 'businessId'],
             ['a nullable field', 'categoryId'],
             ['a nullable field', 'vendorId'],
             ['the child array', 'sizes'],

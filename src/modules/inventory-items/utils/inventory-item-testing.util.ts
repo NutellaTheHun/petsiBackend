@@ -8,8 +8,6 @@ import { InventoryItemPackage } from '../entities/inventory-item-package.entity'
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { Business } from '../../businesses/entities/business.entity';
-import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import * as CONSTANT from './constants';
 
 @Injectable()
@@ -58,33 +56,7 @@ export class InventoryItemTestingUtil {
 
         @InjectRepository(InventoryItem)
         private readonly itemRepo: Repository<InventoryItem>,
-
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
     ) {}
-
-    /**
-     * Items belong to a business (sizes take their item's); vendors, packages
-     * and categories are global lookups with table-wide unique names. Fixture helpers
-     * that aren't about business partitioning default to one shared fixture
-     * business (fixed name, reused across runs, never deleted). Specs that
-     * test partitioning seed their own business with `seedBusiness` and pass
-     * its id.
-     */
-    private static readonly DEFAULT_BUSINESS_NAME =
-        'Inventory Item Testing Util Fixture Business';
-    private defaultBusinessId?: number;
-    public async getDefaultBusinessId(): Promise<number> {
-        if (this.defaultBusinessId === undefined) {
-            this.defaultBusinessId = (
-                await ensureBusiness(
-                    this.businessRepo,
-                    InventoryItemTestingUtil.DEFAULT_BUSINESS_NAME,
-                )
-            ).id;
-        }
-        return this.defaultBusinessId;
-    }
 
     /**
      * Dependencies: None
@@ -126,10 +98,7 @@ export class InventoryItemTestingUtil {
      */
     public async getTestInventoryItemEntities(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<InventoryItem[]> {
-        const resolvedBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         await this.initInventoryItemVendorTestDatabase(testContext);
         await this.initInventoryItemCategoryTestDatabase(testContext);
 
@@ -144,7 +113,6 @@ export class InventoryItemTestingUtil {
                 results.push(
                     this.itemRepo.create({
                         name: names[i],
-                        businessId: resolvedBusinessId,
                         category: await this.categoryRepo.findOneByOrFail({
                             name: categoryName,
                         }),
@@ -164,14 +132,8 @@ export class InventoryItemTestingUtil {
      */
     public async getTestInventoryItemSizeEntities(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<InventoryItemSize[]> {
-        const resolvedBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
-        await this.initInventoryItemTestDatabase(
-            testContext,
-            resolvedBusinessId,
-        );
+        await this.initInventoryItemTestDatabase(testContext);
         await this.initInventoryItemPackageTestDatabase(testContext);
 
         const results: InventoryItemSize[] = [];
@@ -185,7 +147,6 @@ export class InventoryItemTestingUtil {
                     this.sizeRepo.create({
                         inventoryItem: await this.itemRepo.findOneByOrFail({
                             name: itemName,
-                            businessId: resolvedBusinessId,
                         }),
                         unit: this.unitValues[
                             unitIdx++ % this.unitValues.length
@@ -278,7 +239,6 @@ export class InventoryItemTestingUtil {
 
     public async initInventoryItemTestDatabase(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<void> {
         if (this.initItem) {
             return;
@@ -289,10 +249,7 @@ export class InventoryItemTestingUtil {
         testContext.addCleanupFunction(() =>
             this.cleanupInventoryItemTestDatabase(),
         );
-        const items = await this.getTestInventoryItemEntities(
-            testContext,
-            businessId,
-        );
+        const items = await this.getTestInventoryItemEntities(testContext);
         for (const item of items) {
             if (await this.itemRepo.findOne({ where: { name: item.name } })) {
                 continue;
@@ -303,7 +260,6 @@ export class InventoryItemTestingUtil {
 
     public async initInventoryItemSizeTestDatabase(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<void> {
         if (this.initSize) {
             return;
@@ -315,10 +271,7 @@ export class InventoryItemTestingUtil {
         );
 
         await this.sizeRepo.insert(
-            await this.getTestInventoryItemSizeEntities(
-                testContext,
-                businessId,
-            ),
+            await this.getTestInventoryItemSizeEntities(testContext),
         );
     }
 
@@ -402,16 +355,11 @@ export class InventoryItemTestingUtil {
      * categoryNames order: [OTHER_CAT, DRYGOOD_CAT, DAIRY_CAT, FOOD_CAT]
      * items order: [foodA, foodB, foodC, dryA, dryB, dryC, otherA, otherB, otherC]
      */
-    public async seedItems(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedItems(P: string = ''): Promise<{
         categories: InventoryItemCategory[];
         vendors: InventoryItemVendor[];
         items: InventoryItem[];
     }> {
-        const resolvedBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const { categories } = await this.seedCategories(P);
         const { vendors } = await this.seedVendors(P);
 
@@ -431,7 +379,6 @@ export class InventoryItemTestingUtil {
                     await this.itemRepo.save(
                         this.itemRepo.create({
                             name: P ? `${P}-${names[i]}` : names[i],
-                            businessId: resolvedBusinessId,
                             category,
                             vendor: vendors[i % vendors.length],
                         }),
@@ -447,20 +394,14 @@ export class InventoryItemTestingUtil {
      * 2 sizes per item (18 total for 9 items).
      * sizes[0] and sizes[1] share the same inventoryItem (items[0]).
      */
-    public async seedSizes(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedSizes(P: string = ''): Promise<{
         categories: InventoryItemCategory[];
         vendors: InventoryItemVendor[];
         packages: InventoryItemPackage[];
         items: InventoryItem[];
         sizes: InventoryItemSize[];
     }> {
-        const { categories, vendors, items } = await this.seedItems(
-            P,
-            businessId,
-        );
+        const { categories, vendors, items } = await this.seedItems(P);
         const { packages } = await this.seedPackages(P);
 
         const sizes: InventoryItemSize[] = [];

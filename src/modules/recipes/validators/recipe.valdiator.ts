@@ -29,9 +29,9 @@ import {
  * one is `IMMUTABLE_FIELD`), and its name is unique within that
  * business. Its category and sub-category must exist (global lookups). Its
  * produced menu item must be in the same business
- * (`helper.enforceSameBusiness`), and so must each
- * ingredient's inventory item or sub-recipe (checked by the ingredient row
- * validator, which gets the recipe's business).
+ * (`helper.enforceSameBusiness`), and so must each ingredient's sub-recipe
+ * (checked by the ingredient row validator, which gets the recipe's
+ * business). An ingredient's inventory item is global and only has to exist.
  *
  * `ingredients` is the full set (see `RecipeIngredientRowDto`). Each row is
  * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`

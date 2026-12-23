@@ -14,7 +14,6 @@ export function inventoryItemToDto(
     merge: Partial<InventoryItemDto> = {},
 ): InventoryItemDto {
     return plainToInstance(InventoryItemDto, {
-        businessId: inventoryItem.businessId,
         name: inventoryItem.name,
         categoryId: inventoryItem.category?.id ?? null,
         vendorId: inventoryItem.vendor?.id ?? null,

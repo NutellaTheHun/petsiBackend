@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -46,19 +48,31 @@ export class RecipeTestUtil {
 
         @InjectRepository(InventoryItem)
         private readonly inventoryItemRepo: Repository<InventoryItem>,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
     ) {}
 
     /**
-     * Recipes and their categories and sub-categories belong to a business.
-     * Fixture helpers that aren't about business partitioning default to the
-     * inventory util's fixture business (fixed name, reused across runs,
-     * never deleted), so legacy-seeded recipes and the inventory items they
-     * use as ingredients are in the same business. Specs that test
-     * partitioning seed their own business with `seedBusiness` and pass its
-     * id.
+     * Recipes belong to a business; their categories, sub-categories and the
+     * inventory items they use are global. Fixture helpers that aren't about
+     * business partitioning default to one shared fixture business (fixed
+     * name, reused across runs, never deleted). Specs that test partitioning
+     * seed their own business with `seedBusiness` and pass its id.
      */
+    private static readonly DEFAULT_BUSINESS_NAME =
+        'Recipe Test Util Fixture Business';
+    private defaultBusinessId?: number;
     public async getDefaultBusinessId(): Promise<number> {
-        return this.inventoryItemTestUtil.getDefaultBusinessId();
+        if (this.defaultBusinessId === undefined) {
+            this.defaultBusinessId = (
+                await ensureBusiness(
+                    this.businessRepo,
+                    RecipeTestUtil.DEFAULT_BUSINESS_NAME,
+                )
+            ).id;
+        }
+        return this.defaultBusinessId;
     }
 
     private async recipeByName(
@@ -142,7 +156,7 @@ export class RecipeTestUtil {
                 this.ingredientRepo.create({
                     ingredientInventoryItem: spec.item
                         ? await this.inventoryItemRepo.findOneOrFail({
-                              where: { name: spec.item, businessId },
+                              where: { name: spec.item },
                           })
                         : null,
                     ingredientRecipe: spec.recipe
@@ -538,22 +552,15 @@ export class RecipeTestUtil {
 
     /**
      * Delegates to InventoryItemTestingUtil.seedItems for the ingredient
-     * dependency chain. `businessId` defaults to this util's fixture business,
-     * so seeded items are valid ingredients of recipes seeded with the same
-     * default.
+     * dependency chain. Inventory items are global, so they're valid
+     * ingredients of any recipe.
      */
-    public async seedInventoryItems(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedInventoryItems(P: string = ''): Promise<{
         categories: InventoryItemCategory[];
         vendors: InventoryItemVendor[];
         items: InventoryItem[];
     }> {
-        return this.inventoryItemTestUtil.seedItems(
-            P,
-            businessId ?? (await this.getDefaultBusinessId()),
-        );
+        return this.inventoryItemTestUtil.seedItems(P);
     }
 
     /**
@@ -662,7 +669,7 @@ export class RecipeTestUtil {
     /**
      * ingredients order: [recipeA<-invItems[0], recipeA<-recipeB, recipeC<-invItems[3]].
      * recipeB (isIngredient=true) and recipeD have no ingredients of their own.
-     * Everything is seeded into `businessId` (default: the fixture business).
+     * Recipes are seeded into `businessId` (default: the fixture business).
      */
     public async seedIngredients(
         P: string = '',
@@ -686,7 +693,7 @@ export class RecipeTestUtil {
             categories: invCategories,
             vendors: invVendors,
             items: invItems,
-        } = await this.seedInventoryItems(P, effectiveBusinessId);
+        } = await this.seedInventoryItems(P);
 
         const [recipeA, recipeB, recipeC] = recipes;
 

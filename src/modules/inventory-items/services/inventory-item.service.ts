@@ -39,7 +39,6 @@ export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
             name: dto.name,
             category: dto.categoryId ? { id: dto.categoryId } : null,
             vendor: dto.vendorId ? { id: dto.vendorId } : null,
-            businessId: dto.businessId,
         });
 
         // Saved first: a size built against an unsaved item (which also lists
@@ -51,8 +50,7 @@ export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
 
     /**
      * Applies the full DTO: every field is present (`null` clears category
-     * or vendor) and `sizes` is the full set. `businessId` never changes (the
-     * validator rejects a different value), and `version` is the base's.
+     * or vendor) and `sizes` is the full set. `version` is the base's.
      */
     protected async updateEntity(
         dto: InventoryItemDto,

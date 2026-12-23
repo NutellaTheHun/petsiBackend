@@ -2,8 +2,6 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
@@ -24,9 +22,7 @@ describe('Inventory Item Size Service', () => {
     let sizeRepo: Repository<InventoryItemSize>;
     let categoryRepo: Repository<InventoryItemCategory>;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
     let packages: InventoryItemPackage[];
@@ -47,11 +43,9 @@ describe('Inventory Item Size Service', () => {
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
         ({ categories, vendors, packages, items, sizes } =
-            await testingUtil.seedSizes(P, business.id));
+            await testingUtil.seedSizes(P));
     });
 
     afterAll(async () => {
@@ -60,7 +54,6 @@ describe('Inventory Item Size Service', () => {
         await packageRepo.delete(packages.map((p) => p.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
-        await businessRepo.delete(business.id);
     });
 
     it('should find seeded size in findAll results', async () => {

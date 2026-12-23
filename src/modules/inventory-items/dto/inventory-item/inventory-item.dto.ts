@@ -13,7 +13,6 @@ import {
 } from 'class-validator';
 import { RequiredNullable } from '../../../../common/decorators/RequiredNullable';
 import { EntityId } from '../../../../common/types';
-import { Business } from '../../../businesses/entities/business.entity';
 import { InventoryItemCategory } from '../../entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../entities/inventory-item-vendor.entity';
 import {
@@ -27,15 +26,6 @@ import {
  * set. `version` is required on `PUT` and ignored on `POST`.
  */
 export class InventoryItemDto {
-    @ApiProperty({
-        description:
-            'Id of the Business the item belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).',
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly businessId: EntityId<Business>;
-
     @ApiProperty({
         description: 'Name of InventoryItem entity.',
         example: 'Evaporated Milk',

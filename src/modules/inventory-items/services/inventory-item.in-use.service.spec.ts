@@ -89,14 +89,12 @@ describe('inventory item sizes in use by counts', () => {
         countRepo = module.get(getRepositoryToken(InventoryAreaCount));
         areaItemRepo = module.get(getRepositoryToken(InventoryAreaItem));
 
-        // counts and stock share the fixture business (see inventory-areas CLAUDE.md)
         seeded = await itemUtil.seedSizes(P);
         ({ areas, counts } = await areaUtil.seedCounts(P));
 
         const pkg = seeded.packages;
         item = await itemService.create(
             plainToInstance(InventoryItemDto, {
-                businessId: seeded.items[0].businessId,
                 name: `${P}-counted-item`,
                 categoryId: null,
                 vendorId: null,

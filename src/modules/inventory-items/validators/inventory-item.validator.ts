@@ -6,7 +6,6 @@ import {
     ValidatorContext,
 } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
-import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
 import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
@@ -28,9 +27,7 @@ import {
  * (`ctx.stored`, loaded with its sizes by `ServiceBase.update`; none on
  * create).
  *
- * An inventory item belongs to one business, permanently
- * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
- * one is `IMMUTABLE_FIELD`), and its name is unique within that business.
+ * An inventory item's name is unique across the table (`ALREADY_EXISTS`).
  * Its category, vendor and each size's package (checked by the shared size
  * row validator) must exist (`REFERENCE_NOT_FOUND`); they're global lookups.
  *
@@ -59,8 +56,6 @@ export class InventoryItemValidator extends ValidatorBase<InventoryItemEntity> {
         @InjectRepository(InventoryItemPackage)
         private readonly packageRepo: Repository<InventoryItemPackage>,
 
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'InventoryItem', requestContextService);
@@ -74,29 +69,13 @@ export class InventoryItemValidator extends ValidatorBase<InventoryItemEntity> {
         const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        await this.helper.enforceBusinessScope(
-            {
-                businessId: dto.businessId,
-                existingBusinessId: stored?.businessId,
-                isCreate: !stored,
-            },
-            this.businessRepo,
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
             errorMap,
+            id,
         );
-
-        // the stored business on update, so a rejected change can't widen
-        // the checks below to another business
-        const businessId = stored?.businessId ?? dto.businessId;
-        if (businessId != null) {
-            await this.helper.enforceUnique(
-                dto.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                { businessId },
-            );
-        }
 
         if (dto.categoryId != null) {
             await this.helper.enforceExists(

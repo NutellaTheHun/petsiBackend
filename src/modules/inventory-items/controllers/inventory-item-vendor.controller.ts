@@ -160,8 +160,6 @@ export class InventoryItemVendorController extends ControllerBase<InventoryItemV
         _dateBy?: string,
         _startDate?: string,
         _endDate?: string,
-        // no business filter: the lookup is global
-        _businessId?: number,
     ): Promise<PaginatedResult<InventoryItemVendor>> {
         return super.findAll(
             rawRelations,
