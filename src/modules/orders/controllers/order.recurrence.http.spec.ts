@@ -14,7 +14,6 @@ import { Order } from '../entities/order.entity';
 import { OrderRecurrenceService } from '../services/order-recurrence.service';
 import { OCCURRENCE_TYPES } from '../utils/occurence-types';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
 
 class TestableOrderRecurrenceService extends OrderRecurrenceService {
     async generateRecurringOrdersForTest(): Promise<void> {
@@ -83,7 +82,6 @@ describe('order recurrence (HTTP)', () => {
         const module: TestingModule = await getOrdersTestingModule({
             orderRecurrenceServiceClass: TestableOrderRecurrenceService,
         });
-        const testingUtil = module.get(OrderTestingUtil);
         recurrenceService = module.get(OrderRecurrenceService);
 
         orderRepo = module.get(getRepositoryToken(Order));
@@ -91,13 +89,11 @@ describe('order recurrence (HTTP)', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
 
-        const businessId = await testingUtil.getDefaultBusinessId();
         category = await categoryRepo.save({
             name: `${P}-order-cat`,
         });
         size = await sizeRepo.save({ name: `${P}-size` });
         menuItem = await menuItemRepo.save({
-            businessId,
             name: `${P}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size],

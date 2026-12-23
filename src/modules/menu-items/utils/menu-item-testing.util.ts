@@ -2,8 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
@@ -33,32 +31,7 @@ export class MenuItemTestingUtil {
         private readonly categoryRepo: Repository<MenuItemCategory>,
         @InjectRepository(MenuItemContainerItem)
         private readonly containerItemRepo: Repository<MenuItemContainerItem>,
-
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
     ) {}
-
-    /**
-     * Items, sizes and categories belong to a business (container lines take
-     * their parent item's). Fixture helpers that aren't
-     * about business partitioning default to one shared fixture business
-     * (fixed name, reused across runs, never deleted). Specs that test
-     * partitioning seed their own business with `seedBusiness` and pass its id.
-     */
-    private static readonly DEFAULT_BUSINESS_NAME =
-        'Menu Item Testing Util Fixture Business';
-    private defaultBusinessId?: number;
-    public async getDefaultBusinessId(): Promise<number> {
-        if (this.defaultBusinessId === undefined) {
-            this.defaultBusinessId = (
-                await ensureBusiness(
-                    this.businessRepo,
-                    MenuItemTestingUtil.DEFAULT_BUSINESS_NAME,
-                )
-            ).id;
-        }
-        return this.defaultBusinessId;
-    }
 
     // Menu Item Size
     public async getTestMenuItemSizeEntities(
@@ -159,10 +132,7 @@ export class MenuItemTestingUtil {
      */
     public async getTestMenuItemEntities(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<MenuItem[]> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         await this.initMenuItemSizeTestDatabase(testContext);
         await this.initMenuItemCategoryTestDatabase(testContext);
 
@@ -241,16 +211,11 @@ export class MenuItemTestingUtil {
             );
         }
 
-        results.forEach((r) => {
-            r.businessId = effectiveBusinessId;
-        });
-
         return results;
     }
 
     public async initMenuItemTestDatabase(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<void> {
         if (this.menuItemInit) {
             return;
@@ -260,10 +225,7 @@ export class MenuItemTestingUtil {
         testContext.addCleanupFunction(() =>
             this.cleanupMenuItemTestDatabase(),
         );
-        const items = await this.getTestMenuItemEntities(
-            testContext,
-            businessId,
-        );
+        const items = await this.getTestMenuItemEntities(testContext);
         for (const item of items) {
             if (await this.itemRepo.findOne({ where: { name: item.name } })) {
                 continue;
@@ -284,9 +246,8 @@ export class MenuItemTestingUtil {
      */
     public async getTestMenuItemContainerItemEntities(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<MenuItemContainerItem[]> {
-        await this.initMenuItemTestDatabase(testContext, businessId);
+        await this.initMenuItemTestDatabase(testContext);
 
         const singleItems = await this.itemRepo.find({
             where: { type: MENU_ITEM_TYPES.SINGLE },
@@ -358,7 +319,6 @@ export class MenuItemTestingUtil {
      */
     public async initMenuItemContainerItemTestDatabase(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<void> {
         if (this.menuItemContainerItemInit) {
             return;
@@ -368,10 +328,8 @@ export class MenuItemTestingUtil {
             this.cleanupMenuItemContainerItemTestDatabase(),
         );
 
-        const containerItems = await this.getTestMenuItemContainerItemEntities(
-            testContext,
-            businessId,
-        );
+        const containerItems =
+            await this.getTestMenuItemContainerItemEntities(testContext);
         for (const containerItem of containerItems) {
             // if containerItem is not already in the database, save it
             if (
@@ -444,18 +402,13 @@ export class MenuItemTestingUtil {
      * Fixed container items each have sizes[2] and sizes[3].
      * Variable-max container items each have sizes[0] with variableMaxAmount = 6.
      */
-    public async seedItems(
-        P = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedItems(P = ''): Promise<{
         categories: MenuItemCategory[];
         sizes: MenuItemSize[];
         singleItems: MenuItem[];
         fixedContainerItems: MenuItem[];
         varContainerItems: MenuItem[];
     }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const { categories } = await this.seedCategories(P);
         const { sizes } = await this.seedSizes(P);
 
@@ -469,7 +422,6 @@ export class MenuItemTestingUtil {
                     type: MENU_ITEM_TYPES.SINGLE,
                     category: categories[i % categories.length],
                     sizes: [sizes[0], sizes[1]],
-                    businessId: effectiveBusinessId,
                 }),
             );
             singleItems.push(
@@ -490,7 +442,6 @@ export class MenuItemTestingUtil {
                     type: MENU_ITEM_TYPES.CONTAINER,
                     category: categories[0],
                     sizes: [sizes[2], sizes[3]],
-                    businessId: effectiveBusinessId,
                 }),
             );
             fixedContainerItems.push(
@@ -512,7 +463,6 @@ export class MenuItemTestingUtil {
                     variableMaxAmount: 6,
                     category: categories[1],
                     sizes: [sizes[0]],
-                    businessId: effectiveBusinessId,
                 }),
             );
             varContainerItems.push(
@@ -540,10 +490,7 @@ export class MenuItemTestingUtil {
      *
      * Returned containerLines are reloaded with relations including containedMenuItem.sizes.
      */
-    public async seedContainerLines(
-        P = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedContainerLines(P = ''): Promise<{
         categories: MenuItemCategory[];
         sizes: MenuItemSize[];
         singleItems: MenuItem[];
@@ -557,7 +504,7 @@ export class MenuItemTestingUtil {
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await this.seedItems(P, businessId);
+        } = await this.seedItems(P);
 
         const rawLines: MenuItemContainerItem[] = [];
 

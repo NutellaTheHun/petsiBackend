@@ -40,7 +40,6 @@ export function menuItemToDto(
         );
     }
     return plainToInstance(MenuItemDto, {
-        businessId: menuItem.businessId,
         name: menuItem.name,
         type: menuItem.type,
         categoryId: menuItem.category?.id ?? null,

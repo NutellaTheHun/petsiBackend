@@ -9,8 +9,7 @@ import { MENU_ITEM_TYPES } from './menu-item-type';
 
 /**
  * Builds a new container line of `menuItem` from a full row, without saving
- * it. It has no business column (it takes the menu item's) and is persisted
- * through the menu item's `containerMenuItems` cascade.
+ * it. It is persisted through the menu item's `containerMenuItems` cascade.
  */
 export function buildMenuItemContainerItem(
     manager: EntityManager,
@@ -55,11 +54,6 @@ export interface ValidateMenuItemContainerItemRowArgs {
     /** The menu item's own id on update; a line may not contain it. */
     menuItemId?: number;
     /**
-     * The menu item's business: the contained item must be in it. With none
-     * known only its existence is checked.
-     */
-    businessId?: number | null;
-    /**
      * The menu item's sizes after the write (the request's `sizeIds`).
      * `parentItemSizeId` must be one of them.
      */
@@ -75,8 +69,7 @@ export interface ValidateMenuItemContainerItemRowArgs {
 /**
  * Validates one container line row's own fields and reports failures on the
  * row's index under `field`:
- * - the contained item is in the menu item's business (`REFERENCE_NOT_FOUND`,
- *   like a missing one), and the contained size exists (a global lookup);
+ * - the contained item and the contained size exist (`REFERENCE_NOT_FOUND`);
  * - the contained item is a single, not a container (`INVALID_REFERENCE` on
  *   `type`), and isn't the menu item itself (`INCONSISTENT_STATE` on
  *   `containedMenuItem`);
@@ -93,26 +86,12 @@ export async function validateMenuItemContainerItemRow(
     const { row } = args;
     const errors = ValidationErrorMap.forRow(args.index, args.current?.id);
 
-    if (args.businessId != null) {
-        await helper.enforceSameBusiness(
-            args.businessId,
-            [
-                {
-                    field: 'containedMenuItem',
-                    repo: args.menuItemRepo,
-                    id: row.containedMenuItemId,
-                },
-            ],
-            errors,
-        );
-    } else {
-        await helper.enforceExists(
-            row.containedMenuItemId,
-            args.menuItemRepo,
-            'containedMenuItem',
-            errors,
-        );
-    }
+    await helper.enforceExists(
+        row.containedMenuItemId,
+        args.menuItemRepo,
+        'containedMenuItem',
+        errors,
+    );
     await helper.enforceExists(
         row.containedItemSizeId,
         args.menuItemSizeRepo,

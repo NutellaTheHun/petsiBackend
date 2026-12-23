@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { ForbiddenException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -81,7 +79,6 @@ describe('ReportExecutionService', () => {
     let menuItemCategoryRepo: Repository<MenuItemCategory>;
     let testContextService: TestRequestContextService;
     let testCtx: DatabaseTestContext;
-    let business: Business;
     let menuItem: MenuItem;
     let menuItem2: MenuItem;
     let menuItemSize: MenuItemSize;
@@ -111,10 +108,6 @@ describe('ReportExecutionService', () => {
             roles: [ROLE_MANAGER],
         });
 
-        business = await seedBusiness(
-            menuItemSizeRepo.manager.getRepository(Business),
-            P,
-        );
         menuItemCategory = await menuItemCategoryRepo.save(
             menuItemCategoryRepo.create({
                 name: `${P}-pie`,
@@ -127,11 +120,9 @@ describe('ReportExecutionService', () => {
         );
         menuItem = await menuItemRepo.save({
             name: `${P}-apple-pie`,
-            businessId: business.id,
         } as MenuItem);
         menuItem2 = await menuItemRepo.save({
             name: `${P}-cherry-pie`,
-            businessId: business.id,
         } as MenuItem);
 
         orderAlice = await orderRepo.save({
@@ -188,9 +179,6 @@ describe('ReportExecutionService', () => {
         await menuItemRepo.delete([menuItem.id, menuItem2.id]);
         await menuItemSizeRepo.delete(menuItemSize.id);
         await menuItemCategoryRepo.delete(menuItemCategory.id);
-        await menuItemSizeRepo.manager
-            .getRepository(Business)
-            .delete(business.id);
     });
 
     beforeEach(() => {

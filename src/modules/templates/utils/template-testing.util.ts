@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
+import { Business } from '../../businesses/entities/business.entity';
+import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -25,17 +27,31 @@ export class TemplateTestingUtil {
         private readonly menuItemRepo: Repository<MenuItem>,
 
         private readonly menuItemTestUtil: MenuItemTestingUtil,
+
+        @InjectRepository(Business)
+        private readonly businessRepo: Repository<Business>,
     ) {}
 
     /**
-     * Templates belong to a business (template items take their parent's).
-     * Fixture helpers default to MenuItemTestingUtil's fixture business, so
-     * the fixture templates and the fixture menu items they reference share a
-     * business. Specs that test partitioning seed their own business with
-     * `seedBusiness` and pass its id.
+     * Templates belong to a business (template items take their parent's;
+     * menu items are global). Fixture helpers default to one shared fixture
+     * business (fixed name, reused across runs, never deleted). Specs that
+     * test partitioning seed their own business with `seedBusiness` and pass
+     * its id.
      */
+    private static readonly DEFAULT_BUSINESS_NAME =
+        'Template Testing Util Fixture Business';
+    private defaultBusinessId?: number;
     public async getDefaultBusinessId(): Promise<number> {
-        return this.menuItemTestUtil.getDefaultBusinessId();
+        if (this.defaultBusinessId === undefined) {
+            this.defaultBusinessId = (
+                await ensureBusiness(
+                    this.businessRepo,
+                    TemplateTestingUtil.DEFAULT_BUSINESS_NAME,
+                )
+            ).id;
+        }
+        return this.defaultBusinessId;
     }
 
     public async getTemplateEntities(
@@ -179,8 +195,8 @@ export class TemplateTestingUtil {
     }
 
     /**
-     * Delegates to MenuItemTestingUtil.seedItems(P, businessId) for the menu item
-     * dependency chain, so the templates and their menu items share a business.
+     * Delegates to MenuItemTestingUtil.seedItems(P) for the menu item
+     * dependency chain (menu items are global; templates go in `businessId`).
      *
      * 3 template menu item rows per seeded template, round-robin over the combined
      * single/fixed-container/variable-container menu items.
@@ -206,7 +222,7 @@ export class TemplateTestingUtil {
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await this.menuItemTestUtil.seedItems(P, effectiveBusinessId);
+        } = await this.menuItemTestUtil.seedItems(P);
 
         const allItems = [
             ...singleItems,

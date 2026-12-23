@@ -158,8 +158,6 @@ export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryE
         _dateBy?: string,
         _startDate?: string,
         _endDate?: string,
-        // no business filter: the lookup is global
-        _businessId?: number,
     ): Promise<PaginatedResult<MenuItemCategory>> {
         return super.findAll(
             rawRelations,

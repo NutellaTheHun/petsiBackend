@@ -22,7 +22,6 @@ import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
 
 const P = `t${Date.now()}`;
 
@@ -59,7 +58,7 @@ describe('order item rows (HTTP)', () => {
         roles: [],
     };
 
-    async function seedFixture(businessId: number, tag: string) {
+    async function seedFixture(tag: string) {
         const category = await categoryRepo.save({
             name: `${P}-${tag}-order-cat`,
         });
@@ -70,7 +69,6 @@ describe('order item rows (HTTP)', () => {
             name: `${P}-${tag}-alt-size`,
         });
         const menuItem = await menuItemRepo.save({
-            businessId,
             name: `${P}-${tag}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size, altSize],
@@ -160,7 +158,6 @@ describe('order item rows (HTTP)', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
-        const testingUtil = module.get(OrderTestingUtil);
 
         orderRepo = module.get(getRepositoryToken(Order));
         orderItemRepo = module.get(getRepositoryToken(OrderMenuItem));
@@ -168,11 +165,7 @@ describe('order item rows (HTTP)', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
 
-        // Catalog rows still need a business: the menu item fixture business.
-        home = await seedFixture(
-            await testingUtil.getDefaultBusinessId(),
-            'home',
-        );
+        home = await seedFixture('home');
 
         currentUser = staff;
         ({ app, logger } = await createHttpTestApp(module, {

@@ -14,7 +14,6 @@ import {
 } from 'class-validator';
 import { RequiredNullable } from '../../../../common/decorators/RequiredNullable';
 import { EntityId } from '../../../../common/types';
-import { Business } from '../../../businesses/entities/business.entity';
 import { MenuItemCategory } from '../../entities/menu-item-category.entity';
 import { MenuItemSize } from '../../entities/menu-item-size.entity';
 import { MENU_ITEM_TYPES } from '../../utils/menu-item-type';
@@ -34,15 +33,6 @@ import {
  * `version` is required on `PUT` and ignored on `POST`.
  */
 export class MenuItemDto {
-    @ApiProperty({
-        description:
-            'Id of the Business the menu item belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).',
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly businessId: EntityId<Business>;
-
     @ApiProperty({
         description: 'Name of MenuItem entity.',
         example: 'classic apple',

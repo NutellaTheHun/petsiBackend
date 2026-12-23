@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -40,9 +38,7 @@ describe('Label Service', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let labelTypes: LabelType[];
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
@@ -64,8 +60,6 @@ describe('Label Service', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        businessRepo = module.get(getRepositoryToken(Business));
-        business = await seedBusiness(businessRepo, P);
 
         ({
             labelTypes,
@@ -75,7 +69,7 @@ describe('Label Service', () => {
             fixedContainerItems,
             varContainerItems,
             labels,
-        } = await testingUtil.seedLabels(P, business.id));
+        } = await testingUtil.seedLabels(P));
     });
 
     afterAll(async () => {
@@ -88,7 +82,6 @@ describe('Label Service', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {

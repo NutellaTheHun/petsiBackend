@@ -8,10 +8,8 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -41,7 +39,6 @@ describe('recipe validator', () => {
     let invCategoryRepo: Repository<InventoryItemCategory>;
     let invVendorRepo: Repository<InventoryItemVendor>;
     let invItemRepo: Repository<InventoryItem>;
-    let businessRepo: Repository<Business>;
 
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
@@ -50,8 +47,6 @@ describe('recipe validator', () => {
     let invVendors: InventoryItemVendor[];
     let invItems: InventoryItem[];
     let ingredients: RecipeIngredient[];
-    /** Menu items still belong to a business, so the produced item needs one. */
-    let business: Business;
     let menuItemRepo: Repository<MenuItem>;
     /** A menu item for the produced-menu-item reference. */
     let menuItem: MenuItem;
@@ -68,13 +63,10 @@ describe('recipe validator', () => {
         invCategoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         invVendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         invItemRepo = module.get(getRepositoryToken(InventoryItem));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         menuItem = await menuItemRepo.save(
             menuItemRepo.create({
-                business: { id: business.id },
                 name: `${P}-produced-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
             }),
@@ -99,7 +91,6 @@ describe('recipe validator', () => {
         await invVendorRepo.delete(invVendors.map((v) => v.id));
         await invCategoryRepo.delete(invCategories.map((c) => c.id));
         await menuItemRepo.delete(menuItem.id);
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {

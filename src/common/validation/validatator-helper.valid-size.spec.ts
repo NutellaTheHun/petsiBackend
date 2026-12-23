@@ -1,8 +1,6 @@
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ObjectLiteral, Repository } from 'typeorm';
-import { Business } from '../../modules/businesses/entities/business.entity';
-import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
 import { RecipeCategory } from '../../modules/recipes/entities/recipe-category.entity';
 import { RecipeSubCategory } from '../../modules/recipes/entities/recipe-sub-category.entity';
 import { getRecipeTestingModule } from '../../modules/recipes/utils/recipes-testing.module';
@@ -19,11 +17,9 @@ const P = `t${Date.now()}`;
 describe('ValidatorHelper.enforceValidSize', () => {
     const helper = new ValidatorHelper<Validated>();
 
-    let businessRepo: Repository<Business>;
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
 
-    let business: Business;
     let category: RecipeCategory;
     let otherCategory: RecipeCategory;
     let subCategory: RecipeSubCategory;
@@ -48,11 +44,9 @@ describe('ValidatorHelper.enforceValidSize', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule();
-        businessRepo = module.get(getRepositoryToken(Business));
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
 
-        business = await seedBusiness(businessRepo, P);
         category = await categoryRepo.save({
             name: `${P}-cat`,
         });
@@ -72,7 +66,6 @@ describe('ValidatorHelper.enforceValidSize', () => {
     afterAll(async () => {
         await subCategoryRepo.delete([subCategory.id, otherSubCategory.id]);
         await categoryRepo.delete([category.id, otherCategory.id]);
-        await businessRepo.delete(business.id);
     });
 
     it("passes a size that is one of the parent's", async () => {

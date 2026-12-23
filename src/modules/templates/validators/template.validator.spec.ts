@@ -79,7 +79,7 @@ describe('template validator', () => {
 
         other = await module
             .get<MenuItemTestingUtil>(MenuItemTestingUtil)
-            .seedItems(`${P}-other`, otherBusiness.id);
+            .seedItems(`${P}-other`);
         otherTemplate = await templateRepo.save({
             name: `${P}-other-template`,
             businessId: otherBusiness.id,
@@ -508,55 +508,6 @@ describe('template validator', () => {
                 [],
                 createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
                     'businessId',
-                ]),
-            );
-        });
-
-        it('fail validate create: template item menu item from another business', async () => {
-            const dto = plainToInstance(TemplateDto, {
-                businessId: business.id,
-                name: `${P}-foreign-item-template`,
-                templateMenuItems: [
-                    row({
-                        displayName: `${P}-foreign-row`,
-                        menuItemId: other.singleItems[0].id,
-                        tablePosIndex: 1,
-                    }),
-                ],
-            });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'templateMenuItems', index: 0 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'menuItem',
-                ]),
-            );
-        });
-
-        it('fail validate update: template item menu item from another business', async () => {
-            const dto = updateOfA({
-                templateMenuItems: [
-                    ...echoA(),
-                    row({
-                        displayName: `${P}-foreign-row-upd`,
-                        menuItemId: other.singleItems[0].id,
-                        tablePosIndex: 700,
-                    }),
-                ],
-            });
-            const errors = await validator.validateDto(
-                dto,
-                storedA.id,
-                storedA,
-            );
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'templateMenuItems', index: 3 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'menuItem',
                 ]),
             );
         });

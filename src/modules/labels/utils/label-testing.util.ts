@@ -27,14 +27,6 @@ export class LabelTestingUtil {
         private readonly menuItemTestUtil: MenuItemTestingUtil,
     ) {}
 
-    /**
-     * Labels take their menu item's business; label types are global.
-     * Fixtures use MenuItemTestingUtil's fixture business for menu items.
-     */
-    public async getDefaultBusinessId(): Promise<number> {
-        return this.menuItemTestUtil.getDefaultBusinessId();
-    }
-
     // Label Types
     public async getTestLabelTypeEntities(
         _testContext: DatabaseTestContext,
@@ -195,13 +187,9 @@ export class LabelTestingUtil {
     /**
      * Seeds label types and menu items (via MenuItemTestingUtil.seedItems), then
      * pairs each of the 7 test image urls with a round-robin menuItem/labelType.
-     * Menu items go in `businessId` (default: the fixture business); label
-     * types are global.
+     * Menu items and label types are global.
      */
-    public async seedLabels(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedLabels(P: string = ''): Promise<{
         labelTypes: LabelType[];
         categories: MenuItemCategory[];
         sizes: MenuItemSize[];
@@ -217,7 +205,7 @@ export class LabelTestingUtil {
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await this.menuItemTestUtil.seedItems(P, businessId);
+        } = await this.menuItemTestUtil.seedItems(P);
 
         const urls = getTestImageUrls();
         const labels: Label[] = [];

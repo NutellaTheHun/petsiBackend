@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -121,7 +119,6 @@ describe('SquareOrderIngestService', () => {
     let sizeRepo: Repository<MenuItemSize>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let squareCategory: OrderCategory;
     let otherCategory: OrderCategory;
     let connection: SquareConnection;
@@ -211,10 +208,6 @@ describe('SquareOrderIngestService', () => {
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
         [squareCategory, otherCategory] = await categoryRepo.save([
             { name: `${P} Square` },
             { name: `${P} Catering` },
@@ -225,7 +218,6 @@ describe('SquareOrderIngestService', () => {
         [applePie, cherryPie, scone] = await menuItemRepo.save(
             [`${P} Apple Pie`, `${P} Cherry Pie`, `${P} Scone`].map((name) =>
                 menuItemRepo.create({
-                    businessId: business.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [large],
@@ -275,10 +267,9 @@ describe('SquareOrderIngestService', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
         await categoryRepo.delete({ name: Like(`${P}%`) });
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 
@@ -492,7 +483,6 @@ describe('SquareOrderIngestService', () => {
             });
             const otherPie = await menuItemRepo.save(
                 menuItemRepo.create({
-                    businessId: business.id,
                     name: `${P} Other Apple Pie`,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [otherSize],
@@ -1097,7 +1087,6 @@ describe('SquareOrderIngestService', () => {
             menuItemRepo.save(
                 names.map((name) =>
                     menuItemRepo.create({
-                        businessId: business.id,
                         name: `${P} ${name}`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         sizes: [each],
@@ -1130,7 +1119,6 @@ describe('SquareOrderIngestService', () => {
             ]);
             [boxOf6, platter] = await menuItemRepo.save([
                 menuItemRepo.create({
-                    businessId: business.id,
                     name: `${P} Box of 6 Cookies`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     variableMaxAmount: 6,
@@ -1141,7 +1129,6 @@ describe('SquareOrderIngestService', () => {
                     ]),
                 }),
                 menuItemRepo.create({
-                    businessId: business.id,
                     name: `${P} Pastry Platter`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     variableMaxAmount: null,

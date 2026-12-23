@@ -3,8 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { ObjectLiteral, Repository } from 'typeorm';
 import { Business } from '../../modules/businesses/entities/business.entity';
 import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
-import { MenuItem } from '../../modules/menu-items/entities/menu-item.entity';
-import { getMenuItemTestingModule } from '../../modules/menu-items/utils/menu-item-testing.module';
+import { Template } from '../../modules/templates/entities/template.entity';
+import { getTemplateTestingModule } from '../../modules/templates/utils/template-testing.module';
 import { SameBusinessReference, ValidatorHelper } from './validatator-helper';
 import { ValidationErrorMap } from './validation-error';
 
@@ -17,14 +17,14 @@ describe('ValidatorHelper.enforceSameBusiness', () => {
     const helper = new ValidatorHelper<Referencing>();
 
     let businessRepo: Repository<Business>;
-    let itemRepo: Repository<MenuItem>;
+    let itemRepo: Repository<Template>;
 
     let business: Business;
     let otherBusiness: Business;
-    // business-owned rows (menu items carry a businessId)
-    let item: MenuItem;
-    let otherItem: MenuItem;
-    let item2: MenuItem;
+    // business-owned rows (templates carry a businessId)
+    let item: Template;
+    let otherItem: Template;
+    let item2: Template;
 
     const ref = (
         field: 'first' | 'second',
@@ -33,9 +33,9 @@ describe('ValidatorHelper.enforceSameBusiness', () => {
     ): SameBusinessReference<Referencing> => ({ field, repo, id });
 
     beforeAll(async () => {
-        const module: TestingModule = await getMenuItemTestingModule();
+        const module: TestingModule = await getTemplateTestingModule();
         businessRepo = module.get(getRepositoryToken(Business));
-        itemRepo = module.get(getRepositoryToken(MenuItem));
+        itemRepo = module.get(getRepositoryToken(Template));
 
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');

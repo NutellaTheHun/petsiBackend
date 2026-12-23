@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TestingModule } from '@nestjs/testing';
@@ -64,8 +62,6 @@ describe('Square webhook endpoint (HTTP)', () => {
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
 
-    let business: Business;
-    let reauthBusiness: Business;
     let connection: SquareConnection;
     let reauthConnection: SquareConnection;
     let large: MenuItemSize;
@@ -210,22 +206,12 @@ describe('Square webhook endpoint (HTTP)', () => {
         orderRepo = module.get(getRepositoryToken(Order));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
-        reauthBusiness = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-            'reauth-business',
-        );
 
         large = await sizeRepo.save({
             name: `${P} Large`,
         });
         applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -266,11 +252,8 @@ describe('Square webhook endpoint (HTTP)', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, reauthConnection.id]);
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
-        await sizeRepo.manager
-            .getRepository(Business)
-            .delete([business.id, reauthBusiness.id]);
         await app.close();
     });
 

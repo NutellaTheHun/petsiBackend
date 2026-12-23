@@ -19,7 +19,6 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { OrderCategory } from '../entities/order-category.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
 
 const P = `t${Date.now()}`;
 
@@ -64,18 +63,13 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         ...overrides,
     });
 
-    // Catalog rows still need a business (the menu item fixture business).
-    let businessId: number;
-
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
-        const testingUtil = module.get(OrderTestingUtil);
 
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
 
-        businessId = await testingUtil.getDefaultBusinessId();
         category = await categoryRepo.save({
             name: `${P}-order-cat`,
         });
@@ -83,7 +77,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
             name: `${P}-size`,
         });
         menuItem = await menuItemRepo.save({
-            businessId,
             name: `${P}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size],

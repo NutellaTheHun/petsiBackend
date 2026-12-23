@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
@@ -72,7 +70,6 @@ describe('SquareLocationImportService', () => {
     let sizeRepo: Repository<MenuItemSize>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let connection: SquareConnection;
 
     /**
@@ -146,17 +143,11 @@ describe('SquareLocationImportService', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
 
-        // Catalog rows still belong to a business
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
         const large = await sizeRepo.save({
             name: `${P} Large`,
         });
         const applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -186,9 +177,8 @@ describe('SquareLocationImportService', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

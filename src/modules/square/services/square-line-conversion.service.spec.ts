@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
@@ -124,7 +122,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let sizeRepo: Repository<MenuItemSize>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let connection: SquareConnection;
     let large: MenuItemSize;
     let each: MenuItemSize;
@@ -242,10 +239,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             getRepositoryToken(MenuItemContainerItem),
         );
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
         [large, each, boxSize] = await sizeRepo.save(
             ['Large', 'Each', 'Box'].map((name) => ({
                 name: `${P} ${name}`,
@@ -254,7 +247,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         [applePie, cherryPie] = await menuItemRepo.save(
             [`${P} Apple Pie`, `${P} Cherry Pie`].map((name) =>
                 menuItemRepo.create({
-                    businessId: business.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [large],
@@ -264,7 +256,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         [chocChip, lemon] = await menuItemRepo.save(
             [`${P} Chocolate Chip`, `${P} Lemon`].map((name) =>
                 menuItemRepo.create({
-                    businessId: business.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [each],
@@ -273,7 +264,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
         boxOf6 = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Box of 6`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
@@ -303,9 +293,8 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

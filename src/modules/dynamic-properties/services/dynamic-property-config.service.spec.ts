@@ -8,8 +8,6 @@ import { ValidationException } from '../../../common/validation/validation-excep
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { MenuItemDynamicPropertyValue } from '../../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic-property-config.dto';
 import {
     DynamicPropertyConfig,
@@ -45,7 +43,6 @@ describe('DynamicPropertyConfigService', () => {
     let dynPropValueRepo: Repository<MenuItemDynamicPropertyValue>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let lockTestMenuItem: MenuItem;
 
     const createConfig = async (dto: DynamicPropertyConfigDto) => {
@@ -77,19 +74,13 @@ describe('DynamicPropertyConfigService', () => {
             getRepositoryToken(MenuItemDynamicPropertyValue),
         );
 
-        business = await seedBusiness(
-            menuItemRepo.manager.getRepository(Business),
-            P,
-        );
         lockTestMenuItem = await menuItemRepo.save({
             name: `${P}-lock-test-item`,
-            businessId: business.id,
         } as MenuItem);
     });
 
     afterAll(async () => {
         await menuItemRepo.delete(lockTestMenuItem.id);
-        await menuItemRepo.manager.getRepository(Business).delete(business.id);
     });
 
     beforeEach(() => {

@@ -13,8 +13,6 @@ import {
     createHttpTestApp,
     RecordingLogger,
 } from '../../../test/http-test-app';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
@@ -39,9 +37,7 @@ describe('menu item container-menu-items (HTTP)', () => {
     let lineRepo: Repository<MenuItemContainerItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let seeded: Awaited<ReturnType<MenuItemTestingUtil['seedContainerLines']>>;
     const createdItemIds: number[] = [];
 
@@ -57,7 +53,6 @@ describe('menu item container-menu-items (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
-                businessId: business.id,
                 name,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 categoryId: seeded.categories[0].id,
@@ -125,10 +120,8 @@ describe('menu item container-menu-items (HTTP)', () => {
         lineRepo = module.get(getRepositoryToken(MenuItemContainerItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
-        seeded = await testingUtil.seedContainerLines(P, business.id);
+        seeded = await testingUtil.seedContainerLines(P);
 
         // not about access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
@@ -148,7 +141,6 @@ describe('menu item container-menu-items (HTTP)', () => {
         );
         await sizeRepo.delete(seeded.sizes.map((s) => s.id));
         await categoryRepo.delete(seeded.categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
         await app.close();
     });
 

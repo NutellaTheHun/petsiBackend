@@ -106,13 +106,6 @@ export class MenuItemContainerItemController extends ReadControllerBase<MenuItem
         description: `Filterable fields. Use format: field=value. Available filters:\n
           - **parentMenuItem** (e.g., \`parentMenuItem=5\`)`,
     })
-    @ApiQuery({
-        name: 'businessId',
-        required: false,
-        type: Number,
-        description:
-            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
-    })
     async findAll(
         // Undecorated `_` params are positional placeholders for
         // ReadControllerBase.findAll; Nest passes them undefined.
@@ -126,8 +119,6 @@ export class MenuItemContainerItemController extends ReadControllerBase<MenuItem
         _dateBy?: string,
         _startDate?: string,
         _endDate?: string,
-        @Query('businessId', new ParseIntPipe({ optional: true }))
-        businessId?: number,
     ): Promise<PaginatedResult<MenuItemContainerItem>> {
         return super.findAll(
             rawRelations,
@@ -140,7 +131,7 @@ export class MenuItemContainerItemController extends ReadControllerBase<MenuItem
             undefined,
             undefined,
             undefined,
-            businessId,
+            undefined,
         );
     }
 

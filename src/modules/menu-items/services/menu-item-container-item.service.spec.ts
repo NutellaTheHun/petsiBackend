@@ -3,8 +3,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
@@ -24,9 +22,7 @@ describe('menu item container item service', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let categories: MenuItemCategory[];
     let singleItems: MenuItem[];
     let fixedContainerItems: MenuItem[];
@@ -44,9 +40,6 @@ describe('menu item container item service', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
 
         ({
             categories,
@@ -55,7 +48,7 @@ describe('menu item container item service', () => {
             varContainerItems,
             sizes,
             containerLines,
-        } = await testingUtil.seedContainerLines(P, business.id));
+        } = await testingUtil.seedContainerLines(P));
     });
 
     afterAll(async () => {
@@ -67,7 +60,6 @@ describe('menu item container item service', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {

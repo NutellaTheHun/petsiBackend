@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -77,7 +75,6 @@ describe('SquareOrderIssueService', () => {
     let sizeRepo: Repository<MenuItemSize>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let connection: SquareConnection;
 
     /** Records a `validation_failed` issue the way a webhook would. */
@@ -124,17 +121,11 @@ describe('SquareOrderIssueService', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
 
-        // Catalog rows still belong to a business
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
         const large = await sizeRepo.save({
             name: `${P} Large`,
         });
         const pie = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -161,9 +152,8 @@ describe('SquareOrderIssueService', () => {
     afterAll(async () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

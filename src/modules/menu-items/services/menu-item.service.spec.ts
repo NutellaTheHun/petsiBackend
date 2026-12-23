@@ -5,8 +5,6 @@ import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import {
     DynamicPropertyConfig,
     HolderEntityType,
@@ -76,9 +74,7 @@ describe('menu item service', () => {
     let containerItemRepo: Repository<MenuItemContainerItem>;
     let valueRepo: Repository<MenuItemDynamicPropertyValue>;
     let configRepo: Repository<DynamicPropertyConfig>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let singleItems: MenuItem[];
@@ -105,9 +101,6 @@ describe('menu item service', () => {
             getRepositoryToken(MenuItemDynamicPropertyValue),
         );
         configRepo = module.get(getRepositoryToken(DynamicPropertyConfig));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
 
         ({
             categories,
@@ -116,7 +109,7 @@ describe('menu item service', () => {
             fixedContainerItems,
             varContainerItems,
             containerLines,
-        } = await testingUtil.seedContainerLines(P, business.id));
+        } = await testingUtil.seedContainerLines(P));
     });
 
     afterAll(async () => {
@@ -128,7 +121,6 @@ describe('menu item service', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -151,7 +143,6 @@ describe('menu item service', () => {
 
         it('should create item of type single', async () => {
             const dto = full({
-                businessId: business.id,
                 name: `${P}-single-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -201,7 +192,6 @@ describe('menu item service', () => {
         it('creates the container with its lines, returned in incoming order', async () => {
             container = await service.create(
                 full({
-                    businessId: business.id,
                     name: `${P}-lifecycle-container`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     categoryId: categories[0].id,
@@ -345,7 +335,6 @@ describe('menu item service', () => {
     it('turning a container single deletes its lines', async () => {
         const created = await service.create(
             full({
-                businessId: business.id,
                 name: `${P}-becomes-single`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 categoryId: categories[0].id,
@@ -472,7 +461,6 @@ describe('menu item service', () => {
 
         it('should persist value rows when creating MenuItem with dynamicProperties', async () => {
             const dto = full({
-                businessId: business.id,
                 name: `${P}-dp-create-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -549,7 +537,6 @@ describe('menu item service', () => {
 
         it('deletes a value row whose config is left out (the array is the full set)', async () => {
             const dto = full({
-                businessId: business.id,
                 name: `${P}-dp-omit-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -586,7 +573,6 @@ describe('menu item service', () => {
             await dataSource.transaction(async (manager) => {
                 const ref = await service.createEntityForTest(
                     full({
-                        businessId: business.id,
                         name: `${P}-ref-item-set-null`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         categoryId: categories[0].id,
@@ -601,7 +587,6 @@ describe('menu item service', () => {
             await dataSource.transaction(async (manager) => {
                 const holder = await service.createEntityForTest(
                     full({
-                        businessId: business.id,
                         name: `${P}-holder-item-set-null`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         categoryId: categories[0].id,
@@ -644,23 +629,6 @@ describe('menu item service', () => {
             expect(row!.valueEntity).toBeNull();
         });
     });
-
-    describe('business', () => {
-        it('create stores the business from the dto', async () => {
-            const dto = full({
-                businessId: business.id,
-                name: `${P}-business-stamped`,
-                type: MENU_ITEM_TYPES.SINGLE,
-                categoryId: categories[0].id,
-                sizeIds: [sizes[0].id],
-            });
-            const created = await service.create(dto);
-            testCtx.addCleanupFunction(async () => {
-                await itemRepo.delete(created.id);
-            });
-            expect(created.businessId).toBe(business.id);
-        });
-    });
 });
 
 describe('menu item service – revision history snapshots', () => {
@@ -671,9 +639,7 @@ describe('menu item service – revision history snapshots', () => {
     let configRepo: Repository<DynamicPropertyConfig>;
     let revisionRepo: Repository<RevisionHistory>;
     let itemRepo: Repository<MenuItem>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let seedItemIds: number[];
@@ -697,11 +663,8 @@ describe('menu item service – revision history snapshots', () => {
             getRepositoryToken(MenuItemContainerItem),
         );
         itemRepo = module.get(getRepositoryToken(MenuItem));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, PR);
-
-        const seedResult = await testingUtil.seedItems(PR, business.id);
+        const seedResult = await testingUtil.seedItems(PR);
         ({ categories, sizes, singleItems } = seedResult);
         // seedItems also creates single/container MenuItem rows as a side
         // effect (needed as category/size dependents); this describe block
@@ -719,7 +682,6 @@ describe('menu item service – revision history snapshots', () => {
         await itemRepo.delete(seedItemIds);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -751,7 +713,6 @@ describe('menu item service – revision history snapshots', () => {
 
         it('should store a v3 snapshot with dynamicProperties on create', async () => {
             const dto = full({
-                businessId: business.id,
                 name: `${PR}-rev-create-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -776,6 +737,7 @@ describe('menu item service – revision history snapshots', () => {
             expect(snap.payloadVersion).toBe(
                 MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
             );
+            expect(snap).not.toHaveProperty('businessId');
             expect(Array.isArray(snap.dynamicProperties)).toBe(true);
             expect(snap.dynamicProperties).toHaveLength(1);
             expect(snap.dynamicProperties[0].configId).toBe(testConfig.id);
@@ -823,7 +785,6 @@ describe('menu item service – revision history snapshots', () => {
 
     it('should store dynamicProperties: [] for an item with no dynamic property values', async () => {
         const dto = full({
-            businessId: business.id,
             name: `${PR}-rev-no-props-test`,
             type: MENU_ITEM_TYPES.SINGLE,
             categoryId: categories[0].id,
@@ -887,7 +848,6 @@ describe('menu item service – revision history snapshots', () => {
         beforeAll(async () => {
             container = await itemService.create(
                 full({
-                    businessId: business.id,
                     name: `${PR}-rev-container`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     categoryId: categories[0].id,

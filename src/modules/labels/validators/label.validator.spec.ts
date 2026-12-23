@@ -8,12 +8,9 @@ import {
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { MenuItemTestingUtil } from '../../menu-items/utils/menu-item-testing.util';
 import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label } from '../entities/label.entity';
@@ -34,12 +31,6 @@ describe('label validator', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
-    /** A second business: label types are global, so any menu item pairs with any type. */
-    let otherBusiness: Business;
-    let other: Awaited<ReturnType<MenuItemTestingUtil['seedItems']>>;
 
     let labelTypes: LabelType[];
     let categories: MenuItemCategory[];
@@ -59,10 +50,6 @@ describe('label validator', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
 
         ({
             labelTypes,
@@ -72,11 +59,7 @@ describe('label validator', () => {
             fixedContainerItems,
             varContainerItems,
             labels,
-        } = await testingUtil.seedLabels(P, business.id));
-
-        other = await module
-            .get<MenuItemTestingUtil>(MenuItemTestingUtil)
-            .seedItems(`${P}-other`, otherBusiness.id);
+        } = await testingUtil.seedLabels(P));
     });
 
     afterAll(async () => {
@@ -86,19 +69,9 @@ describe('label validator', () => {
             ...fixedContainerItems.map((i) => i.id),
             ...varContainerItems.map((i) => i.id),
             ...singleItems.map((i) => i.id),
-            ...other.fixedContainerItems.map((i) => i.id),
-            ...other.varContainerItems.map((i) => i.id),
-            ...other.singleItems.map((i) => i.id),
         ]);
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            ...other.categories.map((c) => c.id),
-        ]);
-        await sizeRepo.delete([
-            ...sizes.map((s) => s.id),
-            ...other.sizes.map((s) => s.id),
-        ]);
-        await businessRepo.delete([business.id, otherBusiness.id]);
+        await categoryRepo.delete(categories.map((c) => c.id));
+        await sizeRepo.delete(sizes.map((s) => s.id));
     });
 
     beforeEach(() => {
@@ -203,28 +176,7 @@ describe('label validator', () => {
         );
     });
 
-    describe('label types are global', () => {
-        it('validate create: a label type pairs with a menu item of another business', async () => {
-            const dto = plainToInstance(LabelDto, {
-                imageUrl: `${P}-cross-item.png`,
-                menuItemId: other.singleItems[0].id,
-                labelTypeId: labelTypes[0].id,
-            });
-
-            const errors = await validator.validateDto(dto, 'root');
-            expect(errors).toBeNull();
-        });
-
-        it('validate update: menuItem alone moved to another business', async () => {
-            const stored = await loadLabel(labels[0].id);
-            const dto = labelToDto(stored, {
-                menuItemId: other.singleItems[0].id,
-            });
-
-            const errors = await validator.validateDto(dto, stored.id, stored);
-            expect(errors).toBeNull();
-        });
-
+    describe('echo', () => {
         it('validate update: an echo passes', async () => {
             const stored = await loadLabel(labels[0].id);
             const errors = await validator.validateDto(

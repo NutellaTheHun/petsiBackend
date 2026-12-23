@@ -7,8 +7,6 @@ import { Repository, Like } from 'typeorm';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -68,7 +66,6 @@ describe('square ingest (order cache freshness)', () => {
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
 
-    let business: Business;
     let connection: SquareConnection;
 
     /** Roles are still carried per location until roles move onto the user. */
@@ -84,16 +81,11 @@ describe('square ingest (order cache freshness)', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
 
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
         const large = await sizeRepo.save({
             name: `${P} Large`,
         });
         const applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -124,9 +116,8 @@ describe('square ingest (order cache freshness)', () => {
         await deleteConnectionOrders(orderRepo.manager, connection.id);
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 

@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
@@ -121,7 +119,6 @@ describe('Square catalog sync', () => {
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let connection: SquareConnection;
     let large: MenuItemSize;
     let small: MenuItemSize;
@@ -144,10 +141,6 @@ describe('Square catalog sync', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
-        business = await seedBusiness(
-            sizeRepo.manager.getRepository(Business),
-            P,
-        );
         [large, small, boxSize] = await sizeRepo.save([
             { name: `${P} Large` },
             { name: `${P} Small` },
@@ -155,7 +148,6 @@ describe('Square catalog sync', () => {
         ]);
         applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large, small],
@@ -163,7 +155,6 @@ describe('Square catalog sync', () => {
         );
         cookieBox = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Cookie Box`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
@@ -172,7 +163,6 @@ describe('Square catalog sync', () => {
         );
         chocolateChip = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Chocolate Chip`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [small],
@@ -181,12 +171,10 @@ describe('Square catalog sync', () => {
         // Two menu items with the same normalized name: never auto-matched
         await menuItemRepo.save([
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Twin`,
                 sizes: [large],
             }),
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P}  twin `,
                 sizes: [large],
             }),
@@ -195,10 +183,9 @@ describe('Square catalog sync', () => {
     });
 
     afterAll(async () => {
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
         await connectionRepo.delete(connection.id);
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

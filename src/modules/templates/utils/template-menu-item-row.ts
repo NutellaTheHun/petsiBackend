@@ -45,9 +45,8 @@ export interface ValidateTemplateMenuItemRowArgs {
     /** The current template item the row updates, if any (its id goes in the logged path). */
     current?: { id: number };
     /**
-     * The template's business: the menu item must be in it and `displayName`
-     * is unique among its template items. With none known only the menu
-     * item's existence is checked.
+     * The template's business: `displayName` is unique among its template
+     * items. With none known that check is skipped.
      */
     businessId?: number | null;
     /**
@@ -64,8 +63,7 @@ export interface ValidateTemplateMenuItemRowArgs {
 /**
  * Validates one template item row's own fields and reports failures on the
  * row's index under `field`:
- * - the menu item is in the template's business (`REFERENCE_NOT_FOUND`, like
- *   a missing one);
+ * - the menu item exists (`REFERENCE_NOT_FOUND`);
  * - `displayName` isn't used by a template item of another template of the
  *   business (`ALREADY_EXISTS`);
  * - `tablePosIndex` is positive (`OUT_OF_RANGE`).
@@ -78,19 +76,17 @@ export async function validateTemplateMenuItemRow(
     const { row } = args;
     const errors = ValidationErrorMap.forRow(args.index, args.current?.id);
 
-    if (args.businessId != null) {
-        await helper.enforceSameBusiness(
-            args.businessId,
-            [
-                {
-                    field: 'menuItem',
-                    repo: args.menuItemRepo,
-                    id: row.menuItemId,
-                },
-            ],
+    // menu items are global
+    if (row.menuItemId != null) {
+        await helper.enforceExists(
+            row.menuItemId,
+            args.menuItemRepo,
+            'menuItem',
             errors,
         );
+    }
 
+    if (args.businessId != null) {
         if (row.displayName) {
             await helper.enforceUnique(
                 row.displayName,
@@ -108,13 +104,6 @@ export async function validateTemplateMenuItemRow(
                 },
             );
         }
-    } else if (row.menuItemId != null) {
-        await helper.enforceExists(
-            row.menuItemId,
-            args.menuItemRepo,
-            'menuItem',
-            errors,
-        );
     }
 
     helper.enforcePositive(row.tablePosIndex, 'tablePosIndex', errors);

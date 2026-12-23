@@ -1,5 +1,3 @@
-import { Business } from '../../modules/businesses/entities/business.entity';
-import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
 import { HttpStatus, INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -110,7 +108,6 @@ describe('database and server error mapping (HTTP)', () => {
     let logger: RecordingLogger;
     let categoryRepo: Repository<MenuItemCategory>;
     let categoryService: MenuItemCategoryService;
-    let business: Business;
     let existingCategory: MenuItemCategory;
     const userId = 4242;
 
@@ -138,10 +135,6 @@ describe('database and server error mapping (HTTP)', () => {
         );
 
         requestContext.setContext({ userId });
-        business = await seedBusiness(
-            categoryRepo.manager.getRepository(Business),
-            P,
-        );
         existingCategory = await categoryRepo.save({
             name: `${P}-taken`,
         });
@@ -152,7 +145,6 @@ describe('database and server error mapping (HTTP)', () => {
 
     afterAll(async () => {
         await categoryRepo.delete(existingCategory.id);
-        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -207,7 +199,6 @@ describe('database and server error mapping (HTTP)', () => {
             const em = manager as EntityManager;
             return em.save(
                 em.create(MenuItem, {
-                    businessId: business.id,
                     name: `${P}-orphan`,
                     category: { id: 9_999_999 },
                 }),
@@ -390,7 +381,6 @@ describe('business validation logging (HTTP)', () => {
     let logger: RecordingLogger;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let business: Business;
     let existingCategory: MenuItemCategory;
     let size: MenuItemSize;
     let singleItem: MenuItem;
@@ -405,10 +395,6 @@ describe('business validation logging (HTTP)', () => {
         );
 
         requestContext.setContext({ userId });
-        business = await seedBusiness(
-            categoryRepo.manager.getRepository(Business),
-            P,
-        );
         existingCategory = await categoryRepo.save({
             name: `${P}-bv-taken`,
         });
@@ -418,7 +404,6 @@ describe('business validation logging (HTTP)', () => {
         singleItem = await module
             .get<Repository<MenuItem>>(getRepositoryToken(MenuItem))
             .save({
-                businessId: business.id,
                 name: `${P}-bv-single`,
                 type: 'single',
                 sizes: [size],
@@ -434,7 +419,6 @@ describe('business validation logging (HTTP)', () => {
             .delete(singleItem.id);
         await sizeRepo.delete(size.id);
         await categoryRepo.delete(existingCategory.id);
-        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 
@@ -444,7 +428,6 @@ describe('business validation logging (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
-                businessId: business.id,
                 name: `${P}-bv-item`,
                 type: 'single',
                 categoryId: 9_999_999,
@@ -504,7 +487,6 @@ describe('business validation logging (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
-                businessId: business.id,
                 name: `${P}-bv-container`,
                 type: 'container',
                 categoryId: null,
@@ -560,7 +542,6 @@ describe('business validation logging (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
-                businessId: business.id,
                 name: `${P}-bv-not-a-container`,
                 type: 'single',
                 categoryId: null,
@@ -600,7 +581,6 @@ describe('business validation logging (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
-                businessId: business.id,
                 name: `${P}-bv-variable-container`,
                 type: 'container',
                 categoryId: null,

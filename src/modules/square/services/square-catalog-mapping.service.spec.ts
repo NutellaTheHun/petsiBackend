@@ -1,5 +1,3 @@
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -110,7 +108,6 @@ describe('Square catalog mapping', () => {
     let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let connection: SquareConnection;
     let otherConnection: SquareConnection;
     let large: MenuItemSize;
@@ -135,8 +132,6 @@ describe('Square catalog mapping', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
-        const businessRepo = sizeRepo.manager.getRepository(Business);
-        business = await seedBusiness(businessRepo, P);
         const squareTestUtil = module.get(SquareTestUtil);
         connection = await squareTestUtil.seedConnection(P);
         otherConnection = await squareTestUtil.seedConnection(P);
@@ -147,19 +142,16 @@ describe('Square catalog mapping', () => {
         ]);
         [applePie, cherryPie, cookieBox] = await menuItemRepo.save([
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large, small],
             }),
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Cherry Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
             }),
             menuItemRepo.create({
-                businessId: business.id,
                 name: `${P} Cookie Box`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
@@ -169,11 +161,10 @@ describe('Square catalog mapping', () => {
     });
 
     afterAll(async () => {
-        await menuItemRepo.delete({ businessId: business.id });
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.delete({ name: Like(`${P}%`) });
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
-        await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
 

@@ -102,7 +102,6 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
                 manager.create(MenuItemSize, { id }),
             ),
             variableMaxAmount: dto.variableMaxAmount,
-            businessId: dto.businessId,
         });
 
         // Saved first: container lines need the menu item's id.
@@ -128,9 +127,8 @@ export class MenuItemService extends ServiceBase<MenuItemEntity> {
     /**
      * Applies the full DTO: every field is present (`null` clears category
      * or `variableMaxAmount`), and `sizeIds`, `containerMenuItems` and
-     * `dynamicProperties` are each the full set. `businessId` never changes
-     * (the validator rejects a different value), and `version` is the
-     * base's. The base saves the entity afterwards.
+     * `dynamicProperties` are each the full set. `version` is the base's.
+     * The base saves the entity afterwards.
      */
     protected async updateEntity(
         dto: MenuItemDto,

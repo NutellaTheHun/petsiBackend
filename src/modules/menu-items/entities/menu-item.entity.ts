@@ -4,7 +4,6 @@ import {
     Column,
     CreateDateColumn,
     Entity,
-    JoinColumn,
     JoinTable,
     ManyToMany,
     ManyToOne,
@@ -22,7 +21,6 @@ import {
     FieldRenderType,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
-import { Business } from '../../businesses/entities/business.entity';
 import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MENU_ITEM_TYPES, MenuItemType } from '../utils/menu-item-type';
 import { MenuItemCategory } from './menu-item-category.entity';
@@ -45,11 +43,11 @@ export type MenuItemEntity = EntityBase<MenuItem, MenuItemDto>;
 /**
  * An item that is a product to be sold.
  *
- * Belongs to one business. Its category and sizes must be in the same
- * business, and so must each container line's contained item and size.
+ * Global: its name is unique across the table, and a container line may
+ * contain any single menu item.
  */
 @Entity()
-@Unique(['businessId', 'name'])
+@Unique(['name'])
 export class MenuItem {
     @ApiProperty({
         example: 1,
@@ -57,25 +55,6 @@ export class MenuItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Business this item belongs to. Set on create and never changed.
-     * Its container lines have no business column and take this one.
-     * Restrict: a business that still has menu items can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Business this entity belongs to',
-    })
-    @Column()
-    businessId: number;
 
     /**
      * The date the order is inserted into the database.

@@ -49,14 +49,6 @@ export class OrderTestingUtil {
         this.orderMenuItemInit = false;
     }
 
-    /**
-     * The menu item fixture business (`MenuItemTestingUtil.getDefaultBusinessId`),
-     * for specs that build menu items. Order categories are global.
-     */
-    public async getDefaultBusinessId(): Promise<number> {
-        return this.menuItemTestUtil.getDefaultBusinessId();
-    }
-
     // Order Category
     public async getTestOrderTypeEntities(
         _testContext: DatabaseTestContext,

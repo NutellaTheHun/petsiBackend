@@ -9,7 +9,7 @@ import { MenuItem } from '../../entities/menu-item.entity';
  * One container line of a menu item, as a row of the menu item's
  * `containerMenuItems` array. Without `id` it creates a line; with `id` it
  * updates that existing line of the menu item. Every other field is required
- * on every row. A line takes its menu item's business.
+ * on every row.
  */
 export class MenuItemContainerItemRowDto {
     @ApiPropertyOptional({
@@ -33,7 +33,7 @@ export class MenuItemContainerItemRowDto {
 
     @ApiProperty({
         description:
-            "Id of the contained MenuItem, of type single and in the menu item's business. Not the menu item itself.",
+            'Id of the contained MenuItem, of type single. Not the menu item itself.',
         example: 3,
     })
     @IsInt()

@@ -10,8 +10,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
@@ -30,9 +28,7 @@ describe('menu item controller', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let singleItems: MenuItem[];
@@ -46,9 +42,6 @@ describe('menu item controller', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
 
         ({
             categories,
@@ -56,7 +49,7 @@ describe('menu item controller', () => {
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await testingUtil.seedItems(P, business.id));
+        } = await testingUtil.seedItems(P));
     });
 
     afterAll(async () => {
@@ -67,7 +60,6 @@ describe('menu item controller', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -80,7 +72,6 @@ describe('menu item controller', () => {
 
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(MenuItemDto, {
-            businessId: business.id,
             variableMaxAmount: null,
             containerMenuItems: [],
             dynamicProperties: [],
@@ -109,7 +100,6 @@ describe('menu item controller', () => {
     it('remove deletes a created item then findOne fails', async () => {
         const created = await controller.create(
             plainToInstance(MenuItemDto, {
-                businessId: business.id,
                 variableMaxAmount: null,
                 containerMenuItems: [],
                 dynamicProperties: [],
