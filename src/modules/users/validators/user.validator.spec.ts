@@ -10,6 +10,7 @@ import {
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { Role } from '../../roles/entities/role.entity';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { userToDto } from '../utils/entity-transformers/user.dto.transformer';
 import { User } from '../entities/user.entities';
@@ -45,10 +46,6 @@ describe('user validator', () => {
     });
 
     beforeEach(() => {
-        requestContext.setContext({ isOwner: false });
-    });
-
-    beforeEach(() => {
         testCtx = new DatabaseTestContext();
     });
 
@@ -62,7 +59,6 @@ describe('user validator', () => {
             name: `${P}-new-user-name`,
             password: 'password123',
             email: null,
-            isOwner: false,
             roleIds: [],
         });
 
@@ -74,7 +70,6 @@ describe('user validator', () => {
         const dto: CreateUserDto = plainToInstance(CreateUserDto, {
             name: users[0].name,
             password: 'password123',
-            isOwner: false,
             email: null,
             roleIds: [],
         });
@@ -92,7 +87,6 @@ describe('user validator', () => {
         const dto: CreateUserDto = plainToInstance(CreateUserDto, {
             name: `${P}-unknown-role-user`,
             password: 'password123',
-            isOwner: false,
             email: null,
             roleIds: [9_999_999],
         });
@@ -141,144 +135,84 @@ describe('user validator', () => {
         );
     });
 
-    describe('owner flag', () => {
-        // "Last owner" is global, so owners elsewhere in the shared test DB
-        // are cleared for the duration and restored afterwards.
-        let restoreOwners: () => Promise<void>;
+    describe('admin self-protection', () => {
+        let adminRole: Role;
 
-        beforeAll(async () => {
-            restoreOwners = await testingUtil.suspendOtherOwners(
-                users.map((u) => u.id),
-            );
-        });
-
-        afterAll(async () => {
-            await restoreOwners();
-        });
-
-        const createDto = (isOwner: boolean) =>
-            plainToInstance(CreateUserDto, {
-                name: `${P}-owner-flag-new`,
-                password: 'password123',
-                email: null,
-                isOwner,
-                roleIds: [],
-            });
-        // reloads, since the tests flip isOwner on the stored rows
-        const validateUpdate = async (user: User, isOwner: boolean) => {
+        // reloads, so `stored` carries the user's current (eager) roles
+        const validateRoles = async (user: User, roleIds: number[]) => {
             const stored = await userRepo.findOneByOrFail({ id: user.id });
             return validator.validateDto(
-                userToDto(stored, { isOwner }),
+                userToDto(stored, { roleIds }),
                 stored.id,
                 stored,
             );
         };
 
-        const expectImmutableOwnerFlag = (
-            errors: Awaited<ReturnType<UserValidator['validateDto']>>,
-        ) => {
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
-                    'isOwner',
-                ]),
-            );
-        };
+        beforeAll(async () => {
+            adminRole = await testingUtil.ensureAdminRole();
+        });
+
+        beforeEach(async () => {
+            for (const user of [users[0], users[1]]) {
+                await userRepo.save({ id: user.id, roles: [adminRole] });
+            }
+        });
 
         afterEach(async () => {
-            await userRepo.update(
-                users.map((u) => u.id),
-                { isOwner: false },
-            );
+            requestContext.setContext({ userId: undefined });
+            for (const user of [users[0], users[1]]) {
+                await userRepo.save({ id: user.id, roles: [] });
+            }
         });
 
-        it('rejects a non-owner setting the flag on create', async () => {
-            expectImmutableOwnerFlag(
-                await validator.validateDto(createDto(true), 'root'),
-            );
-        });
+        it('rejects removing your own admin role as CONFLICTING_VALUES on roleIds', async () => {
+            requestContext.setContext({ userId: users[0].id });
 
-        it('rejects a non-owner setting the flag on update', async () => {
-            expectImmutableOwnerFlag(await validateUpdate(users[0], true));
-        });
-
-        it('rejects a non-owner clearing the flag on update', async () => {
-            await userRepo.update([users[0].id, users[1].id], {
-                isOwner: true,
-            });
-            expectImmutableOwnerFlag(await validateUpdate(users[0], false));
-        });
-
-        it('accepts a non-owner echoing the current value', async () => {
-            expect(
-                await validator.validateDto(createDto(false), 'root'),
-            ).toBeNull();
-            expect(await validateUpdate(users[0], false)).toBeNull();
-
-            await userRepo.update(users[1].id, { isOwner: true });
-            expect(await validateUpdate(users[1], true)).toBeNull();
-        });
-
-        it('accepts an owner setting the flag on create and update', async () => {
-            requestContext.setContext({ isOwner: true });
-            expect(
-                await validator.validateDto(createDto(true), 'root'),
-            ).toBeNull();
-            expect(await validateUpdate(users[0], true)).toBeNull();
-        });
-
-        it('rejects clearing the flag on the last owner', async () => {
-            await userRepo.update(users[0].id, { isOwner: true });
-            requestContext.setContext({ isOwner: true });
-
-            const errors = await validateUpdate(users[0], false);
+            const errors = await validateRoles(users[0], []);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
                 [],
                 createValidationErrorPayload('CONFLICTING_VALUES', undefined, [
-                    'isOwner',
+                    'roleIds',
                 ]),
             );
         });
 
-        it('accepts clearing the flag when another owner exists', async () => {
-            await userRepo.update([users[0].id, users[1].id], {
-                isOwner: true,
-            });
-            requestContext.setContext({ isOwner: true });
+        it('accepts keeping your own admin role', async () => {
+            requestContext.setContext({ userId: users[0].id });
+            expect(await validateRoles(users[0], [adminRole.id])).toBeNull();
+        });
 
-            expect(await validateUpdate(users[0], false)).toBeNull();
+        it('accepts removing admin from another admin', async () => {
+            requestContext.setContext({ userId: users[1].id });
+            expect(await validateRoles(users[0], [])).toBeNull();
+        });
+
+        it('accepts removing admin outside a user request (CLI, seed)', async () => {
+            expect(await validateRoles(users[0], [])).toBeNull();
         });
 
         describe('validateRemove', () => {
-            it('rejects removing the last owner', async () => {
-                await userRepo.update(users[0].id, { isOwner: true });
+            it('rejects removing your own account', () => {
+                requestContext.setContext({ userId: users[0].id });
 
-                const errors = await validator.validateRemove(users[0].id);
+                const errors = validator.validateRemove(users[0].id);
                 expect(errors?.buildResponse()).toEqual({
                     id: users[0].id,
                     errorPayload: [
                         createValidationErrorPayload(
                             'CONFLICTING_VALUES',
                             undefined,
-                            ['isOwner'],
+                            ['id'],
                         ),
                     ],
                 });
             });
 
-            it('accepts removing an owner when another owner exists', async () => {
-                await userRepo.update([users[0].id, users[1].id], {
-                    isOwner: true,
-                });
-                expect(await validator.validateRemove(users[0].id)).toBeNull();
-            });
-
-            it('accepts removing a non-owner', async () => {
-                expect(await validator.validateRemove(users[0].id)).toBeNull();
+            it('accepts removing another user', () => {
+                requestContext.setContext({ userId: users[1].id });
+                expect(validator.validateRemove(users[0].id)).toBeNull();
             });
         });
     });

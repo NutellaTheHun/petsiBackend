@@ -82,7 +82,6 @@ describe('square OAuth connect flow (HTTP)', () => {
         testCtx = new DatabaseTestContext();
         fake.reset();
         currentUser = {
-            isOwner: false,
             roles: [ROLE_ADMIN],
         };
         testCtx.addCleanupFunction(async () => {

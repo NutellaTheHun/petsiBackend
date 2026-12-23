@@ -73,7 +73,6 @@ describe('square ingest (order cache freshness)', () => {
 
     /** Roles are still carried per location until roles move onto the user. */
     const admin: TestUser = {
-        isOwner: false,
         roles: [ROLE_ADMIN],
     };
 

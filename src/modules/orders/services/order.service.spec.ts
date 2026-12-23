@@ -87,7 +87,6 @@ describe('order service', () => {
 
     const setAdminContext = () =>
         requestContext.setContext({
-            isOwner: true,
             roles: [],
         });
 
@@ -1127,13 +1126,13 @@ describe('order service', () => {
     });
 
     describe('one store, no location', () => {
-        /** A caller who isn't the owner and holds no location assignment. */
-        const setNonOwnerContext = () =>
-            requestContext.setContext({ isOwner: false, roles: [] });
+        /** A caller with no roles. */
+        const setPlainCallerContext = () =>
+            requestContext.setContext({ roles: [] });
 
         afterEach(() => setAdminContext());
-        it('creates and updates an order without a location, and a non-owner sees it in findAll and findOne', async () => {
-            setNonOwnerContext();
+        it('creates and updates an order without a location, and a caller with no roles sees it in findAll and findOne', async () => {
+            setPlainCallerContext();
             const created = await orderService.create(
                 newOrderDto({
                     recipient: `${P}-no-location`,
@@ -1172,8 +1171,8 @@ describe('order service', () => {
             expect(listed.items.map((o) => o.id)).toContain(created.id);
         });
 
-        it('a non-owner with no locations sees every seeded order', async () => {
-            setNonOwnerContext();
+        it('a caller with no roles sees every seeded order', async () => {
+            setPlainCallerContext();
             for (const order of orders) {
                 const result = await orderService.findOne(order.id);
                 expect(result.id).toBe(order.id);

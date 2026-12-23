@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { hashPassword } from '../../auth/utils/hash';
+import { Role } from '../../roles/entities/role.entity';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { User } from '../entities/user.entities';
 
 @Injectable()
@@ -9,6 +11,8 @@ export class UserTestUtil {
     constructor(
         @InjectRepository(User)
         private readonly userRepo: Repository<User>,
+        @InjectRepository(Role)
+        private readonly roleRepo: Repository<Role>,
     ) {}
 
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
@@ -37,27 +41,13 @@ export class UserTestUtil {
     }
 
     /**
-     * "Last owner" counts owners across the whole app, and the shared test DB
-     * holds owners from the seed and other specs. This clears `isOwner` on
-     * every owner outside `keepIds` and returns a function that restores
-     * them; call it in `afterAll`/`afterEach` so the outside owners come
-     * back even when a test fails.
+     * The global `admin` role row, created if the shared test DB lacks it.
+     * Never delete it: the seed and other specs use it.
      */
-    public async suspendOtherOwners(
-        keepIds: number[],
-    ): Promise<() => Promise<void>> {
-        const others = await this.userRepo.find({
-            where: { isOwner: true, id: Not(In(keepIds)) },
-            select: { id: true },
+    public async ensureAdminRole(): Promise<Role> {
+        const found = await this.roleRepo.findOne({
+            where: { name: ROLE_ADMIN },
         });
-        const ids = others.map((u) => u.id);
-        if (ids.length > 0) {
-            await this.userRepo.update(ids, { isOwner: false });
-        }
-        return async () => {
-            if (ids.length > 0) {
-                await this.userRepo.update(ids, { isOwner: true });
-            }
-        };
+        return found ?? (await this.roleRepo.save({ name: ROLE_ADMIN }));
     }
 }

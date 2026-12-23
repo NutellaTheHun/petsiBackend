@@ -22,7 +22,6 @@ describe('settings controller (role gating and routes)', () => {
     let prefix: Setting;
 
     const withRole = (role: string): TestUser => ({
-        isOwner: false,
         roles: [role],
     });
 

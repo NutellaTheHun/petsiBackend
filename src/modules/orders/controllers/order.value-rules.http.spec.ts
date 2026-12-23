@@ -92,7 +92,6 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         });
 
         const currentUser: TestUser = {
-            isOwner: false,
             roles: [],
         };
         ({ app, logger } = await createHttpTestApp(module, {

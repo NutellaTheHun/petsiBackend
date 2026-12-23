@@ -3,7 +3,7 @@ import { RequestContextService } from './RequestContextService';
 describe('RequestContextService', () => {
     const contextService = new RequestContextService();
 
-    it('sets and reads back userId, isOwner, and roles inside run', () => {
+    it('sets and reads back userId, squareSystemWriter, and roles inside run', () => {
         const roles = ['manager'];
         let seen: unknown[] = [];
 
@@ -11,11 +11,11 @@ describe('RequestContextService', () => {
             () => {
                 seen = [
                     contextService.get<number>('userId'),
-                    contextService.get<boolean>('isOwner'),
+                    contextService.get<boolean>('squareSystemWriter'),
                     contextService.get<string[]>('roles'),
                 ];
             },
-            { userId: 42, isOwner: true, roles },
+            { userId: 42, squareSystemWriter: true, roles },
         );
 
         expect(seen).toEqual([42, true, roles]);
@@ -29,11 +29,13 @@ describe('RequestContextService', () => {
                 () => {
                     contextService
                         .runWithContext(
-                            { isOwner: true, roles: undefined },
+                            { squareSystemWriter: true, roles: undefined },
                             () => {
                                 inner = [
                                     contextService.get<number>('userId'),
-                                    contextService.get<boolean>('isOwner'),
+                                    contextService.get<boolean>(
+                                        'squareSystemWriter',
+                                    ),
                                     contextService.get('roles'),
                                 ];
                                 return Promise.resolve();
@@ -44,7 +46,6 @@ describe('RequestContextService', () => {
                 },
                 {
                     userId: 7,
-                    isOwner: false,
                     roles: ['staff'],
                 },
             );

@@ -147,7 +147,6 @@ describe('OrderRecurrenceService', () => {
             RequestContextService,
         );
         requestContext.setContext({
-            isOwner: true,
             roles: [],
         });
 

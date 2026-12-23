@@ -19,7 +19,7 @@ describe('order controller (visibility)', () => {
     let orderRepo: Repository<Order>;
     let order: Order;
 
-    const nonOwner: TestUser = { isOwner: false, roles: [] };
+    const plainUser: TestUser = { roles: [] };
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
@@ -33,7 +33,7 @@ describe('order controller (visibility)', () => {
             }),
         );
 
-        ({ app } = await createHttpTestApp(module, { user: () => nonOwner }));
+        ({ app } = await createHttpTestApp(module, { user: () => plainUser }));
     });
 
     afterAll(async () => {
@@ -41,7 +41,7 @@ describe('order controller (visibility)', () => {
         await app.close();
     });
 
-    it('lists the order for a non-owner with no locations', async () => {
+    it('lists the order for a caller with no roles', async () => {
         const res = await request(app.getHttpServer())
             .get('/orders')
             .query({ search: `${P}-visible` });
@@ -52,7 +52,7 @@ describe('order controller (visibility)', () => {
         expect(ids).toContain(order.id);
     });
 
-    it('returns the order by id for a non-owner with no locations', async () => {
+    it('returns the order by id for a caller with no roles', async () => {
         const res = await request(app.getHttpServer()).get(
             `/orders/${order.id}`,
         );

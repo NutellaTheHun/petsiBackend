@@ -9,7 +9,7 @@ export class RoleGuard implements CanActivate {
 
     /**
      * No `@Roles` means pass. Otherwise the caller must hold at least one of
-     * the required roles in the token's flat `roles` claim. Owners pass.
+     * the required roles in the token's flat `roles` claim.
      */
     canActivate(context: ExecutionContext): boolean {
         const requiredRoles =
@@ -25,10 +25,6 @@ export class RoleGuard implements CanActivate {
         if (!user) {
             return false;
         }
-        if (user.isOwner === true) {
-            return true;
-        }
-
         const held: string[] = Array.isArray(user.roles) ? user.roles : [];
         return requiredRoles.some((role) => held.includes(role));
     }

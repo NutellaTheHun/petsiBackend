@@ -164,7 +164,6 @@ describe('ReportDefinitionService', () => {
             '%s context sees both management and staff definitions',
             async (role) => {
                 testContextService.run(() => {}, {
-                    isOwner: false,
                     roles: [role],
                 });
                 const results = await service.findAll();
@@ -176,7 +175,6 @@ describe('ReportDefinitionService', () => {
 
         it('staff context excludes management definitions', async () => {
             testContextService.run(() => {}, {
-                isOwner: false,
                 roles: [ROLE_STAFF],
             });
             const results = await service.findAll();

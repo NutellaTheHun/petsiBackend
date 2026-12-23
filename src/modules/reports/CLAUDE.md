@@ -25,7 +25,7 @@ The `FIELD_REGISTRY` (`registries/index.ts`) is the single source of truth mappi
 
 **One row-scoping step for every query section.** `applyRowScope(qb, entity, alias)` is the only place rows are scoped, called by both `processTableSection` and `processMetricSection`. It adds `isFrozen = false` and `status = 'ACTIVE'` for `'orders'` sections (the caller can't turn this off; `orderMenuItems` sections don't filter on the parent order's frozen or cancelled state). Nothing else. A new entity key in `ENTITY_QUERY_CONFIG` needs no location or business column.
 
-**Visibility is flat, one helper.** `canSeeManagementReports` (`utils/report-visibility.ts`) is the single rule, used by both `ReportDefinitionService.findAll` and `ReportExecutionService.execute`: managers and admins (today a manager/admin role held at *any* location in the `locations` claim, or the owner — both go away with flat user roles) get `management` definitions; every role gets `staff` ones. Change visibility there, not in either service.
+**Visibility is flat, one helper.** `canSeeManagementReports` (`utils/report-visibility.ts`) is the single rule, used by both `ReportDefinitionService.findAll` and `ReportExecutionService.execute`: managers and admins (a `manager` or `admin` role in the caller's flat `roles`) get `management` definitions; every role gets `staff` ones. Change visibility there, not in either service.
 
 **Visibility is enforced at execution, not just at list time.** `execute` on a `management` definition throws `ForbiddenException` unless `canSeeManagementReports` passes, so a staff caller who knows a definition id still gets a 403. There is no `roles` request-context key yet; don't read one.
 

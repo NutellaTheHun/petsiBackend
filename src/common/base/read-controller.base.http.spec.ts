@@ -25,6 +25,7 @@ import { InventoryAreasModule } from '../../modules/inventory-areas/inventory-ar
 import { InventoryItemsModule } from '../../modules/inventory-items/inventory-items.module';
 import { RequestContextModule } from '../../modules/request-context/request-context.module';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
+import { ROLE_ADMIN } from '../../modules/roles/utils/constants';
 import { createHttpTestApp } from '../../test/http-test-app';
 import { TestRequestContextService } from '../../test/mocks/test-request-context.service';
 import { TestUser } from '../../test/test-user-guard';
@@ -93,7 +94,7 @@ describe('read-only bases (HTTP)', () => {
     let area: InventoryArea;
     let currentUser: TestUser | undefined;
 
-    const owner = (): TestUser => ({ isOwner: true, roles: [] });
+    const admin = (): TestUser => ({ roles: [ROLE_ADMIN] });
 
     beforeAll(async () => {
         const module = await Test.createTestingModule({
@@ -133,7 +134,7 @@ describe('read-only bases (HTTP)', () => {
     });
 
     beforeEach(() => {
-        currentUser = owner();
+        currentUser = admin();
     });
 
     it('lists and gets by id', async () => {

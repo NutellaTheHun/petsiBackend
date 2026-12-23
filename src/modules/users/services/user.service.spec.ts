@@ -47,7 +47,6 @@ describe('User Service', () => {
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        requestContext.setContext({ isOwner: false });
     });
 
     afterEach(async () => {
@@ -66,7 +65,6 @@ describe('User Service', () => {
                     name: `${P}-user-create`,
                     password: 'secret123',
                     email: `${P}-user-create@example.com`,
-                    isOwner: false,
                     version: 7, // ignored on create
                     roleIds: [],
                 }),
@@ -166,7 +164,6 @@ describe('User Service', () => {
                 plainToInstance(CreateUserDto, {
                     name,
                     email: null,
-                    isOwner: false,
                     roleIds: [],
                 }),
             ),
@@ -207,7 +204,6 @@ describe('User Service', () => {
                         name: users[0].name,
                         password: 'secret123',
                         email: null,
-                        isOwner: false,
                         roleIds: [],
                     }),
                 ),
@@ -215,28 +211,13 @@ describe('User Service', () => {
         });
     });
 
-    describe('remove (last owner)', () => {
-        let restoreOwners: () => Promise<void>;
-
-        beforeAll(async () => {
-            restoreOwners = await userTestingUtil.suspendOtherOwners(
-                users.map((u) => u.id),
-            );
+    describe('remove (self)', () => {
+        afterEach(() => {
+            requestContext.setContext({ userId: undefined });
         });
 
-        afterAll(async () => {
-            await restoreOwners();
-        });
-
-        afterEach(async () => {
-            await userRepo.update(
-                users.map((u) => u.id),
-                { isOwner: false },
-            );
-        });
-
-        it('refuses to remove the last owner and keeps the row', async () => {
-            await userRepo.update(users[4].id, { isOwner: true });
+        it("refuses to remove the caller's own account and keeps the row", async () => {
+            requestContext.setContext({ userId: users[4].id });
 
             await expect(usersService.remove(users[4].id)).rejects.toThrow(
                 ValidationException,
@@ -246,22 +227,25 @@ describe('User Service', () => {
             ).resolves.toBeDefined();
         });
 
-        it('removes an owner when another owner exists', async () => {
+        it('removes another user', async () => {
             const extra = await usersService.create(
                 plainToInstance(CreateUserDto, {
-                    name: `${P}-removable-owner`,
+                    name: `${P}-removable`,
                     password: 'secret123',
                     email: null,
-                    isOwner: false,
                     roleIds: [],
                 }),
             );
-            await userRepo.update([users[4].id, extra.id], { isOwner: true });
+            testCtx.addCleanupFunction(async () => {
+                await userRepo.delete(extra.id);
+            });
+            requestContext.setContext({ userId: users[4].id });
 
             await expect(usersService.remove(extra.id)).resolves.toBe(true);
             expect(await userRepo.findOneBy({ id: extra.id })).toBeNull();
         });
     });
+
     describe('role set', () => {
         let roleRepo: Repository<Role>;
         let roles: Role[];
@@ -296,7 +280,6 @@ describe('User Service', () => {
                     name: `${P}-user-roles`,
                     password: 'secret123',
                     email: null,
-                    isOwner: false,
                     roleIds: [roles[0].id, roles[1].id],
                 }),
             );

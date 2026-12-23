@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     IsArray,
-    IsBoolean,
     IsInt,
     IsNotEmpty,
     IsOptional,
@@ -14,7 +13,9 @@ import { RequiredNullable } from '../../../common/decorators/RequiredNullable';
 /**
  * The full user, for `PUT`. Every field is required except `password` and
  * `version`. `roleIds` is the user's full role set on every write (`[]`
- * means no roles); it replaces the relation, it isn't child sync. `password` is write-only: leaving it out keeps the stored hash,
+ * means no roles); it replaces the relation, it isn't child sync. A caller
+ * can't drop `admin` from their own set (`UserValidator`). `password` is
+ * write-only: leaving it out keeps the stored hash,
  * and a sent value is hashed and saved. `version` is required on `PUT` and
  * ignored on `POST`. `CreateUserDto` is the one subclass, making `password`
  * required.
@@ -52,14 +53,6 @@ export class UserDto {
     @RequiredNullable()
     @IsString()
     readonly email: string | null;
-
-    @ApiProperty({
-        description:
-            'Marks the owner: passes every role-gated route whatever roles the user holds. Anyone may echo the current value; only an owner may change it.',
-        example: false,
-    })
-    @IsBoolean()
-    readonly isOwner: boolean;
 
     @ApiProperty({
         description:

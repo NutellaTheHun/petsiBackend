@@ -11,7 +11,6 @@ import {
     Post,
     Put,
     Query,
-    UseGuards,
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
@@ -32,15 +31,16 @@ import { Cache } from 'cache-manager';
 import { PinoLogger } from 'nestjs-pino';
 import { ControllerBase } from '../../../common/base/controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
-import { OwnerGuard } from '../../../common/guards/owner.guard';
+import { Roles } from '../../../common/decorators/PublicRole';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { BusinessDto } from '../dto/business.dto';
 import { Business, BusinessEntity } from '../entities/business.entity';
 import { BusinessService } from '../services/business.service';
 
 /**
  * List and get are open to any authenticated user (no `@Roles`); create and
- * update are owner-only. There is deliberately no delete route: `remove` is
+ * update are admin-only. There is deliberately no delete route: `remove` is
  * overridden without a route decorator, which hides `ControllerBase`'s
  * `DELETE :id`.
  */
@@ -65,29 +65,29 @@ export class BusinessController extends ControllerBase<BusinessEntity> {
     }
 
     @Post()
-    @UseGuards(OwnerGuard)
+    @Roles(ROLE_ADMIN)
     @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({ summary: 'Creates a Business (owner only)' })
+    @ApiOperation({ summary: 'Creates a Business (admin only)' })
     @ApiCreatedResponse({
         description: 'Business successfully created',
         type: Business,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiForbiddenResponse({ description: 'Caller is not the owner' })
+    @ApiForbiddenResponse({ description: 'Caller is not an admin' })
     @ApiBody({ type: BusinessDto })
     async create(@Body() dto: BusinessDto): Promise<Business> {
         return super.create(dto);
     }
 
     @Put(':id')
-    @UseGuards(OwnerGuard)
-    @ApiOperation({ summary: 'Renames a Business (owner only)' })
+    @Roles(ROLE_ADMIN)
+    @ApiOperation({ summary: 'Renames a Business (admin only)' })
     @ApiOkResponse({
         description: 'Business successfully updated',
         type: Business,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiForbiddenResponse({ description: 'Caller is not the owner' })
+    @ApiForbiddenResponse({ description: 'Caller is not an admin' })
     @ApiNotFoundResponse({ description: 'Business to update not found.' })
     @ApiConflictResponse({
         description:

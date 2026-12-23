@@ -28,12 +28,13 @@ export class UserService extends ServiceBase<UserEntity> {
     }
 
     /**
-     * Refuses to delete the last owner. Checked here rather than in
+     * Refuses to delete the caller's own account (400 `VALIDATION_ERROR`).
+     * Checked here rather than in
      * `beforeRemove` because `ServiceBase.remove` wraps anything thrown inside
      * its transaction as a database error.
      */
     async remove(id: number): Promise<boolean> {
-        const errors = await this.userValidator.validateRemove(id);
+        const errors = this.userValidator.validateRemove(id);
         if (errors) {
             throw new ValidationException(errors);
         }
@@ -43,7 +44,7 @@ export class UserService extends ServiceBase<UserEntity> {
     /**
      * The user with exactly this name, or null. Unlike
      * `findAll({ search })` this is an exact match, for callers that need one
-     * specific account (the owner bootstrap). The password is stripped.
+     * specific account (the admin bootstrap). The password is stripped.
      */
     async findByName(name: string): Promise<User | null> {
         const user = await this.entityRepo.findOne({
@@ -102,7 +103,6 @@ export class UserService extends ServiceBase<UserEntity> {
             manager.create(User, {
                 name: dto.name,
                 email: dto.email,
-                isOwner: dto.isOwner,
                 roles: toRoleRefs(dto.roleIds),
                 password: await hashPassword(dto.password),
             }),
@@ -121,7 +121,6 @@ export class UserService extends ServiceBase<UserEntity> {
     ): Promise<void> {
         entity.name = dto.name;
         entity.email = dto.email;
-        entity.isOwner = dto.isOwner;
         entity.roles = toRoleRefs(dto.roleIds);
         if (dto.password !== undefined) {
             entity.password = await hashPassword(dto.password);

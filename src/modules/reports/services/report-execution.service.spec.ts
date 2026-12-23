@@ -106,9 +106,8 @@ describe('ReportExecutionService', () => {
             RequestContextService,
         );
 
-        // Runs are made as a manager, not the owner.
+        // Runs are made as a manager.
         testContextService.setContext({
-            isOwner: false,
             roles: [ROLE_MANAGER],
         });
 
@@ -647,7 +646,6 @@ describe('ReportExecutionService', () => {
 
         const asUser = (roles: string[]) =>
             testContextService.setContext({
-                isOwner: false,
                 roles,
             });
 

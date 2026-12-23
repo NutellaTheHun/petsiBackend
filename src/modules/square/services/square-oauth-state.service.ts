@@ -7,7 +7,7 @@ import { LessThan, Repository } from 'typeorm';
 import { SquareOAuthState } from '../entities/square-oauth-state.entity';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
 
-/** How long the owner has to finish authorizing on Square. */
+/** How long the admin has to finish authorizing on Square. */
 export const SQUARE_OAUTH_STATE_TTL_SECONDS = 600;
 
 const STATE_AUDIENCE = 'square-oauth-state';

@@ -1,13 +1,17 @@
 import { NestFactory } from '@nestjs/core';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { AppModule } from '../../app.module';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
+import { Role } from '../../modules/roles/entities/role.entity';
 import { UserService } from '../../modules/users/services/user.service';
-import { bootstrapOwner } from '../../modules/users/utils/bootstrap-owner';
+import { bootstrapAdmin } from '../../modules/users/utils/bootstrap-admin';
 
 /**
- * Creates or promotes a user to owner. Safe to re-run.
+ * Creates a user holding `admin`, or adds `admin` to an existing user. Safe
+ * to re-run.
  *
- *   npm run bootstrapOwner -- --username <name> [--password <pw>]
+ *   npm run bootstrapAdmin -- --username <name> [--password <pw>]
  *
  * `--password` is needed only when the user doesn't exist yet.
  */
@@ -31,24 +35,25 @@ function requireArg(args: Record<string, string>, key: string): string {
     return value;
 }
 
-async function runBootstrapOwner() {
+async function runBootstrapAdmin() {
     const args = parseArgs(process.argv.slice(2));
     const username = requireArg(args, 'username');
 
     const app = await NestFactory.createApplicationContext(AppModule);
     try {
-        const { user, outcome } = await bootstrapOwner(
+        const { user, outcome } = await bootstrapAdmin(
             app.get(UserService),
+            app.get<Repository<Role>>(getRepositoryToken(Role)),
             app.get(RequestContextService),
             { username, password: args.password },
         );
 
-        console.log(`Owner "${user.name}" (id=${user.id}): ${outcome}.`);
+        console.log(`Admin "${user.name}" (id=${user.id}): ${outcome}.`);
     } finally {
         await app.close();
     }
 }
-runBootstrapOwner().catch((err) => {
+runBootstrapAdmin().catch((err) => {
     console.error(err);
     process.exitCode = 1;
 });

@@ -107,7 +107,6 @@ describe('ReportDefinitionController (role enforcement)', () => {
         return jwtService.sign(
             {
                 sub: 1,
-                isOwner: false,
                 roles,
             },
             { secret: TEST_JWT_SECRET },

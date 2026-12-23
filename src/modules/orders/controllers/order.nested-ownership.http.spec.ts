@@ -56,7 +56,6 @@ describe('order item rows (HTTP)', () => {
     const orderIds: number[] = [];
 
     const staff: TestUser = {
-        isOwner: false,
         roles: [],
     };
 

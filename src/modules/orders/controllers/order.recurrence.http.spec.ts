@@ -105,7 +105,6 @@ describe('order recurrence (HTTP)', () => {
         });
 
         const currentUser: TestUser = {
-            isOwner: false,
             roles: [],
         };
         ({ app } = await createHttpTestApp(module, {

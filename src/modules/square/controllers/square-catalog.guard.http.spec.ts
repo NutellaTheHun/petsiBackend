@@ -30,7 +30,6 @@ describe('square catalog controller (access + wiring)', () => {
 
     /** Roles are still carried per location until roles move onto the user. */
     const withRoles = (roles: string[]): TestUser => ({
-        isOwner: false,
         roles,
     });
     const catalogUrl = (path = '', connectionId = connection.id) =>

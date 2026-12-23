@@ -44,7 +44,6 @@ describe('order container item service', () => {
 
     const setAdminContext = () =>
         requestContext.setContext({
-            isOwner: true,
             roles: [],
         });
 

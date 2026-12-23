@@ -16,7 +16,7 @@ import { Role } from '../roles/entities/role.entity';
 import { TemplateTestingUtil } from '../templates/utils/template-testing.util';
 import { User } from '../users/entities/user.entities';
 import { UserService } from '../users/services/user.service';
-import { bootstrapOwner } from '../users/utils/bootstrap-owner';
+import { bootstrapAdmin } from '../users/utils/bootstrap-admin';
 import { RequestContextService } from '../request-context/RequestContextService';
 import { ensureSeedUser } from './utils/seed-user.util';
 
@@ -335,10 +335,11 @@ export class SeedService {
     private async seedUserTestDb(ctx: DatabaseTestContext) {
         await this.seedRoleTestDb(ctx);
 
-        // Owner account: through the owner bootstrap (creates or promotes,
-        // safe to re-run), and it holds `admin` too.
-        const { user: adminUser } = await bootstrapOwner(
+        // Admin account: through the admin bootstrap (creates the user with
+        // `admin` or adds it, safe to re-run).
+        await bootstrapAdmin(
             this.userService,
+            this.roleRepo,
             this.requestContext,
             {
                 username: 'admin',
@@ -347,7 +348,6 @@ export class SeedService {
                     'error',
             },
         );
-        await this.ensureUserRoles(adminUser, ['admin']);
 
         // Manager and staff accounts: hashed passwords, and a row seeded
         // before hashing gets repaired (ensureSeedUser).

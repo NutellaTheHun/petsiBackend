@@ -12,12 +12,12 @@ describe('TestRequestContextService', () => {
         expect(service.get<number>('userId')).toEqual(1);
     });
 
-    it('sets and reads back isOwner and roles via setContext', () => {
+    it('sets and reads back userId and roles via setContext', () => {
         const roles = ['manager'];
 
-        service.setContext({ isOwner: true, roles });
+        service.setContext({ userId: 7, roles });
 
-        expect(service.get<boolean>('isOwner')).toEqual(true);
+        expect(service.get<number>('userId')).toEqual(7);
         expect(service.get<string[]>('roles')).toEqual(roles);
     });
 

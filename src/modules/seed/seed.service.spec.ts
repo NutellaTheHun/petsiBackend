@@ -26,6 +26,7 @@ import { RecipeSubCategoryService } from '../recipes/services/recipe-sub-categor
 import { RecipeService } from '../recipes/services/recipe.service';
 import { RequestContextService } from '../request-context/RequestContextService';
 import { RoleService } from '../roles/services/role.service';
+import { ROLE_ADMIN } from '../roles/utils/constants';
 import { TemplateMenuItemService } from '../templates/services/template-menu-item.service';
 import { TemplateService } from '../templates/services/template.service';
 import { UserService } from '../users/services/user.service';
@@ -264,11 +265,8 @@ describe('Seed Service', () => {
         const templateItems = await templateMenuItemService.findAll();
         expect(templateItems.items.length).toBeGreaterThan(0);
 
-        // Users and roles are global; read as the owner.
-        requestContext.setContext({
-            isOwner: true,
-            roles: [],
-        });
+        // Users and roles are global; read as an admin.
+        requestContext.setContext({ roles: [ROLE_ADMIN] });
 
         // Businesses: Petsi Pies and Cake Shop, each with a location
         const seeded = await seedService.getSeedFixtureLocation();
@@ -280,9 +278,9 @@ describe('Seed Service', () => {
             expect(seeded.locations[i].businessId).toBe(business.id);
         });
 
-        // Owner, via the owner bootstrap
-        const owner = await userService.findByName('admin');
-        expect(owner?.isOwner).toBe(true);
+        // Admin, via the admin bootstrap
+        const admin = await userService.findByName('admin');
+        expect(admin?.roles.map((role) => role.name)).toContain(ROLE_ADMIN);
 
         // Roles
         const roles = await roleService.findAll();

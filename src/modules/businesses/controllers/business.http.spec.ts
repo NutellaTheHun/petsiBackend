@@ -7,7 +7,7 @@ import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { ErrorResponseDto } from '../../../common/exceptions/error-response.dto';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { ROLE_ADMIN } from '../../roles/utils/constants';
+import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { Business } from '../entities/business.entity';
 import { seedBusiness } from '../utils/business-test.util';
 import { getBusinessesTestingModule } from '../utils/businesses-testing.module';
@@ -22,18 +22,15 @@ describe('business controller (HTTP)', () => {
     const createdIds: number[] = [];
     let currentUser: TestUser | undefined;
 
-    const owner = (): TestUser => ({
-        isOwner: true,
-        roles: [],
-    });
-    // An admin at a location is still not the owner.
-    const locationAdmin = (): TestUser => ({
-        isOwner: false,
+    const admin = (): TestUser => ({
         roles: [ROLE_ADMIN],
+    });
+    // A manager doesn't pass the admin gate.
+    const manager = (): TestUser => ({
+        roles: [ROLE_MANAGER],
     });
     // No roles anywhere: authenticated only.
     const plainUser = (): TestUser => ({
-        isOwner: false,
         roles: [],
     });
 
@@ -57,14 +54,14 @@ describe('business controller (HTTP)', () => {
     });
 
     describe('POST /businesses', () => {
-        it('rejects a location admin who is not the owner with 403', async () => {
-            currentUser = locationAdmin();
+        it('rejects a manager with 403', async () => {
+            currentUser = manager();
             await request(app.getHttpServer())
                 .post('/businesses')
-                .send({ name: `${P}-by-admin` })
+                .send({ name: `${P}-by-manager` })
                 .expect(403);
             expect(
-                await repo.findOne({ where: { name: `${P}-by-admin` } }),
+                await repo.findOne({ where: { name: `${P}-by-manager` } }),
             ).toBeNull();
         });
 
@@ -75,19 +72,19 @@ describe('business controller (HTTP)', () => {
                 .expect(401);
         });
 
-        it('creates a business for the owner', async () => {
-            currentUser = owner();
+        it('creates a business for an admin', async () => {
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .post('/businesses')
-                .send({ name: `${P}-by-owner` })
+                .send({ name: `${P}-by-admin` })
                 .expect(201);
-            expect(res.body).toMatchObject({ name: `${P}-by-owner` });
+            expect(res.body).toMatchObject({ name: `${P}-by-admin` });
             expect((res.body as Business).id).toEqual(expect.any(Number));
             createdIds.push((res.body as Business).id);
         });
 
         it('returns a 400 VALIDATION_ERROR for a duplicate name', async () => {
-            currentUser = owner();
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .post('/businesses')
                 .send({ name: business.name })
@@ -99,12 +96,12 @@ describe('business controller (HTTP)', () => {
     });
 
     describe('PUT /businesses/:id', () => {
-        it('rejects a location admin who is not the owner with 403', async () => {
-            currentUser = locationAdmin();
+        it('rejects a manager with 403', async () => {
+            currentUser = manager();
             await request(app.getHttpServer())
                 .put(`/businesses/${business.id}`)
                 .send({
-                    name: `${P}-renamed-by-admin`,
+                    name: `${P}-renamed-by-manager`,
                     version: business.version,
                 })
                 .expect(403);
@@ -112,8 +109,8 @@ describe('business controller (HTTP)', () => {
             expect(row.name).toBe(business.name);
         });
 
-        it('renames the business for the owner', async () => {
-            currentUser = owner();
+        it('renames the business for an admin', async () => {
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .put(`/businesses/${business.id}`)
                 .send({ name: `${P}-renamed`, version: business.version })
@@ -164,8 +161,8 @@ describe('business controller (HTTP)', () => {
         });
     });
 
-    it('has no delete route, even for the owner', async () => {
-        currentUser = owner();
+    it('has no delete route, even for an admin', async () => {
+        currentUser = admin();
         await request(app.getHttpServer())
             .delete(`/businesses/${business.id}`)
             .expect(404);

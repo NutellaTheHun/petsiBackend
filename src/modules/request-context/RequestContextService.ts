@@ -14,7 +14,6 @@ export const REQUEST_NAMESPACE = 'request';
 export interface RequestContextValues {
     requestId?: string;
     userId?: number;
-    isOwner?: boolean;
     /** The caller's flat role set (role names), from the JWT `roles` claim. */
     roles?: string[];
     /**

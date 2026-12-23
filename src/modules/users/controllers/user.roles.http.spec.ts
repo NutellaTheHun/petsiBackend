@@ -27,9 +27,8 @@ describe('user controller (flat roles)', () => {
     let currentUser: TestUser;
     const createdIds: number[] = [];
 
-    const admin = (): TestUser => ({ isOwner: false, roles: [ROLE_ADMIN] });
+    const admin = (): TestUser => ({ roles: [ROLE_ADMIN] });
     const manager = (): TestUser => ({
-        isOwner: false,
         roles: [ROLE_MANAGER],
     });
 
@@ -58,7 +57,6 @@ describe('user controller (flat roles)', () => {
         name,
         password: 'secret123',
         email: null,
-        isOwner: false,
         roleIds,
     });
 
@@ -88,6 +86,42 @@ describe('user controller (flat roles)', () => {
             .send(withoutRoles)
             .expect(400);
         expect((res.body as { code: string }).code).toBe('INVALID_REQUEST');
+    });
+
+    it('rejects a POST without a password as INVALID_REQUEST', async () => {
+        currentUser = admin();
+        const { password: _omit, ...withoutPassword } = createBody(
+            `${P}-no-password`,
+            [],
+        );
+        const res = await request(app.getHttpServer())
+            .post('/users')
+            .send(withoutPassword)
+            .expect(400);
+        expect((res.body as { code: string }).code).toBe('INVALID_REQUEST');
+    });
+
+    describe('admin self-protection', () => {
+        it("400 VALIDATION_ERROR on DELETE of the caller's own account, and the row stays", async () => {
+            currentUser = { roles: [ROLE_ADMIN], userId: users[2].id };
+            const res = await request(app.getHttpServer())
+                .delete(`/users/${users[2].id}`)
+                .expect(400);
+            expect((res.body as { code: string }).code).toBe(
+                'VALIDATION_ERROR',
+            );
+            expect(
+                await userRepo.findOneBy({ id: users[2].id }),
+            ).not.toBeNull();
+        });
+
+        it('204 on DELETE of another user', async () => {
+            currentUser = { roles: [ROLE_ADMIN], userId: users[2].id };
+            await request(app.getHttpServer())
+                .delete(`/users/${users[3].id}`)
+                .expect(204);
+            expect(await userRepo.findOneBy({ id: users[3].id })).toBeNull();
+        });
     });
 
     describe('user writes are admin-only', () => {

@@ -9,7 +9,7 @@ One entity: `Location` (a physical site belonging to exactly one `Business`, per
 
 `Location` is global: `LocationService` extends plain `ServiceBase`, so `findAll` lists every business's locations (narrow it with the optional `businessId` filter) and `findOne`/`remove` work on any id. The cache scope is the base's constant.
 
-`Location.business` is a non-null `ManyToOne` with `onDelete: 'RESTRICT'`, exposed as the scalar `businessId` column: a business that still has locations can't be deleted. One `LocationDto` serves `POST` and `PUT`: every field required (`address`/`phoneNumber`/`email` nullable via `@RequiredNullable()`), plus `version` on `PUT`. `businessId` is required on both. On create an unknown one is `REFERENCE_NOT_FOUND`; on update `LocationValidator` compares it to `ctx.stored` (echo passes, change is `IMMUTABLE_FIELD`). Build requests with `locationToDto`. `POST /locations` is owner-only (`@UseGuards(OwnerGuard)` on top of the controller's `@Roles(ROLE_ADMIN)`); update, delete and reads stay `@Roles(ROLE_ADMIN)`.
+`Location.business` is a non-null `ManyToOne` with `onDelete: 'RESTRICT'`, exposed as the scalar `businessId` column: a business that still has locations can't be deleted. One `LocationDto` serves `POST` and `PUT`: every field required (`address`/`phoneNumber`/`email` nullable via `@RequiredNullable()`), plus `version` on `PUT`. `businessId` is required on both. On create an unknown one is `REFERENCE_NOT_FOUND`; on update `LocationValidator` compares it to `ctx.stored` (echo passes, change is `IMMUTABLE_FIELD`). Build requests with `locationToDto`. Every route, create included, is `@Roles(ROLE_ADMIN)` (class level).
 
 
 ## Enforced Patterns

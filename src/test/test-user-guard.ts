@@ -11,8 +11,9 @@ import { TestRequestContextService } from './mocks/test-request-context.service'
 
 /** The JWT payload fields the global guards and the scoped services read. */
 export interface TestUser {
-    isOwner: boolean;
     roles: string[];
+    /** The caller's user id (the JWT `sub`); omit for a caller with no row. */
+    userId?: number;
 }
 
 /**
@@ -42,8 +43,15 @@ export class TestUserGuard implements CanActivate {
         if (!user) {
             throw new UnauthorizedException();
         }
-        context.switchToHttp().getRequest<AppRequest>().user = { ...user };
-        this.requestContext.setContext(user);
+        context.switchToHttp().getRequest<AppRequest>().user = {
+            sub: user.userId,
+            roles: user.roles,
+        };
+        // every key, so a previous request's userId doesn't carry over
+        this.requestContext.setContext({
+            userId: user.userId,
+            roles: user.roles,
+        });
         return true;
     }
 }

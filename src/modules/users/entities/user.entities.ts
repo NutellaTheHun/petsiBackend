@@ -34,14 +34,6 @@ export class User {
     id: number;
 
     @ApiProperty({
-        example: false,
-        description:
-            'Marks the owner: passes every role-gated route whatever roles the user holds',
-    })
-    @Column({ default: false })
-    isOwner: boolean;
-
-    @ApiProperty({
         example: '2025-06-05T23:00:17.814Z',
         description: 'date the user was created',
     })

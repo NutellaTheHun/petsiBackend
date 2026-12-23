@@ -29,7 +29,7 @@ export interface SquareTokenRefreshResult {
 /**
  * Keeps OAuth access tokens (30-day lifetime) valid. Code-flow refresh tokens
  * don't expire until access is revoked, so a rejected refresh means the
- * owner has to reconnect that business.
+ * an admin has to reconnect.
  */
 @Injectable()
 export class SquareTokenRefreshService {

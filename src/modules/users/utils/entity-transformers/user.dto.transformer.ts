@@ -13,7 +13,6 @@ export function userToDto(user: User, merge: Partial<UserDto> = {}): UserDto {
     return plainToInstance(UserDto, {
         name: user.name,
         email: user.email ?? null,
-        isOwner: user.isOwner,
         roleIds: (user.roles ?? []).map((role) => role.id),
         version: user.version,
         ...merge,

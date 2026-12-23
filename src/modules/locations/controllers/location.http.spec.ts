@@ -7,7 +7,7 @@ import { ErrorResponseDto } from '../../../common/exceptions/error-response.dto'
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { Business } from '../../businesses/entities/business.entity';
-import { ROLE_ADMIN } from '../../roles/utils/constants';
+import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { Location } from '../entities/location.entity';
 import { locationToDto } from '../utils/entity-transformers/location.dto.transformer';
 import { LocationTestUtil } from '../utils/location-test.util';
@@ -24,14 +24,12 @@ describe('location controller (HTTP)', () => {
     let locations: Location[];
     let currentUser: TestUser | undefined;
 
-    const owner = (): TestUser => ({
-        isOwner: true,
-        roles: [],
-    });
-    // Admin at a location of the same business, but not the owner.
-    const locationAdmin = (): TestUser => ({
-        isOwner: false,
+    const admin = (): TestUser => ({
         roles: [ROLE_ADMIN],
+    });
+    // A manager doesn't pass the admin gate.
+    const manager = (): TestUser => ({
+        roles: [ROLE_MANAGER],
     });
 
     beforeAll(async () => {
@@ -61,12 +59,12 @@ describe('location controller (HTTP)', () => {
     });
 
     describe('POST /locations', () => {
-        it('rejects a location admin who is not the owner with 403', async () => {
-            currentUser = locationAdmin();
+        it('rejects a manager with 403', async () => {
+            currentUser = manager();
             await request(app.getHttpServer())
                 .post('/locations')
                 .send({
-                    name: `${P}-by-admin`,
+                    name: `${P}-by-manager`,
                     businessId: business.id,
                     address: null,
                     phoneNumber: null,
@@ -75,17 +73,17 @@ describe('location controller (HTTP)', () => {
                 .expect(403);
             expect(
                 await locationRepo.findOne({
-                    where: { name: `${P}-by-admin` },
+                    where: { name: `${P}-by-manager` },
                 }),
             ).toBeNull();
         });
 
-        it('creates a location in the given business for the owner', async () => {
-            currentUser = owner();
+        it('creates a location in the given business for an admin', async () => {
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .post('/locations')
                 .send({
-                    name: `${P}-by-owner`,
+                    name: `${P}-by-admin`,
                     businessId: business.id,
                     address: null,
                     phoneNumber: null,
@@ -93,14 +91,14 @@ describe('location controller (HTTP)', () => {
                 })
                 .expect(201);
             expect(res.body).toMatchObject({
-                name: `${P}-by-owner`,
+                name: `${P}-by-admin`,
                 businessId: business.id,
                 version: 1,
             });
         });
 
         it('rejects a create without a business as INVALID_REQUEST', async () => {
-            currentUser = owner();
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .post('/locations')
                 .send({
@@ -117,7 +115,7 @@ describe('location controller (HTTP)', () => {
 
     describe('PUT /locations/:id', () => {
         it('rejects a changed businessId as IMMUTABLE_FIELD', async () => {
-            currentUser = owner();
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .put(`/locations/${locations[0].id}`)
                 .send(
@@ -138,7 +136,7 @@ describe('location controller (HTTP)', () => {
         });
 
         it('rejects a PUT missing a nullable field as INVALID_REQUEST', async () => {
-            currentUser = owner();
+            currentUser = admin();
             const { email: _email, ...body } = locationToDto(locations[0]);
             const res = await request(app.getHttpServer())
                 .put(`/locations/${locations[0].id}`)
@@ -148,7 +146,7 @@ describe('location controller (HTTP)', () => {
         });
 
         it('updates with the echoed business and returns the next version', async () => {
-            currentUser = owner();
+            currentUser = admin();
             const res = await request(app.getHttpServer())
                 .put(`/locations/${locations[0].id}`)
                 .send(

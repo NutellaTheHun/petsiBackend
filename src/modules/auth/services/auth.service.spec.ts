@@ -4,8 +4,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { Role } from '../../roles/entities/role.entity';
 import { User } from '../../users/entities/user.entities';
 import { UserService } from '../../users/services/user.service';
@@ -20,7 +18,6 @@ describe('AuthService', () => {
     let userService: UserService;
     let roleRepo: Repository<Role>;
     let userRepo: Repository<User>;
-    let requestContext: TestRequestContextService;
     let jwtService: JwtService;
     let testCtx: DatabaseTestContext;
 
@@ -41,7 +38,6 @@ describe('AuthService', () => {
             name,
             password,
             email: `${name}@email.com`,
-            isOwner: false,
             roleIds,
         });
         testCtx.addCleanupFunction(async () => {
@@ -56,9 +52,6 @@ describe('AuthService', () => {
         service = module.get<AuthService>(AuthService);
         roleRepo = module.get(getRepositoryToken(Role));
         userRepo = module.get(getRepositoryToken(User));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
         jwtService = module.get(JwtService);
 
         roles = await roleRepo.save([
@@ -70,7 +63,6 @@ describe('AuthService', () => {
             name: loginName,
             password: loginPassword,
             email: `${loginName}@email.com`,
-            isOwner: false,
             roleIds: [],
         });
     });
@@ -82,7 +74,6 @@ describe('AuthService', () => {
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        requestContext.setContext({ isOwner: false });
     });
 
     afterEach(async () => {
@@ -96,14 +87,12 @@ describe('AuthService', () => {
         const payload = decode(result.access_token) as Record<string, unknown>;
         expect(payload.sub).toBe(loginUser.id);
         expect(payload.username).toBe(loginName);
-        expect(payload.isOwner).toBe(false);
         expect(payload.roles).toEqual([]);
-        // User id, username, flat roles and the owner flag (plus the JWT's
-        // own iat/exp), and nothing else.
+        // User id, username and flat roles (plus the JWT's own iat/exp), and
+        // nothing else.
         expect(Object.keys(payload).sort()).toEqual([
             'exp',
             'iat',
-            'isOwner',
             'roles',
             'sub',
             'username',

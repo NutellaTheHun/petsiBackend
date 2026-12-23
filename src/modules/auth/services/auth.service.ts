@@ -39,7 +39,6 @@ export class AuthService {
             sub: user.id,
             username: user.name,
             roles: roleNames,
-            isOwner: user.isOwner,
         };
 
         return {

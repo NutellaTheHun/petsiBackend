@@ -113,7 +113,7 @@ describe('createHttpTestApp', () => {
         });
 
         it('passes a non-public route with a user (200)', async () => {
-            currentUser = { isOwner: false, roles: [] };
+            currentUser = { roles: [] };
             await request(app.getHttpServer())
                 .get('/harness-probe/authed')
                 .expect(200);
@@ -125,7 +125,7 @@ describe('createHttpTestApp', () => {
                 [[ROLE_ADMIN]],
                 [[ROLE_STAFF, ROLE_ADMIN]],
             ])('admits a caller holding %j', async (roles: string[]) => {
-                currentUser = { isOwner: false, roles };
+                currentUser = { roles };
                 await request(app.getHttpServer())
                     .get('/harness-probe/manager-or-admin')
                     .expect(200);
@@ -134,7 +134,7 @@ describe('createHttpTestApp', () => {
             it.each([[[]], [[ROLE_STAFF]]])(
                 'rejects a caller holding %j (403)',
                 async (roles: string[]) => {
-                    currentUser = { isOwner: false, roles };
+                    currentUser = { roles };
                     await request(app.getHttpServer())
                         .get('/harness-probe/manager-or-admin')
                         .expect(403);

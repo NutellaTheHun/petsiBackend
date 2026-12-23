@@ -12,7 +12,6 @@ import {
     Post,
     Put,
     Query,
-    UseGuards,
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
@@ -34,7 +33,6 @@ import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
 import { Roles } from '../../../common/decorators/PublicRole';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
-import { OwnerGuard } from '../../../common/guards/owner.guard';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
@@ -64,14 +62,13 @@ export class LocationController extends ControllerBase<LocationEntity> {
     }
 
     @Post()
-    @UseGuards(OwnerGuard)
     @HttpCode(HttpStatus.CREATED)
     @ApiOperation({
-        summary: 'Creates a Location (owner only)',
+        summary: 'Creates a Location (admin only)',
         description:
-            'Owner only. `businessId` is required and permanent: the update DTO has no `businessId`.',
+            '`businessId` is required and permanent: the update DTO has no `businessId`.',
     })
-    @ApiForbiddenResponse({ description: 'Caller is not the owner' })
+    @ApiForbiddenResponse({ description: 'Caller is not an admin' })
     @ApiCreatedResponse({
         description: 'Location successfully created',
         type: Location,

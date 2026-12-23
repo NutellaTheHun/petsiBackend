@@ -66,7 +66,6 @@ describe('order controller', () => {
             RequestContextService,
         );
         requestContext.setContext({
-            isOwner: true,
             roles: [],
         });
 

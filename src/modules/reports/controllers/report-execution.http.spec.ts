@@ -27,7 +27,6 @@ describe('report execution (HTTP)', () => {
     let currentUser: TestUser | undefined;
 
     const userWith = (roles: string[]): TestUser => ({
-        isOwner: false,
         roles,
     });
 

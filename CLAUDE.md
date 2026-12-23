@@ -13,7 +13,7 @@ npm run test:watch    # unit tests in watch mode
 npm run test:e2e      # e2e tests (test/jest-e2e.json)
 npm run seedTestDb    # seed the test PostgreSQL database
 npm run clearTestDb   # wipe the test PostgreSQL database
-npm run bootstrapOwner -- --username <u> [--password <p>]  # create or promote a user to owner (idempotent)
+npm run bootstrapAdmin -- --username <u> [--password <p>]  # create a user with admin, or add admin to one (idempotent)
 ```
 
 Outside `NODE_ENV=production`, booting the app rewrites `swagger.json` from the live document.
@@ -41,13 +41,13 @@ NestJS + TypeORM + PostgreSQL backend for a restaurant/food-ordering app.
 
 ### Business model
 
-There is no tenancy. One owner runs several **businesses** (`src/modules/businesses/`), each with one or more **locations**. A location's `businessId` is set on create and never changes.
+There is no tenancy. One business owner runs several **businesses** (`src/modules/businesses/`), each with one or more **locations**. A location's `businessId` is set on create and never changes.
 
 - **Catalog data is partitioned by business.** Menu items and their categories and sizes, recipes and their categories and sub-categories, inventory items and their categories, vendors, packages and sizes, templates, label types and order categories each carry a non-null `businessId` (FK `RESTRICT`), unique on `(businessId, name)`. Nothing is shared. `businessId` is required on create and immutable (absent from update DTOs, `IMMUTABLE_FIELD` from the validator). Child rows (container items, labels, recipe ingredients, template items) have no business column and take their parent's business.
 - **Operational data is location-scoped** (orders, recurring schedules, inventory areas and counts) through `LocationScopedServiceBase`. Its business is its location's business.
 - **Visibility is a filter, integrity is enforced.** `findAll` takes an optional `businessId` query param, and omitting it means every business. A row may only reference rows of the same business, checked by `ValidatorHelper.enforceSameBusiness` (`REFERENCE_NOT_FOUND`).
 - **Global:** users, roles, dynamic-property configs and report definitions. Settings are one fixed row per registered key, created at boot. Every role reads them and admins edit values (`src/modules/settings/CLAUDE.md`). Every report run reads all data. Management reports are for managers and admins, staff reports for every role (`src/modules/reports/CLAUDE.md`).
-- There are no feature flags. Roles and `OwnerGuard` alone gate routes.
+- There are no feature flags. Roles alone gate routes, and `admin` is the top role.
 
 Patterns for partitioned and location-scoped services: `src/common/base/CLAUDE.md`. Same-business and immutability helpers: `src/common/validation/CLAUDE.md`.
 
@@ -155,7 +155,7 @@ For assertions on status, body, headers or logged output, build the app with `cr
 - `setupApp`: pipe, filter, request-id middleware. The harness injects a `RecordingLogger` into the exception filter (`logger.logs`).
 - `GLOBAL_GUARDS`: the global guards in run order (auth, role, throttler). `AppModule` registers them as `APP_GUARD`s through `globalGuardProviders()`. The harness applies a test instance for each key. `AuthGuard` is replaced by `TestUserGuard`, which uses `opts.user` (`() => TestUser`, read per request) instead of a JWT. The other guards are the real ones. Adding a guard to `GLOBAL_GUARDS` won't compile until the harness covers it.
 
-The guards run by default. `opts.user` omitted means unauthenticated (401 except on `@Public()` routes). `opts.guards: false` opts out of all guards, for specs that aren't about access control. `opts.beforeInit` runs just before `app.init()`.
+The guards run by default. `opts.user` omitted means unauthenticated (401 except on `@Public()` routes). `TestUser` is `{ roles, userId? }`: `userId` becomes the caller's request-context `userId` and the request's `sub`. Set it in specs where a rule depends on who the caller is, like admin self-protection. `opts.guards: false` opts out of all guards, for specs that aren't about access control. `opts.beforeInit` runs just before `app.init()`.
 
 #### What to test and what to skip
 
@@ -170,7 +170,7 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - `findOne` throws `NotFoundException` for a non-existent ID — one per service spec, use sentinel `9_999_999`
 - Same-business edges — one rejection test per edge (a reference to a row in a second `seedBusiness` business), in the validator spec
 - `businessId` immutability — one `IMMUTABLE_FIELD` test per business-partitioned entity on update
-- `OwnerGuard` — an HTTP spec per owner-only route: 403 for a non-owner, success for the owner
+- Admin self-protection — one validator spec for removing your own `admin` role (`CONFLICTING_VALUES` on `roleIds`) and one HTTP spec for deleting yourself (400)
 
 **Never write:**
 - `it('should be defined')` — if DI fails every other test fails with a clearer error
@@ -183,7 +183,8 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Global guards (`AuthGuard` (JWT), `RoleGuard`, `ThrottlerGuard`) are listed once in `GLOBAL_GUARDS` (`src/app.setup.ts`) and registered as `APP_GUARD`s in `AppModule`.
 - Use `@Public()` (`src/common/decorators/PublicLogin.ts`) on routes that should skip JWT verification.
 - Use `@Roles(...roles)` on routes/controllers that require specific roles.
-- For owner-only routes use `@UseGuards(OwnerGuard)` (`src/common/guards/owner.guard.ts`, checks `isOwner === true`). The owner (`User.isOwner`, carried as the `isOwner` JWT claim) also passes every `@Roles` check. Other users hold a flat role set (`User.roles`, written as `roleIds` on the user's own `POST`/`PUT`); the JWT carries it as `roles: string[]` and `RoleGuard` admits a caller holding any one required role. Owner-only routes today: `POST`/`PUT /businesses` and `POST /locations`. Square connection and location-link routes are `@Roles(ROLE_ADMIN)`.
+- There is no owner flag. A user holds a flat role set (`User.roles`, written as `roleIds` on the user's own `POST`/`PUT`); the JWT carries it as `roles: string[]` and `RoleGuard` admits a caller holding any one required role. `admin` is the top role: user writes, `POST`/`PUT /businesses`, `/locations`, and the Square connection and location-link routes are `@Roles(ROLE_ADMIN)`.
+- An admin can't remove their own `admin` role (`VALIDATION_ERROR`, `CONFLICTING_VALUES` on `roleIds`) or delete their own account (400 `VALIDATION_ERROR`), so there is always an admin. Writers with no `userId` in the request context (CLI, seed) are exempt. The first admin comes from `npm run bootstrapAdmin` (`src/modules/users/CLAUDE.md`).
 
 ### Caching
 

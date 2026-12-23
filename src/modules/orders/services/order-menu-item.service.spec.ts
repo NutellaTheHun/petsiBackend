@@ -43,7 +43,6 @@ describe('order menu item service', () => {
 
     const setAdminContext = () =>
         requestContext.setContext({
-            isOwner: true,
             roles: [],
         });
 
