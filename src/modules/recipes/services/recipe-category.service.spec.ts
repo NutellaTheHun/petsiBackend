@@ -203,7 +203,6 @@ describe('recipe category service', () => {
         const recipe = await recipeRepo.save(
             recipeRepo.create({
                 name: `${P}-nullify-recipe`,
-                businessId: await testUtil.getDefaultBusinessId(),
                 isIngredient: false,
                 category: { id: category.id },
                 subCategory: { id: drop.id },

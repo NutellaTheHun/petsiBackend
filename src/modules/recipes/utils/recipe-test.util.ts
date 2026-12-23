@@ -3,8 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { ensureBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -48,38 +46,10 @@ export class RecipeTestUtil {
 
         @InjectRepository(InventoryItem)
         private readonly inventoryItemRepo: Repository<InventoryItem>,
-
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
     ) {}
 
-    /**
-     * Recipes belong to a business; their categories, sub-categories and the
-     * inventory items they use are global. Fixture helpers that aren't about
-     * business partitioning default to one shared fixture business (fixed
-     * name, reused across runs, never deleted). Specs that test partitioning
-     * seed their own business with `seedBusiness` and pass its id.
-     */
-    private static readonly DEFAULT_BUSINESS_NAME =
-        'Recipe Test Util Fixture Business';
-    private defaultBusinessId?: number;
-    public async getDefaultBusinessId(): Promise<number> {
-        if (this.defaultBusinessId === undefined) {
-            this.defaultBusinessId = (
-                await ensureBusiness(
-                    this.businessRepo,
-                    RecipeTestUtil.DEFAULT_BUSINESS_NAME,
-                )
-            ).id;
-        }
-        return this.defaultBusinessId;
-    }
-
-    private async recipeByName(
-        name: string,
-        businessId: number,
-    ): Promise<Recipe> {
-        return this.recipeRepo.findOneOrFail({ where: { name, businessId } });
+    private async recipeByName(name: string): Promise<Recipe> {
+        return this.recipeRepo.findOneOrFail({ where: { name } });
     }
 
     private async categoryByName(name: string): Promise<RecipeCategory> {
@@ -98,7 +68,6 @@ export class RecipeTestUtil {
         );
         await this.initRecipeTestingDatabase(testContext);
 
-        const businessId = await this.getDefaultBusinessId();
         const specs: {
             item?: string;
             recipe?: string;
@@ -160,12 +129,9 @@ export class RecipeTestUtil {
                           })
                         : null,
                     ingredientRecipe: spec.recipe
-                        ? await this.recipeByName(spec.recipe, businessId)
+                        ? await this.recipeByName(spec.recipe)
                         : null,
-                    parentRecipe: await this.recipeByName(
-                        spec.parent,
-                        businessId,
-                    ),
+                    parentRecipe: await this.recipeByName(spec.parent),
                     quantity: spec.quantity,
                     unit: spec.unit,
                 }),
@@ -229,7 +195,6 @@ export class RecipeTestUtil {
             testContext,
         );
 
-        const businessId = await this.getDefaultBusinessId();
         const specs: {
             name: string;
             isIngredient: boolean;
@@ -314,7 +279,6 @@ export class RecipeTestUtil {
             recipes.push(
                 this.recipeRepo.create({
                     name: spec.name,
-                    businessId,
                     isIngredient: spec.isIngredient,
                     batchResultQuantity: spec.batchResultQuantity,
                     batchResultUnit: spec.batchResultUnit,
@@ -461,7 +425,7 @@ export class RecipeTestUtil {
 
         for (const recipe of recipes) {
             const exists = await this.recipeRepo.findOne({
-                where: { name: recipe.name, businessId: recipe.businessId },
+                where: { name: recipe.name },
             });
             if (!exists) {
                 toInsert.push(recipe);
@@ -569,20 +533,12 @@ export class RecipeTestUtil {
      * - B: category A / sub2, isIngredient = true (usable as a sub-recipe ingredient).
      * - C: category B / sub3, not an ingredient.
      * - D: uncategorized, not an ingredient.
-     *
-     * Recipes are in `businessId`, which defaults to a shared fixture
-     * business; their categories are global.
      */
-    public async seedRecipes(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedRecipes(P: string = ''): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
         recipes: Recipe[];
     }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const { categories, subCategories } = await this.seedSubCategories(P);
 
         const specs: {
@@ -649,7 +605,6 @@ export class RecipeTestUtil {
                 await this.recipeRepo.save(
                     this.recipeRepo.create({
                         name: entityName,
-                        businessId: effectiveBusinessId,
                         isIngredient: spec.isIngredient,
                         batchResultQuantity: spec.batchQty,
                         batchResultUnit: spec.batchUnit,
@@ -669,12 +624,8 @@ export class RecipeTestUtil {
     /**
      * ingredients order: [recipeA<-invItems[0], recipeA<-recipeB, recipeC<-invItems[3]].
      * recipeB (isIngredient=true) and recipeD have no ingredients of their own.
-     * Recipes are seeded into `businessId` (default: the fixture business).
      */
-    public async seedIngredients(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedIngredients(P: string = ''): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
         recipes: Recipe[];
@@ -683,12 +634,8 @@ export class RecipeTestUtil {
         invItems: InventoryItem[];
         ingredients: RecipeIngredient[];
     }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
-        const { categories, subCategories, recipes } = await this.seedRecipes(
-            P,
-            effectiveBusinessId,
-        );
+        const { categories, subCategories, recipes } =
+            await this.seedRecipes(P);
         const {
             categories: invCategories,
             vendors: invVendors,

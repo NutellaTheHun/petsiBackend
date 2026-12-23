@@ -18,7 +18,6 @@ import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/
 import { recipeIngredientExample } from '../../../common/swagger/examples/recipes/recipe-ingredient.example';
 import { recipeSubCategoryExample } from '../../../common/swagger/examples/recipes/recipe-sub-category.example';
 import { AppUnit } from '../../../common/units';
-import { Business } from '../../businesses/entities/business.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from './recipe-category.entity';
@@ -32,11 +31,11 @@ export type RecipeEntity = EntityBase<Recipe, RecipeDto>;
  *
  * A Recipe can map to a {@link MenuItem}, or be used in another Recipe.
  *
- * Belongs to one business. Its category, sub-category, and each ingredient's
- * inventory item or sub-recipe must be in the same business.
+ * Global: its name is unique across the table, and any recipe may use any
+ * inventory item or ingredient recipe.
  */
 @Entity()
-@Unique(['businessId', 'name'])
+@Unique(['name'])
 export class Recipe {
     @ApiProperty({
         example: 1,
@@ -44,25 +43,6 @@ export class Recipe {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Business this recipe belongs to. Set on create and never changed.
-     * Its ingredients have no business column and take this one.
-     * Restrict: a business that still has recipes can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Business this entity belongs to',
-    })
-    @Column()
-    businessId: number;
 
     @ApiProperty({ example: 'Apple Mix', description: 'Name of the recipe' })
     @Column()

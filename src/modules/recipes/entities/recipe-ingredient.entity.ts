@@ -13,8 +13,7 @@ export type RecipeIngredientEntity = EntityBase<RecipeIngredient, never>;
 /**
  * A ingredient within a {@link Recipe}, can either be an {@link InventoryItem} or another {@link Recipe}.
  *
- * Has no business column: an ingredient belongs to its parent recipe's
- * business, and its inventory item or sub-recipe must be in that business.
+ * Its inventory item or sub-recipe may be any row (both are global).
  */
 @Entity()
 export class RecipeIngredient {

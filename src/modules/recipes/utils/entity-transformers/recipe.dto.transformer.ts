@@ -16,7 +16,6 @@ export function recipeToDto(
     merge: Partial<RecipeDto> = {},
 ): RecipeDto {
     return plainToInstance(RecipeDto, {
-        businessId: recipe.businessId,
         name: recipe.name,
         producedMenuItemId: recipe.producedMenuItem?.id ?? null,
         batchResultQuantity: recipe.batchResultQuantity ?? null,

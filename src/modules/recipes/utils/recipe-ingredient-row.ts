@@ -52,11 +52,6 @@ export interface ValidateRecipeIngredientRowArgs {
     row: RecipeIngredientRowDto;
     /** The current ingredient the row updates, if any (its id goes in the logged path). */
     current?: { id: number };
-    /**
-     * The recipe's business, which a sub-recipe must be in. With none known
-     * only existence is checked. Inventory items are global.
-     */
-    businessId?: number | null;
     /** The recipe's own id on update: a recipe can't be its own ingredient. */
     recipeId?: number;
     inventoryItemRepo: Repository<InventoryItem>;
@@ -70,8 +65,7 @@ export interface ValidateRecipeIngredientRowArgs {
  * row's index under `field`:
  * - exactly one of `ingredientInventoryItemId`/`ingredientRecipeId`
  *   (`INCONSISTENT_STATE`);
- * - the inventory item exists, and a sub-recipe is in the recipe's business
- *   (`REFERENCE_NOT_FOUND`, like a missing one);
+ * - the inventory item or sub-recipe exists (`REFERENCE_NOT_FOUND`);
  * - a sub-recipe is marked `isIngredient` and isn't the recipe itself
  *   (`INVALID_REFERENCE` / `INCONSISTENT_STATE`);
  * - `quantity` is positive (`OUT_OF_RANGE`).
@@ -101,27 +95,13 @@ export async function validateRecipeIngredientRow(
             errors,
         );
     }
-    if (args.businessId != null) {
-        await helper.enforceSameBusiness(
-            args.businessId,
-            [
-                {
-                    field: 'ingredientRecipe',
-                    repo: args.recipeRepo,
-                    id: subRecipeId,
-                },
-            ],
+    if (subRecipeId !== undefined) {
+        await helper.enforceExists(
+            subRecipeId,
+            args.recipeRepo,
+            'ingredientRecipe',
             errors,
         );
-    } else {
-        if (subRecipeId !== undefined) {
-            await helper.enforceExists(
-                subRecipeId,
-                args.recipeRepo,
-                'ingredientRecipe',
-                errors,
-            );
-        }
     }
 
     if (subRecipeId !== undefined) {
@@ -132,16 +112,11 @@ export async function validateRecipeIngredientRow(
         } else {
             const subRecipe = await args.recipeRepo.findOne({
                 where: { id: subRecipeId },
-                select: { id: true, businessId: true, isIngredient: true },
+                select: { id: true, isIngredient: true },
                 loadEagerRelations: false,
             });
-            // A sub-recipe from another business is already reported above.
-            if (
-                subRecipe &&
-                (args.businessId == null ||
-                    subRecipe.businessId === args.businessId) &&
-                !subRecipe.isIngredient
-            ) {
+            // a missing sub-recipe is already reported above
+            if (subRecipe && !subRecipe.isIngredient) {
                 errors.addError(
                     'INVALID_REFERENCE',
                     undefined,

@@ -3,8 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { ObjectLiteral, Repository } from 'typeorm';
 import { Business } from '../../modules/businesses/entities/business.entity';
 import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
-import { Recipe } from '../../modules/recipes/entities/recipe.entity';
-import { getRecipeTestingModule } from '../../modules/recipes/utils/recipes-testing.module';
+import { MenuItem } from '../../modules/menu-items/entities/menu-item.entity';
+import { getMenuItemTestingModule } from '../../modules/menu-items/utils/menu-item-testing.module';
 import { SameBusinessReference, ValidatorHelper } from './validatator-helper';
 import { ValidationErrorMap } from './validation-error';
 
@@ -17,14 +17,14 @@ describe('ValidatorHelper.enforceSameBusiness', () => {
     const helper = new ValidatorHelper<Referencing>();
 
     let businessRepo: Repository<Business>;
-    let itemRepo: Repository<Recipe>;
+    let itemRepo: Repository<MenuItem>;
 
     let business: Business;
     let otherBusiness: Business;
-    // business-owned rows (recipes carry a businessId)
-    let item: Recipe;
-    let otherItem: Recipe;
-    let item2: Recipe;
+    // business-owned rows (menu items carry a businessId)
+    let item: MenuItem;
+    let otherItem: MenuItem;
+    let item2: MenuItem;
 
     const ref = (
         field: 'first' | 'second',
@@ -33,9 +33,9 @@ describe('ValidatorHelper.enforceSameBusiness', () => {
     ): SameBusinessReference<Referencing> => ({ field, repo, id });
 
     beforeAll(async () => {
-        const module: TestingModule = await getRecipeTestingModule();
+        const module: TestingModule = await getMenuItemTestingModule();
         businessRepo = module.get(getRepositoryToken(Business));
-        itemRepo = module.get(getRepositoryToken(Recipe));
+        itemRepo = module.get(getRepositoryToken(MenuItem));
 
         business = await seedBusiness(businessRepo, P);
         otherBusiness = await seedBusiness(businessRepo, P, 'other-business');

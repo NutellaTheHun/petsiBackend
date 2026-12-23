@@ -160,8 +160,6 @@ export class RecipeCategoryController extends ControllerBase<RecipeCategoryEntit
         _dateBy?: string,
         _startDate?: string,
         _endDate?: string,
-        // no business filter: the lookup is global
-        _businessId?: number,
     ): Promise<PaginatedResult<RecipeCategory>> {
         return super.findAll(
             rawRelations,

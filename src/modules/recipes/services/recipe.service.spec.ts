@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -52,7 +50,6 @@ describe('recipe service', () => {
     let invCategoryRepo: Repository<InventoryItemCategory>;
     let invVendorRepo: Repository<InventoryItemVendor>;
     let invItemRepo: Repository<InventoryItem>;
-    let businessRepo: Repository<Business>;
 
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
@@ -61,7 +58,6 @@ describe('recipe service', () => {
     let invVendors: InventoryItemVendor[];
     let invItems: InventoryItem[];
     let ingredients: RecipeIngredient[];
-    let business: Business;
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule({
@@ -78,9 +74,7 @@ describe('recipe service', () => {
         invCategoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         invVendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         invItemRepo = module.get(getRepositoryToken(InventoryItem));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
         ({
             categories,
             subCategories,
@@ -89,7 +83,7 @@ describe('recipe service', () => {
             invVendors,
             invItems,
             ingredients,
-        } = await testingUtil.seedIngredients(P, business.id));
+        } = await testingUtil.seedIngredients(P));
     });
 
     afterAll(async () => {
@@ -100,7 +94,6 @@ describe('recipe service', () => {
         await invItemRepo.delete(invItems.map((i) => i.id));
         await invVendorRepo.delete(invVendors.map((v) => v.id));
         await invCategoryRepo.delete(invCategories.map((c) => c.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -139,10 +132,9 @@ describe('recipe service', () => {
             merge,
         );
 
-    /** A full create DTO in the spec's business, every nullable field null. */
+    /** A full create DTO, every nullable field null. */
     const newRecipe = (fields: Partial<RecipeDto>) =>
         plainToInstance(RecipeDto, {
-            businessId: business.id,
             producedMenuItemId: null,
             batchResultQuantity: null,
             batchResultUnit: null,
@@ -184,7 +176,6 @@ describe('recipe service', () => {
             );
             expect(recipe.id).toBeDefined();
             expect(recipe.version).toBe(1);
-            expect(recipe.businessId).toBe(business.id);
             expect(recipe.ingredients.map((i) => Number(i.quantity))).toEqual([
                 3, 1, 2,
             ]);

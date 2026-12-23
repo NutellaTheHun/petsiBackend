@@ -3,8 +3,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -31,7 +29,6 @@ describe('recipe ingredient service', () => {
     let invCategoryRepo: Repository<InventoryItemCategory>;
     let invVendorRepo: Repository<InventoryItemVendor>;
     let invItemRepo: Repository<InventoryItem>;
-    let businessRepo: Repository<Business>;
 
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
@@ -40,7 +37,6 @@ describe('recipe ingredient service', () => {
     let invVendors: InventoryItemVendor[];
     let invItems: InventoryItem[];
     let ingredients: RecipeIngredient[];
-    let business: Business;
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule({});
@@ -57,9 +53,7 @@ describe('recipe ingredient service', () => {
         invCategoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         invVendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         invItemRepo = module.get(getRepositoryToken(InventoryItem));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
         ({
             categories,
             subCategories,
@@ -68,7 +62,7 @@ describe('recipe ingredient service', () => {
             invVendors,
             invItems,
             ingredients,
-        } = await testingUtil.seedIngredients(P, business.id));
+        } = await testingUtil.seedIngredients(P));
     });
 
     afterAll(async () => {
@@ -79,7 +73,6 @@ describe('recipe ingredient service', () => {
         await invItemRepo.delete(invItems.map((i) => i.id));
         await invVendorRepo.delete(invVendors.map((v) => v.id));
         await invCategoryRepo.delete(invCategories.map((c) => c.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {

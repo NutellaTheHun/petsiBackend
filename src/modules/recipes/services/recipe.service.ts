@@ -37,7 +37,7 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
         dto: RecipeDto,
         manager: EntityManager,
     ): Promise<Recipe> {
-        const result = manager.create(Recipe, { businessId: dto.businessId });
+        const result = manager.create(Recipe, {});
         this.applyFields(manager, result, dto);
 
         // Saved first: ingredients built against an unsaved recipe (which
@@ -49,8 +49,7 @@ export class RecipeService extends ServiceBase<RecipeEntity> {
 
     /**
      * Applies the full DTO: every field is present (`null` clears it) and
-     * `ingredients` is the full set. `businessId` never changes (the
-     * validator rejects a different value), and `version` is the base's.
+     * `ingredients` is the full set. `version` is the base's.
      * The base saves the entity afterwards.
      */
     protected async updateEntity(

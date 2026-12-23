@@ -50,15 +50,11 @@ describe('recipe validator', () => {
     let invVendors: InventoryItemVendor[];
     let invItems: InventoryItem[];
     let ingredients: RecipeIngredient[];
+    /** Menu items still belong to a business, so the produced item needs one. */
     let business: Business;
-
-    /** A second business, for per-business uniqueness and same-business edges. */
-    let otherBusiness: Business;
-    let other: Awaited<ReturnType<RecipeTestUtil['seedIngredients']>>;
     let menuItemRepo: Repository<MenuItem>;
-    /** A menu item in each business, for the produced-menu-item edge. */
+    /** A menu item for the produced-menu-item reference. */
     let menuItem: MenuItem;
-    let otherMenuItem: MenuItem;
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule();
@@ -75,20 +71,14 @@ describe('recipe validator', () => {
         businessRepo = module.get(getRepositoryToken(Business));
 
         business = await seedBusiness(businessRepo, P);
-        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
-        [menuItem, otherMenuItem] = await menuItemRepo.save([
+        menuItem = await menuItemRepo.save(
             menuItemRepo.create({
-                businessId: business.id,
+                business: { id: business.id },
                 name: `${P}-produced-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
             }),
-            menuItemRepo.create({
-                businessId: otherBusiness.id,
-                name: `${P}-other-produced-item`,
-                type: MENU_ITEM_TYPES.SINGLE,
-            }),
-        ]);
+        );
         ({
             categories,
             subCategories,
@@ -97,37 +87,19 @@ describe('recipe validator', () => {
             invVendors,
             invItems,
             ingredients,
-        } = await testingUtil.seedIngredients(P, business.id));
-        other = await testingUtil.seedIngredients(
-            `${P}-other`,
-            otherBusiness.id,
-        );
+        } = await testingUtil.seedIngredients(P));
     });
 
     afterAll(async () => {
-        await ingredientRepo.delete(
-            [...ingredients, ...other.ingredients].map((i) => i.id),
-        );
-        await recipeRepo.delete(
-            [...recipes, ...other.recipes].map((r) => r.id),
-        );
-        await subCategoryRepo.delete(
-            [...subCategories, ...other.subCategories].map((s) => s.id),
-        );
-        await categoryRepo.delete(
-            [...categories, ...other.categories].map((c) => c.id),
-        );
-        await invItemRepo.delete(
-            [...invItems, ...other.invItems].map((i) => i.id),
-        );
-        await invVendorRepo.delete(
-            [...invVendors, ...other.invVendors].map((v) => v.id),
-        );
-        await invCategoryRepo.delete(
-            [...invCategories, ...other.invCategories].map((c) => c.id),
-        );
-        await menuItemRepo.delete([menuItem.id, otherMenuItem.id]);
-        await businessRepo.delete([business.id, otherBusiness.id]);
+        await ingredientRepo.delete(ingredients.map((i) => i.id));
+        await recipeRepo.delete(recipes.map((r) => r.id));
+        await subCategoryRepo.delete(subCategories.map((s) => s.id));
+        await categoryRepo.delete(categories.map((c) => c.id));
+        await invItemRepo.delete(invItems.map((i) => i.id));
+        await invVendorRepo.delete(invVendors.map((v) => v.id));
+        await invCategoryRepo.delete(invCategories.map((c) => c.id));
+        await menuItemRepo.delete(menuItem.id);
+        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -146,7 +118,6 @@ describe('recipe validator', () => {
         });
 
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -176,7 +147,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: name already exists', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: recipes[0].name,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -197,7 +167,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: requires category if assigning sub-category', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-2`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -221,7 +190,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: invalid category / subcategory combination', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-3`,
             ingredients: [],
             batchResultQuantity: 5,
@@ -246,7 +214,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: batchResultUnit and batchResultQuantity must both be populated', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-4`,
             ingredients: [],
             batchResultUnit: 'lb',
@@ -269,7 +236,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: servingSizeQuantity and servingSizeUnit must both be populated', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-5`,
             ingredients: [],
             batchResultQuantity: 5,
@@ -292,7 +258,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: serving size quantity cannot be 0', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-6`,
             ingredients: [],
             batchResultQuantity: 5,
@@ -315,7 +280,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: batch result quantity cannot be 0', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-7`,
             ingredients: [],
             batchResultQuantity: 0,
@@ -338,7 +302,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: sales price cannot be 0', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-8`,
             ingredients: [],
             batchResultQuantity: 5,
@@ -362,7 +325,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: duplicate ingredients', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-9`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -399,7 +361,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: nested ingredients validator errors: missing reference for ingredient', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-10`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -428,7 +389,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: nested ingredients validator errors: cannot provide both an inventory item and a recipe as an ingredient', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-11`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -458,7 +418,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: recipeIngredient isIngredient is false', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-12`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -487,7 +446,6 @@ describe('recipe validator', () => {
 
     it('fail validate create: nested ingredients validator errors: quantity cannot be 0', async () => {
         const dto: RecipeDto = plainToInstance(RecipeDto, {
-            businessId: business.id,
             name: `${P}-new-recipe-13`,
             batchResultQuantity: 5,
             batchResultUnit: 'lb',
@@ -964,7 +922,6 @@ describe('recipe validator', () => {
 
         it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
             const dto = plainToInstance(RecipeDto, {
-                businessId: business.id,
                 name: `${P}-row-id-on-create`,
                 isIngredient: false,
                 ingredients: [
@@ -1092,37 +1049,14 @@ describe('recipe validator', () => {
         });
     });
 
-    describe('business partitioning', () => {
+    describe('references', () => {
         const createDto = (overrides: Record<string, unknown>) =>
             plainToInstance(RecipeDto, {
-                businessId: business.id,
-                name: `${P}-partition-recipe`,
+                name: `${P}-reference-recipe`,
                 isIngredient: false,
                 ingredients: [],
                 ...overrides,
             });
-
-        it('successfully validate create: same name in another business', async () => {
-            const dto = createDto({
-                businessId: otherBusiness.id,
-                name: recipes[0].name,
-            });
-            const errors = await validator.validateDto(dto, 'root');
-            expect(errors).toBeNull();
-        });
-
-        it('fail validate create: businessId missing', async () => {
-            const dto = createDto({ businessId: undefined });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('MISSING_PROPERTY', undefined, [
-                    'businessId',
-                ]),
-            );
-        });
 
         const loadStored = (id: number) =>
             recipeRepo.findOneOrFail({
@@ -1147,31 +1081,25 @@ describe('recipe validator', () => {
             expect(errors).toBeNull();
         });
 
-        it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
+        it('fail validate update: a name used by another recipe is ALREADY_EXISTS', async () => {
             const stored = await loadStored(recipes[0].id);
-            const dto = recipeToDto(stored, { businessId: otherBusiness.id });
+            const dto = recipeToDto(stored, { name: recipes[1].name });
             const errors = await validator.validateDto(dto, stored.id, stored);
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(
                 errors,
                 [],
-                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
-                    'businessId',
+                createValidationErrorPayload('ALREADY_EXISTS', undefined, [
+                    'name',
                 ]),
             );
         });
 
-        it('validate create: recipe categories are global lookups, any row passes', async () => {
-            // `other` was seeded alongside another business's recipes
-            const dto = createDto({ categoryId: other.categories[0].id });
-            expect(await validator.validateDto(dto, 'root')).toBeNull();
-        });
-
-        it("fail validate create: a sub-category is checked against the recipe's category, not a business", async () => {
-            // sub-categories are global; other.subCategories[0] isn't under categories[0]
+        it("fail validate create: a sub-category is checked against the recipe's category", async () => {
+            // subCategories[2] is under categories[1]
             const dto = createDto({
                 categoryId: categories[0].id,
-                subCategoryId: other.subCategories[0].id,
+                subCategoryId: subCategories[2].id,
             });
             const errors = await validator.validateDto(dto, 'root');
             expectValidationErrorSize(errors, 1);
@@ -1184,12 +1112,17 @@ describe('recipe validator', () => {
             );
         });
 
-        it('successfully validate create: inventory items are global, any one is an ingredient', async () => {
-            // other.invItems were seeded alongside another business's recipes
+        it('successfully validate create: any inventory item and any ingredient recipe', async () => {
+            // recipes[1] has isIngredient = true
             const dto = createDto({
                 ingredients: [
                     plainToInstance(RecipeIngredientRowDto, {
-                        ingredientInventoryItemId: other.invItems[0].id,
+                        ingredientInventoryItemId: invItems[0].id,
+                        quantity: 1,
+                        unit: 'oz',
+                    }),
+                    plainToInstance(RecipeIngredientRowDto, {
+                        ingredientRecipeId: recipes[1].id,
                         quantity: 1,
                         unit: 'oz',
                     }),
@@ -1198,13 +1131,11 @@ describe('recipe validator', () => {
             expect(await validator.validateDto(dto, 'root')).toBeNull();
         });
 
-        it("fail validate create: ingredient's sub-recipe from another business", async () => {
-            // other.recipes[1] has isIngredient = true, so the only error is
-            // the business mismatch.
+        it('fail validate create: a missing sub-recipe is REFERENCE_NOT_FOUND', async () => {
             const dto = createDto({
                 ingredients: [
                     plainToInstance(RecipeIngredientRowDto, {
-                        ingredientRecipeId: other.recipes[1].id,
+                        ingredientRecipeId: 9_999_999,
                         quantity: 1,
                         unit: 'oz',
                     }),
@@ -1221,14 +1152,14 @@ describe('recipe validator', () => {
             );
         });
 
-        it('successfully validate create: produced menu item in the same business', async () => {
+        it('successfully validate create: an existing produced menu item', async () => {
             const dto = createDto({ producedMenuItemId: menuItem.id });
             const errors = await validator.validateDto(dto, 'root');
             expect(errors).toBeNull();
         });
 
-        it('fail validate create: produced menu item from another business', async () => {
-            const dto = createDto({ producedMenuItemId: otherMenuItem.id });
+        it('fail validate create: a missing produced menu item is REFERENCE_NOT_FOUND', async () => {
+            const dto = createDto({ producedMenuItemId: 9_999_999 });
             const errors = await validator.validateDto(dto, 'root');
             expectValidationErrorSize(errors, 1);
             expectValidationErrorPayload(

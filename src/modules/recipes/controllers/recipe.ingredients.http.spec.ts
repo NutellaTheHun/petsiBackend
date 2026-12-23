@@ -13,8 +13,6 @@ import {
     createHttpTestApp,
     RecordingLogger,
 } from '../../../test/http-test-app';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
@@ -43,9 +41,7 @@ describe('recipe ingredients (HTTP)', () => {
     let invItemRepo: Repository<InventoryItem>;
     let invCategoryRepo: Repository<InventoryItemCategory>;
     let invVendorRepo: Repository<InventoryItemVendor>;
-    let businessRepo: Repository<Business>;
 
-    let business: Business;
     let seeded: Awaited<ReturnType<RecipeTestUtil['seedIngredients']>>;
     const createdRecipeIds: number[] = [];
 
@@ -72,7 +68,6 @@ describe('recipe ingredients (HTTP)', () => {
             .post('/recipes')
             .send({
                 ...NULL_FIELDS,
-                businessId: business.id,
                 name,
                 isIngredient: false,
                 ingredients,
@@ -117,10 +112,8 @@ describe('recipe ingredients (HTTP)', () => {
         invItemRepo = module.get(getRepositoryToken(InventoryItem));
         invCategoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         invVendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
-        seeded = await testingUtil.seedIngredients(P, business.id);
+        seeded = await testingUtil.seedIngredients(P);
 
         // not about access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
@@ -135,7 +128,6 @@ describe('recipe ingredients (HTTP)', () => {
         await invItemRepo.delete(seeded.invItems.map((i) => i.id));
         await invVendorRepo.delete(seeded.invVendors.map((v) => v.id));
         await invCategoryRepo.delete(seeded.invCategories.map((c) => c.id));
-        await businessRepo.delete(business.id);
         await app.close();
     });
 
@@ -163,7 +155,6 @@ describe('recipe ingredients (HTTP)', () => {
             .put(`/recipes/${recipe.id}`)
             .send({
                 ...NULL_FIELDS,
-                businessId: recipe.businessId,
                 version: recipe.version,
                 name: recipe.name,
                 isIngredient: false,
@@ -209,7 +200,6 @@ describe('recipe ingredients (HTTP)', () => {
             .put(`/recipes/${recipe.id}`)
             .send({
                 ...NULL_FIELDS,
-                businessId: recipe.businessId,
                 version: recipe.version,
                 name: recipe.name,
                 isIngredient: recipe.isIngredient,
@@ -296,7 +286,6 @@ describe('recipe ingredients (HTTP)', () => {
             .put(`/recipes/${recipe.id}`)
             .send({
                 ...NULL_FIELDS,
-                businessId: recipe.businessId,
                 version: recipe.version,
                 name: recipe.name,
                 isIngredient: false,
@@ -313,7 +302,6 @@ describe('recipe ingredients (HTTP)', () => {
             .put(`/recipes/${recipe.id}`)
             .send({
                 ...NULL_FIELDS,
-                businessId: recipe.businessId,
                 version: (put.body as Recipe).version,
                 name: recipe.name,
                 isIngredient: false,

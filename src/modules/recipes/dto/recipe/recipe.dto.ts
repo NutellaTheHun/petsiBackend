@@ -16,7 +16,6 @@ import {
 import { RequiredNullable } from '../../../../common/decorators/RequiredNullable';
 import { AppUnit, UNITS } from '../../../../common/units';
 import { EntityId } from '../../../../common/types';
-import { Business } from '../../../businesses/entities/business.entity';
 import { MenuItem } from '../../../menu-items/entities/menu-item.entity';
 import { RecipeCategory } from '../../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../../entities/recipe-sub-category.entity';
@@ -31,15 +30,6 @@ import {
  * `version` is required on `PUT` and ignored on `POST`.
  */
 export class RecipeDto {
-    @ApiProperty({
-        description:
-            'Id of the Business the recipe belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).',
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly businessId: EntityId<Business>;
-
     @ApiProperty({
         description: 'Name of the Recipe entity.',
         example: 'Blueberry Pie',
