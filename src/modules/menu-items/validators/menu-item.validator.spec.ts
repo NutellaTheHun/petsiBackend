@@ -1007,32 +1007,13 @@ describe('menu item validator', () => {
             );
         });
 
-        it('fail validate create: category from another business', async () => {
-            const dto = createDto({ categoryId: other.categories[0].id });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'category',
-                ]),
-            );
-        });
-
-        it('fail validate create: size from another business', async () => {
+        it('validate create: category and sizes are global lookups, any row passes', async () => {
+            // `other` was seeded alongside another business's menu items
             const dto = createDto({
+                categoryId: other.categories[0].id,
                 sizeIds: [sizes[0].id, other.sizes[0].id],
             });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'sizes',
-                ]),
-            );
+            expect(await validator.validateDto(dto, 'root')).toBeNull();
         });
 
         it('fail validate create: container line contained item from another business', async () => {
@@ -1060,9 +1041,8 @@ describe('menu item validator', () => {
             );
         });
 
-        it('fail validate update: container line contained size from another business', async () => {
-            // The foreign size isn't one of the contained item's sizes either,
-            // but enforceValidSize skips a size that already failed.
+        it("fail validate update: a container line's contained size is checked against the contained item's sizes, not a business", async () => {
+            // sizes are global; other.sizes[0] isn't one of the contained item's sizes
             const container = await loadItem(fixedContainerItems[0].id);
             const dto = updateOf(container, {
                 containerMenuItems: [
@@ -1083,7 +1063,7 @@ describe('menu item validator', () => {
             expectValidationErrorPayload(
                 errors,
                 [{ prop: 'containerMenuItems', index: 0 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                     'containedItemSize',
                 ]),
             );

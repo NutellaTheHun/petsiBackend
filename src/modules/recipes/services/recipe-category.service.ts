@@ -19,8 +19,7 @@ import { RecipeCategoryValidator } from '../validators/recipe-category.validator
 
 /**
  * A category's `subCategories` is a full set of `RecipeSubCategoryRowDto`
- * rows, synced with `syncChildren`: rows without `id` are created (with the
- * category's business), rows with `id` update that sub-category, and
+ * rows, synced with `syncChildren`: rows without `id` are created, rows with `id` update that sub-category, and
  * sub-categories left out are deleted. Their recipes stay, with no
  * sub-category (the recipe FK is `SET NULL`).
  */
@@ -41,7 +40,6 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
     ): Promise<RecipeCategory> {
         const result = manager.create(RecipeCategory, {
             name: dto.name,
-            businessId: dto.businessId,
         });
 
         // Saved first: sub-categories need the category's id.
@@ -56,9 +54,8 @@ export class RecipeCategoryService extends ServiceBase<RecipeCategoryEntity> {
     }
 
     /**
-     * Applies the full DTO: `subCategories` is the full set. `businessId`
-     * never changes (the validator rejects a different value), and
-     * `version` is the base's. The base saves the entity afterwards.
+     * Applies the full DTO: `subCategories` is the full set, and `version`
+     * is the base's. The base saves the entity afterwards.
      */
     protected async updateEntity(
         dto: RecipeCategoryDto,

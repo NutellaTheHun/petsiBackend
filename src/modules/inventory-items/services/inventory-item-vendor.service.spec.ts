@@ -1,8 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { describeNamedLookupContract } from '../../../test/named-lookup.suite';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemVendorDto } from '../dto/inventory-item-vendor/inventory-item-vendor.dto';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { inventoryItemVendorToDto } from '../utils/entity-transformers/inventory-item-vendor.dto.transformer';
@@ -23,8 +21,6 @@ describe('Inventory Item Vendor Service', () => {
 
     describe('reads', () => {
         let repo: Repository<InventoryItemVendor>;
-        let businessRepo: Repository<Business>;
-        let business: Business;
         let row: InventoryItemVendor;
         let service: InventoryItemVendorService;
 
@@ -32,16 +28,11 @@ describe('Inventory Item Vendor Service', () => {
             const module = await getInventoryItemTestingModule();
             service = module.get(InventoryItemVendorService);
             repo = module.get(getRepositoryToken(InventoryItemVendor));
-            businessRepo = module.get(getRepositoryToken(Business));
-            business = await seedBusiness(businessRepo, P);
-            row = await repo.save(
-                repo.create({ name: `${P}-read`, businessId: business.id }),
-            );
+            row = await repo.save(repo.create({ name: `${P}-read` }));
         });
 
         afterAll(async () => {
             await repo.delete(row.id);
-            await businessRepo.delete(business.id);
         });
 
         it('finds one with relations', async () => {

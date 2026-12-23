@@ -7,7 +7,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { createHmac } from 'crypto';
 import { Square } from 'square';
 import * as request from 'supertest';
-import { In, IsNull, Not, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository, Like } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
@@ -221,7 +221,6 @@ describe('Square webhook endpoint (HTTP)', () => {
         );
 
         large = await sizeRepo.save({
-            businessId: business.id,
             name: `${P} Large`,
         });
         applePie = await menuItemRepo.save(
@@ -268,7 +267,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, reauthConnection.id]);
         await menuItemRepo.delete({ businessId: business.id });
-        await sizeRepo.delete({ businessId: business.id });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.manager
             .getRepository(Business)
             .delete([business.id, reauthBusiness.id]);

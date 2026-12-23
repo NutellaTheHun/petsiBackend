@@ -143,7 +143,6 @@ describe('database and server error mapping (HTTP)', () => {
             P,
         );
         existingCategory = await categoryRepo.save({
-            businessId: business.id,
             name: `${P}-taken`,
         });
 
@@ -169,7 +168,7 @@ describe('database and server error mapping (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
-            .send({ name: `${P}-taken`, businessId: business.id })
+            .send({ name: `${P}-taken` })
             .expect(409);
 
         expect(res.body).toEqual(
@@ -217,7 +216,7 @@ describe('database and server error mapping (HTTP)', () => {
 
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
-            .send({ name: `${P}-fk`, businessId: business.id })
+            .send({ name: `${P}-fk` })
             .expect(409);
 
         expect(res.body).toEqual(
@@ -347,7 +346,6 @@ describe('database and server error mapping (HTTP)', () => {
             .put(`/menu-item-categories/${existingCategory.id}`)
             .send({
                 name: `${P}-conflict`,
-                businessId: business.id,
                 version: 1,
             })
             .expect(409);
@@ -368,7 +366,6 @@ describe('database and server error mapping (HTTP)', () => {
             .put('/menu-item-categories/9999999')
             .send({
                 name: `${P}-missing`,
-                businessId: business.id,
                 version: 1,
             })
             .expect(404);
@@ -413,11 +410,9 @@ describe('business validation logging (HTTP)', () => {
             P,
         );
         existingCategory = await categoryRepo.save({
-            businessId: business.id,
             name: `${P}-bv-taken`,
         });
         size = await sizeRepo.save({
-            businessId: business.id,
             name: `${P}-bv-size`,
         });
         singleItem = await module
@@ -548,7 +543,7 @@ describe('business validation logging (HTTP)', () => {
     it('does not log an error the user can fix (ALREADY_EXISTS)', async () => {
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
-            .send({ name: `${P}-bv-taken`, businessId: business.id })
+            .send({ name: `${P}-bv-taken` })
             .expect(400);
 
         expect(bodyOf(res).code).toBe('VALIDATION_ERROR');

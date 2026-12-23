@@ -18,9 +18,6 @@ import {
     expectValidationErrorSize,
 } from '../common/validation/validation-error';
 import { ValidationException } from '../common/validation/validation-exception';
-import { Business } from '../modules/businesses/entities/business.entity';
-import { seedBusiness } from '../modules/businesses/utils/business-test.util';
-import { DatabaseTestContext } from './DatabaseTestContext';
 
 export interface NamedLookupSuiteConfig<E extends NamedLookupRow> {
     /** Prefix for the rows this suite creates (the spec file's `P`). */
@@ -38,9 +35,8 @@ export interface NamedLookupSuiteConfig<E extends NamedLookupRow> {
 
 /**
  * The shared contract of a named lookup table, through its service's public
- * `create`/`update`/`remove`: business scope (required, echo passes, change
- * is `IMMUTABLE_FIELD`), name unique per business, and optimistic
- * versioning. Call it inside the entity's service spec.
+ * `create`/`update`/`remove`: the name is unique across the whole table
+ * (`ALREADY_EXISTS`), there is no business, and optimistic versioning. Call it inside the entity's service spec.
  */
 export function describeNamedLookupContract<E extends NamedLookupRow>(
     config: NamedLookupSuiteConfig<E>,
@@ -50,11 +46,7 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
     describe('named lookup contract', () => {
         let service: NamedLookupService<NamedLookupEntityBase>;
         let repo: Repository<E>;
-        let businessRepo: Repository<Business>;
-        let business: Business;
-        let otherBusiness: Business;
         let taken: E;
-        let testCtx: DatabaseTestContext;
 
         const dto = (fields: Partial<NamedLookupFields>) =>
             plainToInstance(config.dto, fields);
@@ -78,64 +70,34 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
             );
         }
 
-        const track = (row: { id: number }) => {
-            testCtx.addCleanupFunction(async () => {
-                await repo.delete(row.id);
-            });
-            return row;
-        };
-
         beforeAll(async () => {
             const module = await config.getModule();
             service = module.get(config.service);
             repo = module.get(getRepositoryToken(config.entity));
-            businessRepo = module.get(getRepositoryToken(Business));
-
-            business = await seedBusiness(businessRepo, P, 'lookup-business');
-            otherBusiness = await seedBusiness(
-                businessRepo,
-                P,
-                'lookup-other-business',
-            );
-            taken = await repo.save(
-                repo.create({
-                    name: `${P}-taken`,
-                    businessId: business.id,
-                } as E),
-            );
+            taken = await repo.save(repo.create({ name: `${P}-taken` } as E));
         });
 
         afterAll(async () => {
             await repo.delete(taken.id);
-            await businessRepo.delete([business.id, otherBusiness.id]);
-        });
-
-        beforeEach(() => {
-            testCtx = new DatabaseTestContext();
-        });
-
-        afterEach(async () => {
-            await testCtx.executeCleanupFunctions();
         });
 
         describe('lifecycle', () => {
             let created: E;
 
-            it('creates at version 1 in the sent business, ignoring a sent version', async () => {
+            it('creates at version 1 with no business, ignoring a sent version', async () => {
                 created = (await service.create(
                     dto({
                         name: `${P}-lookup`,
-                        businessId: business.id,
                         version: 7,
                     }),
                 )) as E;
                 expect(created.id).toBeDefined();
                 expect(created.name).toBe(`${P}-lookup`);
-                expect(created.businessId).toBe(business.id);
+                expect(created).not.toHaveProperty('businessId');
                 expect(created.version).toBe(1);
             });
 
-            it('renames with the current version and an echoed businessId, bumping the version', async () => {
+            it('renames with the current version, bumping the version', async () => {
                 const updated = await service.update(
                     created.id,
                     config.toDto(created, { name: `${P}-lookup-renamed` }),
@@ -145,7 +107,6 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
                     id: created.id,
                 } as never);
                 expect(reloaded.name).toBe(`${P}-lookup-renamed`);
-                expect(reloaded.businessId).toBe(business.id);
                 expect(reloaded.version).toBe(2);
                 created = reloaded;
             });
@@ -176,20 +137,7 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
                 ).rejects.toThrow(DtoValidationException);
             });
 
-            it('a changed businessId is IMMUTABLE_FIELD', async () => {
-                await expectValidationError(
-                    service.update(
-                        created.id,
-                        config.toDto(created, {
-                            businessId: otherBusiness.id,
-                        }),
-                    ),
-                    'IMMUTABLE_FIELD',
-                    'businessId',
-                );
-            });
-
-            it('renaming to a name taken in the same business is ALREADY_EXISTS', async () => {
+            it('renaming to a taken name is ALREADY_EXISTS', async () => {
                 await expectValidationError(
                     service.update(
                         created.id,
@@ -208,43 +156,11 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
             });
         });
 
-        it('create with a name taken in the same business is ALREADY_EXISTS', async () => {
+        it('create with a taken name is ALREADY_EXISTS', async () => {
             await expectValidationError(
-                service.create(
-                    dto({ name: taken.name, businessId: business.id }),
-                ),
+                service.create(dto({ name: taken.name })),
                 'ALREADY_EXISTS',
                 'name',
-            );
-        });
-
-        it('the same name in another business is allowed', async () => {
-            const created = track(
-                await service.create(
-                    dto({ name: taken.name, businessId: otherBusiness.id }),
-                ),
-            );
-            expect(created.id).toBeDefined();
-        });
-
-        it('create without a businessId is MISSING_PROPERTY', async () => {
-            await expectValidationError(
-                service.create(dto({ name: `${P}-no-business` })),
-                'MISSING_PROPERTY',
-                'businessId',
-            );
-        });
-
-        it('create with an unknown business is REFERENCE_NOT_FOUND', async () => {
-            await expectValidationError(
-                service.create(
-                    dto({
-                        name: `${P}-unknown-business`,
-                        businessId: 9_999_999,
-                    }),
-                ),
-                'REFERENCE_NOT_FOUND',
-                'businessId',
             );
         });
 
@@ -259,11 +175,7 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
             await expect(
                 service.update(
                     9_999_999,
-                    dto({
-                        name: taken.name,
-                        businessId: business.id,
-                        version: 1,
-                    }),
+                    dto({ name: taken.name, version: 1 }),
                 ),
             ).rejects.toThrow(NotFoundException);
         });

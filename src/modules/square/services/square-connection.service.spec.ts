@@ -84,7 +84,6 @@ describe('SquareConnection', () => {
 
     it('sets the default order category to null when the category is deleted', async () => {
         const category = await categoryRepo.save({
-            businessId: business.id,
             name: `${P}-Square`,
         });
         testCtx.addCleanupFunction(async () => {

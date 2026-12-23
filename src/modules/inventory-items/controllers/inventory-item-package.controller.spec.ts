@@ -9,8 +9,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemPackageDto } from '../dto/inventory-item-package/inventory-item-package.dto';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
@@ -24,9 +22,6 @@ describe('Inventory Item Package Controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: InventoryItemPackageController;
     let packageRepo: Repository<InventoryItemPackage>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let packages: InventoryItemPackage[];
 
     beforeAll(async () => {
@@ -38,16 +33,12 @@ describe('Inventory Item Package Controller', () => {
             InventoryItemPackageController,
         );
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
-
-        ({ packages } = await testingUtil.seedPackages(P, business.id));
+        ({ packages } = await testingUtil.seedPackages(P));
     });
 
     afterAll(async () => {
         await packageRepo.delete(packages.map((p) => p.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -61,7 +52,6 @@ describe('Inventory Item Package Controller', () => {
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(InventoryItemPackageDto, {
             name: packages[0].name,
-            businessId: business.id,
         });
         try {
             await controller.create(dto);
@@ -83,7 +73,6 @@ describe('Inventory Item Package Controller', () => {
         const created = await controller.create(
             plainToInstance(InventoryItemPackageDto, {
                 name: `${P}-to-remove`,
-                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

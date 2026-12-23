@@ -373,34 +373,11 @@ describe('inventory item validator', () => {
             );
         });
 
-        it('fail validate create: category from another business', async () => {
-            const dto = createDto({ categoryId: other.categories[3].id });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'category',
-                ]),
-            );
-        });
-
-        it('fail validate create: vendor from another business', async () => {
-            const dto = createDto({ vendorId: other.vendors[0].id });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'vendor',
-                ]),
-            );
-        });
-
-        it("fail validate create: size's package from another business", async () => {
+        it('validate create: category, vendor and package are global lookups, any row passes', async () => {
+            // `other` was seeded alongside another business's items
             const dto = createDto({
+                categoryId: other.categories[3].id,
+                vendorId: other.vendors[0].id,
                 sizes: [
                     newRow(0),
                     row({
@@ -410,37 +387,7 @@ describe('inventory item validator', () => {
                     }),
                 ],
             });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'sizes', index: 1 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'package',
-                ]),
-            );
-        });
-
-        it("fail validate update: size's package changed to another business's", async () => {
-            const itemToUpdate = await loadItem(items[2].id);
-            const echoed = echoDto(itemToUpdate).sizes ?? [];
-            const dto = echoDto(itemToUpdate, [
-                { ...echoed[0], packageId: other.packages[1].id },
-                ...echoed.slice(1),
-            ]);
-            const errors = await validator.validateDto(
-                dto,
-                itemToUpdate.id,
-                itemToUpdate,
-            );
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [{ prop: 'sizes', index: 0 }],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'package',
-                ]),
-            );
+            expect(await validator.validateDto(dto, 'root')).toBeNull();
         });
 
         it("fail validate update: a size of another business's item", async () => {

@@ -28,11 +28,8 @@ export class LabelTestingUtil {
     ) {}
 
     /**
-     * Labels take their menu item's business, and a label type must be in
-     * that business. Fixtures that don't care which business they're in use
-     * MenuItemTestingUtil's fixture business, so the default label types and
-     * menu items always share one. Tests of per-business rules seed their own
-     * business and pass its id.
+     * Labels take their menu item's business; label types are global.
+     * Fixtures use MenuItemTestingUtil's fixture business for menu items.
      */
     public async getDefaultBusinessId(): Promise<number> {
         return this.menuItemTestUtil.getDefaultBusinessId();
@@ -51,7 +48,6 @@ export class LabelTestingUtil {
         ];
         let dimensionIdx = 0;
         const results: LabelType[] = [];
-        const businessId = await this.getDefaultBusinessId();
 
         for (const name of names) {
             const dimension = dimensions[dimensionIdx % dimensions.length];
@@ -60,7 +56,6 @@ export class LabelTestingUtil {
                 name: name,
                 length: dimension.l,
                 width: dimension.w,
-                businessId,
             } as LabelType);
 
             dimensionIdx++;
@@ -171,17 +166,10 @@ export class LabelTestingUtil {
     // ─── Atomic-prefix seed methods ──────────────────────────────────────────────
     // These do NOT register cleanup — callers are responsible for deleting by ID.
 
-    /**
-     * 4 label types. `businessId` defaults to a shared fixture business (see
-     * `getDefaultBusinessId`) — pass one when the test exercises
-     * per-business rules.
-     */
+    /** 4 label types (global; names carry the prefix). */
     public async seedLabelTypes(
         P: string = '',
-        businessId?: number,
     ): Promise<{ labelTypes: LabelType[] }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestLabelTypeNames();
         const dimensions = [
             { l: 200, w: 400 },
@@ -198,7 +186,6 @@ export class LabelTestingUtil {
                 name,
                 length: dimension.l,
                 width: dimension.w,
-                businessId: effectiveBusinessId,
             });
             labelTypes.push(await this.typeRepo.save(entity));
         }
@@ -208,8 +195,8 @@ export class LabelTestingUtil {
     /**
      * Seeds label types and menu items (via MenuItemTestingUtil.seedItems), then
      * pairs each of the 7 test image urls with a round-robin menuItem/labelType.
-     * Label types and menu items both go in `businessId` (default: the
-     * fixture business), so every seeded label is same-business.
+     * Menu items go in `businessId` (default: the fixture business); label
+     * types are global.
      */
     public async seedLabels(
         P: string = '',
@@ -223,7 +210,7 @@ export class LabelTestingUtil {
         varContainerItems: MenuItem[];
         labels: Label[];
     }> {
-        const { labelTypes } = await this.seedLabelTypes(P, businessId);
+        const { labelTypes } = await this.seedLabelTypes(P);
         const {
             categories,
             sizes,

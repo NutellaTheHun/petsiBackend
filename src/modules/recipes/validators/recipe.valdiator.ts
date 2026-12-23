@@ -27,8 +27,9 @@ import {
  * A recipe belongs to one business, permanently
  * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
  * one is `IMMUTABLE_FIELD`), and its name is unique within that
- * business. Its category, sub-category and produced menu item must be in the
- * same business (`helper.enforceSameBusiness`), and so must each
+ * business. Its category and sub-category must exist (global lookups). Its
+ * produced menu item must be in the same business
+ * (`helper.enforceSameBusiness`), and so must each
  * ingredient's inventory item or sub-recipe (checked by the ingredient row
  * validator, which gets the recipe's business).
  *
@@ -95,19 +96,26 @@ export class RecipeValidator extends ValidatorBase<RecipeEntity> {
             );
         }
 
+        if (dto.categoryId != null) {
+            await this.helper.enforceExists(
+                dto.categoryId,
+                this.recipeCategoryRepo,
+                'category',
+                errorMap,
+            );
+        }
+        if (dto.subCategoryId != null) {
+            await this.helper.enforceExists(
+                dto.subCategoryId,
+                this.recipeSubCategoryRepo,
+                'subCategory',
+                errorMap,
+            );
+        }
+
         await this.helper.enforceSameBusiness(
             businessId,
             [
-                {
-                    field: 'category',
-                    repo: this.recipeCategoryRepo,
-                    id: dto.categoryId,
-                },
-                {
-                    field: 'subCategory',
-                    repo: this.recipeSubCategoryRepo,
-                    id: dto.subCategoryId,
-                },
                 {
                     field: 'producedMenuItem',
                     repo: this.menuItemRepo,

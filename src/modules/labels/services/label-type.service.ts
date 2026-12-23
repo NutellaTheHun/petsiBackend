@@ -26,14 +26,12 @@ export class LabelTypeService extends ServiceBase<LabelTypeEntity> {
             length: dto.length,
             width: dto.width,
             name: dto.name,
-            businessId: dto.businessId,
         });
         return await manager.save(result);
     }
 
     /**
-     * Applies the full DTO. `businessId` never changes (the validator
-     * rejects a different value), `version` is the base's, and the base
+     * Applies the full DTO. `version` is the base's, and the base
      * saves the entity afterwards.
      */
     protected updateEntity(

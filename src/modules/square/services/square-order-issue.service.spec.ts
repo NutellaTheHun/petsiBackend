@@ -4,7 +4,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
@@ -130,7 +130,6 @@ describe('SquareOrderIssueService', () => {
             P,
         );
         const large = await sizeRepo.save({
-            businessId: business.id,
             name: `${P} Large`,
         });
         const pie = await menuItemRepo.save(
@@ -163,7 +162,7 @@ describe('SquareOrderIssueService', () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
-        await sizeRepo.delete({ businessId: business.id });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });

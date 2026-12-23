@@ -61,15 +61,12 @@ describe('order item rows (HTTP)', () => {
 
     async function seedFixture(businessId: number, tag: string) {
         const category = await categoryRepo.save({
-            businessId,
             name: `${P}-${tag}-order-cat`,
         });
         const size = await sizeRepo.save({
-            businessId,
             name: `${P}-${tag}-size`,
         });
         const altSize = await sizeRepo.save({
-            businessId,
             name: `${P}-${tag}-alt-size`,
         });
         const menuItem = await menuItemRepo.save({

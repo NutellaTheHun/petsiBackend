@@ -118,13 +118,11 @@ describe('ReportExecutionService', () => {
         menuItemCategory = await menuItemCategoryRepo.save(
             menuItemCategoryRepo.create({
                 name: `${P}-pie`,
-                businessId: business.id,
             }),
         );
         menuItemSize = await menuItemSizeRepo.save(
             menuItemSizeRepo.create({
                 name: `${P}-regular`,
-                businessId: business.id,
             }),
         );
         menuItem = await menuItemRepo.save({

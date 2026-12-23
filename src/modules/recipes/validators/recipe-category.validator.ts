@@ -6,7 +6,6 @@ import {
     ValidatorContext,
 } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
-import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
@@ -24,10 +23,7 @@ import {
  * (`ctx.stored`, loaded with its sub-categories by `ServiceBase.update`;
  * none on create).
  *
- * A recipe category belongs to one business, permanently
- * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
- * one is `IMMUTABLE_FIELD`), and its name is unique within that
- * business. Its sub-categories take the category's business.
+ * A recipe category's name is unique across the table (`ALREADY_EXISTS`).
  *
  * `subCategories` is the full set (see `RecipeSubCategoryRowDto`). Each row is
  * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
@@ -40,9 +36,6 @@ export class RecipeCategoryValidator extends ValidatorBase<RecipeCategoryEntity>
     constructor(
         @InjectRepository(RecipeCategory)
         private readonly repo: Repository<RecipeCategory>,
-
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'RecipeCategory', requestContextService);
@@ -56,29 +49,13 @@ export class RecipeCategoryValidator extends ValidatorBase<RecipeCategoryEntity>
         const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        await this.helper.enforceBusinessScope(
-            {
-                businessId: dto.businessId,
-                existingBusinessId: stored?.businessId,
-                isCreate: !stored,
-            },
-            this.businessRepo,
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
             errorMap,
+            id,
         );
-
-        // the stored business on update, so a rejected change can't widen
-        // the uniqueness check to another business
-        const businessId = stored?.businessId ?? dto.businessId;
-        if (businessId != null) {
-            await this.helper.enforceUnique(
-                dto.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                { businessId },
-            );
-        }
 
         this.validateSubCategories(
             dto.subCategories ?? [],

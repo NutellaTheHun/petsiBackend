@@ -2,9 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
-import { Business } from '../../modules/businesses/entities/business.entity';
-import { seedBusiness } from '../../modules/businesses/utils/business-test.util';
+import { Like, Repository } from 'typeorm';
 import { InventoryItemVendor } from '../../modules/inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItemVendorService } from '../../modules/inventory-items/services/inventory-item-vendor.service';
 import { inventoryItemVendorToDto } from '../../modules/inventory-items/utils/entity-transformers/inventory-item-vendor.dto.transformer';
@@ -24,8 +22,6 @@ describe('service write path invalidates cached reads (HTTP)', () => {
     let app: INestApplication;
     let service: InventoryItemVendorService;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let businessRepo: Repository<Business>;
-    let business: Business;
     let testCtx: DatabaseTestContext;
 
     const getOne = async (id: number) =>
@@ -35,11 +31,11 @@ describe('service write path invalidates cached reads (HTTP)', () => {
                 .expect(200)
         ).body as InventoryItemVendor;
 
-    const list = async (businessId?: number) =>
+    const list = async () =>
         (
             await request(app.getHttpServer())
                 .get('/inventory-item-vendors')
-                .query({ limit: 1000, ...(businessId ? { businessId } : {}) })
+                .query({ limit: 1000 })
                 .expect(200)
         ).body as PaginatedResult<InventoryItemVendor>;
 
@@ -50,7 +46,6 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         const vendor = await vendorRepo.save(
             vendorRepo.create({
                 name: `${P}-${suffix}`,
-                businessId: business.id,
             }),
         );
         testCtx.addCleanupFunction(async () => {
@@ -63,16 +58,13 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         const module: TestingModule = await getInventoryItemTestingModule();
         service = module.get(InventoryItemVendorService);
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        businessRepo = module.get(getRepositoryToken(Business));
-        business = await seedBusiness(businessRepo, P);
 
         // not about access control
         ({ app } = await createHttpTestApp(module, { guards: false }));
     });
 
     afterAll(async () => {
-        await vendorRepo.delete({ businessId: business.id });
-        await businessRepo.delete(business.id);
+        await vendorRepo.delete({ name: Like(`${P}-%`) });
         await app.close();
     });
 
@@ -106,10 +98,9 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         expect((await getOne(vendor.id)).name).toBe(`${P}-one-renamed`);
     });
 
-    it('update through the service refreshes cached lists, including a business-filtered one', async () => {
+    it('update through the service refreshes cached lists', async () => {
         const vendor = await seedVendor('list');
         expect(nameIn(await list(), vendor.id)).toBe(`${P}-list`);
-        expect(nameIn(await list(business.id), vendor.id)).toBe(`${P}-list`);
 
         await service.update(
             vendor.id,
@@ -117,17 +108,12 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         );
 
         expect(nameIn(await list(), vendor.id)).toBe(`${P}-list-renamed`);
-        expect(nameIn(await list(business.id), vendor.id)).toBe(
-            `${P}-list-renamed`,
-        );
     });
 
     it('create through the service refreshes cached lists', async () => {
         await list();
-        await list(business.id);
 
         const created = await service.create({
-            businessId: business.id,
             name: `${P}-created`,
         });
         testCtx.addCleanupFunction(async () => {
@@ -135,24 +121,18 @@ describe('service write path invalidates cached reads (HTTP)', () => {
         });
 
         expect(nameIn(await list(), created.id)).toBe(`${P}-created`);
-        expect(nameIn(await list(business.id), created.id)).toBe(
-            `${P}-created`,
-        );
     });
 
     it('remove through the service refreshes cached lists and the cached findOne', async () => {
         const vendor = await service.create({
-            businessId: business.id,
             name: `${P}-removed`,
         });
         await getOne(vendor.id);
         expect(nameIn(await list(), vendor.id)).toBeDefined();
-        expect(nameIn(await list(business.id), vendor.id)).toBeDefined();
 
         expect(await service.remove(vendor.id)).toBe(true);
 
         expect(nameIn(await list(), vendor.id)).toBeUndefined();
-        expect(nameIn(await list(business.id), vendor.id)).toBeUndefined();
         await request(app.getHttpServer())
             .get(`/inventory-item-vendors/${vendor.id}`)
             .expect(404);

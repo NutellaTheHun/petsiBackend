@@ -10,8 +10,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
@@ -25,9 +23,6 @@ describe('order category controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: OrderCategoryController;
     let categoryRepo: Repository<OrderCategory>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let categories: OrderCategory[];
 
     beforeAll(async () => {
@@ -37,15 +32,11 @@ describe('order category controller', () => {
             OrderCategoryController,
         );
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        ({ categories } = await testingUtil.seedCategories(P, business.id));
+        ({ categories } = await testingUtil.seedCategories(P));
     });
 
     afterAll(async () => {
         await categoryRepo.delete(categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -59,7 +50,6 @@ describe('order category controller', () => {
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(OrderCategoryDto, {
             name: categories[0].name,
-            businessId: business.id,
         });
         try {
             await controller.create(dto);
@@ -82,7 +72,6 @@ describe('order category controller', () => {
         const created = await controller.create(
             plainToInstance(OrderCategoryDto, {
                 name: `${P}-to-remove`,
-                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
@@ -27,9 +25,6 @@ describe('recipe category service', () => {
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
     let recipeRepo: Repository<Recipe>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
 
@@ -41,19 +36,12 @@ describe('recipe category service', () => {
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
         recipeRepo = module.get(getRepositoryToken(Recipe));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        ({ categories, subCategories } = await testUtil.seedSubCategories(
-            P,
-            business.id,
-        ));
+        ({ categories, subCategories } = await testUtil.seedSubCategories(P));
     });
 
     afterAll(async () => {
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -95,7 +83,6 @@ describe('recipe category service', () => {
         it('creates the category with its sub-categories, returned in incoming order', async () => {
             category = await categoryService.create(
                 plainToInstance(RecipeCategoryDto, {
-                    businessId: business.id,
                     name: `${P}-lifecycle-category`,
                     subCategories: [
                         row({ name: `${P}-sub-c` }),
@@ -106,7 +93,6 @@ describe('recipe category service', () => {
             );
             expect(category.id).toBeDefined();
             expect(category.version).toBe(1);
-            expect(category.businessId).toBe(business.id);
             expect(category.subCategories.map((s) => s.name)).toEqual([
                 `${P}-sub-c`,
                 `${P}-sub-a`,
@@ -117,10 +103,6 @@ describe('recipe category service', () => {
             const stored = await subCategoriesOf(category.id);
             expect(stored.map((s) => s.id).sort()).toEqual(
                 [...createdIds].sort(),
-            );
-            // each takes the category's business
-            expect(stored.every((s) => s.businessId === business.id)).toBe(
-                true,
             );
         });
 
@@ -145,8 +127,7 @@ describe('recipe category service', () => {
             expect(byId.get(second)?.name).toBe(`${P}-sub-a-renamed`);
             expect(byId.get(first)?.name).toBe(`${P}-sub-c`);
             expect(byId.has(third)).toBe(false);
-            const added = stored.find((s) => s.name === `${P}-sub-new`);
-            expect(added?.businessId).toBe(business.id);
+            expect(stored.some((s) => s.name === `${P}-sub-new`)).toBe(true);
             expect(
                 await subCategoryRepo.findOne({ where: { id: third } }),
             ).toBeNull();
@@ -207,7 +188,6 @@ describe('recipe category service', () => {
     it('removing a sub-category through its category leaves its recipes with no sub-category', async () => {
         const category = await categoryService.create(
             plainToInstance(RecipeCategoryDto, {
-                businessId: business.id,
                 name: `${P}-nullify-category`,
                 subCategories: [
                     row({ name: `${P}-nullify-keep` }),
@@ -223,7 +203,7 @@ describe('recipe category service', () => {
         const recipe = await recipeRepo.save(
             recipeRepo.create({
                 name: `${P}-nullify-recipe`,
-                businessId: business.id,
+                businessId: await testUtil.getDefaultBusinessId(),
                 isIngredient: false,
                 category: { id: category.id },
                 subCategory: { id: drop.id },

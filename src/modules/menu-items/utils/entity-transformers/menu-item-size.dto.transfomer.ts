@@ -11,7 +11,6 @@ export function menuItemSizeToDto(
     merge: Partial<MenuItemSizeDto> = {},
 ): MenuItemSizeDto {
     return plainToInstance(MenuItemSizeDto, {
-        businessId: entity.businessId,
         name: entity.name,
         version: entity.version,
         ...merge,

@@ -10,8 +10,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -27,9 +25,6 @@ describe('recipe category controller', () => {
     let controller: RecipeCategoryController;
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
 
@@ -41,20 +36,14 @@ describe('recipe category controller', () => {
         );
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
-
-        ({ categories, subCategories } = await testingUtil.seedSubCategories(
-            P,
-            business.id,
-        ));
+        ({ categories, subCategories } =
+            await testingUtil.seedSubCategories(P));
     });
 
     afterAll(async () => {
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -68,7 +57,6 @@ describe('recipe category controller', () => {
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
             name: categories[0].name,
-            businessId: business.id,
             subCategories: [],
         });
         try {
@@ -92,7 +80,6 @@ describe('recipe category controller', () => {
         const created = await controller.create(
             plainToInstance(RecipeCategoryDto, {
                 name: `${P}-to-remove`,
-                businessId: business.id,
                 subCategories: [],
             }),
         );

@@ -6,8 +6,7 @@ import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 
 /**
  * Builds a new sub-category of `category` from a full row, without saving
- * it. It takes the category's business and is persisted through the
- * category's `subCategories` cascade.
+ * it. It is persisted through the category's `subCategories` cascade.
  */
 export function buildRecipeSubCategory(
     manager: EntityManager,
@@ -16,7 +15,6 @@ export function buildRecipeSubCategory(
 ): RecipeSubCategory {
     const subCategory = manager.create(RecipeSubCategory, {
         parentCategory: { id: category.id },
-        businessId: category.businessId,
     });
     applyRecipeSubCategoryFields(subCategory, row);
     return subCategory;

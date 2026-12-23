@@ -3,7 +3,7 @@ import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import { expectValidationErrorPayload } from '../../../common/validation/validation-error';
 import { ValidationErrorCode } from '../../../common/validation/validation-error-codes';
 import { ValidationException } from '../../../common/validation/validation-exception';
@@ -141,9 +141,9 @@ describe('Square catalog mapping', () => {
         connection = await squareTestUtil.seedConnection(P);
         otherConnection = await squareTestUtil.seedConnection(P);
         [large, small, boxSize] = await sizeRepo.save([
-            { businessId: business.id, name: `${P} Large` },
-            { businessId: business.id, name: `${P} Small` },
-            { businessId: business.id, name: `${P} Box` },
+            { name: `${P} Large` },
+            { name: `${P} Small` },
+            { name: `${P} Box` },
         ]);
         [applePie, cherryPie, cookieBox] = await menuItemRepo.save([
             menuItemRepo.create({
@@ -170,7 +170,7 @@ describe('Square catalog mapping', () => {
 
     afterAll(async () => {
         await menuItemRepo.delete({ businessId: business.id });
-        await sizeRepo.delete({ businessId: business.id });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         // Every Square row cascades with its connection
         await connectionRepo.delete([connection.id, otherConnection.id]);
         await sizeRepo.manager.getRepository(Business).delete(business.id);

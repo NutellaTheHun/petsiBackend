@@ -2,15 +2,12 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
-    JoinColumn,
-    ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
-import { Business } from '../../businesses/entities/business.entity';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
 import { InventoryItemCategoryDto } from '../dto/inventory-item-category/inventory-item-category.dto';
 import { InventoryItem } from './inventory-item.entity';
@@ -25,7 +22,7 @@ export type InventoryItemCategoryEntity = EntityBase<
  * - Example: "paper goods", "frozen", "cleaning", "produce"
  */
 @Entity()
-@Unique(['businessId', 'name'])
+@Unique(['name'])
 export class InventoryItemCategory {
     @ApiProperty({
         example: 1,
@@ -33,24 +30,6 @@ export class InventoryItemCategory {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Business this category belongs to. Set on create and never changed.
-     * Restrict: a business that still has categories can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Business this entity belongs to',
-    })
-    @Column()
-    businessId: number;
 
     @ApiProperty({ example: 'Produce', description: 'Name of the category' })
     @Column()

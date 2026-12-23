@@ -68,13 +68,8 @@ export class RecipeTestUtil {
         return this.recipeRepo.findOneOrFail({ where: { name, businessId } });
     }
 
-    private async categoryByName(
-        name: string,
-        businessId: number,
-    ): Promise<RecipeCategory> {
-        return this.categoryRepo.findOneOrFail({
-            where: { name, businessId },
-        });
+    private async categoryByName(name: string): Promise<RecipeCategory> {
+        return this.categoryRepo.findOneOrFail({ where: { name } });
     }
 
     /**
@@ -172,9 +167,10 @@ export class RecipeTestUtil {
     public async getTestRecipeCategoryEntities(
         _testContext: DatabaseTestContext,
     ): Promise<RecipeCategory[]> {
-        const businessId = await this.getDefaultBusinessId();
-        return [CONSTANT.REC_CAT_A, CONSTANT.REC_CAT_B, CONSTANT.REC_CAT_C].map(
-            (name) => this.categoryRepo.create({ name, businessId }),
+        return Promise.resolve(
+            [CONSTANT.REC_CAT_A, CONSTANT.REC_CAT_B, CONSTANT.REC_CAT_C].map(
+                (name) => this.categoryRepo.create({ name }),
+            ),
         );
     }
 
@@ -187,7 +183,6 @@ export class RecipeTestUtil {
     ): Promise<RecipeSubCategory[]> {
         await this.initRecipeCategoryTestingDatabase(testContext);
 
-        const businessId = await this.getDefaultBusinessId();
         const specs: [name: string, parentName: string][] = [
             [CONSTANT.REC_SUBCAT_1, CONSTANT.REC_CAT_A],
             [CONSTANT.REC_SUBCAT_2, CONSTANT.REC_CAT_A],
@@ -200,11 +195,7 @@ export class RecipeTestUtil {
             subCategories.push(
                 this.subCategoryRepo.create({
                     name,
-                    businessId,
-                    parentCategory: await this.categoryByName(
-                        parentName,
-                        businessId,
-                    ),
+                    parentCategory: await this.categoryByName(parentName),
                 }),
             );
         }
@@ -317,11 +308,11 @@ export class RecipeTestUtil {
                     servingSizeUnit: spec.servingSizeUnit,
                     salesPrice: String(spec.salesPrice),
                     category: spec.category
-                        ? await this.categoryByName(spec.category, businessId)
+                        ? await this.categoryByName(spec.category)
                         : null,
                     subCategory: spec.subCategory
                         ? await this.subCategoryRepo.findOneOrFail({
-                              where: { name: spec.subCategory, businessId },
+                              where: { name: spec.subCategory },
                           })
                         : null,
                 }),
@@ -391,7 +382,7 @@ export class RecipeTestUtil {
 
         for (const category of categories) {
             const exists = await this.categoryRepo.findOne({
-                where: { name: category.name, businessId: category.businessId },
+                where: { name: category.name },
             });
             if (!exists) {
                 toInsert.push(category);
@@ -424,7 +415,7 @@ export class RecipeTestUtil {
 
         for (const subCat of subCategories) {
             const exists = await this.subCategoryRepo.findOne({
-                where: { name: subCat.name, businessId: subCat.businessId },
+                where: { name: subCat.name },
             });
             if (!exists) {
                 toInsert.push(subCat);
@@ -485,17 +476,10 @@ export class RecipeTestUtil {
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
     // These do not register cleanup — callers are responsible for deleting by ID.
 
-    /**
-     * 3 categories: A, B, C. `businessId` defaults to a shared fixture
-     * business (see `getDefaultBusinessId`) — pass one explicitly when the
-     * test exercises business partitioning.
-     */
+    /** 3 categories: A, B, C (global; names carry the prefix). */
     public async seedCategories(
         P: string = '',
-        businessId?: number,
     ): Promise<{ categories: RecipeCategory[] }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const names = [
             CONSTANT.REC_CAT_A,
             CONSTANT.REC_CAT_B,
@@ -508,7 +492,6 @@ export class RecipeTestUtil {
                 await this.categoryRepo.save(
                     this.categoryRepo.create({
                         name: entityName,
-                        businessId: effectiveBusinessId,
                     }),
                 ),
             );
@@ -518,18 +501,13 @@ export class RecipeTestUtil {
 
     /**
      * categories order: [A, B, C]. subCategories order: [sub1, sub2] under A, [sub3, sub4] under B.
-     * Each sub-category takes its parent's business; `businessId` defaults to
-     * a shared fixture business — pass one explicitly when the test exercises
-     * business partitioning.
+     * Global, like their categories.
      */
-    public async seedSubCategories(
-        P: string = '',
-        businessId?: number,
-    ): Promise<{
+    public async seedSubCategories(P: string = ''): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
     }> {
-        const { categories } = await this.seedCategories(P, businessId);
+        const { categories } = await this.seedCategories(P);
         const names = [
             CONSTANT.REC_SUBCAT_1,
             CONSTANT.REC_SUBCAT_2,
@@ -551,7 +529,6 @@ export class RecipeTestUtil {
                     this.subCategoryRepo.create({
                         name: entityName,
                         parentCategory: parents[i],
-                        businessId: parents[i].businessId,
                     }),
                 ),
             );
@@ -586,9 +563,8 @@ export class RecipeTestUtil {
      * - C: category B / sub3, not an ingredient.
      * - D: uncategorized, not an ingredient.
      *
-     * Recipes and their categories are in `businessId`, which defaults to a
-     * shared fixture business — pass one explicitly when the test exercises
-     * business partitioning.
+     * Recipes are in `businessId`, which defaults to a shared fixture
+     * business; their categories are global.
      */
     public async seedRecipes(
         P: string = '',
@@ -600,10 +576,7 @@ export class RecipeTestUtil {
     }> {
         const effectiveBusinessId =
             businessId ?? (await this.getDefaultBusinessId());
-        const { categories, subCategories } = await this.seedSubCategories(
-            P,
-            effectiveBusinessId,
-        );
+        const { categories, subCategories } = await this.seedSubCategories(P);
 
         const specs: {
             name: string;

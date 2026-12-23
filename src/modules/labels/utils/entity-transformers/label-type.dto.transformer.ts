@@ -8,7 +8,6 @@ export function labelTypeToDto(
     merge: Partial<LabelTypeDto> = {},
 ): LabelTypeDto {
     return plainToInstance(LabelTypeDto, {
-        businessId: labelType.businessId,
         name: labelType.name,
         length: labelType.length,
         width: labelType.width,

@@ -55,20 +55,16 @@ describe('ValidatorHelper.enforceValidSize', () => {
         business = await seedBusiness(businessRepo, P);
         category = await categoryRepo.save({
             name: `${P}-cat`,
-            businessId: business.id,
         });
         otherCategory = await categoryRepo.save({
             name: `${P}-other-cat`,
-            businessId: business.id,
         });
         subCategory = await subCategoryRepo.save({
             name: `${P}-sub`,
-            businessId: business.id,
             parentCategory: category,
         });
         otherSubCategory = await subCategoryRepo.save({
             name: `${P}-other-sub`,
-            businessId: business.id,
             parentCategory: otherCategory,
         });
     });

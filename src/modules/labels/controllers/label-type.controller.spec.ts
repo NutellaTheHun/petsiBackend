@@ -10,8 +10,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
@@ -25,9 +23,6 @@ describe('label type controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: LabelTypeController;
     let typeRepo: Repository<LabelType>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let labelTypes: LabelType[];
 
     beforeAll(async () => {
@@ -35,15 +30,11 @@ describe('label type controller', () => {
         testingUtil = module.get<LabelTestingUtil>(LabelTestingUtil);
         controller = module.get<LabelTypeController>(LabelTypeController);
         typeRepo = module.get(getRepositoryToken(LabelType));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        ({ labelTypes } = await testingUtil.seedLabelTypes(P, business.id));
+        ({ labelTypes } = await testingUtil.seedLabelTypes(P));
     });
 
     afterAll(async () => {
         await typeRepo.delete(labelTypes.map((t) => t.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -56,7 +47,6 @@ describe('label type controller', () => {
 
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(LabelTypeDto, {
-            businessId: business.id,
             name: labelTypes[0].name,
             length: 200,
             width: 400,
@@ -80,7 +70,6 @@ describe('label type controller', () => {
 
     it('remove deletes a type then findOne fails', async () => {
         const dto = plainToInstance(LabelTypeDto, {
-            businessId: business.id,
             name: `${P}-to-remove`,
             length: 120,
             width: 240,

@@ -14,7 +14,6 @@ export function recipeCategoryToDto(
     merge: Partial<RecipeCategoryDto> = {},
 ): RecipeCategoryDto {
     return plainToInstance(RecipeCategoryDto, {
-        businessId: recipeCategory.businessId,
         name: recipeCategory.name,
         subCategories: recipeCategory.subCategories.map((s) =>
             recipeSubCategoryToRowDto(s),

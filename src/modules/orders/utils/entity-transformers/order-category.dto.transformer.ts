@@ -11,7 +11,6 @@ export function orderCategoryToDto(
     merge: Partial<OrderCategoryDto> = {},
 ): OrderCategoryDto {
     return plainToInstance(OrderCategoryDto, {
-        businessId: entity.businessId,
         name: entity.name,
         version: entity.version,
         ...merge,

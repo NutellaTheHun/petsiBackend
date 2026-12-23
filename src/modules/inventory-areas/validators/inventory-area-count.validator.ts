@@ -47,8 +47,7 @@ interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount>
  *   `countedItemSizeId` must be one of that item's sizes, and `amount` must
  *   be positive;
  * - a `newItemSize` follows the inventory item's size rules
- *   (`validateInventoryItemSizeFields`, its package in the counted item's
- *   business), reported under the row's `newItemSize` entry.
+ *   (`validateInventoryItemSizeFields`), reported under the row's `newItemSize` entry.
  */
 @Injectable()
 export class InventoryAreaCountValidator extends ValidatorBase<
@@ -164,17 +163,9 @@ export class InventoryAreaCountValidator extends ValidatorBase<
         }
 
         if (row.newItemSize) {
-            // the new size belongs to the counted item: its package must be
-            // in the item's business (only existence when the item is unknown)
-            const item = await this.inventoryItemRepo.findOne({
-                where: { id: row.countedInventoryItemId },
-                select: { id: true, businessId: true },
-                loadEagerRelations: false,
-            });
             const sizeErrors = new ValidationErrorMap();
             await validateInventoryItemSizeFields({
                 row: row.newItemSize,
-                businessId: item?.businessId,
                 packageRepo: this.packageRepo,
                 errors: sizeErrors,
             });

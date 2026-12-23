@@ -93,10 +93,9 @@ describe('order recurrence (HTTP)', () => {
 
         const businessId = await testingUtil.getDefaultBusinessId();
         category = await categoryRepo.save({
-            businessId,
             name: `${P}-order-cat`,
         });
-        size = await sizeRepo.save({ businessId, name: `${P}-size` });
+        size = await sizeRepo.save({ name: `${P}-size` });
         menuItem = await menuItemRepo.save({
             businessId,
             name: `${P}-single`,

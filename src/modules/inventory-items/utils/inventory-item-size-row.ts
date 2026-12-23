@@ -63,11 +63,6 @@ export interface ValidateInventoryItemSizeRowArgs {
     row: InventoryItemSizeFields;
     /** The current size the row updates, if any (its id goes in the logged path). */
     current?: { id: number };
-    /**
-     * The item's business, which the package must be in. With none known only
-     * the package's existence is checked.
-     */
-    businessId?: number | null;
     packageRepo: Repository<InventoryItemPackage>;
     /** The parent's error map; failures are added as the row's child entry. */
     errorMap: ValidationErrorMap;
@@ -75,11 +70,6 @@ export interface ValidateInventoryItemSizeRowArgs {
 
 export interface ValidateInventoryItemSizeFieldsArgs {
     row: InventoryItemSizeFields;
-    /**
-     * The item's business, which the package must be in. With none known only
-     * the package's existence is checked.
-     */
-    businessId?: number | null;
     packageRepo: Repository<InventoryItemPackage>;
     /** The map the failures are added to (a row entry, or a nested size entry). */
     errors: ValidationErrorMap;
@@ -95,20 +85,12 @@ export async function validateInventoryItemSizeFields(
 ): Promise<void> {
     const { row, errors } = args;
 
-    if (args.businessId != null) {
-        await helper.enforceSameBusiness(
-            args.businessId,
-            [{ field: 'package', repo: args.packageRepo, id: row.packageId }],
-            errors,
-        );
-    } else {
-        await helper.enforceExists(
-            row.packageId,
-            args.packageRepo,
-            'package',
-            errors,
-        );
-    }
+    await helper.enforceExists(
+        row.packageId,
+        args.packageRepo,
+        'package',
+        errors,
+    );
 
     helper.enforcePositive(row.measureAmount, 'measureAmount', errors);
     if (row.cost !== null) {
@@ -127,7 +109,6 @@ export async function validateInventoryItemSizeRow(
     const rowErrors = ValidationErrorMap.forRow(args.index, args.current?.id);
     await validateInventoryItemSizeFields({
         row: args.row,
-        businessId: args.businessId,
         packageRepo: args.packageRepo,
         errors: rowErrors,
     });

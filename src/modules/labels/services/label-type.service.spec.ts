@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
@@ -31,9 +29,6 @@ describe('Label type Service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let typeRepo: Repository<LabelType>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let labelTypes: LabelType[];
 
     beforeAll(async () => {
@@ -45,15 +40,11 @@ describe('Label type Service', () => {
         typeService = module.get<TestableLabelTypeService>(LabelTypeService);
         dataSource = module.get(DataSource);
         typeRepo = module.get(getRepositoryToken(LabelType));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        ({ labelTypes } = await testingUtil.seedLabelTypes(P, business.id));
+        ({ labelTypes } = await testingUtil.seedLabelTypes(P));
     });
 
     afterAll(async () => {
         await typeRepo.delete(labelTypes.map((t) => t.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -69,7 +60,6 @@ describe('Label type Service', () => {
 
         it('should create type', async () => {
             const dto = plainToInstance(LabelTypeDto, {
-                businessId: business.id,
                 name: `${P}-lifecycle-type`,
                 length: 500,
                 width: 300,
@@ -126,7 +116,6 @@ describe('Label type Service', () => {
     it('should find seeded type in findAll results', async () => {
         const result = await typeService.findAll({
             limit: 100,
-            businessId: business.id,
         });
         const found = result.items.find((t) => t.id === labelTypes[0].id);
         expect(found).toBeDefined();
@@ -161,20 +150,5 @@ describe('Label type Service', () => {
             });
             expect(row.name).toBe(`${P}-type-renamed`);
         });
-    });
-
-    it('create through the service stores the business from the DTO', async () => {
-        const created = await typeService.create(
-            plainToInstance(LabelTypeDto, {
-                businessId: business.id,
-                name: `${P}-type-via-service`,
-                length: 100,
-                width: 100,
-            }),
-        );
-        testCtx.addCleanupFunction(async () => {
-            await typeRepo.delete(created.id);
-        });
-        expect(created.businessId).toBe(business.id);
     });
 });

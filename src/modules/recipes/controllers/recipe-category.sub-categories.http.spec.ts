@@ -13,8 +13,6 @@ import {
     createHttpTestApp,
     RecordingLogger,
 } from '../../../test/http-test-app';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
@@ -33,16 +31,13 @@ describe('recipe category sub-categories (HTTP)', () => {
 
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let seeded: Awaited<ReturnType<RecipeTestUtil['seedSubCategories']>>;
     const createdCategoryIds: number[] = [];
 
     async function postCategory(name: string, subCategories: object[]) {
         const res = await request(app.getHttpServer())
             .post('/recipe-categories')
-            .send({ businessId: business.id, name, subCategories });
+            .send({ name, subCategories });
         if (res.status === 201) {
             createdCategoryIds.push((res.body as RecipeCategory).id);
         }
@@ -71,10 +66,7 @@ describe('recipe category sub-categories (HTTP)', () => {
 
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        seeded = await testingUtil.seedSubCategories(P, business.id);
+        seeded = await testingUtil.seedSubCategories(P);
 
         // not about access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
@@ -86,7 +78,6 @@ describe('recipe category sub-categories (HTTP)', () => {
         }
         await subCategoryRepo.delete(seeded.subCategories.map((s) => s.id));
         await categoryRepo.delete(seeded.categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
         await app.close();
     });
 
@@ -104,7 +95,6 @@ describe('recipe category sub-categories (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/recipe-categories/${category.id}`)
             .send({
-                businessId: category.businessId,
                 name: category.name,
                 version: category.version,
                 subCategories: [
@@ -142,7 +132,6 @@ describe('recipe category sub-categories (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/recipe-categories/${category.id}`)
             .send({
-                businessId: category.businessId,
                 name: category.name,
                 version: category.version,
                 subCategories: [
@@ -207,7 +196,6 @@ describe('recipe category sub-categories (HTTP)', () => {
             .send({
                 name: `${P}-via-child-route`,
                 parentCategoryId: seeded.categories[1].id,
-                businessId: business.id,
             });
         expect(res.status).toBe(404);
         expect(
@@ -233,7 +221,6 @@ describe('recipe category sub-categories (HTTP)', () => {
         const put = await request(server)
             .put(`/recipe-categories/${category.id}`)
             .send({
-                businessId: category.businessId,
                 name: category.name,
                 version: category.version,
                 subCategories: [{ ...echo(sub), name: `${P}-uncached-new` }],
@@ -250,7 +237,6 @@ describe('recipe category sub-categories (HTTP)', () => {
         await request(server)
             .put(`/recipe-categories/${category.id}`)
             .send({
-                businessId: category.businessId,
                 name: category.name,
                 subCategories: [],
                 version: (put.body as RecipeCategory).version,

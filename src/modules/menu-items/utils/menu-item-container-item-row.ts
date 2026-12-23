@@ -55,8 +55,8 @@ export interface ValidateMenuItemContainerItemRowArgs {
     /** The menu item's own id on update; a line may not contain it. */
     menuItemId?: number;
     /**
-     * The menu item's business: the contained item and size must be in it.
-     * With none known only their existence is checked.
+     * The menu item's business: the contained item must be in it. With none
+     * known only its existence is checked.
      */
     businessId?: number | null;
     /**
@@ -75,8 +75,8 @@ export interface ValidateMenuItemContainerItemRowArgs {
 /**
  * Validates one container line row's own fields and reports failures on the
  * row's index under `field`:
- * - the contained item and size are in the menu item's business
- *   (`REFERENCE_NOT_FOUND`, like a missing one);
+ * - the contained item is in the menu item's business (`REFERENCE_NOT_FOUND`,
+ *   like a missing one), and the contained size exists (a global lookup);
  * - the contained item is a single, not a container (`INVALID_REFERENCE` on
  *   `type`), and isn't the menu item itself (`INCONSISTENT_STATE` on
  *   `containedMenuItem`);
@@ -102,11 +102,6 @@ export async function validateMenuItemContainerItemRow(
                     repo: args.menuItemRepo,
                     id: row.containedMenuItemId,
                 },
-                {
-                    field: 'containedItemSize',
-                    repo: args.menuItemSizeRepo,
-                    id: row.containedItemSizeId,
-                },
             ],
             errors,
         );
@@ -117,13 +112,13 @@ export async function validateMenuItemContainerItemRow(
             'containedMenuItem',
             errors,
         );
-        await helper.enforceExists(
-            row.containedItemSizeId,
-            args.menuItemSizeRepo,
-            'containedItemSize',
-            errors,
-        );
     }
+    await helper.enforceExists(
+        row.containedItemSizeId,
+        args.menuItemSizeRepo,
+        'containedItemSize',
+        errors,
+    );
 
     if (
         args.menuItemId !== undefined &&

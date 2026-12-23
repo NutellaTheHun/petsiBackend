@@ -7,8 +7,6 @@ import {
     expectValidationErrorPayload,
     expectValidationErrorSize,
 } from '../../../common/validation/validation-error';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
 import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
@@ -27,10 +25,6 @@ describe('recipe category validator', () => {
     let validator: RecipeCategoryValidator;
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
-    let otherBusiness: Business;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
     /** The seeded categories as `ServiceBase.update` loads them (with sub-categories). */
@@ -44,14 +38,8 @@ describe('recipe category validator', () => {
         );
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        otherBusiness = await seedBusiness(businessRepo, P, 'other-business');
-        ({ categories, subCategories } = await testingUtil.seedSubCategories(
-            P,
-            business.id,
-        ));
+        ({ categories, subCategories } =
+            await testingUtil.seedSubCategories(P));
         stored = await Promise.all(
             categories.map((c) =>
                 categoryRepo.findOneOrFail({
@@ -65,7 +53,6 @@ describe('recipe category validator', () => {
     afterAll(async () => {
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await businessRepo.delete([business.id, otherBusiness.id]);
     });
 
     /** The full DTO of seeded category `index`, with `merge` applied. */
@@ -82,7 +69,6 @@ describe('recipe category validator', () => {
     // Create Validation Tests
     it('successfully validate create: no validation errors', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
-            businessId: business.id,
             name: `${P}-new-category`,
             subCategories: [
                 row({ name: `${P}-new-sub-1` }),
@@ -96,7 +82,6 @@ describe('recipe category validator', () => {
 
     it('fail validate create: name already exists', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
-            businessId: business.id,
             name: categories[0].name,
         });
 
@@ -109,49 +94,8 @@ describe('recipe category validator', () => {
         );
     });
 
-    it('successfully validate create: same name in another business', async () => {
-        const dto = plainToInstance(RecipeCategoryDto, {
-            name: categories[0].name,
-            businessId: otherBusiness.id,
-        });
-        const errors = await validator.validateDto(dto, 'root');
-        expect(errors).toBeNull();
-    });
-
-    it('fail validate create: businessId missing', async () => {
-        const dto = plainToInstance(RecipeCategoryDto, {
-            name: `${P}-no-business`,
-        });
-        const errors = await validator.validateDto(dto, 'root');
-        expectValidationErrorSize(errors, 1);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('MISSING_PROPERTY', undefined, [
-                'businessId',
-            ]),
-        );
-    });
-
-    it('fail validate create: business does not exist', async () => {
-        const dto = plainToInstance(RecipeCategoryDto, {
-            name: `${P}-unknown-business`,
-            businessId: 9_999_999,
-        });
-        const errors = await validator.validateDto(dto, 'root');
-        expectValidationErrorSize(errors, 1);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                'businessId',
-            ]),
-        );
-    });
-
     it('fail validate create: a row id is INCONSISTENT_STATE at its index', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
-            businessId: business.id,
             name: `${P}-create-with-id`,
             subCategories: [
                 row({ name: `${P}-fresh` }),
@@ -172,7 +116,6 @@ describe('recipe category validator', () => {
 
     it('fail validate create: duplicate names are DUPLICATE_ITEMS with indexes', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
-            businessId: business.id,
             name: `${P}-new-category-2`,
             subCategories: [
                 row({ name: 'Duplicate Name' }),
@@ -197,7 +140,6 @@ describe('recipe category validator', () => {
 
     it('fail validate create: a row named like the category is CONFLICTING_VALUES at its index', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
-            businessId: business.id,
             name: `${P}-same-name`,
             subCategories: [
                 row({ name: `${P}-other` }),
@@ -218,7 +160,6 @@ describe('recipe category validator', () => {
 
     it('successfully validate create: subCategory name may match other categories', async () => {
         const dto = plainToInstance(RecipeCategoryDto, {
-            businessId: business.id,
             name: `${P}-new-category-3`,
             subCategories: [row({ name: subCategories[0].name })],
         });
@@ -282,25 +223,6 @@ describe('recipe category validator', () => {
             stored[0],
         );
         expect(errors).toBeNull();
-    });
-
-    it('fail validate update: businessId change is IMMUTABLE_FIELD', async () => {
-        const dto = updateOf(2, {
-            businessId: otherBusiness.id,
-        });
-        const errors = await validator.validateDto(
-            dto,
-            stored[2].id,
-            stored[2],
-        );
-        expectValidationErrorSize(errors, 1);
-        expectValidationErrorPayload(
-            errors,
-            [],
-            createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
-                'businessId',
-            ]),
-        );
     });
 
     it("fail validate update: another category's sub-category id is INVALID_REFERENCE at its index", async () => {

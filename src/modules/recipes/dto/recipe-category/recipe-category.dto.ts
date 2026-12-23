@@ -10,8 +10,6 @@ import {
     IsString,
     ValidateNested,
 } from 'class-validator';
-import { EntityId } from '../../../../common/types';
-import { Business } from '../../../businesses/entities/business.entity';
 import {
     RECIPE_SUB_CATEGORIES_DESCRIPTION,
     RecipeSubCategoryRowDto,
@@ -23,15 +21,6 @@ import {
  * `PUT` and ignored on `POST`.
  */
 export class RecipeCategoryDto {
-    @ApiProperty({
-        description:
-            'Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`). Its sub-categories take the same business.',
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly businessId: EntityId<Business>;
-
     @ApiProperty({
         description: 'Name of the RecipeCategory entity.',
         example: 'Pies',

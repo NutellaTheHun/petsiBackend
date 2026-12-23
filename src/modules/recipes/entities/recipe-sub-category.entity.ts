@@ -2,13 +2,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
-    JoinColumn,
     ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { Business } from '../../businesses/entities/business.entity';
 import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/recipe-category.example';
 import { recipeExample } from '../../../common/swagger/examples/recipes/recipe.example';
 import { RecipeCategory } from './recipe-category.entity';
@@ -30,25 +28,6 @@ export class RecipeSubCategory {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Business this sub-category belongs to, which must be its parent
-     * category's business. Set on create and never changed. Restrict: a
-     * business that still has recipe sub-categories can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Business this entity belongs to',
-    })
-    @Column()
-    businessId: number;
 
     @ApiProperty({
         example: 'Savory Pie',

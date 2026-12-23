@@ -391,4 +391,62 @@ describe('Inventory Item Service', () => {
         });
         expect(created.businessId).toBe(business.id);
     });
+
+    // The one test of ServiceBase's generic business filter (findAll's
+    // options.businessId); other services don't repeat it.
+    describe('business filter', () => {
+        let otherBusiness: Business;
+        let otherBusinessItem: InventoryItem;
+
+        beforeAll(async () => {
+            otherBusiness = await seedBusiness(
+                businessRepo,
+                P,
+                'filter-other-business',
+            );
+            otherBusinessItem = await itemRepo.save(
+                itemRepo.create({
+                    name: `${P}-other-business-item`,
+                    businessId: otherBusiness.id,
+                }),
+            );
+        });
+
+        afterAll(async () => {
+            await itemRepo.delete(otherBusinessItem.id);
+            await businessRepo.delete(otherBusiness.id);
+        });
+
+        it('includes a row under its own business', async () => {
+            const result = await itemService.findAll({
+                businessId: business.id,
+                limit: 0,
+            });
+            const ids = result.items.map((i) => i.id);
+            expect(ids).toEqual(expect.arrayContaining(items.map((i) => i.id)));
+            expect(ids).not.toContain(otherBusinessItem.id);
+        });
+
+        it('excludes a row under the other business', async () => {
+            const result = await itemService.findAll({
+                businessId: otherBusiness.id,
+                limit: 0,
+            });
+            expect(result.items.map((i) => i.id)).toEqual([
+                otherBusinessItem.id,
+            ]);
+        });
+
+        it('omitted means every business', async () => {
+            const result = await itemService.findAll({ limit: 0 });
+            expect(result.items.map((i) => i.id)).toEqual(
+                expect.arrayContaining([items[0].id, otherBusinessItem.id]),
+            );
+        });
+
+        it('findOne by id ignores business', async () => {
+            const found = await itemService.findOne(otherBusinessItem.id);
+            expect(found.businessId).toBe(otherBusiness.id);
+        });
+    });
 });

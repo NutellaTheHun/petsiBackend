@@ -477,7 +477,6 @@ describe('square OAuth connect flow (HTTP)', () => {
     describe('default order category', () => {
         it('pre-selects the "Square" category, matched case-insensitively', async () => {
             const category = await categoryRepo.save({
-                businessId: business.id,
                 name: 'square',
             });
             testCtx.addCleanupFunction(async () => {
@@ -505,7 +504,6 @@ describe('square OAuth connect flow (HTTP)', () => {
         it('lets an admin set and clear it on one connection', async () => {
             const own = await seedOwn();
             const category = await categoryRepo.save({
-                businessId: business.id,
                 name: `${P}-online`,
             });
             testCtx.addCleanupFunction(async () => {
@@ -635,7 +633,6 @@ describe('square OAuth connect flow (HTTP)', () => {
 
         it('keeps a chosen default category across a reconnect', async () => {
             const category = await categoryRepo.save({
-                businessId: business.id,
                 name: `${P}-kept`,
             });
             testCtx.addCleanupFunction(async () => {

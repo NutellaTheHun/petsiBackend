@@ -4,7 +4,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import {
     createValidationErrorPayload,
     expectValidationErrorPayload,
@@ -216,11 +216,10 @@ describe('SquareOrderIngestService', () => {
             P,
         );
         [squareCategory, otherCategory] = await categoryRepo.save([
-            { businessId: business.id, name: `${P} Square` },
-            { businessId: business.id, name: `${P} Catering` },
+            { name: `${P} Square` },
+            { name: `${P} Catering` },
         ]);
         large = await sizeRepo.save({
-            businessId: business.id,
             name: `${P} Large`,
         });
         [applePie, cherryPie, scone] = await menuItemRepo.save(
@@ -277,8 +276,8 @@ describe('SquareOrderIngestService', () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
-        await sizeRepo.delete({ businessId: business.id });
-        await categoryRepo.delete({ businessId: business.id });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
+        await categoryRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await module.close();
     });
@@ -489,7 +488,6 @@ describe('SquareOrderIngestService', () => {
 
         it("keeps two connections' orders apart for the same Square order, location and variation ids", async () => {
             const otherSize = await sizeRepo.save({
-                businessId: business.id,
                 name: `${P} Other Large`,
             });
             const otherPie = await menuItemRepo.save(
@@ -1122,7 +1120,6 @@ describe('SquareOrderIngestService', () => {
             modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
             [each, boxSize, platterSize] = await sizeRepo.save(
                 ['Each', 'Box', 'Platter'].map((name) => ({
-                    businessId: business.id,
                     name: `${P} ${name}`,
                 })),
             );
@@ -1553,7 +1550,6 @@ describe('SquareOrderIngestService', () => {
         it('records an OrderService rejection the same way', async () => {
             // A mapping the order validator rejects: a size the item lacks
             const small = await sizeRepo.save({
-                businessId: business.id,
                 name: `${P} Small`,
             });
             const badSize = await variationRepo.save(

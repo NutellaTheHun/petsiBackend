@@ -1,5 +1,4 @@
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { Business } from '../../modules/businesses/entities/business.entity';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import {
     NamedLookupEntityBase,
@@ -9,13 +8,13 @@ import {
 import { ServiceBase } from './service.base';
 
 /**
- * The shared write path of a named lookup table: a business-partitioned,
- * versioned row with only a `name` (inventory item category, package and
- * vendor; menu item category and size; order category).
+ * The shared write path of a named lookup table: a global, versioned row
+ * with only a `name`, unique across the table (inventory item category,
+ * package and vendor; menu item category and size; order category).
  *
  * Builds its own `NamedLookupValidator`. Each entity keeps a thin
- * `@Injectable()` subclass that injects its repository and the `Business`
- * repository and passes its service name (the cache key prefix).
+ * `@Injectable()` subclass that injects its repository and passes its
+ * service name (the cache key prefix).
  */
 export abstract class NamedLookupService<
     T extends NamedLookupEntityBase,
@@ -24,7 +23,6 @@ export abstract class NamedLookupService<
         repo: Repository<T['__Entity']>,
         servicePrefix: string,
         requestContextService: RequestContextService,
-        businessRepo: Repository<Business>,
     ) {
         super(
             repo,
@@ -32,7 +30,6 @@ export abstract class NamedLookupService<
             requestContextService,
             new NamedLookupValidator<T>(
                 repo,
-                businessRepo,
                 servicePrefix,
                 requestContextService,
             ),
@@ -47,17 +44,11 @@ export abstract class NamedLookupService<
             this.entityRepo.target,
         );
         return await repo.save(
-            repo.create({
-                name: dto.name,
-                businessId: dto.businessId,
-            } as T['__Entity']),
+            repo.create({ name: dto.name } as T['__Entity']),
         );
     }
 
-    /**
-     * Applies the full DTO: `businessId` never changes (the validator rejects
-     * a different value), and `version` is the base's.
-     */
+    /** Applies the full DTO; `version` is the base's. */
     protected updateEntity(
         dto: NamedLookupFields,
         _manager: EntityManager,

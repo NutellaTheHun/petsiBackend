@@ -9,8 +9,6 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { InventoryItemVendorDto } from '../dto/inventory-item-vendor/inventory-item-vendor.dto';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
@@ -24,9 +22,6 @@ describe('Inventory Item Vendor Controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: InventoryItemVendorController;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let vendors: InventoryItemVendor[];
 
     beforeAll(async () => {
@@ -38,16 +33,12 @@ describe('Inventory Item Vendor Controller', () => {
             InventoryItemVendorController,
         );
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        businessRepo = module.get(getRepositoryToken(Business));
 
-        business = await seedBusiness(businessRepo, P);
-
-        ({ vendors } = await testingUtil.seedVendors(P, business.id));
+        ({ vendors } = await testingUtil.seedVendors(P));
     });
 
     afterAll(async () => {
         await vendorRepo.delete(vendors.map((v) => v.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -61,7 +52,6 @@ describe('Inventory Item Vendor Controller', () => {
     it('create throws ValidationException when name already exists', async () => {
         const dto = plainToInstance(InventoryItemVendorDto, {
             name: vendors[0].name,
-            businessId: business.id,
         });
         try {
             await controller.create(dto);
@@ -83,7 +73,6 @@ describe('Inventory Item Vendor Controller', () => {
         const created = await controller.create(
             plainToInstance(InventoryItemVendorDto, {
                 name: `${P}-to-remove`,
-                businessId: business.id,
             }),
         );
         await controller.remove(created.id);

@@ -77,11 +77,9 @@ describe('order value rules vs DTO shape (HTTP)', () => {
 
         businessId = await testingUtil.getDefaultBusinessId();
         category = await categoryRepo.save({
-            businessId,
             name: `${P}-order-cat`,
         });
         size = await sizeRepo.save({
-            businessId,
             name: `${P}-size`,
         });
         menuItem = await menuItemRepo.save({

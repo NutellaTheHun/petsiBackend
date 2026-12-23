@@ -1161,23 +1161,14 @@ describe('recipe validator', () => {
             );
         });
 
-        it('fail validate create: category from another business', async () => {
+        it('validate create: recipe categories are global lookups, any row passes', async () => {
+            // `other` was seeded alongside another business's recipes
             const dto = createDto({ categoryId: other.categories[0].id });
-            const errors = await validator.validateDto(dto, 'root');
-            expectValidationErrorSize(errors, 1);
-            expectValidationErrorPayload(
-                errors,
-                [],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
-                    'category',
-                ]),
-            );
+            expect(await validator.validateDto(dto, 'root')).toBeNull();
         });
 
-        it('fail validate create: sub-category from another business', async () => {
-            // The foreign sub-category is also not under the recipe's own
-            // category, but enforceValidSize skips a sub-category that
-            // already failed.
+        it("fail validate create: a sub-category is checked against the recipe's category, not a business", async () => {
+            // sub-categories are global; other.subCategories[0] isn't under categories[0]
             const dto = createDto({
                 categoryId: categories[0].id,
                 subCategoryId: other.subCategories[0].id,
@@ -1187,7 +1178,7 @@ describe('recipe validator', () => {
             expectValidationErrorPayload(
                 errors,
                 [],
-                createValidationErrorPayload('REFERENCE_NOT_FOUND', undefined, [
+                createValidationErrorPayload('INVALID_REFERENCE', undefined, [
                     'subCategory',
                 ]),
             );

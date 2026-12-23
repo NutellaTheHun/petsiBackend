@@ -1,8 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { describeNamedLookupContract } from '../../../test/named-lookup.suite';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { orderCategoryToDto } from '../utils/entity-transformers/order-category.dto.transformer';
@@ -23,8 +21,6 @@ describe('Order Category Service', () => {
 
     describe('reads', () => {
         let repo: Repository<OrderCategory>;
-        let businessRepo: Repository<Business>;
-        let business: Business;
         let row: OrderCategory;
         let service: OrderCategoryService;
 
@@ -32,16 +28,11 @@ describe('Order Category Service', () => {
             const module = await getOrdersTestingModule();
             service = module.get(OrderCategoryService);
             repo = module.get(getRepositoryToken(OrderCategory));
-            businessRepo = module.get(getRepositoryToken(Business));
-            business = await seedBusiness(businessRepo, P);
-            row = await repo.save(
-                repo.create({ name: `${P}-read`, businessId: business.id }),
-            );
+            row = await repo.save(repo.create({ name: `${P}-read` }));
         });
 
         afterAll(async () => {
             await repo.delete(row.id);
-            await businessRepo.delete(business.id);
         });
 
         it('finds one with relations', async () => {

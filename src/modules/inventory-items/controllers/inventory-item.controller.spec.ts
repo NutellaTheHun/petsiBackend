@@ -130,4 +130,65 @@ describe('Inventory Item Controller', () => {
             NotFoundException,
         );
     });
+
+    // The one test that the findAll cache key carries the business filter.
+    describe('findAll business filter', () => {
+        let otherBusiness: Business;
+        let otherBusinessItem: InventoryItem;
+
+        beforeAll(async () => {
+            otherBusiness = await seedBusiness(
+                businessRepo,
+                P,
+                'cache-other-business',
+            );
+            otherBusinessItem = await itemRepo.save(
+                itemRepo.create({
+                    name: `${P}-cache-other-business-item`,
+                    businessId: otherBusiness.id,
+                }),
+            );
+        });
+
+        afterAll(async () => {
+            await itemRepo.delete(otherBusinessItem.id);
+            await businessRepo.delete(otherBusiness.id);
+        });
+
+        const findAllFor = (businessId?: number) =>
+            controller.findAll(
+                undefined,
+                0,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                businessId,
+            );
+
+        it('cached results differ by business filter', async () => {
+            const first = await findAllFor(business.id);
+            const second = await findAllFor(otherBusiness.id);
+            // Both calls again: now served from cache, still per business.
+            const firstCached = await findAllFor(business.id);
+            const secondCached = await findAllFor(otherBusiness.id);
+
+            for (const result of [first, firstCached]) {
+                const ids = result.items.map((row) => row.id);
+                expect(ids).toEqual(
+                    expect.arrayContaining(items.map((row) => row.id)),
+                );
+                expect(ids).not.toContain(otherBusinessItem.id);
+            }
+            for (const result of [second, secondCached]) {
+                expect(result.items.map((row) => row.id)).toEqual([
+                    otherBusinessItem.id,
+                ]);
+            }
+        });
+    });
 });

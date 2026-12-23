@@ -50,9 +50,8 @@ export class OrderTestingUtil {
     }
 
     /**
-     * OrderCategory requires a businessId (NOT NULL) until order categories
-     * become global. Fixtures share the menu item fixture business
-     * (`MenuItemTestingUtil.getDefaultBusinessId`).
+     * The menu item fixture business (`MenuItemTestingUtil.getDefaultBusinessId`),
+     * for specs that build menu items. Order categories are global.
      */
     public async getDefaultBusinessId(): Promise<number> {
         return this.menuItemTestUtil.getDefaultBusinessId();
@@ -64,13 +63,8 @@ export class OrderTestingUtil {
     ): Promise<OrderCategory[]> {
         const names = getTestOrderCategoryNames();
         const results: OrderCategory[] = [];
-        const businessId = await this.getDefaultBusinessId();
-
         for (const name of names) {
-            results.push({
-                name: name,
-                businessId,
-            } as OrderCategory);
+            results.push({ name } as OrderCategory);
         }
 
         return results;
@@ -334,26 +328,16 @@ export class OrderTestingUtil {
     // These do NOT register cleanup — callers are responsible for deleting by ID.
 
     /**
-     * 4 categories: type a-d. `businessId` defaults to a shared fixture
-     * business (see `getDefaultBusinessId`) — pass one when the test
-     * exercises per-business rules.
+     * 4 categories: type a-d (global; names carry the prefix).
      */
     public async seedCategories(
         P = '',
-        businessId?: number,
     ): Promise<{ categories: OrderCategory[] }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestOrderCategoryNames();
         const categories: OrderCategory[] = [];
         for (const name of names) {
             const entityName = P ? `${P}-${name}` : name;
-            categories.push(
-                await this.categoryRepo.save({
-                    name: entityName,
-                    businessId: effectiveBusinessId,
-                } as OrderCategory),
-            );
+            categories.push(await this.categoryRepo.save({ name: entityName }));
         }
         return { categories };
     }

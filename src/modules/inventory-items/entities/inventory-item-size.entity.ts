@@ -23,8 +23,8 @@ export type InventoryItemSizeEntity = EntityBase<InventoryItemSize, never>;
  * Example:
  * - Flour(InventoryItem), lb(unit), Box(InventoryItemPackage)
  *
- * Has no business column: a size belongs to its item's business, and its
- * package must be in that business.
+ * Has no business column: a size belongs to its item's business. Its
+ * package is a global lookup.
  */
 @Entity()
 export class InventoryItemSize {

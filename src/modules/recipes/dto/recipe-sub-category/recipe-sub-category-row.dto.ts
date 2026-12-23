@@ -13,7 +13,7 @@ import { RecipeSubCategory } from '../../entities/recipe-sub-category.entity';
  * One sub-category of a recipe category, as a row of the category's
  * `subCategories` array. Without `id` it creates a sub-category; with `id` it
  * updates that existing sub-category of the category. `name` is required on
- * every row. A sub-category takes its category's business.
+ * every row.
  */
 export class RecipeSubCategoryRowDto {
     @ApiPropertyOptional({

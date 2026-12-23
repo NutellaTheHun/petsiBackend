@@ -33,9 +33,9 @@ import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
  * A menu item belongs to one business, permanently
  * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
  * one is `IMMUTABLE_FIELD`), and its name is unique within that business.
- * Its category and sizes must be in the same business
- * (`helper.enforceSameBusiness`), and so must each container line's contained
- * item and size.
+ * Its category and sizes must exist (global lookups), and each container
+ * line's contained item must be in the same business
+ * (`helper.enforceSameBusiness`).
  *
  * `containerMenuItems` is the full set (see `MenuItemContainerItemRowDto`).
  * Each row is reported at its index: an `id` on create is
@@ -104,22 +104,22 @@ export class MenuItemValidator extends ValidatorBase<MenuItemEntity> {
             );
         }
 
-        await this.helper.enforceSameBusiness(
-            businessId,
-            [
-                {
-                    field: 'category',
-                    repo: this.categoryRepo,
-                    id: dto.categoryId,
-                },
-                ...(dto.sizeIds ?? []).map((sizeId) => ({
-                    field: 'sizes' as const,
-                    repo: this.menuItemSizeRepo,
-                    id: sizeId,
-                })),
-            ],
-            errorMap,
-        );
+        if (dto.categoryId != null) {
+            await this.helper.enforceExists(
+                dto.categoryId,
+                this.categoryRepo,
+                'category',
+                errorMap,
+            );
+        }
+        for (const sizeId of dto.sizeIds ?? []) {
+            await this.helper.enforceExists(
+                sizeId,
+                this.menuItemSizeRepo,
+                'sizes',
+                errorMap,
+            );
+        }
 
         if (dto.variableMaxAmount != null) {
             this.helper.enforcePositive(

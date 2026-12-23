@@ -11,7 +11,6 @@ export function menuItemCategoryToDto(
     merge: Partial<MenuItemCategoryDto> = {},
 ): MenuItemCategoryDto {
     return plainToInstance(MenuItemCategoryDto, {
-        businessId: entity.businessId,
         name: entity.name,
         version: entity.version,
         ...merge,

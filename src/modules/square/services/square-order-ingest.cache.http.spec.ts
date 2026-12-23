@@ -3,7 +3,7 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
@@ -89,7 +89,6 @@ describe('square ingest (order cache freshness)', () => {
             P,
         );
         const large = await sizeRepo.save({
-            businessId: business.id,
             name: `${P} Large`,
         });
         const applePie = await menuItemRepo.save(
@@ -126,7 +125,7 @@ describe('square ingest (order cache freshness)', () => {
         // Every Square row cascades with its connection
         await connectionRepo.delete(connection.id);
         await menuItemRepo.delete({ businessId: business.id });
-        await sizeRepo.delete({ businessId: business.id });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         await sizeRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });

@@ -31,9 +31,8 @@ import {
  * An inventory item belongs to one business, permanently
  * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
  * one is `IMMUTABLE_FIELD`), and its name is unique within that business.
- * Its category and vendor must be in the same business
- * (`helper.enforceSameBusiness`), and so must each size's package (checked by
- * the shared size row validator, which gets the item's business).
+ * Its category, vendor and each size's package (checked by the shared size
+ * row validator) must exist (`REFERENCE_NOT_FOUND`); they're global lookups.
  *
  * `sizes` is the full set (see `InventoryItemSizeRowDto`). Each row is
  * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
@@ -99,29 +98,24 @@ export class InventoryItemValidator extends ValidatorBase<InventoryItemEntity> {
             );
         }
 
-        await this.helper.enforceSameBusiness(
-            businessId,
-            [
-                {
-                    field: 'category',
-                    repo: this.categoryRepo,
-                    id: dto.categoryId,
-                },
-                {
-                    field: 'vendor',
-                    repo: this.vendorRepo,
-                    id: dto.vendorId,
-                },
-            ],
-            errorMap,
-        );
+        if (dto.categoryId != null) {
+            await this.helper.enforceExists(
+                dto.categoryId,
+                this.categoryRepo,
+                'category',
+                errorMap,
+            );
+        }
+        if (dto.vendorId != null) {
+            await this.helper.enforceExists(
+                dto.vendorId,
+                this.vendorRepo,
+                'vendor',
+                errorMap,
+            );
+        }
 
-        await this.validateSizes(
-            dto.sizes ?? [],
-            stored?.sizes,
-            businessId,
-            errorMap,
-        );
+        await this.validateSizes(dto.sizes ?? [], stored?.sizes, errorMap);
 
         return errorMap;
     }
@@ -133,7 +127,6 @@ export class InventoryItemValidator extends ValidatorBase<InventoryItemEntity> {
     private async validateSizes(
         rows: InventoryItemSizeRowDto[],
         current: InventoryItemSize[] | undefined,
-        businessId: number | undefined,
         errorMap: ValidationErrorMap,
     ): Promise<void> {
         const isCreate = current === undefined;
@@ -158,7 +151,6 @@ export class InventoryItemValidator extends ValidatorBase<InventoryItemEntity> {
                 index,
                 row,
                 current: match,
-                businessId,
                 packageRepo: this.packageRepo,
                 errorMap,
             });

@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NamedLookupService } from '../../../common/base/named-lookup.service';
-import { Business } from '../../businesses/entities/business.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import {
     MenuItemCategory,
@@ -16,14 +15,7 @@ export class MenuItemCategoryService extends NamedLookupService<MenuItemCategory
         @InjectRepository(MenuItemCategory)
         repo: Repository<MenuItemCategory>,
         requestContextService: RequestContextService,
-        @InjectRepository(Business)
-        businessRepo: Repository<Business>,
     ) {
-        super(
-            repo,
-            'MenuItemCategoryService',
-            requestContextService,
-            businessRepo,
-        );
+        super(repo, 'MenuItemCategoryService', requestContextService);
     }
 }

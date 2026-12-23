@@ -62,11 +62,8 @@ export class MenuItemTestingUtil {
 
     // Menu Item Size
     public async getTestMenuItemSizeEntities(
-        testContext: DatabaseTestContext,
-        businessId?: number,
+        _testContext: DatabaseTestContext,
     ): Promise<MenuItemSize[]> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const sizeNames = getTestSizeNames();
         const results: MenuItemSize[] = [];
 
@@ -76,16 +73,13 @@ export class MenuItemTestingUtil {
                 continue;
             }
 
-            results.push(
-                this.sizeRepo.create({ name, businessId: effectiveBusinessId }),
-            );
+            results.push(this.sizeRepo.create({ name }));
         }
         return results;
     }
 
     public async initMenuItemSizeTestDatabase(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<void> {
         if (this.menuItemSizeInit) {
             return;
@@ -95,10 +89,7 @@ export class MenuItemTestingUtil {
         testContext.addCleanupFunction(() =>
             this.cleanupMenuItemSizeTestDatabase(),
         );
-        const sizes = await this.getTestMenuItemSizeEntities(
-            testContext,
-            businessId,
-        );
+        const sizes = await this.getTestMenuItemSizeEntities(testContext);
         for (const size of sizes) {
             if (await this.sizeRepo.findOne({ where: { name: size.name } })) {
                 continue;
@@ -114,11 +105,8 @@ export class MenuItemTestingUtil {
 
     // Menu Item Category
     public async getTestMenuItemCategoryEntities(
-        testContext: DatabaseTestContext,
-        businessId?: number,
+        _testContext: DatabaseTestContext,
     ): Promise<MenuItemCategory[]> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const categoryNames = getTestCategoryNames();
         const results: MenuItemCategory[] = [];
 
@@ -128,19 +116,13 @@ export class MenuItemTestingUtil {
                 continue;
             }
 
-            results.push(
-                this.categoryRepo.create({
-                    name,
-                    businessId: effectiveBusinessId,
-                }),
-            );
+            results.push(this.categoryRepo.create({ name }));
         }
         return results;
     }
 
     public async initMenuItemCategoryTestDatabase(
         testContext: DatabaseTestContext,
-        businessId?: number,
     ): Promise<void> {
         if (this.menuItemCategoryInit) {
             return;
@@ -150,10 +132,8 @@ export class MenuItemTestingUtil {
         testContext.addCleanupFunction(() =>
             this.cleanupMenuItemCategoryTestDatabase(),
         );
-        const categories = await this.getTestMenuItemCategoryEntities(
-            testContext,
-            businessId,
-        );
+        const categories =
+            await this.getTestMenuItemCategoryEntities(testContext);
         for (const category of categories) {
             if (
                 await this.categoryRepo.findOne({
@@ -183,14 +163,8 @@ export class MenuItemTestingUtil {
     ): Promise<MenuItem[]> {
         const effectiveBusinessId =
             businessId ?? (await this.getDefaultBusinessId());
-        await this.initMenuItemSizeTestDatabase(
-            testContext,
-            effectiveBusinessId,
-        );
-        await this.initMenuItemCategoryTestDatabase(
-            testContext,
-            effectiveBusinessId,
-        );
+        await this.initMenuItemSizeTestDatabase(testContext);
+        await this.initMenuItemCategoryTestDatabase(testContext);
 
         const categories = await this.categoryRepo.find();
         let catIdx = 0;
@@ -430,10 +404,7 @@ export class MenuItemTestingUtil {
 
     public async seedCategories(
         P = '',
-        businessId?: number,
     ): Promise<{ categories: MenuItemCategory[] }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
         const names = getTestCategoryNames();
         const categories: MenuItemCategory[] = [];
         for (const name of names) {
@@ -442,7 +413,6 @@ export class MenuItemTestingUtil {
                 await this.categoryRepo.save(
                     this.categoryRepo.create({
                         name: entityName,
-                        businessId: effectiveBusinessId,
                     }),
                 ),
             );
@@ -450,12 +420,7 @@ export class MenuItemTestingUtil {
         return { categories };
     }
 
-    public async seedSizes(
-        P = '',
-        businessId?: number,
-    ): Promise<{ sizes: MenuItemSize[] }> {
-        const effectiveBusinessId =
-            businessId ?? (await this.getDefaultBusinessId());
+    public async seedSizes(P = ''): Promise<{ sizes: MenuItemSize[] }> {
         const names = getTestSizeNames();
         const sizes: MenuItemSize[] = [];
         for (const name of names) {
@@ -464,7 +429,6 @@ export class MenuItemTestingUtil {
                 await this.sizeRepo.save(
                     this.sizeRepo.create({
                         name: entityName,
-                        businessId: effectiveBusinessId,
                     }),
                 ),
             );
@@ -492,11 +456,8 @@ export class MenuItemTestingUtil {
     }> {
         const effectiveBusinessId =
             businessId ?? (await this.getDefaultBusinessId());
-        const { categories } = await this.seedCategories(
-            P,
-            effectiveBusinessId,
-        );
-        const { sizes } = await this.seedSizes(P, effectiveBusinessId);
+        const { categories } = await this.seedCategories(P);
+        const { sizes } = await this.seedSizes(P);
 
         const singleNames = getTestItemNames();
         const singleItems: MenuItem[] = [];

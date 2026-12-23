@@ -7,23 +7,12 @@ import {
     IsPositive,
     IsString,
 } from 'class-validator';
-import { EntityId } from '../../../../common/types';
-import { Business } from '../../../businesses/entities/business.entity';
 
 /**
  * The full label type, for both `POST` and `PUT`. Every field is required.
  * `version` is required on `PUT` and ignored on `POST`.
  */
 export class LabelTypeDto {
-    @ApiProperty({
-        description:
-            'Id of the Business the label type belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).',
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly businessId: EntityId<Business>;
-
     @ApiProperty({
         description: 'Name of the LabelType entity.',
         example: '4x2',

@@ -2,15 +2,12 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
-    JoinColumn,
-    ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
-import { Business } from '../../businesses/entities/business.entity';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
 import { InventoryItemVendorDto } from '../dto/inventory-item-vendor/inventory-item-vendor.dto';
 import { InventoryItem } from './inventory-item.entity';
@@ -24,7 +21,7 @@ export type InventoryItemVendorEntity = EntityBase<
  * The vendor that provides an {@link InventoryItem}
  */
 @Entity()
-@Unique(['businessId', 'name'])
+@Unique(['name'])
 export class InventoryItemVendor {
     @ApiProperty({
         example: 1,
@@ -32,24 +29,6 @@ export class InventoryItemVendor {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Business this vendor belongs to. Set on create and never changed.
-     * Restrict: a business that still has vendors can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Business this entity belongs to',
-    })
-    @Column()
-    businessId: number;
 
     @ApiProperty({ example: 'Dollar Tree', description: 'Name of the vendor' })
     @Column()
