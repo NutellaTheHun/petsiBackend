@@ -1,7 +1,6 @@
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Business } from '../businesses/entities/business.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { RequestContextModule } from '../request-context/request-context.module';
@@ -16,12 +15,7 @@ import { TemplateValidator } from './validators/template.validator';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([
-            Template,
-            TemplateMenuItem,
-            MenuItem,
-            Business,
-        ]),
+        TypeOrmModule.forFeature([Template, TemplateMenuItem, MenuItem]),
         MenuItemsModule,
         CacheModule.register(),
         RequestContextModule,

@@ -174,10 +174,6 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

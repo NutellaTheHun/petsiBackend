@@ -128,10 +128,6 @@ export class RecipeIngredientController extends ReadControllerBase<RecipeIngredi
             sortOrder,
             undefined,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

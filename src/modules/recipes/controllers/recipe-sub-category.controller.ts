@@ -128,10 +128,6 @@ export class RecipeSubCategoryController extends ReadControllerBase<RecipeSubCat
             sortOrder,
             undefined,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

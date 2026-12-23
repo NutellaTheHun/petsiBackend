@@ -128,10 +128,6 @@ export class MenuItemContainerItemController extends ReadControllerBase<MenuItem
             sortOrder,
             undefined,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

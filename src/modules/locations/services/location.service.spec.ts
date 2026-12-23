@@ -144,9 +144,7 @@ describe('Location Service', () => {
     });
 
     it('should find seeded location in findAll results', async () => {
-        const result = await locationService.findAll({
-            businessId: business.id,
-        });
+        const result = await locationService.findAll({ limit: 1000 });
         const found = result.items.find((l) => l.id === locations[0].id);
         expect(found).toBeDefined();
     });
@@ -168,18 +166,6 @@ describe('Location Service', () => {
                     [...locations, ...otherBusinessLocations].map((l) => l.id),
                 ),
             );
-        });
-
-        it('findAll with a business filter lists only that business', async () => {
-            const result = await locationService.findAll({
-                limit: 1000,
-                businessId: business.id,
-            });
-            const ids = result.items.map((l) => l.id);
-            expect(ids).toEqual(
-                expect.arrayContaining(locations.map((l) => l.id)),
-            );
-            expect(ids).not.toContain(otherBusinessLocations[0].id);
         });
 
         it("findOne finds another business's location", async () => {

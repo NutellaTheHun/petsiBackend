@@ -1,34 +1,6 @@
-import { FindOptionsWhere, In, ObjectLiteral, Repository } from 'typeorm';
+import { FindOptionsWhere, ObjectLiteral, Repository } from 'typeorm';
 import { ArrayKeys, NumericKeys } from '../types';
 import { ValidationErrorMap } from './validation-error';
-
-/**
- * The business fields of a business-partitioned root entity, for
- * `ValidatorHelper.enforceBusinessScope`: the `businessId` the DTO sent and,
- * on update, the stored one.
- */
-export interface BusinessScope {
-    /** The business sent in the DTO. */
-    readonly businessId?: number | null;
-    /** The stored business, set on update so a change can be rejected. */
-    readonly existingBusinessId?: number;
-    /** True when validating a create (no stored entity). */
-    readonly isCreate: boolean;
-}
-
-/** A row with a business column, as `enforceSameBusiness` loads it. */
-type BusinessOwnedRow = ObjectLiteral & { id: number; businessId: number };
-
-/**
- * One business-scoped reference for `enforceSameBusiness`: the field the error
- * goes on, the referenced entity's repository, and the referenced id (null or
- * undefined skips it).
- */
-export interface SameBusinessReference<TEntity extends ObjectLiteral> {
-    readonly field: keyof TEntity;
-    readonly repo: Repository<BusinessOwnedRow>;
-    readonly id: number | null | undefined;
-}
 
 /**
  * Business-rule checks shared by validators. `TEntity` is the entity the
@@ -78,106 +50,6 @@ export class ValidatorHelper<TEntity extends ObjectLiteral> {
                 [String(field)],
                 { value: id },
             );
-        }
-    }
-
-    /**
-     * The `businessId` of a business-partitioned root entity. On create it is required
-     * ('MISSING_PROPERTY') and must exist ('REFERENCE_NOT_FOUND', id as log-only context).
-     * On update an echoed value passes and a changed one is 'IMMUTABLE_FIELD'.
-     * @param identity the DTO's `businessId`, the stored one on update, and whether it's a create
-     * @param businessRepo repository of Business
-     * @param rootErrMap error map to add error to
-     */
-    public async enforceBusinessScope(
-        identity: BusinessScope,
-        businessRepo: Repository<ObjectLiteral>,
-        rootErrMap: ValidationErrorMap,
-    ): Promise<void> {
-        if (!identity.isCreate) {
-            if (
-                identity.businessId != null &&
-                identity.businessId !== identity.existingBusinessId
-            ) {
-                rootErrMap.addError('IMMUTABLE_FIELD', undefined, [
-                    'businessId',
-                ]);
-            }
-            return;
-        }
-        if (identity.businessId == null) {
-            rootErrMap.addError('MISSING_PROPERTY', undefined, ['businessId']);
-            return;
-        }
-        const exists = await businessRepo.findOne({
-            where: { id: identity.businessId },
-        });
-        if (!exists) {
-            rootErrMap.addError(
-                'REFERENCE_NOT_FOUND',
-                undefined,
-                ['businessId'],
-                { value: identity.businessId },
-            );
-        }
-    }
-
-    /**
-     * Every referenced row must belong to `businessId`. Loads each repository's referenced
-     * rows in one query and adds a field-level 'REFERENCE_NOT_FOUND' (the id as log-only
-     * context) for each row that is missing or in another business. Another business's row
-     * is reported as not found, the same as a missing one. A validator declares all of its
-     * business-scoped references in one call.
-     *
-     * Skipped entirely when `businessId` is null (an unknown business is reported by
-     * `enforceBusinessScope`); references with a null id are skipped.
-     * @param businessId the business the referencing row belongs to
-     * @param refs the references to check
-     * @param rootErrMap error map to add errors to
-     */
-    public async enforceSameBusiness(
-        businessId: number | null | undefined,
-        refs: SameBusinessReference<TEntity>[],
-        rootErrMap: ValidationErrorMap,
-    ): Promise<void> {
-        if (businessId == null) return;
-        const live = refs.filter(
-            (ref): ref is SameBusinessReference<TEntity> & { id: number } =>
-                ref.id != null,
-        );
-
-        const idsByRepo = new Map<Repository<BusinessOwnedRow>, Set<number>>();
-        for (const ref of live) {
-            const ids = idsByRepo.get(ref.repo) ?? new Set<number>();
-            ids.add(ref.id);
-            idsByRepo.set(ref.repo, ids);
-        }
-
-        const businessByRepo = new Map<
-            Repository<BusinessOwnedRow>,
-            Map<number, number>
-        >();
-        for (const [repo, ids] of idsByRepo) {
-            const rows = await repo.find({
-                where: { id: In([...ids]) },
-                select: { id: true, businessId: true },
-                loadEagerRelations: false,
-            });
-            businessByRepo.set(
-                repo,
-                new Map(rows.map((row) => [row.id, row.businessId])),
-            );
-        }
-
-        for (const ref of live) {
-            if (businessByRepo.get(ref.repo)?.get(ref.id) !== businessId) {
-                rootErrMap.addError(
-                    'REFERENCE_NOT_FOUND',
-                    undefined,
-                    [String(ref.field)],
-                    { value: ref.id },
-                );
-            }
         }
     }
 
@@ -319,9 +191,8 @@ export class ValidatorHelper<TEntity extends ObjectLiteral> {
      *
      * One error per bad reference: the check is skipped when `field` or
      * `parentField` already has an error on `rootErrMap`, and when the parent
-     * row doesn't exist. So run the parent's and the size's existence or
-     * same-business checks first; they report a missing or foreign row, and
-     * this check never adds `REFERENCE_NOT_FOUND`.
+     * row doesn't exist. So run the parent's and the size's existence
+     * checks first; they report a missing row, and this check never adds `REFERENCE_NOT_FOUND`.
      *
      * @param sizeId the size id to check; null skips the check
      * @param foreignEntityId id of the parent entity holding the valid sizes
@@ -380,8 +251,7 @@ export class ValidatorHelper<TEntity extends ObjectLiteral> {
      * @param rootErrMap error map to add error to
      * @param id the row being validated, so it doesn't collide with itself
      * @param scope extra where conditions the uniqueness is scoped to, e.g.
-     *   `{ businessId }`, or a relation path for a child row with no business
-     *   column of its own (`{ parentTemplate: { businessId } }`)
+     *   a relation path (`{ parentTemplate: { id: Not(templateId) } }`)
      */
     public async enforceUnique<
         Entity extends ObjectLiteral,

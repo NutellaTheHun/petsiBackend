@@ -14,7 +14,6 @@ export function templateToDto(
     merge: Partial<TemplateDto> = {},
 ): TemplateDto {
     return plainToInstance(TemplateDto, {
-        businessId: template.businessId,
         name: template.name,
         templateMenuItems: template.templateMenuItems.map((t) =>
             templateMenuItemToRowDto(t),

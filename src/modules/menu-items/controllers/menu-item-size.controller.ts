@@ -157,19 +157,7 @@ export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
         _startDate?: string,
         _endDate?: string,
     ): Promise<PaginatedResult<MenuItemSize>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

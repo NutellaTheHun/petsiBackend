@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -31,9 +29,6 @@ describe('Template Service', () => {
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let itemRepo: Repository<MenuItem>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let templates: Template[];
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
@@ -52,10 +47,6 @@ describe('Template Service', () => {
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         itemRepo = module.get(getRepositoryToken(MenuItem));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-
         ({
             templates,
             categories,
@@ -64,7 +55,7 @@ describe('Template Service', () => {
             fixedContainerItems,
             varContainerItems,
             templateMenuItems,
-        } = await testingUtil.seedTemplateMenuItems(P, business.id));
+        } = await testingUtil.seedTemplateMenuItems(P));
     });
 
     afterAll(async () => {
@@ -78,7 +69,6 @@ describe('Template Service', () => {
         await itemRepo.delete(allItems.map((i) => i.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
     });
 
     beforeEach(() => {
@@ -125,7 +115,6 @@ describe('Template Service', () => {
         it('creates the template with its items, returned in incoming order', async () => {
             template = await templateService.create(
                 plainToInstance(TemplateDto, {
-                    businessId: business.id,
                     name: `${P}-lifecycle-template`,
                     templateMenuItems: [
                         row({
@@ -148,7 +137,6 @@ describe('Template Service', () => {
             );
             expect(template.id).toBeDefined();
             expect(template.version).toBe(1);
-            expect(template.businessId).toBe(business.id);
             expect(
                 template.templateMenuItems.map((t) => t.displayName),
             ).toEqual([`${P}-row-c`, `${P}-row-a`, `${P}-row-b`]);

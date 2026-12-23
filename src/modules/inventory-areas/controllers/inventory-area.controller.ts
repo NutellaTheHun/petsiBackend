@@ -143,13 +143,6 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
         enum: ['ASC', 'DESC'],
         description: 'Sort order: ASC or DESC',
     })
-    @ApiQuery({
-        name: 'businessId',
-        required: false,
-        type: Number,
-        description:
-            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
-    })
     async findAll(
         // Undecorated `_` params are positional placeholders for
         // ControllerBase.findAll; Nest passes them undefined.
@@ -163,22 +156,8 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
         _dateBy?: string,
         _startDate?: string,
         _endDate?: string,
-        @Query('businessId', new ParseIntPipe({ optional: true }))
-        businessId?: number,
     ): Promise<PaginatedResult<InventoryArea>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            businessId,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

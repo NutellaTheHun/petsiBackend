@@ -15,7 +15,6 @@ import { TemplateMenuItem } from '../../entities/template-menu-item.entity';
  * One row of a template, as a row of the template's `templateMenuItems`
  * array. Without `id` it creates a template item; with `id` it updates that
  * existing item of the template. Every other field is required on every row.
- * A template item takes its template's business.
  */
 export class TemplateMenuItemRowDto {
     @ApiPropertyOptional({
@@ -30,7 +29,7 @@ export class TemplateMenuItemRowDto {
 
     @ApiProperty({
         description:
-            "Name printed on the baking list for the menu item. Unique among the template items of the template's business.",
+            'Name printed on the baking list for the menu item. Unique among the template items of every other template.',
         example: 'CBP',
     })
     @IsString()
@@ -47,7 +46,7 @@ export class TemplateMenuItemRowDto {
 
     @ApiProperty({
         description:
-            "Id of the MenuItem shown on the row, in the template's business. Unique within the template.",
+            'Id of the MenuItem shown on the row (any menu item). Unique within the template.',
         example: 1,
     })
     @IsInt()

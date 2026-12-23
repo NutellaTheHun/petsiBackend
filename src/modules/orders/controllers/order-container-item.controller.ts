@@ -130,9 +130,6 @@ export class OrderContainerItemController extends ReadControllerBase<OrderContai
             sortOrder,
             undefined,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

@@ -36,7 +36,6 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
     ): Promise<Template> {
         const entity = manager.create(Template, {
             name: dto.name,
-            businessId: dto.businessId,
         });
 
         // Saved first: template items need the template's id.
@@ -52,8 +51,7 @@ export class TemplateService extends ServiceBase<TemplateEntity> {
 
     /**
      * Applies the full DTO: `templateMenuItems` is the full set.
-     * `businessId` never changes (the validator rejects a different value),
-     * and `version` is the base's. The base saves the entity afterwards.
+     * `version` is the base's. The base saves the entity afterwards.
      */
     protected async updateEntity(
         dto: TemplateDto,

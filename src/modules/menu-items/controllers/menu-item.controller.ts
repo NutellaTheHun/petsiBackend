@@ -231,10 +231,6 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

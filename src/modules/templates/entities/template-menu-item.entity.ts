@@ -17,9 +17,6 @@ export type TemplateMenuItemEntity = EntityBase<TemplateMenuItem, never>;
 
 /**
  * A row item on a {@link Template} representing a {@link MenuItem}
- *
- * Has no business column: a template item belongs to its parent template's
- * business, and its menu item must be in that business.
  */
 @Entity()
 export class TemplateMenuItem {

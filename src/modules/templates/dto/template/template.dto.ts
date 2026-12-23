@@ -10,8 +10,6 @@ import {
     IsString,
     ValidateNested,
 } from 'class-validator';
-import { EntityId } from '../../../../common/types';
-import { Business } from '../../../businesses/entities/business.entity';
 import {
     TEMPLATE_MENU_ITEMS_DESCRIPTION,
     TemplateMenuItemRowDto,
@@ -23,15 +21,6 @@ import {
  * ignored on `POST`.
  */
 export class TemplateDto {
-    @ApiProperty({
-        description:
-            'Id of the Business the template belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`). Its template items take the same business.',
-        example: 1,
-    })
-    @IsInt()
-    @IsPositive()
-    readonly businessId: EntityId<Business>;
-
     @ApiProperty({
         description: 'Name of the Template entity.',
         example: 'Summer Pies',

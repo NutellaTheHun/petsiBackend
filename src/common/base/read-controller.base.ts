@@ -82,8 +82,6 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any>> {
         @Query('dateBy') dateBy?: string,
         @Query('startDate') startDate?: string, // ISO format string
         @Query('endDate') endDate?: string, // ISO format string
-        @Query('businessId', new ParseIntPipe({ optional: true }))
-        businessId?: number,
     ): Promise<{ items: TEntity['__Entity'][]; nextCursor?: string }> {
         const relations = normalizeRelations(rawRelations);
 
@@ -104,7 +102,6 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any>> {
             dateBy,
             startDate,
             endDate,
-            businessId,
         };
 
         if (!this.cachesReads()) {
@@ -112,8 +109,6 @@ export class ReadControllerBase<TEntity extends EntityBase<any, any>> {
         }
 
         // Build cache key, including the service's cache scope.
-        // The business filter is part of the serialized options, so a list
-        // for one business is never served for another.
         const cacheScope = this.entityService.getCacheScope();
         const cacheKey = `${this.entityService.servicePrefix}-findAll-${cacheScope}-${JSON.stringify(
             options,

@@ -149,13 +149,6 @@ export class LabelController extends ControllerBase<LabelEntity> {
         type: String,
         description: 'search by MenuItem name',
     })
-    @ApiQuery({
-        name: 'businessId',
-        required: false,
-        type: Number,
-        description:
-            'Only rows of this business. Omit for every business. 400 if the entity has no business.',
-    })
     async findAll(
         // Undecorated `_` params are positional placeholders for
         // ControllerBase.findAll; Nest passes them undefined.
@@ -169,8 +162,6 @@ export class LabelController extends ControllerBase<LabelEntity> {
         _dateBy?: string,
         _startDate?: string,
         _endDate?: string,
-        @Query('businessId', new ParseIntPipe({ optional: true }))
-        businessId?: number,
     ): Promise<PaginatedResult<Label>> {
         return super.findAll(
             rawRelations,
@@ -180,10 +171,6 @@ export class LabelController extends ControllerBase<LabelEntity> {
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            businessId,
         );
     }
 

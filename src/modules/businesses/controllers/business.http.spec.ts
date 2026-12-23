@@ -146,19 +146,6 @@ describe('business controller (HTTP)', () => {
         it('rejects an unauthenticated list with 401', async () => {
             await request(app.getHttpServer()).get('/businesses').expect(401);
         });
-
-        // Business has no businessId column, so the generic business list
-        // filter (ServiceBase.applyScope) refuses it rather than ignoring it.
-        it('returns 400 INVALID_REQUEST for a business filter on an entity with no business column', async () => {
-            currentUser = plainUser();
-            const res = await request(app.getHttpServer())
-                .get('/businesses')
-                .query({ businessId: business.id })
-                .expect(400);
-            const body = res.body as ErrorResponseDto;
-            expect(body.code).toBe('INVALID_REQUEST');
-            expect(body.details).toEqual({ fields: ['businessId'] });
-        });
     });
 
     it('has no delete route, even for an admin', async () => {

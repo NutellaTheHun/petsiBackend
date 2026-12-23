@@ -6,7 +6,6 @@ import {
     ValidatorContext,
 } from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
-import { Business } from '../../businesses/entities/business.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
@@ -25,10 +24,8 @@ import {
  * (`ctx.stored`, loaded with its template items by `ServiceBase.update`;
  * none on create).
  *
- * A template belongs to one business, permanently
- * (`helper.enforceBusinessScope`: an echoed `businessId` passes, a changed
- * one is `IMMUTABLE_FIELD`), and its name is unique within that
- * business. Its template items take the template's business.
+ * Templates are global: the name is unique across the table
+ * (`ALREADY_EXISTS` on `name`), and rows may reference any menu item.
  *
  * `templateMenuItems` is the full set (see `TemplateMenuItemRowDto`). Each row
  * is reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
@@ -46,8 +43,6 @@ export class TemplateValidator extends ValidatorBase<TemplateEntity> {
         private readonly templateItemRepo: Repository<TemplateMenuItem>,
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'Template', requestContextService);
@@ -61,34 +56,17 @@ export class TemplateValidator extends ValidatorBase<TemplateEntity> {
         const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        await this.helper.enforceBusinessScope(
-            {
-                businessId: dto.businessId,
-                existingBusinessId: stored?.businessId,
-                isCreate: !stored,
-            },
-            this.businessRepo,
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
             errorMap,
+            id,
         );
-
-        // the stored business on update, so a rejected change can't widen
-        // the checks below to another business
-        const businessId = stored?.businessId ?? dto.businessId;
-        if (businessId != null) {
-            await this.helper.enforceUnique(
-                dto.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                { businessId },
-            );
-        }
 
         await this.validateTemplateMenuItems(
             dto.templateMenuItems ?? [],
             stored,
-            businessId,
             errorMap,
         );
 
@@ -102,7 +80,6 @@ export class TemplateValidator extends ValidatorBase<TemplateEntity> {
     private async validateTemplateMenuItems(
         rows: TemplateMenuItemRowDto[],
         stored: Template | undefined,
-        businessId: number | undefined,
         errorMap: ValidationErrorMap,
     ): Promise<void> {
         const currentIds = new Set(
@@ -129,7 +106,6 @@ export class TemplateValidator extends ValidatorBase<TemplateEntity> {
                 index,
                 row,
                 current: ownedId !== undefined ? { id: ownedId } : undefined,
-                businessId,
                 templateId: stored?.id,
                 templateItemRepo: this.templateItemRepo,
                 menuItemRepo: this.menuItemRepo,

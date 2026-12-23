@@ -112,19 +112,7 @@ export class InventoryItemSizeController extends ReadControllerBase<InventoryIte
         _startDate?: string,
         _endDate?: string,
     ): Promise<PaginatedResult<InventoryItemSize>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

@@ -182,10 +182,6 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

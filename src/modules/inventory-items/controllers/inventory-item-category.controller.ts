@@ -163,19 +163,7 @@ export class InventoryItemCategoryController extends ControllerBase<InventoryIte
         _startDate?: string,
         _endDate?: string,
     ): Promise<PaginatedResult<InventoryItemCategory>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

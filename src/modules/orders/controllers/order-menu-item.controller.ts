@@ -129,9 +129,6 @@ export class OrderMenuItemController extends ReadControllerBase<OrderMenuItemEnt
             sortOrder,
             undefined,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

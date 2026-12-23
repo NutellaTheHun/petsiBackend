@@ -2,8 +2,6 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
     Column,
     Entity,
-    JoinColumn,
-    ManyToOne,
     OneToMany,
     PrimaryGeneratedColumn,
     Unique,
@@ -11,7 +9,6 @@ import {
 import { EntityBase } from '../../../common/base/entity.base';
 import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { templateMenuItemExample } from '../../../common/swagger/examples/templates/template-menu-item.example';
-import { Business } from '../../businesses/entities/business.entity';
 import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from './template-menu-item.entity';
 
@@ -22,10 +19,11 @@ export type TemplateEntity = EntityBase<Template, TemplateDto>;
  *
  * Per buisness logic, templates display either pie or pastry products.
  *
- * Belongs to one business. Each row's menu item must be in the same business.
+ * Global: the name is unique across the table, and rows may reference any
+ * menu item.
  */
 @Entity()
-@Unique(['businessId', 'name'])
+@Unique(['name'])
 export class Template {
     @ApiProperty({
         example: 1,
@@ -33,25 +31,6 @@ export class Template {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Business this template belongs to. Set on create and never changed.
-     * Its template items have no business column and take this one.
-     * Restrict: a business that still has templates can't be deleted.
-     */
-    @ManyToOne(() => Business, { onDelete: 'RESTRICT', nullable: false })
-    @JoinColumn({ name: 'businessId' })
-    business?: Business;
-
-    /**
-     * Scalar FK for `business`.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Business this entity belongs to',
-    })
-    @Column()
-    businessId: number;
 
     /**
      * Example: "Summer Pies", "Spring Pastries"

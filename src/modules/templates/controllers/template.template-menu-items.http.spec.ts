@@ -13,8 +13,6 @@ import {
     createHttpTestApp,
     RecordingLogger,
 } from '../../../test/http-test-app';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
@@ -39,9 +37,6 @@ describe('template template-menu-items (HTTP)', () => {
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let itemRepo: Repository<MenuItem>;
-    let businessRepo: Repository<Business>;
-
-    let business: Business;
     let seeded: Awaited<
         ReturnType<TemplateTestingUtil['seedTemplateMenuItems']>
     >;
@@ -50,7 +45,7 @@ describe('template template-menu-items (HTTP)', () => {
     async function postTemplate(name: string, templateMenuItems: object[]) {
         const res = await request(app.getHttpServer())
             .post('/templates')
-            .send({ businessId: business.id, name, templateMenuItems });
+            .send({ name, templateMenuItems });
         if (res.status === 201) {
             createdTemplateIds.push((res.body as Template).id);
         }
@@ -88,10 +83,7 @@ describe('template template-menu-items (HTTP)', () => {
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         itemRepo = module.get(getRepositoryToken(MenuItem));
-        businessRepo = module.get(getRepositoryToken(Business));
-
-        business = await seedBusiness(businessRepo, P);
-        seeded = await testingUtil.seedTemplateMenuItems(P, business.id);
+        seeded = await testingUtil.seedTemplateMenuItems(P);
 
         // not about access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
@@ -114,7 +106,6 @@ describe('template template-menu-items (HTTP)', () => {
         );
         await sizeRepo.delete(seeded.sizes.map((s) => s.id));
         await categoryRepo.delete(seeded.categories.map((c) => c.id));
-        await businessRepo.delete(business.id);
         await app.close();
     });
 
@@ -140,7 +131,6 @@ describe('template template-menu-items (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/templates/${template.id}`)
             .send({
-                businessId: template.businessId,
                 version: template.version,
                 name: template.name,
                 templateMenuItems: [
@@ -187,7 +177,6 @@ describe('template template-menu-items (HTTP)', () => {
         const res = await request(app.getHttpServer())
             .put(`/templates/${template.id}`)
             .send({
-                businessId: template.businessId,
                 version: template.version,
                 name: template.name,
                 templateMenuItems: [
@@ -287,7 +276,6 @@ describe('template template-menu-items (HTTP)', () => {
         const put = await request(server)
             .put(`/templates/${template.id}`)
             .send({
-                businessId: template.businessId,
                 version: template.version,
                 name: template.name,
                 templateMenuItems: [
@@ -306,7 +294,6 @@ describe('template template-menu-items (HTTP)', () => {
         await request(server)
             .put(`/templates/${template.id}`)
             .send({
-                businessId: template.businessId,
                 name: template.name,
                 templateMenuItems: [],
                 version: (put.body as Template).version,

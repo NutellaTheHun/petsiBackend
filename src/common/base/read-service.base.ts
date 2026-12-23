@@ -1,5 +1,5 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { HttpStatus, Inject, NotFoundException } from '@nestjs/common';
+import { Inject, NotFoundException } from '@nestjs/common';
 import { Cache } from 'cache-manager';
 import {
     FindOptionsWhere,
@@ -10,7 +10,6 @@ import {
 } from 'typeorm';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
 import { PaginatedResult } from '../dto/paginated-result';
-import { AppHttpException } from '../exceptions/app-http-exception';
 import { DatabaseError } from '../exceptions/database-error';
 import { EntityBase } from './entity.base';
 
@@ -25,12 +24,11 @@ export interface FindAllOptions {
     dateBy?: string;
     startDate?: string;
     endDate?: string;
-    businessId?: number;
 }
 
 /**
  * The read half of every service: `findOne`, `findAll` (filters, search,
- * sort, date range, cursor pagination, business filter, scope hook) and the
+ * sort, date range, cursor pagination) and the
  * cache-scope hooks `ControllerBase`/`ReadControllerBase` use. No create,
  * update or remove.
  *
@@ -65,11 +63,6 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
 
         // Start query with query builder
         const query = this.entityRepo.createQueryBuilder('entity');
-
-        // Unconditional (unlike applyFilters/applySearch/applyDate below, which only
-        // run when the caller supplied the relevant option). Applies the
-        // optional business filter (options.businessId).
-        this.applyScope(query, options);
 
         if (options.relations && options.relations.length > 0) {
             const relations = this.buildRelationStatements(options.relations);
@@ -231,47 +224,11 @@ export abstract class ReadServiceBase<TEntity extends EntityBase<any, any>> {
     }
 
     /**
-     * Always runs on `findAll`, regardless of what the caller passed in
-     * `options` — a domain subclass overriding `applyFilters` for its own
-     * filters never affects this, since it's a distinct hook. An override
-     * must call `super.applyScope`.
-     *
-     * The base applies the optional business filter: with
-     * `options.businessId`, only rows whose `businessId` column equals it.
-     * An entity without a `businessId` column rejects the filter with a 400
-     * `INVALID_REQUEST` rather than silently ignoring it. Omitted means every
-     * business, for every caller (it's a visibility filter, not a boundary).
-     */
-    protected applyScope(
-        query: SelectQueryBuilder<TEntity['__Entity']>,
-        options?: { businessId?: number },
-    ): void {
-        if (options?.businessId == null) {
-            return;
-        }
-        if (
-            !this.entityRepo.metadata.findColumnWithPropertyName('businessId')
-        ) {
-            throw new AppHttpException(
-                `${this.entityRepo.metadata.name} has no business to filter by`,
-                HttpStatus.BAD_REQUEST,
-                'INVALID_REQUEST',
-                { fields: ['businessId'] },
-            );
-        }
-        query.andWhere('entity.businessId = :businessId', {
-            businessId: options.businessId,
-        });
-    }
-
-    /**
      * Default: no scoping (a constant, so every caller shares one cache entry
-     * per set of `findAll` options; the business filter is one of those
-     * options and so already part of the key). Override it only if a
-     * service's results vary by caller, so the controller's cache keys fold
-     * that in. Public (unlike `applyScope`) because the controller — a
-     * sibling class, not a subclass — needs to call it when building cache
-     * keys.
+     * per set of `findAll` options). Override it only if a service's
+     * results vary by caller, so the controller's cache keys fold that in.
+     * Public because the controller — a sibling class, not a subclass —
+     * needs to call it when building cache keys.
      */
     public getCacheScope(): string {
         return '';

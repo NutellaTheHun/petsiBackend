@@ -8,8 +8,7 @@ import { Template } from '../entities/template.entity';
 
 /**
  * Builds a new template item of `template` from a full row, without saving
- * it. It has no business column (it takes the template's) and is persisted
- * through the template's `templateMenuItems` cascade.
+ * it. It is persisted through the template's `templateMenuItems` cascade.
  */
 export function buildTemplateMenuItem(
     manager: EntityManager,
@@ -45,11 +44,6 @@ export interface ValidateTemplateMenuItemRowArgs {
     /** The current template item the row updates, if any (its id goes in the logged path). */
     current?: { id: number };
     /**
-     * The template's business: `displayName` is unique among its template
-     * items. With none known that check is skipped.
-     */
-    businessId?: number | null;
-    /**
      * The template's own id on update. Its stored rows are replaced by the
      * incoming full set, so they're left out of the `displayName` lookup.
      */
@@ -64,8 +58,8 @@ export interface ValidateTemplateMenuItemRowArgs {
  * Validates one template item row's own fields and reports failures on the
  * row's index under `field`:
  * - the menu item exists (`REFERENCE_NOT_FOUND`);
- * - `displayName` isn't used by a template item of another template of the
- *   business (`ALREADY_EXISTS`);
+ * - `displayName` isn't used by a template item of another template
+ *   (`ALREADY_EXISTS`);
  * - `tablePosIndex` is positive (`OUT_OF_RANGE`).
  *
  * Ownership of a row `id` and in-array duplicates are the parent's checks.
@@ -86,24 +80,17 @@ export async function validateTemplateMenuItemRow(
         );
     }
 
-    if (args.businessId != null) {
-        if (row.displayName) {
-            await helper.enforceUnique(
-                row.displayName,
-                args.templateItemRepo,
-                'displayName',
-                errors,
-                undefined,
-                {
-                    parentTemplate: {
-                        businessId: args.businessId,
-                        ...(args.templateId !== undefined
-                            ? { id: Not(args.templateId) }
-                            : {}),
-                    },
-                },
-            );
-        }
+    if (row.displayName) {
+        await helper.enforceUnique(
+            row.displayName,
+            args.templateItemRepo,
+            'displayName',
+            errors,
+            undefined,
+            args.templateId !== undefined
+                ? { parentTemplate: { id: Not(args.templateId) } }
+                : undefined,
+        );
     }
 
     helper.enforcePositive(row.tablePosIndex, 'tablePosIndex', errors);
