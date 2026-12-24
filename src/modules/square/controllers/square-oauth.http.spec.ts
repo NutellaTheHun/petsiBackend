@@ -7,8 +7,6 @@ import { Like, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { SquareClientFactory } from '../client/square-client.factory';
@@ -39,7 +37,6 @@ describe('square OAuth connect flow (HTTP)', () => {
     let squareTestUtil: SquareTestUtil;
     let testCtx: DatabaseTestContext;
 
-    let business: Business;
     let currentUser: TestUser | undefined;
 
     const merchantId = `${P}-merchant`;
@@ -62,19 +59,12 @@ describe('square OAuth connect flow (HTTP)', () => {
                 'square_connection must be empty for the OAuth spec: delete leftover rows from an earlier run',
             );
         }
-        // Order categories still belong to a business
-        business = await seedBusiness(
-            categoryRepo.manager.getRepository(Business),
-            P,
-        );
-
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
         }));
     });
 
     afterAll(async () => {
-        await categoryRepo.manager.getRepository(Business).delete(business.id);
         await app.close();
     });
 

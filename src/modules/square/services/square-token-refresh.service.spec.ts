@@ -4,8 +4,6 @@ import { PinoLogger } from 'nestjs-pino';
 import { Square, SquareError } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
@@ -34,8 +32,6 @@ describe('SquareTokenRefreshService', () => {
     let connectionRepo: Repository<SquareConnection>;
     let tokenCrypto: SquareTokenCryptoService;
     let squareTestUtil: SquareTestUtil;
-    let businessA: Business;
-    let businessB: Business;
     let testCtx: DatabaseTestContext;
 
     beforeAll(async () => {
@@ -45,15 +41,9 @@ describe('SquareTokenRefreshService', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         tokenCrypto = module.get(SquareTokenCryptoService);
         squareTestUtil = module.get(SquareTestUtil);
-        const businessRepo = connectionRepo.manager.getRepository(Business);
-        businessA = await seedBusiness(businessRepo, P, 'business-a');
-        businessB = await seedBusiness(businessRepo, P, 'business-b');
     });
 
     afterAll(async () => {
-        await connectionRepo.manager
-            .getRepository(Business)
-            .delete([businessA.id, businessB.id]);
         await module.close();
     });
 
@@ -68,11 +58,7 @@ describe('SquareTokenRefreshService', () => {
     });
 
     /** Tokens are `${prefix}-access-token` / `${prefix}-refresh-token`. */
-    async function seed(
-        prefix: string,
-        business: Business,
-        expiresInDays: number,
-    ) {
+    async function seed(prefix: string, expiresInDays: number) {
         const connection = await squareTestUtil.seedConnection(prefix, {
             accessTokenExpiresAt: new Date(Date.now() + expiresInDays * DAY),
         });
@@ -115,8 +101,8 @@ describe('SquareTokenRefreshService', () => {
         connectionRepo.findOneByOrFail({ id: connection.id });
 
     it('refreshes a connection expiring within 7 days and leaves a later one alone', async () => {
-        const soon = await seed(`${P}-soon`, businessA, 3);
-        const later = await seed(`${P}-later`, businessB, 20);
+        const soon = await seed(`${P}-soon`, 3);
+        const later = await seed(`${P}-later`, 20);
         const obtainToken = stubObtainToken();
 
         const result = await service.refreshExpiring();
@@ -152,7 +138,7 @@ describe('SquareTokenRefreshService', () => {
     });
 
     it('refreshes an already-expired token and stores a rotated refresh token', async () => {
-        const expired = await seed(`${P}-expired`, businessA, -2);
+        const expired = await seed(`${P}-expired`, -2);
         fake.appApi.oAuth.obtainToken = () =>
             Promise.resolve({
                 accessToken: `${P}-rotated-access`,
@@ -169,8 +155,8 @@ describe('SquareTokenRefreshService', () => {
     });
 
     it('sets needs_reauth on a 401 while another connection still refreshes', async () => {
-        const failing = await seed(`${P}-revoked`, businessA, 1);
-        const ok = await seed(`${P}-ok`, businessB, 1);
+        const failing = await seed(`${P}-revoked`, 1);
+        const ok = await seed(`${P}-ok`, 1);
         stubObtainToken({
             [`${P}-revoked`]: squareError(401, 'UNAUTHORIZED', 'revoked'),
         });
@@ -188,7 +174,7 @@ describe('SquareTokenRefreshService', () => {
     });
 
     it('sets needs_reauth on a 400 invalid_grant', async () => {
-        const failing = await seed(`${P}-grant`, businessA, 1);
+        const failing = await seed(`${P}-grant`, 1);
         stubObtainToken({
             [`${P}-grant`]: squareError(400, 'invalid_grant', 'bad grant'),
         });
@@ -200,7 +186,7 @@ describe('SquareTokenRefreshService', () => {
 
     it('leaves the connection connected on a transient failure and logs no tokens or details', async () => {
         const warn = jest.spyOn(PinoLogger.prototype, 'warn');
-        const connection = await seed(`${P}-flaky`, businessA, 1);
+        const connection = await seed(`${P}-flaky`, 1);
         stubObtainToken({
             [`${P}-flaky`]: squareError(
                 503,

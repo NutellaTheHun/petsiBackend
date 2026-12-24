@@ -719,34 +719,6 @@ describe('ReportExecutionService', () => {
             expect(qty(await service.execute(metric.id, {}))).toBe(25);
         });
 
-        it('treats locationId and businessId as ordinary runtime params', async () => {
-            const table = await createDefinition([
-                {
-                    type: 'table',
-                    order: 1,
-                    title: 'Orders',
-                    entity: 'orders',
-                    columns: [{ fieldKey: 'recipient' }],
-                    filters: [
-                        {
-                            source: 'param',
-                            field: 'recipient',
-                            operator: '=',
-                            paramName: 'locationId',
-                        },
-                    ],
-                },
-            ]);
-
-            // Both at once, and a value that isn't an id, scope nothing: the
-            // param filter alone decides the rows.
-            const result = await service.execute(table.id, {
-                locationId: `${P}-all-two`,
-                businessId: 'not-an-id',
-            });
-            expect(recipients(result)).toEqual([`${P}-all-two`]);
-        });
-
         it('staff run staff definitions', async () => {
             const table = await createDefinition(recipientsTable(), 'staff');
             asUser([ROLE_STAFF]);

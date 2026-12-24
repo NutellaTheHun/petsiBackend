@@ -2,8 +2,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { getSquareTestingModule } from '../utils/square-testing.module';
@@ -21,7 +19,6 @@ describe('SquareClientFactory (faked at client construction)', () => {
     let factory: FakeSquareClientFactory;
     let connectionRepo: Repository<SquareConnection>;
     let squareTestUtil: SquareTestUtil;
-    let business: Business;
     let testCtx: DatabaseTestContext;
 
     beforeAll(async () => {
@@ -29,16 +26,9 @@ describe('SquareClientFactory (faked at client construction)', () => {
         factory = module.get(SquareClientFactory);
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         squareTestUtil = module.get(SquareTestUtil);
-        business = await seedBusiness(
-            connectionRepo.manager.getRepository(Business),
-            P,
-        );
     });
 
     afterAll(async () => {
-        await connectionRepo.manager
-            .getRepository(Business)
-            .delete(business.id);
         await module.close();
     });
 

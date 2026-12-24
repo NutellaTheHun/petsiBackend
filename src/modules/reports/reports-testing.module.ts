@@ -7,7 +7,6 @@ import { DynamicPropertyConfig } from '../dynamic-properties/entities/dynamic-pr
 import { MenuItemCategory } from '../menu-items/entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemDynamicPropertyValue } from '../menu-items/entities/menu-item-dynamic-property-value.entity';
-import { Business } from '../businesses/entities/business.entity';
 import { MenuItemSize } from '../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
 import { OrderCategory } from '../orders/entities/order-category.entity';
@@ -82,7 +81,6 @@ export async function getReportsExecutionTestingModule(): Promise<TestingModule>
                 RecurringOrderSchedule,
                 MenuItem,
                 MenuItemSize,
-                Business,
                 MenuItemCategory,
                 MenuItemContainerItem,
                 MenuItemDynamicPropertyValue,

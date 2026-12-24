@@ -84,7 +84,7 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
         describe('lifecycle', () => {
             let created: E;
 
-            it('creates at version 1 with no business, ignoring a sent version', async () => {
+            it('creates at version 1, ignoring a sent version', async () => {
                 created = (await service.create(
                     dto({
                         name: `${P}-lookup`,
@@ -93,7 +93,6 @@ export function describeNamedLookupContract<E extends NamedLookupRow>(
                 )) as E;
                 expect(created.id).toBeDefined();
                 expect(created.name).toBe(`${P}-lookup`);
-                expect(created).not.toHaveProperty('businessId');
                 expect(created.version).toBe(1);
             });
 

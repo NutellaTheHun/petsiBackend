@@ -3,12 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../test/DatabaseTestContext';
-import { Business } from '../businesses/entities/business.entity';
-import { ensureBusiness } from '../businesses/utils/business-test.util';
 import { InventoryAreaTestUtil } from '../inventory-areas/utils/inventory-area-test.util';
 import { InventoryItemTestingUtil } from '../inventory-items/utils/inventory-item-testing.util';
 import { LabelTestingUtil } from '../labels/utils/label-testing.util';
-import { Location } from '../locations/entities/location.entity';
 import { MenuItemTestingUtil } from '../menu-items/utils/menu-item-testing.util';
 import { OrderTestingUtil } from '../orders/utils/order-testing.util';
 import { RecipeTestUtil } from '../recipes/utils/recipe-test.util';
@@ -20,15 +17,6 @@ import { bootstrapAdmin } from '../users/utils/bootstrap-admin';
 import { RequestContextService } from '../request-context/RequestContextService';
 import { ensureSeedUser } from './utils/seed-user.util';
 
-export interface SeedFixture {
-    /** The Petsi Pies location. */
-    location: Location;
-    /** Petsi Pies, then Cake Shop. */
-    businesses: Business[];
-    /** One per business, same order as `businesses`. */
-    locations: Location[];
-}
-
 @Injectable()
 export class SeedService {
     constructor(
@@ -38,10 +26,6 @@ export class SeedService {
         private readonly userRepo: Repository<User>,
         @InjectRepository(Role)
         private readonly roleRepo: Repository<Role>,
-        @InjectRepository(Business)
-        private readonly businessRepo: Repository<Business>,
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
 
         private readonly inventoryAreaTestUtil: InventoryAreaTestUtil,
         private readonly inventoryItemTestUtil: InventoryItemTestingUtil,
@@ -53,52 +37,6 @@ export class SeedService {
         private readonly userService: UserService,
         private readonly requestContext: RequestContextService,
     ) {}
-
-    /**
-     * The two businesses the owner runs and one location in each. Idempotent: rows are found by
-     * fixed name, so re-running the seed reuses them. `location` is the
-     * Petsi Pies one.
-     */
-    public static readonly SEED_BUSINESSES = {
-        petsiPies: { business: 'Petsi Pies', location: 'Petsi Pies Downtown' },
-        cakeShop: { business: 'Cake Shop', location: 'Cake Shop Main' },
-    } as const;
-    private seedFixtureLocation?: SeedFixture;
-    public async getSeedFixtureLocation(): Promise<SeedFixture> {
-        if (!this.seedFixtureLocation) {
-            const { petsiPies, cakeShop } = SeedService.SEED_BUSINESSES;
-            const petsi = await this.ensureBusinessLocation(
-                petsiPies.business,
-                petsiPies.location,
-            );
-            const cake = await this.ensureBusinessLocation(
-                cakeShop.business,
-                cakeShop.location,
-            );
-            this.seedFixtureLocation = {
-                location: petsi.location,
-                businesses: [petsi.business, cake.business],
-                locations: [petsi.location, cake.location],
-            };
-        }
-        return this.seedFixtureLocation;
-    }
-
-    private async ensureBusinessLocation(
-        businessName: string,
-        locationName: string,
-    ): Promise<{ business: Business; location: Location }> {
-        const business = await ensureBusiness(this.businessRepo, businessName);
-        const location =
-            (await this.locationRepo.findOne({
-                where: { businessId: business.id, name: locationName },
-            })) ??
-            (await this.locationRepo.save({
-                businessId: business.id,
-                name: locationName,
-            }));
-        return { business, location };
-    }
 
     /**
      * Adds any of `roleNames` the user doesn't hold yet to `User.roles`.

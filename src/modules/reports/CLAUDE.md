@@ -21,7 +21,7 @@ The `FIELD_REGISTRY` (`registries/index.ts`) is the single source of truth mappi
 
 **Join deduplication via `addedJoinAliases` set.** Both `processTableSection` and `processMetricSection` track which join aliases have already been added and skip re-adding them. When adding a new field to a registry entry, always declare all required joins in `FieldRegistryEntry.joins`; the execution service will merge them automatically.
 
-**Every run reads all data.** `POST /reports/definitions/:id/execute` has no run scope: no location or business filter, and no reserved runtime params. `locationId` and `businessId` are ordinary param names that only matter if a definition's param filter references them. The route is `@Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)` with no `@LocationScope`; the service enforces visibility.
+**Every run reads all data.** `POST /reports/definitions/:id/execute` has no run scope: no location or business filter, and no reserved runtime params. The route is `@Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)` with no `@LocationScope`; the service enforces visibility.
 
 **One row-scoping step for every query section.** `applyRowScope(qb, entity, alias)` is the only place rows are scoped, called by both `processTableSection` and `processMetricSection`. It adds `isFrozen = false` and `status = 'ACTIVE'` for `'orders'` sections (the caller can't turn this off; `orderMenuItems` sections don't filter on the parent order's frozen or cancelled state). Nothing else. A new entity key in `ENTITY_QUERY_CONFIG` needs no location or business column.
 
@@ -31,7 +31,7 @@ The `FIELD_REGISTRY` (`registries/index.ts`) is the single source of truth mappi
 
 **`isChildrenExpansion` fields have no `select` value and trigger a separate query.** The `children` field in `orderMenuItemsRegistry` sets `isChildrenExpansion: true` and `select: ''`. The execution service detects this flag, adds `__parentId` to the raw query, then performs a second `orderMenuItemRepo.find` with `In(parentIds)` to hydrate `containerOrderMenuItems`. Do not give expansion fields a real `select` value — it breaks the detection logic.
 
-**Two separate testing modules for different test scopes.** `getReportsTestingModule()` covers definition CRUD (includes only `ReportDefinition`, mocks `ReportExecutionService`). `getReportsExecutionTestingModule()` covers execution (registers all order and menu-item entities (plus `Business`, which the catalog entities still reference), so the query builder can join across them, and mounts `ReportDefinitionController` with the real execution service for HTTP specs via `createHttpTestApp`). Tests that assert execution behavior must use the execution testing module.
+**Two separate testing modules for different test scopes.** `getReportsTestingModule()` covers definition CRUD (includes only `ReportDefinition`, mocks `ReportExecutionService`). `getReportsExecutionTestingModule()` covers execution (registers all order and menu-item entities, so the query builder can join across them, and mounts `ReportDefinitionController` with the real execution service for HTTP specs via `createHttpTestApp`). Tests that assert execution behavior must use the execution testing module.
 
 **Aggregate column labels become raw row keys.** Aggregate results are mapped from `__agg_N` keys to the `agg.label` string. If two aggregates share the same label, the second overwrites the first. Ensure labels are unique within a section's `aggregates` array.
 

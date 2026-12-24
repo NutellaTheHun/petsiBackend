@@ -1,13 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Business } from '../businesses/entities/business.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { UserModule } from '../users/user.module';
 import { InventoryAreasModule } from '../inventory-areas/inventory-areas.module';
 import { InventoryItemsModule } from '../inventory-items/inventory-items.module';
 import { LabelsModule } from '../labels/labels.module';
-import { Location } from '../locations/entities/location.entity';
-import { LocationsModule } from '../locations/locations.module';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
 import { OrdersModule } from '../orders/orders.module';
 import { RecipesModule } from '../recipes/recipes.module';
@@ -19,11 +16,10 @@ import { SeedService } from './seed.service';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([User, Role, Business, Location]),
+        TypeOrmModule.forFeature([User, Role]),
         UserModule,
         RequestContextModule,
         RoleModule,
-        LocationsModule,
         InventoryAreasModule,
         InventoryItemsModule,
         LabelsModule,

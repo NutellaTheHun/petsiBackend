@@ -258,7 +258,7 @@ describe('Seed Service', () => {
         const recipeSubCategories = await recipeSubCategoryService.findAll();
         expect(recipeSubCategories.items.length).toBeGreaterThan(0);
 
-        // Templates — business-partitioned; findAll spans every business.
+        // Templates
         const templates = await templateService.findAll();
         expect(templates.items.length).toBeGreaterThan(0);
 
@@ -267,16 +267,6 @@ describe('Seed Service', () => {
 
         // Users and roles are global; read as an admin.
         requestContext.setContext({ roles: [ROLE_ADMIN] });
-
-        // Businesses: Petsi Pies and Cake Shop, each with a location
-        const seeded = await seedService.getSeedFixtureLocation();
-        expect(seeded.businesses.map((b) => b.name)).toEqual([
-            SeedService.SEED_BUSINESSES.petsiPies.business,
-            SeedService.SEED_BUSINESSES.cakeShop.business,
-        ]);
-        seeded.businesses.forEach((business, i) => {
-            expect(seeded.locations[i].businessId).toBe(business.id);
-        });
 
         // Admin, via the admin bootstrap
         const admin = await userService.findByName('admin');

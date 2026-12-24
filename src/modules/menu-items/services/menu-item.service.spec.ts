@@ -737,7 +737,6 @@ describe('menu item service – revision history snapshots', () => {
             expect(snap.payloadVersion).toBe(
                 MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
             );
-            expect(snap).not.toHaveProperty('businessId');
             expect(Array.isArray(snap.dynamicProperties)).toBe(true);
             expect(snap.dynamicProperties).toHaveLength(1);
             expect(snap.dynamicProperties[0].configId).toBe(testConfig.id);

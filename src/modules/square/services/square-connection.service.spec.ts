@@ -4,8 +4,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square, SquareError } from 'square';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { Business } from '../../businesses/entities/business.entity';
-import { seedBusiness } from '../../businesses/utils/business-test.util';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
@@ -39,9 +37,7 @@ describe('SquareConnection', () => {
     let module: TestingModule;
     let connectionRepo: Repository<SquareConnection>;
     let categoryRepo: Repository<OrderCategory>;
-    let businessRepo: Repository<Business>;
     let squareTestUtil: SquareTestUtil;
-    let business: Business;
     let orderRepo: Repository<Order>;
     let testCtx: DatabaseTestContext;
     let connectionService: SquareConnectionService;
@@ -51,17 +47,13 @@ describe('SquareConnection', () => {
         module = await getSquareTestingModule();
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
-        businessRepo = categoryRepo.manager.getRepository(Business);
         squareTestUtil = module.get(SquareTestUtil);
         connectionService = module.get(SquareConnectionService);
         fake = module.get(SquareClientFactory);
         orderRepo = module.get(getRepositoryToken(Order));
-        // Order categories still belong to a business
-        business = await seedBusiness(businessRepo, P);
     });
 
     afterAll(async () => {
-        await businessRepo.delete(business.id);
         await module.close();
     });
 

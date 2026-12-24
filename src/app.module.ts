@@ -13,12 +13,10 @@ import { pinoHttpRequestIdOptions } from './common/middleware/request-id';
 import { RequestIdMiddleware } from './common/middleware/RequestIdMiddleware';
 import { selectTypeOrmModule } from './infrastructure/database/typeorm/typeorm.module';
 import { AuthModule } from './modules/auth/auth.module';
-import { BusinessesModule } from './modules/businesses/businesses.module';
 import { DynamicPropertiesModule } from './modules/dynamic-properties/dynamic-properties.module';
 import { InventoryAreasModule } from './modules/inventory-areas/inventory-areas.module';
 import { InventoryItemsModule } from './modules/inventory-items/inventory-items.module';
 import { LabelsModule } from './modules/labels/labels.module';
-import { LocationsModule } from './modules/locations/locations.module';
 import { MenuItemsModule } from './modules/menu-items/menu-items.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { RecipesModule } from './modules/recipes/recipes.module';
@@ -83,8 +81,6 @@ import { UserModule } from './modules/users/user.module';
         RoleModule,
         DynamicPropertiesModule,
         ReportsModule,
-        BusinessesModule,
-        LocationsModule,
         SettingsModule,
         SquareModule,
     ],
