@@ -47,7 +47,7 @@ export class SquareModifierLinkValidator {
         }
 
         const menuItem = await this.menuItemRepo.findOne({
-            where: { id: mapping.menuItemId, tenantId: link.tenantId },
+            where: { id: mapping.menuItemId },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

@@ -1,27 +1,29 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { OrderCategory } from '../../orders/entities/order-category.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { SquareTenantApi } from '../client/square-api';
+import { SquareSellerApi } from '../client/square-api';
 import { SquareClientFactory } from '../client/square-client.factory';
 import {
-    SquareNotConnectedException,
+    SquareConnectionHasOrdersException,
+    SquareConnectionNotDisconnectedException,
     SquareReauthRequiredException,
     callSquare,
 } from '../client/square-error-boundary';
-import { SquareConnectionStatusDto } from '../dto/square-connection-status.dto';
+import { SquareConnectionDto } from '../dto/square-connection.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
 
 /**
- * Reads and writes the tenant's `SquareConnection`. Not a `ServiceBase`: the
- * connection is written by the OAuth flow and read on the webhook path (no
- * request context), never through generic CRUD, so methods that can run
- * without a request take the tenant id explicitly.
+ * Reads and writes the `SquareConnection` (at most one). Not a
+ * `ServiceBase`: a connection is written by the OAuth flow and read on the
+ * webhook path (no request context), never through generic CRUD, so every
+ * method takes the connection (or its id) explicitly. Route methods take the
+ * id from the path and 404 when it doesn't exist.
  */
 @Injectable()
 export class SquareConnectionService {
@@ -30,27 +32,45 @@ export class SquareConnectionService {
         private readonly connectionRepo: Repository<SquareConnection>,
         @InjectRepository(OrderCategory)
         private readonly categoryRepo: Repository<OrderCategory>,
-        private readonly requestContextService: RequestContextService,
         private readonly clientFactory: SquareClientFactory,
         private readonly config: ConfigService,
     ) {}
 
-    async findByTenant(tenantId: number): Promise<SquareConnection | null> {
-        return this.connectionRepo.findOne({ where: { tenantId } });
+    async findById(id: number): Promise<SquareConnection | null> {
+        return this.connectionRepo.findOne({ where: { id } });
+    }
+
+    /** Whether a `connected` connection exists. */
+    async hasConnected(): Promise<boolean> {
+        return this.connectionRepo.existsBy({ status: 'connected' });
+    }
+
+    /** Whether a connection (any status) to a merchant other than this one exists. */
+    async hasOtherMerchant(merchantId: string): Promise<boolean> {
+        return this.connectionRepo.existsBy({ merchantId: Not(merchantId) });
     }
 
     async findByMerchant(merchantId: string): Promise<SquareConnection | null> {
         return this.connectionRepo.findOne({ where: { merchantId } });
     }
 
+    /** The connection with this id, or 404. */
+    async getById(id: number): Promise<SquareConnection> {
+        const connection = await this.findById(id);
+        if (!connection) {
+            throw new NotFoundException();
+        }
+        return connection;
+    }
+
     /**
-     * Runs one tenant Square call through the error boundary. Every tenant
+     * Runs one seller Square call through the error boundary. Every seller
      * call goes through here, so a Square 401 marks the connection
      * `needs_reauth` before the `SquareReauthRequiredException` is rethrown.
      */
-    async callTenant<T>(
+    async callSeller<T>(
         connection: SquareConnection,
-        call: (api: SquareTenantApi) => Promise<T>,
+        call: (api: SquareSellerApi) => Promise<T>,
     ): Promise<T> {
         try {
             return await callSquare(() =>
@@ -83,34 +103,68 @@ export class SquareConnectionService {
         );
     }
 
-    async getStatusForCurrentTenant(): Promise<SquareConnectionStatusDto> {
-        return toStatusDto(await this.findByTenant(this.getTenantId()));
+    /** The connection, as a list of zero or one. */
+    async list(): Promise<SquareConnectionDto[]> {
+        const connections = await this.connectionRepo.find({
+            order: { id: 'ASC' },
+        });
+        return connections.map(toDto);
     }
 
     /**
-     * Revokes Petsi's access with Square, then marks the connection
-     * `disconnected`. Idempotent for an already-disconnected connection.
+     * Revokes Petsi's access with Square, then marks this connection
+     * `disconnected`. Idempotent for an already-disconnected connection. Other
+     * connections are untouched.
      */
-    async disconnectForCurrentTenant(): Promise<SquareConnectionStatusDto> {
-        const connection = await this.findByTenant(this.getTenantId());
-        if (!connection) {
-            throw new SquareNotConnectedException();
-        }
+    async disconnect(id: number): Promise<SquareConnectionDto> {
+        const connection = await this.getById(id);
         if (connection.status !== 'disconnected') {
             await this.revoke(connection.merchantId);
-            await this.markDisconnected(connection.tenantId);
+            await this.markDisconnected(connection.id);
         }
-        return toStatusDto(await this.findByTenant(connection.tenantId));
+        return this.getDto(connection.id);
     }
 
     /**
-     * Sets `disconnected` and wipes the stored tokens. Link tables are kept, so
-     * reconnecting restores the mappings. No Square call: the revocation
-     * webhook (access already revoked on Square's side) calls this directly.
+     * Hard-deletes a disconnected connection; every Square table cascades from
+     * it, so a different merchant can then be connected. 409
+     * `SQUARE_CONNECTION_NOT_DISCONNECTED` unless it is `disconnected`, and 409
+     * `SQUARE_CONNECTION_HAS_ORDERS` while any of its order links still has a
+     * Petsi order (linked or detached). Order links whose order is gone and
+     * issues for rejected orders don't block. The row is locked for the
+     * checks, so a concurrent reconnect can't slip in between.
      */
-    async markDisconnected(tenantId: number): Promise<void> {
+    async remove(id: number): Promise<void> {
+        await this.connectionRepo.manager.transaction(async (manager) => {
+            const connection = await manager.findOne(SquareConnection, {
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!connection) {
+                throw new NotFoundException();
+            }
+            if (connection.status !== 'disconnected') {
+                throw new SquareConnectionNotDisconnectedException();
+            }
+            const hasOrders = await manager.exists(SquareOrderLink, {
+                where: { connectionId: id, orderId: Not(IsNull()) },
+            });
+            if (hasOrders) {
+                throw new SquareConnectionHasOrdersException();
+            }
+            await manager.delete(SquareConnection, { id });
+        });
+    }
+
+    /**
+     * Sets `disconnected` on one connection and wipes its stored tokens. Link
+     * tables are kept, so reconnecting restores the mappings. No Square call:
+     * the revocation webhook (access already revoked on Square's side) calls
+     * this directly.
+     */
+    async markDisconnected(connectionId: number): Promise<void> {
         await this.connectionRepo.update(
-            { tenantId },
+            { id: connectionId },
             {
                 status: 'disconnected',
                 accessToken: null,
@@ -120,20 +174,17 @@ export class SquareConnectionService {
         );
     }
 
-    /** `null` clears it. The category must belong to the caller's tenant. */
-    async setDefaultOrderCategoryForCurrentTenant(
+    /** `null` clears it. A missing category is `REFERENCE_NOT_FOUND`. */
+    async setDefaultOrderCategory(
+        id: number,
         orderCategoryId: number | null,
-    ): Promise<SquareConnectionStatusDto> {
-        const tenantId = this.getTenantId();
-        const connection = await this.findByTenant(tenantId);
-        if (!connection) {
-            throw new SquareNotConnectedException();
-        }
+    ): Promise<SquareConnectionDto> {
+        const connection = await this.getById(id);
         if (orderCategoryId != null) {
-            const category = await this.categoryRepo.findOne({
-                where: { id: orderCategoryId, tenantId },
+            const exists = await this.categoryRepo.existsBy({
+                id: orderCategoryId,
             });
-            if (!category) {
+            if (!exists) {
                 const errorMap = new ValidationErrorMap(connection.id);
                 errorMap.addError(
                     'REFERENCE_NOT_FOUND',
@@ -148,7 +199,11 @@ export class SquareConnectionService {
             { id: connection.id },
             { defaultOrderCategoryId: orderCategoryId },
         );
-        return toStatusDto(await this.findByTenant(tenantId));
+        return this.getDto(connection.id);
+    }
+
+    private async getDto(id: number): Promise<SquareConnectionDto> {
+        return toDto(await this.connectionRepo.findOneByOrFail({ id }));
     }
 
     /**
@@ -177,30 +232,13 @@ export class SquareConnectionService {
             }
         }
     }
-
-    /** The caller's tenant, from the request context; never a client-supplied id. */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
-    }
 }
 
-function toStatusDto(
-    connection: SquareConnection | null,
-): SquareConnectionStatusDto {
-    if (!connection) {
-        return {
-            status: 'not_connected',
-            businessName: null,
-            defaultOrderCategoryId: null,
-        };
-    }
+function toDto(connection: SquareConnection): SquareConnectionDto {
     return {
+        id: connection.id,
+        merchantName: connection.businessName,
         status: connection.status,
-        businessName: connection.businessName,
         defaultOrderCategoryId: connection.defaultOrderCategoryId,
     };
 }

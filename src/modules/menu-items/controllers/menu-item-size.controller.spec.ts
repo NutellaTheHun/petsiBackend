@@ -8,11 +8,7 @@ import {
     expectValidationErrorPayload,
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
+import { MenuItemSizeDto } from '../dto/menu-item-size/menu-item-size.dto';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
@@ -22,49 +18,24 @@ const P = `t${Date.now()}`;
 
 describe('menu item size controller', () => {
     let testingUtil: MenuItemTestingUtil;
-    let testCtx: DatabaseTestContext;
     let controller: MenuItemSizeController;
-    let sizeRepo: Repository<MenuItemSize>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
+    let repo: Repository<MenuItemSize>;
     let sizes: MenuItemSize[];
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule();
         testingUtil = module.get<MenuItemTestingUtil>(MenuItemTestingUtil);
         controller = module.get<MenuItemSizeController>(MenuItemSizeController);
-        sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ sizes } = await testingUtil.seedSizes(P, tenant.id));
+        repo = module.get(getRepositoryToken(MenuItemSize));
+        ({ sizes } = await testingUtil.seedSizes(P));
     });
 
     afterAll(async () => {
-        await sizeRepo.delete(sizes.map((s) => s.id));
-        await tenantRepo.delete(tenant.id);
-    });
-
-    beforeEach(() => {
-        testCtx = new DatabaseTestContext();
-    });
-
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
+        await repo.delete(sizes.map((row) => row.id));
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateMenuItemSizeDto, {
+        const dto = plainToInstance(MenuItemSizeDto, {
             name: sizes[0].name,
         });
         try {
@@ -85,7 +56,9 @@ describe('menu item size controller', () => {
 
     it('remove deletes created size then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateMenuItemSizeDto, { name: `${P}-to-remove` }),
+            plainToInstance(MenuItemSizeDto, {
+                name: `${P}-to-remove`,
+            }),
         );
         await controller.remove(created.id);
         await expect(controller.findOne(created.id)).rejects.toThrow(

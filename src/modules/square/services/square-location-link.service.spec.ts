@@ -6,11 +6,9 @@ import { Repository } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
+import { SquareReauthRequiredException } from '../client/square-error-boundary';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
@@ -26,60 +24,34 @@ describe('Square location links', () => {
     let module: TestingModule;
     let fake: FakeSquareClientFactory;
     let linkRepo: Repository<SquareLocationLink>;
-    let locationRepo: Repository<Location>;
     let connectionRepo: Repository<SquareConnection>;
-    let tenantRepo: Repository<Tenant>;
     let syncService: SquareLocationSyncService;
     let linkService: SquareLocationLinkService;
     let importService: SquareLocationImportService;
     let requestContext: TestRequestContextService;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let connection: SquareConnection;
-    // Petsi locations: one unique name, two sharing a name (ambiguous)
-    let downtown: Location;
-    let foreignLocation: Location;
+    let otherConnection: SquareConnection;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
         fake = module.get(SquareClientFactory);
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
-        locationRepo = module.get(getRepositoryToken(Location));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         syncService = module.get(SquareLocationSyncService);
         linkService = module.get(SquareLocationLinkService);
         importService = module.get(SquareLocationImportService);
         requestContext = module.get(RequestContextService);
 
-        const locationTestUtil = module.get(LocationTestUtil);
-        tenant = await locationTestUtil.seedTenant(P);
-        otherTenant = await locationTestUtil.seedTenant(`${P}-other`);
-        downtown = await locationRepo.save({
-            tenantId: tenant.id,
-            name: `${P} Downtown`,
-        });
-        await locationRepo.save([
-            { tenantId: tenant.id, name: `${P} Twin` },
-            { tenantId: tenant.id, name: `${P}  twin ` },
-        ]);
-        // Same name as `downtown`, but another tenant's: never a candidate
-        foreignLocation = await locationRepo.save({
-            tenantId: otherTenant.id,
-            name: `${P} Downtown`,
-        });
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, tenant.id);
+        const squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P);
+        otherConnection = await squareTestUtil.seedConnection(P);
     });
 
     afterAll(async () => {
-        await linkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete(connection.id);
-        // Locations cascade with their tenant
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, otherConnection.id]);
         await module.close();
     });
 
@@ -87,10 +59,10 @@ describe('Square location links', () => {
         testCtx = new DatabaseTestContext();
         fake.reset();
         // Enabling runs the initial import; these specs import nothing
-        fake.tenantApi.orders.search = () => Promise.resolve({});
-        requestContext.setContext({ tenantId: tenant.id, userId: 5 });
+        fake.sellerApi.orders.search = () => Promise.resolve({});
+        requestContext.setContext({ userId: 5 });
         testCtx.addCleanupFunction(async () => {
-            await linkRepo.delete({ tenantId: tenant.id });
+            await linkRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -99,7 +71,7 @@ describe('Square location links', () => {
     });
 
     function stubLocations(locations: Square.Location[]) {
-        fake.tenantApi.locations.list = () => Promise.resolve({ locations });
+        fake.sellerApi.locations.list = () => Promise.resolve({ locations });
     }
 
     const squareLocation = (
@@ -116,7 +88,7 @@ describe('Square location links', () => {
 
     const findLink = (id: string) =>
         linkRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-${id}`,
         });
 
@@ -132,7 +104,7 @@ describe('Square location links', () => {
             await syncService.sync(connection);
 
             const links = await linkRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connectionId: connection.id },
             });
             expect(links).toHaveLength(2);
             expect(await findLink('b')).toMatchObject({
@@ -140,37 +112,16 @@ describe('Square location links', () => {
                 squareStatus: 'INACTIVE',
                 timezone: 'America/Chicago',
                 enabled: false,
-                locationId: null,
             });
             expect(links.every((link) => !link.enabled)).toBe(true);
         });
 
-        it('auto-matches an exact normalized name with exactly one candidate', async () => {
-            stubLocations([
-                squareLocation('a', `  ${P}   DOWNTOWN `),
-                squareLocation('b', `${P} Twin`),
-                squareLocation('c', `${P} Downtown East`),
-            ]);
-            await syncService.sync(connection);
-
-            expect((await findLink('a')).locationId).toBe(downtown.id);
-            // Two Petsi locations normalize to the same name: ambiguous
-            expect((await findLink('b')).locationId).toBeNull();
-            // Not an exact match
-            expect((await findLink('c')).locationId).toBeNull();
-            expect((await findLink('a')).locationId).not.toBe(
-                foreignLocation.id,
-            );
-        });
-
-        it('refreshes Square fields on re-sync without touching the mapping or enabled', async () => {
+        it('refreshes Square fields on re-sync without touching enabled', async () => {
             stubLocations([squareLocation('a', `${P} Kiosk`)]);
             await syncService.sync(connection);
             const link = await findLink('a');
-            await linkService.setLocationForCurrentTenant(link.id, downtown.id);
-            await linkService.setEnabledForCurrentTenant(link.id, true);
+            await linkService.setEnabled(connection.id, link.id, true);
 
-            // Renamed in Square to exactly another Petsi location's name
             stubLocations([
                 squareLocation('a', `${P} Twin`, {
                     status: 'INACTIVE',
@@ -185,17 +136,47 @@ describe('Square location links', () => {
                 squareStatus: 'INACTIVE',
                 timezone: 'America/Denver',
                 enabled: true,
-                locationId: downtown.id,
             });
         });
 
-        it('does not auto-match an existing unmapped link on re-sync', async () => {
-            stubLocations([squareLocation('a', `${P} Kiosk`)]);
+        it('writes squareAddress and leaves the pickup rule, override and enabled alone', async () => {
+            stubLocations([
+                squareLocation('a', `${P} Chill`, {
+                    address: {
+                        addressLine1: ' 1 Park St ',
+                        locality: 'Somerville',
+                        postalCode: '02143',
+                    },
+                }),
+                squareLocation('b', `${P} No Address`),
+            ]);
             await syncService.sync(connection);
+            const link = await findLink('a');
+            expect(link).toMatchObject({
+                squareAddress: '1 Park St, Somerville, 02143',
+                pickupHandling: 'as_is',
+                deliveryAddressOverride: null,
+            });
+            expect((await findLink('b')).squareAddress).toBeNull();
 
-            stubLocations([squareLocation('a', `${P} Downtown`)]);
+            await linkService.setEnabled(connection.id, link.id, true);
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: 'Back door, 1 Park St',
+            });
+
+            stubLocations([
+                squareLocation('a', `${P} Chill`, {
+                    address: { addressLine1: '2 Elm St' },
+                }),
+            ]);
             await syncService.sync(connection);
-            expect((await findLink('a')).locationId).toBeNull();
+            expect(await findLink('a')).toMatchObject({
+                squareAddress: '2 Elm St',
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: 'Back door, 1 Park St',
+                enabled: true,
+            });
         });
 
         it('keeps links for locations Square no longer returns', async () => {
@@ -213,7 +194,7 @@ describe('Square location links', () => {
         });
     });
 
-    describe('tenant actions', () => {
+    describe('admin actions', () => {
         let linkA: SquareLocationLink;
         let linkB: SquareLocationLink;
 
@@ -227,90 +208,44 @@ describe('Square location links', () => {
             linkB = await findLink('b');
         });
 
-        it("lists only the caller tenant's links", async () => {
-            const links = await linkService.findAllForCurrentTenant();
+        it("lists only the connection's links", async () => {
+            const links = await linkService.findAll(connection.id);
             expect(links.map((link) => link.id).sort()).toEqual(
                 [linkA.id, linkB.id].sort(),
             );
-
-            requestContext.setContext({ tenantId: otherTenant.id });
-            expect(await linkService.findAllForCurrentTenant()).toEqual([]);
+            expect(await linkService.findAll(otherConnection.id)).toEqual([]);
         });
 
-        it('maps two Square locations to the same Petsi location', async () => {
-            await linkService.setLocationForCurrentTenant(
-                linkA.id,
-                downtown.id,
+        it('404s on an unknown connection', async () => {
+            await expect(linkService.findAll(9_999_999)).rejects.toBeInstanceOf(
+                NotFoundException,
             );
-            await linkService.setLocationForCurrentTenant(
-                linkB.id,
-                downtown.id,
-            );
-
-            expect((await findLink('a')).locationId).toBe(downtown.id);
-            expect((await findLink('b')).locationId).toBe(downtown.id);
         });
 
-        it("rejects mapping to another tenant's location", async () => {
+        it('404s on a link under another connection', async () => {
             await expect(
-                linkService.setLocationForCurrentTenant(
-                    linkA.id,
-                    foreignLocation.id,
-                ),
-            ).rejects.toBeInstanceOf(ValidationException);
-            expect((await findLink('a')).locationId).toBeNull();
-        });
-
-        it("404s on another tenant's link", async () => {
-            requestContext.setContext({ tenantId: otherTenant.id });
-            await expect(
-                linkService.setEnabledForCurrentTenant(linkA.id, false),
+                linkService.setEnabled(otherConnection.id, linkA.id, false),
             ).rejects.toBeInstanceOf(NotFoundException);
         });
 
-        it('rejects enabling an unmapped link with a validation error', async () => {
+        it('enables a link and runs the import hook once', async () => {
             const importSpy = jest.spyOn(importService, 'importLocation');
             try {
-                const err: unknown = await linkService
-                    .setEnabledForCurrentTenant(linkA.id, true)
-                    .catch((e: unknown) => e);
-                expect(err).toBeInstanceOf(ValidationException);
-                expect((err as ValidationException).errors).toMatchObject({
-                    errorPayload: [
-                        {
-                            errorCode: 'MISSING_PROPERTY',
-                            fields: ['locationId'],
-                        },
-                    ],
-                });
-                expect((await findLink('a')).enabled).toBe(false);
-                expect(importSpy).not.toHaveBeenCalled();
-            } finally {
-                importSpy.mockRestore();
-            }
-        });
-
-        it('enables a mapped link and runs the import hook once', async () => {
-            const importSpy = jest.spyOn(importService, 'importLocation');
-            try {
-                await linkService.setLocationForCurrentTenant(
-                    linkA.id,
-                    downtown.id,
-                );
-                const enabled = await linkService.setEnabledForCurrentTenant(
+                const enabled = await linkService.setEnabled(
+                    connection.id,
                     linkA.id,
                     true,
                 );
                 expect(enabled.enabled).toBe(true);
                 // Already enabled: no second import
-                await linkService.setEnabledForCurrentTenant(linkA.id, true);
+                await linkService.setEnabled(connection.id, linkA.id, true);
                 expect(importSpy).toHaveBeenCalledTimes(1);
                 expect(importSpy).toHaveBeenCalledWith(
                     expect.objectContaining({ id: linkA.id, enabled: true }),
                     5,
                 );
 
-                await linkService.setEnabledForCurrentTenant(linkA.id, false);
+                await linkService.setEnabled(connection.id, linkA.id, false);
                 expect((await findLink('a')).enabled).toBe(false);
                 expect(importSpy).toHaveBeenCalledTimes(1);
             } finally {
@@ -318,44 +253,196 @@ describe('Square location links', () => {
             }
         });
 
-        it('unmapping an enabled link also disables it', async () => {
-            await linkService.setLocationForCurrentTenant(
-                linkA.id,
-                downtown.id,
-            );
-            await linkService.setEnabledForCurrentTenant(linkA.id, true);
+        it('refuses to enable while the connection needs reauth, leaving it disabled', async () => {
+            await connectionRepo.update(connection.id, {
+                status: 'needs_reauth',
+            });
+            testCtx.addCleanupFunction(async () => {
+                await connectionRepo.update(connection.id, {
+                    status: 'connected',
+                });
+            });
 
-            const unmapped = await linkService.setLocationForCurrentTenant(
-                linkA.id,
-                null,
+            await expect(
+                linkService.setEnabled(connection.id, linkB.id, true),
+            ).rejects.toBeInstanceOf(SquareReauthRequiredException);
+            expect((await findLink('b')).enabled).toBe(false);
+        });
+    });
+
+    describe('pickup rule', () => {
+        const ADDRESS = { addressLine1: '1 Park St', locality: 'Somerville' };
+
+        async function syncLink(
+            id: string,
+            address?: Square.Address,
+        ): Promise<SquareLocationLink> {
+            stubLocations([squareLocation(id, `${P} ${id}`, { address })]);
+            await syncService.sync(connection);
+            return findLink(id);
+        }
+
+        async function expectMissingAddress(promise: Promise<unknown>) {
+            const err: unknown = await promise.catch((e: unknown) => e);
+            expect(err).toBeInstanceOf(ValidationException);
+            expect((err as ValidationException).errors).toMatchObject({
+                errorPayload: [
+                    {
+                        errorCode: 'MISSING_PROPERTY',
+                        fields: ['deliveryAddressOverride'],
+                    },
+                ],
+            });
+        }
+
+        it('rejects deliver_to_spot with no override and no synced address', async () => {
+            const link = await syncLink('no-address');
+            await expectMissingAddress(
+                linkService.setPickupRule(connection.id, link.id, {
+                    pickupHandling: 'deliver_to_spot',
+                }),
             );
-            expect(unmapped).toMatchObject({
-                locationId: null,
-                enabled: false,
+            // A blank override counts as none
+            await expectMissingAddress(
+                linkService.setPickupRule(connection.id, link.id, {
+                    pickupHandling: 'deliver_to_spot',
+                    deliveryAddressOverride: '   ',
+                }),
+            );
+            expect((await findLink('no-address')).pickupHandling).toBe('as_is');
+        });
+
+        it('rejects clearing the override under deliver_to_spot with no synced address', async () => {
+            const link = await syncLink('clear-override');
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+            await expectMissingAddress(
+                linkService.setPickupRule(connection.id, link.id, {
+                    deliveryAddressOverride: null,
+                }),
+            );
+            expect(await findLink('clear-override')).toMatchObject({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
             });
         });
 
-        it('creates a Petsi location named after the Square location and maps the link', async () => {
-            const result = await linkService.createLocationForCurrentTenant(
-                linkB.id,
+        it('accepts deliver_to_spot with an override', async () => {
+            const link = await syncLink('override');
+            const result = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                {
+                    pickupHandling: 'deliver_to_spot',
+                    deliveryAddressOverride: ' 9 Spot Rd ',
+                },
             );
-            expect(result.locationId).not.toBeNull();
-            const created = await locationRepo.findOneByOrFail({
-                id: result.locationId!,
+            expect(result.link).toMatchObject({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
             });
-            expect(created).toMatchObject({
-                tenantId: tenant.id,
-                name: `${P} Truck`,
-            });
-            expect((await findLink('b')).locationId).toBe(created.id);
         });
 
-        it('unmaps a link when its Petsi location is deleted', async () => {
-            const result = await linkService.createLocationForCurrentTenant(
-                linkB.id,
+        it('accepts deliver_to_spot with a synced address, and clearing the override then', async () => {
+            const link = await syncLink('synced', ADDRESS);
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+            });
+            await linkService.setPickupRule(connection.id, link.id, {
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+            const cleared = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { deliveryAddressOverride: null },
             );
-            await locationRepo.delete(result.locationId!);
-            expect((await findLink('b')).locationId).toBeNull();
+            expect(cleared.link).toMatchObject({
+                squareAddress: '1 Park St, Somerville',
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: null,
+            });
+        });
+
+        it('allows clearing the override under as_is with no address', async () => {
+            const link = await syncLink('as-is');
+            await linkService.setPickupRule(connection.id, link.id, {
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+            const result = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { deliveryAddressOverride: null },
+            );
+            expect(result.link.deliveryAddressOverride).toBeNull();
+        });
+
+        it('enabling does not check the rule', async () => {
+            const link = await syncLink('enable', ADDRESS);
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+            });
+            // The synced address goes away; the rule stays and enabling works
+            stubLocations([squareLocation('enable', `${P} enable`)]);
+            await syncService.sync(connection);
+            const enabled = await linkService.setEnabled(
+                connection.id,
+                link.id,
+                true,
+            );
+            expect(enabled).toMatchObject({
+                enabled: true,
+                pickupHandling: 'deliver_to_spot',
+                squareAddress: null,
+            });
+        });
+
+        it('warns when the rule changes on an enabled link, not on a disabled one', async () => {
+            const link = await syncLink('warn', ADDRESS);
+            const disabled = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { pickupHandling: 'deliver_to_spot' },
+            );
+            expect(disabled.warnings).toEqual([]);
+
+            await linkService.setEnabled(connection.id, link.id, true);
+            const changed = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { pickupHandling: 'as_is' },
+            );
+            expect(changed.warnings).toEqual(['pickup_rule_new_orders_only']);
+            expect((await findLink('warn')).pickupHandling).toBe('as_is');
+
+            // Same value again: nothing changes, no warning
+            const same = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { pickupHandling: 'as_is' },
+            );
+            expect(same.warnings).toEqual([]);
+
+            // A new destination under deliver_to_spot also only affects new orders
+            await linkService.setPickupRule(connection.id, link.id, {
+                pickupHandling: 'deliver_to_spot',
+            });
+            const moved = await linkService.setPickupRule(
+                connection.id,
+                link.id,
+                { deliveryAddressOverride: '9 Spot Rd' },
+            );
+            expect(moved.warnings).toEqual(['pickup_rule_new_orders_only']);
+        });
+
+        it('404s on a link under another connection', async () => {
+            const link = await syncLink('wrong-connection');
+            await expect(
+                linkService.setPickupRule(otherConnection.id, link.id, {
+                    pickupHandling: 'as_is',
+                }),
+            ).rejects.toBeInstanceOf(NotFoundException);
         });
     });
 });

@@ -21,10 +21,7 @@ import {
     ApiQuery,
     ApiTags,
 } from '@nestjs/swagger';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { SquareOrderIssueDto } from '../dto/square-order-issue.dto';
 import {
@@ -33,21 +30,18 @@ import {
 } from '../entities/square-order-issue.entity';
 import { SquareOrderIssueService } from '../services/square-order-issue.service';
 
-const ISSUE_STATUS_ENUM = Object.fromEntries(
+export const ISSUE_STATUS_ENUM = Object.fromEntries(
     SQUARE_ORDER_ISSUE_STATUSES.map((status) => [status, status]),
 ) as Record<SquareOrderIssueStatus, SquareOrderIssueStatus>;
 
-/** Order issues are handled by an admin or manager at the order's location. */
+/** Order issues are handled by an admin or manager. */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
-@LocationScope('params', 'locationId')
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not an admin or manager at the location',
+    description: 'Caller is not an admin or manager',
 })
-@Controller('square/locations/:locationId/order-issues')
+@Controller('square/order-issues')
 export class SquareOrderIssueController {
     constructor(private readonly issueService: SquareOrderIssueService) {}
 
@@ -55,7 +49,7 @@ export class SquareOrderIssueController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Lists the location's Square orders Petsi couldn't import (admins and managers at the location)",
+            "Lists the Square orders Petsi couldn't import (admins and managers)",
     })
     @ApiQuery({
         name: 'status',
@@ -65,7 +59,6 @@ export class SquareOrderIssueController {
     })
     @ApiOkResponse({ type: [SquareOrderIssueDto] })
     async findAll(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Query(
             'status',
             new DefaultValuePipe('open'),
@@ -73,7 +66,7 @@ export class SquareOrderIssueController {
         )
         status: SquareOrderIssueStatus,
     ): Promise<SquareOrderIssueDto[]> {
-        return this.issueService.findAllForCurrentTenant(locationId, status);
+        return this.issueService.findAll(status);
     }
 
     @Post(':id/retry')
@@ -91,13 +84,12 @@ export class SquareOrderIssueController {
         description: 'SQUARE_NOT_CONNECTED or SQUARE_REAUTH_REQUIRED',
     })
     @ApiNotFoundResponse({
-        description: 'No such issue at this location, or SQUARE_NOT_FOUND',
+        description: 'No such issue, or SQUARE_NOT_FOUND',
     })
     async retry(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareOrderIssueDto> {
-        return this.issueService.retryForCurrentTenant(locationId, id);
+        return this.issueService.retry(id);
     }
 
     @Post(':id/dismiss')
@@ -109,11 +101,10 @@ export class SquareOrderIssueController {
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the issue is already resolved',
     })
-    @ApiNotFoundResponse({ description: 'No such issue at this location' })
+    @ApiNotFoundResponse({ description: 'No such issue' })
     async dismiss(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareOrderIssueDto> {
-        return this.issueService.dismissForCurrentTenant(locationId, id);
+        return this.issueService.dismiss(id);
     }
 }

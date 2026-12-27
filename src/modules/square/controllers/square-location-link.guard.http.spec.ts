@@ -6,11 +6,12 @@ import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../../roles/utils/constants';
 import { SquareClientFactory } from '../client/square-client.factory';
-import { SquareLocationLinkDto } from '../dto/square-location-link.dto';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
@@ -20,36 +21,34 @@ import { SQUARE_RESYNC_THROTTLE } from './square-location-link.controller';
 
 const P = `t${Date.now()}`;
 
+/** Roles are still carried per location until roles move onto the user. */
+const withRole = (role: string): TestUser => ({
+    roles: [role],
+});
+
 describe('square location link controller (access + wiring)', () => {
     let app: INestApplication;
     let linkRepo: Repository<SquareLocationLink>;
-    let tenantRepo: Repository<Tenant>;
     let connectionRepo: Repository<SquareConnection>;
     let fake: FakeSquareClientFactory;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let location: Location;
+    let connection: SquareConnection;
+    let otherConnection: SquareConnection;
     let currentUser: TestUser | undefined;
 
-    const tenantAdmin = (): TestUser => ({
-        tenantId: tenant.id,
-        isTenantAdmin: true,
-        locations: [],
-    });
+    const linksUrl = (path = '', connectionId = connection.id) =>
+        `/square/connections/${connectionId}/location-links${path}`;
 
     beforeAll(async () => {
         const module: TestingModule = await getSquareTestingModule();
         linkRepo = module.get(getRepositoryToken(SquareLocationLink));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         fake = module.get(SquareClientFactory);
 
-        ({
-            tenant,
-            locations: [location],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 1));
-        await module.get(SquareTestUtil).seedConnection(P, tenant.id);
+        const squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P);
+        otherConnection = await squareTestUtil.seedConnection(P);
 
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -57,18 +56,17 @@ describe('square location link controller (access + wiring)', () => {
     });
 
     afterAll(async () => {
-        await linkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete(tenant.id);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, otherConnection.id]);
         await app.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        currentUser = tenantAdmin();
+        currentUser = withRole(ROLE_ADMIN);
         fake.reset();
         // Enabling and re-syncing search Square; no orders come back
-        fake.tenantApi.orders.search = () => Promise.resolve({});
+        fake.sellerApi.orders.search = () => Promise.resolve({});
     });
 
     afterEach(async () => {
@@ -80,7 +78,7 @@ describe('square location link controller (access + wiring)', () => {
         overrides: Partial<SquareLocationLink> = {},
     ): Promise<SquareLocationLink> {
         const link = await linkRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-${suffix}`,
             squareName: `${P} ${suffix}`,
             squareStatus: 'ACTIVE',
@@ -95,9 +93,9 @@ describe('square location link controller (access + wiring)', () => {
 
     const server = () => request(app.getHttpServer());
 
-    it('lists links without tenant or timestamp internals', async () => {
+    it('lists links without connection or timestamp internals', async () => {
         const link = await seedLink('list');
-        const res = await server().get('/square/location-links');
+        const res = await server().get(linksUrl());
         expect(res.status).toBe(200);
         expect(res.body).toEqual([
             {
@@ -106,63 +104,73 @@ describe('square location link controller (access + wiring)', () => {
                 squareName: `${P} list`,
                 squareStatus: 'ACTIVE',
                 timezone: 'America/New_York',
+                squareAddress: null,
+                pickupHandling: 'as_is',
+                deliveryAddressOverride: null,
                 enabled: false,
-                locationId: null,
             },
         ]);
     });
 
-    it('rejects enabling an unmapped link with 400 VALIDATION_ERROR', async () => {
-        const link = await seedLink('unmapped');
+    it('lets an admin set the pickup rule, warning on an enabled link', async () => {
+        const link = await seedLink('pickup-rule', {
+            enabled: true,
+            squareAddress: '1 Park St',
+        });
         const res = await server()
-            .patch(`/square/location-links/${link.id}/enabled`)
-            .send({ enabled: true });
+            .patch(linksUrl(`/${link.id}/pickup-rule`))
+            .send({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            });
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({
+            link: {
+                id: link.id,
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: '9 Spot Rd',
+            },
+            warnings: ['pickup_rule_new_orders_only'],
+        });
+    });
+
+    it('rejects deliver_to_spot without an address with 400 VALIDATION_ERROR', async () => {
+        const link = await seedLink('pickup-no-address');
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/pickup-rule`))
+            .send({ pickupHandling: 'deliver_to_spot' });
         expect(res.status).toBe(400);
         expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR' });
     });
 
-    it('maps and enables a link', async () => {
-        const link = await seedLink('mapped');
-        const mapped = await server()
-            .patch(`/square/location-links/${link.id}/location`)
-            .send({ locationId: location.id });
-        expect(mapped.status).toBe(200);
-
-        const enabled = await server()
-            .patch(`/square/location-links/${link.id}/enabled`)
-            .send({ enabled: true });
-        expect(enabled.status).toBe(200);
-        expect(enabled.body).toMatchObject({
-            locationId: location.id,
-            enabled: true,
-        });
+    it('rejects an unknown pickup rule with 400 INVALID_REQUEST', async () => {
+        const link = await seedLink('pickup-bad-value');
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/pickup-rule`))
+            .send({ pickupHandling: 'teleport' });
+        expect(res.status).toBe(400);
+        expect(res.body).toMatchObject({ code: 'INVALID_REQUEST' });
     });
 
-    it('creates a Petsi location that GET /locations shows straight away', async () => {
-        const link = await seedLink('new-site');
-        // Prime LocationController's findAll cache
-        expect((await server().get('/locations')).status).toBe(200);
+    it('lets an admin enable and disable a link', async () => {
+        const link = await seedLink('toggle');
 
-        const res = await server().post(
-            `/square/location-links/${link.id}/create-location`,
-        );
-        expect(res.status).toBe(201);
-        const { locationId } = res.body as SquareLocationLinkDto;
-        expect(locationId).toEqual(expect.any(Number));
+        const enabled = await server()
+            .patch(linksUrl(`/${link.id}/enabled`))
+            .send({ enabled: true });
+        expect(enabled.status).toBe(200);
+        expect(enabled.body).toMatchObject({ id: link.id, enabled: true });
 
-        const list = await server().get('/locations');
-        expect(list.status).toBe(200);
-        expect(JSON.stringify(list.body)).toContain(`${P} new-site`);
+        const disabled = await server()
+            .patch(linksUrl(`/${link.id}/enabled`))
+            .send({ enabled: false });
+        expect(disabled.status).toBe(200);
+        expect(disabled.body).toMatchObject({ id: link.id, enabled: false });
     });
 
     it('re-syncs an enabled link and returns the import counts', async () => {
-        const link = await seedLink('resync', {
-            enabled: true,
-            locationId: location.id,
-        });
-        const res = await server().post(
-            `/square/location-links/${link.id}/resync`,
-        );
+        const link = await seedLink('resync', { enabled: true });
+        const res = await server().post(linksUrl(`/${link.id}/resync`));
         expect(res.status).toBe(200);
         expect(res.body).toEqual({
             found: 0,
@@ -175,49 +183,55 @@ describe('square location link controller (access + wiring)', () => {
         });
     });
 
+    it('404s for an unknown connection', async () => {
+        expect((await server().get(linksUrl('', 9_999_999))).status).toBe(404);
+    });
+
+    it('404s for a link id under another connection', async () => {
+        const link = await seedLink('wrong-connection');
+        const res = await server()
+            .patch(linksUrl(`/${link.id}/enabled`, otherConnection.id))
+            .send({ enabled: true });
+        expect(res.status).toBe(404);
+        expect((await linkRepo.findOneByOrFail({ id: link.id })).enabled).toBe(
+            false,
+        );
+        expect(
+            (await server().get(linksUrl('', otherConnection.id))).body,
+        ).toEqual([]);
+    });
+
     const routes = [
         [
-            'GET /square/location-links',
-            () => server().get('/square/location-links'),
+            'GET /square/connections/:connectionId/location-links',
+            () => server().get(linksUrl()),
         ],
         [
-            'PATCH /square/location-links/:id/location',
+            'PATCH /square/connections/:connectionId/location-links/:id/enabled',
+            () =>
+                server().patch(linksUrl('/1/enabled')).send({ enabled: false }),
+        ],
+        [
+            'PATCH /square/connections/:connectionId/location-links/:id/pickup-rule',
             () =>
                 server()
-                    .patch('/square/location-links/1/location')
-                    .send({ locationId: null }),
+                    .patch(linksUrl('/1/pickup-rule'))
+                    .send({ pickupHandling: 'as_is' }),
         ],
         [
-            'POST /square/location-links/:id/create-location',
-            () => server().post('/square/location-links/1/create-location'),
-        ],
-        [
-            'PATCH /square/location-links/:id/enabled',
-            () =>
-                server()
-                    .patch('/square/location-links/1/enabled')
-                    .send({ enabled: false }),
-        ],
-        [
-            'POST /square/location-links/:id/resync',
-            () => server().post('/square/location-links/1/resync'),
+            'POST /square/connections/:connectionId/location-links/:id/resync',
+            () => server().post(linksUrl('/1/resync')),
         ],
     ] as const;
 
     describe.each(routes)('%s', (_route, send) => {
-        it('rejects a tenant without SQUARE_INTEGRATION with 403', async () => {
-            currentUser = { ...tenantAdmin(), features: ['ORDER_MANAGEMENT'] };
-            expect((await send()).status).toBe(403);
-        });
-
-        it('rejects a location admin who is not a tenant admin with 403', async () => {
-            currentUser = {
-                tenantId: tenant.id,
-                isTenantAdmin: false,
-                locations: [{ locationId: location.id, roles: ['admin'] }],
-            };
-            expect((await send()).status).toBe(403);
-        });
+        it.each([ROLE_MANAGER, ROLE_STAFF])(
+            'rejects a %s with 403',
+            async (role) => {
+                currentUser = withRole(role);
+                expect((await send()).status).toBe(403);
+            },
+        );
 
         it('rejects an unauthenticated request with 401', async () => {
             currentUser = undefined;
@@ -227,17 +241,12 @@ describe('square location link controller (access + wiring)', () => {
 
     // Last: it uses up the re-sync budget for this app's throttler storage
     it('rate-limits re-sync with 429', async () => {
-        const link = await seedLink('throttled', {
-            enabled: true,
-            locationId: location.id,
-        });
+        const link = await seedLink('throttled', { enabled: true });
         // Earlier re-sync calls in this file share the window, so the limit
         // is reached within limit + 1 calls
         const responses: request.Response[] = [];
         for (let i = 0; i <= SQUARE_RESYNC_THROTTLE.limit; i++) {
-            responses.push(
-                await server().post(`/square/location-links/${link.id}/resync`),
-            );
+            responses.push(await server().post(linksUrl(`/${link.id}/resync`)));
         }
         const statuses = responses.map((res) => res.status);
         expect(

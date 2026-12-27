@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemSizeDto } from '../dto/menu-item-size/create-menu-item-size.dto';
-import { UpdateMenuItemSizeDto } from '../dto/menu-item-size/update-menu-item-size.dto';
+import { MenuItemSizeDto } from '../dto/menu-item-size/menu-item-size.dto';
 import {
     MenuItemSize,
     MenuItemSizeEntity,
@@ -44,10 +42,6 @@ import { MenuItemSizeService } from '../services/menu-item-size.service';
 
 @ApiTags('Menu Item Size')
 @ApiBearerAuth('access-token')
-@RequiresFeature(
-    FEATURE_REGISTRY.ORDER_MANAGEMENT,
-    FEATURE_REGISTRY.RECIPE_MANAGEMENT,
-)
 @Controller('menu-item-sizes')
 @ApiExtraModels(MenuItemSize)
 export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
@@ -74,8 +68,8 @@ export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
         type: MenuItemSize,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateMenuItemSizeDto })
-    async create(@Body() dto: CreateMenuItemSizeDto): Promise<MenuItemSize> {
+    @ApiBody({ type: MenuItemSizeDto })
+    async create(@Body() dto: MenuItemSizeDto): Promise<MenuItemSize> {
         return super.create(dto);
     }
 
@@ -87,10 +81,14 @@ export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Menu Item Size to update not found.' })
-    @ApiBody({ type: UpdateMenuItemSizeDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: MenuItemSizeDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateMenuItemSizeDto,
+        @Body() dto: MenuItemSizeDto,
     ): Promise<MenuItemSize> {
         return super.update(id, dto);
     }
@@ -146,29 +144,20 @@ export class MenuItemSizeController extends ControllerBase<MenuItemSizeEntity> {
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<MenuItemSize>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

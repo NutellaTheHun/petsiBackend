@@ -3,33 +3,29 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
-import { NestedUpdateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-update-inventory-item-size.dto';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../entities/inventory-item.entity';
-import { inventoryItemToUpdateDto } from '../utils/entity-transformers/inventory-item.dto.transformer';
+import { inventoryItemToDto } from '../utils/entity-transformers/inventory-item.dto.transformer';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
 import { InventoryItemService } from './inventory-item.service';
 
 class TestableInventoryItemService extends InventoryItemService {
     async createEntityForTest(
-        dto: CreateInventoryItemDto,
+        dto: InventoryItemDto,
         manager: EntityManager,
     ): Promise<InventoryItem> {
         return this.createEntity(dto, manager);
     }
     async updateEntityForTest(
-        dto: UpdateInventoryItemDto,
+        dto: InventoryItemDto,
         entity: InventoryItem,
         manager: EntityManager,
     ): Promise<void> {
@@ -50,17 +46,12 @@ describe('Inventory Item Service', () => {
     let packageRepo: Repository<InventoryItemPackage>;
     let sizeRepo: Repository<InventoryItemSize>;
     let vendorRepo: Repository<InventoryItemVendor>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
     let packages: InventoryItemPackage[];
     let items: InventoryItem[];
     let sizes: InventoryItemSize[];
-    let otherTenantItem: InventoryItem;
 
     beforeAll(async () => {
         const module: TestingModule = await getInventoryItemTestingModule({
@@ -78,36 +69,17 @@ describe('Inventory Item Service', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
 
         ({ categories, vendors, packages, items, sizes } =
-            await testingUtil.seedSizes(P, tenant.id));
-        otherTenantItem = await itemRepo.save({
-            name: `${P}-other-tenant-item`,
-            tenantId: otherTenant.id,
-        } as InventoryItem);
+            await testingUtil.seedSizes(P));
     });
 
     afterAll(async () => {
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await itemRepo.delete([...items.map((i) => i.id), otherTenantItem.id]);
+        await itemRepo.delete(items.map((i) => i.id));
         await packageRepo.delete(packages.map((p) => p.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
     });
 
     beforeEach(() => {
@@ -118,109 +90,212 @@ describe('Inventory Item Service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('item lifecycle', () => {
+    /** An item's sizes, by id, with their packages. */
+    const sizesOf = (itemId: number) =>
+        sizeRepo.find({
+            where: { inventoryItem: { id: itemId } },
+            relations: ['package'],
+            order: { id: 'ASC' },
+        });
+
+    const row = (fields: Record<string, unknown>) =>
+        plainToInstance(InventoryItemSizeRowDto, { cost: null, ...fields });
+
+    /** The stored item with every relation its full DTO needs. */
+    const loadItem = (id: number) =>
+        itemRepo.findOneOrFail({
+            where: { id },
+            relations: ['sizes', 'sizes.package', 'category', 'vendor'],
+        });
+
+    /** The stored item as its full DTO (current version), with `merge` applied. */
+    const fullDto = async (id: number, merge: Partial<InventoryItemDto> = {}) =>
+        inventoryItemToDto(await loadItem(id), merge);
+
+    describe('item lifecycle (sizes are a full set)', () => {
         let item: InventoryItem;
+        /** Size ids as created, in the create request's order. */
+        let createdIds: number[];
 
-        it('should create item with nestedCreateInventoryItemSizeDto', async () => {
-            const dto = plainToInstance(CreateInventoryItemDto, {
-                name: `${P}-lifecycle-item`,
-                categoryId: categories[3].id,
-                vendorId: vendors[0].id,
-                sizes: [
-                    plainToInstance(NestedCreateInventoryItemSizeDto, {
-                        createId: 'c1',
-                        packageId: packages[0].id,
-                        unit: 'lb',
-                        measureAmount: 10,
-                        cost: 5.99,
-                    }),
-                ],
-            });
-            await dataSource.transaction(async (manager) => {
-                item = await itemService.createEntityForTest(dto, manager);
-            });
+        it('creates the item with its sizes at version 1, returned in incoming order', async () => {
+            item = await itemService.create(
+                plainToInstance(InventoryItemDto, {
+                    name: `${P}-lifecycle-item`,
+                    categoryId: categories[3].id,
+                    vendorId: vendors[0].id,
+                    sizes: [
+                        row({
+                            packageId: packages[2].id,
+                            unit: 'oz',
+                            measureAmount: 3,
+                            cost: 1.5,
+                        }),
+                        row({
+                            packageId: packages[0].id,
+                            unit: 'lb',
+                            measureAmount: 10,
+                            cost: 5.99,
+                        }),
+                        row({
+                            packageId: packages[1].id,
+                            unit: 'g',
+                            measureAmount: 500,
+                        }),
+                    ],
+                    // ignored on create
+                    version: 7,
+                }),
+            );
             expect(item.id).toBeDefined();
-            expect(item.name).toBe(dto.name);
-            expect(item.sizes?.length).toBe(1);
-            expect(Number(item.sizes?.[0]?.cost)).toBe(5.99);
+            expect(item.version).toBe(1);
+            expect(item.sizes.map((s) => s.measureAmount)).toEqual([
+                3, 10, 500,
+            ]);
+            createdIds = item.sizes.map((s) => s.id);
+
+            const stored = await sizesOf(item.id);
+            expect(stored.map((s) => s.id).sort()).toEqual(
+                [...createdIds].sort(),
+            );
+            const noCost = stored.find((s) => s.id === createdIds[2]);
+            expect(noCost?.cost).toBeNull();
+            expect((await loadItem(item.id)).version).toBe(1);
         });
 
-        it('should update item name', async () => {
-            const loaded = await itemRepo.findOneOrFail({
-                where: { id: item.id },
-                relations: ['sizes', 'category', 'vendor', 'sizes.package'],
+        it('updates kept sizes by id, creates new rows and deletes the sizes left out', async () => {
+            const [first, second, third] = createdIds;
+            const updated = await itemService.update(
+                item.id,
+                await fullDto(item.id, {
+                    sizes: [
+                        row({
+                            id: second,
+                            packageId: packages[3].id,
+                            unit: 'kg',
+                            measureAmount: 2,
+                            cost: 7.25,
+                        }),
+                        row({
+                            packageId: packages[4].id,
+                            unit: 'ea',
+                            measureAmount: 12,
+                            cost: 0.5,
+                        }),
+                        row({
+                            id: first,
+                            packageId: packages[2].id,
+                            unit: 'oz',
+                            measureAmount: 3,
+                            cost: 1.5,
+                        }),
+                    ],
+                }),
+            );
+            // a sizes-only change bumps the root's version
+            expect(updated.version).toBe(2);
+
+            const stored = await sizesOf(item.id);
+            expect(stored).toHaveLength(3);
+            expect(stored.find((s) => s.id === third)).toBeUndefined();
+            expect(await sizeRepo.findOne({ where: { id: third } })).toBeNull();
+
+            const changed = stored.find((s) => s.id === second);
+            expect(changed?.package.id).toBe(packages[3].id);
+            expect(changed?.unit).toBe('kg');
+            expect(changed?.measureAmount).toBe(2);
+            expect(Number(changed?.cost)).toBe(7.25);
+
+            const unchanged = stored.find((s) => s.id === first);
+            expect(unchanged?.measureAmount).toBe(3);
+
+            const added = stored.find((s) => s.id !== first && s.id !== second);
+            expect(added?.unit).toBe('ea');
+            expect(added?.measureAmount).toBe(12);
+        });
+
+        it('applies every top-level field, clearing nullable ones on `null`, and bumps the version', async () => {
+            const dto = await fullDto(item.id, {
+                name: `${P}-lifecycle-item-renamed`,
+                categoryId: null,
+                vendorId: vendors[1].id,
             });
-            const dto = inventoryItemToUpdateDto(loaded, {
-                name: `${P}-lifecycle-item-updated`,
+            expect(dto.version).toBe(2);
+            const updated = await itemService.update(item.id, dto);
+            expect(updated.version).toBe(3);
+
+            const reloaded = await loadItem(item.id);
+            expect(reloaded.name).toBe(`${P}-lifecycle-item-renamed`);
+            expect(reloaded.category).toBeNull();
+            expect(reloaded.vendor?.id).toBe(vendors[1].id);
+            expect(reloaded.sizes).toHaveLength(3);
+        });
+
+        it('an echo update bumps the version too', async () => {
+            const before = await sizesOf(item.id);
+            const updated = await itemService.update(
+                item.id,
+                await fullDto(item.id),
+            );
+            expect(updated.version).toBe(4);
+            expect(await sizesOf(item.id)).toEqual(before);
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the row and its sizes untouched', async () => {
+            const stale = await fullDto(item.id, {
+                name: `${P}-lifecycle-item-stale`,
+                vendorId: null,
+                sizes: [],
+                version: 3,
             });
+            const beforeItem = await loadItem(item.id);
+            const beforeSizes = await sizesOf(item.id);
+
+            await expect(itemService.update(item.id, stale)).rejects.toThrow(
+                VersionConflictException,
+            );
+
+            const after = await loadItem(item.id);
+            expect(after.version).toBe(beforeItem.version);
+            expect(after.name).toBe(beforeItem.name);
+            expect(after.vendor?.id).toBe(beforeItem.vendor?.id);
+            expect(await sizesOf(item.id)).toEqual(beforeSizes);
+        });
+
+        it('keeps the incoming order on the entity it updates', async () => {
+            const loaded = await loadItem(item.id);
+            const reversed = [...inventoryItemToDto(loaded).sizes].reverse();
             await dataSource.transaction(async (manager) => {
-                await itemService.updateEntityForTest(dto, loaded, manager);
+                await itemService.updateEntityForTest(
+                    inventoryItemToDto(loaded, { sizes: reversed }),
+                    loaded,
+                    manager,
+                );
+                await manager.save(loaded);
             });
-            const reloaded = await itemRepo.findOneOrFail({
-                where: { id: item.id },
-            });
-            expect(reloaded.name).toBe(`${P}-lifecycle-item-updated`);
+            expect(loaded.sizes.map((s) => s.id)).toEqual(
+                reversed.map((r) => r.id),
+            );
+            expect(await sizesOf(item.id)).toHaveLength(reversed.length);
         });
 
-        it('should remove item', async () => {
+        it('deletes every size on `sizes: []`', async () => {
+            await itemService.update(
+                item.id,
+                await fullDto(item.id, { sizes: [] }),
+            );
+            expect(await sizesOf(item.id)).toHaveLength(0);
+            const reloaded = await itemRepo.findOne({
+                where: { id: item.id },
+            });
+            expect(reloaded).not.toBeNull();
+        });
+
+        it('removes the item', async () => {
             await itemService.remove(item.id);
             await expect(itemService.findOne(item.id)).rejects.toThrow(
                 NotFoundException,
             );
         });
-    });
-
-    it('should update item with nestedUpdateInventoryItemSizeDto and nestedCreateInventoryItemSizeDto', async () => {
-        const item = await itemRepo.findOneOrFail({
-            where: { id: items[0].id },
-            relations: ['sizes', 'category', 'vendor', 'sizes.package'],
-        });
-        if (!item.sizes?.length) throw new Error('item with sizes not found');
-
-        const createSizeDto = plainToInstance(
-            NestedCreateInventoryItemSizeDto,
-            {
-                createId: 'c2',
-                packageId: packages[3].id,
-                unit: 'oz',
-                measureAmount: 30,
-                cost: 8.25,
-            },
-        );
-
-        const dto = inventoryItemToUpdateDto(item, { sizes: [createSizeDto] });
-
-        const sizeToUpdate = dto.sizes.pop();
-        if (!sizeToUpdate) throw new Error('size to update not found');
-        if ('createId' in sizeToUpdate) throw new Error('nested dto is create');
-        const updateSizeDto = plainToInstance(
-            NestedUpdateInventoryItemSizeDto,
-            {
-                id: sizeToUpdate.id,
-                cost: 15.5,
-                packageId: sizeToUpdate.packageId,
-                unit: sizeToUpdate.unit,
-                measureAmount: sizeToUpdate.measureAmount,
-            },
-        );
-
-        dto.sizes.push(updateSizeDto);
-
-        await dataSource.transaction(async (manager) => {
-            await itemService.updateEntityForTest(dto, item, manager);
-        });
-
-        const result = await itemRepo.findOneOrFail({
-            where: { id: item.id },
-            relations: ['sizes'],
-        });
-        const updatedSize = result.sizes?.find((s) => s.id === sizeToUpdate.id);
-        expect(updatedSize).toBeDefined();
-        expect(Number(updatedSize?.cost)).toBe(15.5);
-        const newSize = result.sizes?.find(
-            (s) => s.measureAmount === 30 && Number(s.cost) === 8.25,
-        );
-        expect(newSize).toBeDefined();
     });
 
     it('should find seeded food item in findAll search results', async () => {
@@ -285,69 +360,5 @@ describe('Inventory Item Service', () => {
         await expect(itemService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(
-                InventoryItemService.prototype as any,
-                'updateEntity',
-            );
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches entity', async () => {
-            const item = await itemRepo.findOneOrFail({
-                where: { id: items[1].id },
-                relations: ['sizes', 'category', 'vendor', 'sizes.package'],
-            });
-            if (!item.sizes?.length) throw new Error('item sizes missing');
-            const dto = inventoryItemToUpdateDto(item);
-            const result = await itemService.update(item.id, dto);
-            expect(result.name).toBe(item.name);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const item = await itemRepo.findOneOrFail({
-                where: { id: items[3].id },
-                relations: ['sizes', 'category', 'vendor', 'sizes.package'],
-            });
-            if (!item.sizes?.length) throw new Error('item sizes missing');
-            const dto = inventoryItemToUpdateDto(item, {
-                name: `${P}-item-renamed`,
-            });
-            await itemService.update(item.id, dto);
-            expect(spy).toHaveBeenCalled();
-            const row = await itemRepo.findOneOrFail({
-                where: { id: item.id },
-            });
-            expect(row.name).toBe(`${P}-item-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const dto = plainToInstance(CreateInventoryItemDto, {
-                name: `${P}-tenant-stamped`,
-            });
-            let created: InventoryItem;
-            await dataSource.transaction(async (manager) => {
-                created = await itemService.createEntityForTest(dto, manager);
-            });
-            expect(created!.tenantId).toBe(tenant.id);
-            await itemRepo.delete(created!.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                itemService.findOne(otherTenantItem.id),
-            ).rejects.toThrow(NotFoundException);
-        });
     });
 });

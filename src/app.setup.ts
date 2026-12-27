@@ -13,7 +13,6 @@ import { DtoValidationException } from './common/exceptions/dto-validation-excep
 import { GlobalHttpExceptionFilter } from './common/exceptions/global-http-exception-filter';
 import { requestIdHeaderMiddleware } from './common/middleware/request-id';
 import { AuthGuard } from './modules/auth/guards/auth.guard';
-import { FeatureGuard } from './modules/feature-flags/guards/feature.guard';
 import { RoleGuard } from './modules/roles/guards/role.guard';
 
 /**
@@ -34,7 +33,6 @@ export const APP_CREATE_OPTIONS: NestApplicationOptions = {
 export const GLOBAL_GUARDS = {
     auth: AuthGuard,
     role: RoleGuard,
-    feature: FeatureGuard,
     throttler: ThrottlerGuard,
 } satisfies Record<string, Type<CanActivate>>;
 

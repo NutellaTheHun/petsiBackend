@@ -1,32 +1,21 @@
 import { plainToInstance } from 'class-transformer';
-import { NestedUpdateRecipeIngredientDto } from '../../dto/recipe-ingredient/nested-update-recipe-ingedient.dto';
-import { UpdateRecipeIngredientDto } from '../../dto/recipe-ingredient/update-recipe-ingedient.dto';
+import { RecipeIngredientRowDto } from '../../dto/recipe-ingredient/recipe-ingredient-row.dto';
 import { RecipeIngredient } from '../../entities/recipe-ingredient.entity';
 
-export function recipeIngredientToUpdateDto(
+/**
+ * A row echoing an existing ingredient (`ingredientInventoryItem` and
+ * `ingredientRecipe` must be loaded). `merge` replaces fields.
+ */
+export function recipeIngredientToRowDto(
     recipeIngredient: RecipeIngredient,
-    merge: Partial<UpdateRecipeIngredientDto> = {},
-): UpdateRecipeIngredientDto {
-    return plainToInstance(UpdateRecipeIngredientDto, {
-        ingredientInventoryItemId:
-            recipeIngredient.ingredientInventoryItem?.id ?? undefined,
-        ingredientRecipeId: recipeIngredient.ingredientRecipe?.id ?? undefined,
-        quantity: recipeIngredient.quantity,
-        unit: recipeIngredient.unit,
-        ...merge,
-    });
-}
-
-export function recipeIngredientToNestedUpdateDto(
-    recipeIngredient: RecipeIngredient,
-    merge: Partial<NestedUpdateRecipeIngredientDto> = {},
-): NestedUpdateRecipeIngredientDto {
-    return plainToInstance(NestedUpdateRecipeIngredientDto, {
+    merge: Partial<RecipeIngredientRowDto> = {},
+): RecipeIngredientRowDto {
+    return plainToInstance(RecipeIngredientRowDto, {
         id: recipeIngredient.id,
         ingredientInventoryItemId:
-            recipeIngredient.ingredientInventoryItem?.id ?? undefined,
-        ingredientRecipeId: recipeIngredient.ingredientRecipe?.id ?? undefined,
-        quantity: recipeIngredient.quantity,
+            recipeIngredient.ingredientInventoryItem?.id ?? null,
+        ingredientRecipeId: recipeIngredient.ingredientRecipe?.id ?? null,
+        quantity: Number(recipeIngredient.quantity),
         unit: recipeIngredient.unit,
         ...merge,
     });

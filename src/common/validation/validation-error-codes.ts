@@ -7,7 +7,8 @@ export type ValidationErrorCode =
     | 'INVALID_REFERENCE'
     | 'INCONSISTENT_STATE'
     | 'OUT_OF_RANGE'
-    | 'CONFLICTING_VALUES';
+    | 'CONFLICTING_VALUES'
+    | 'IN_USE';
 
 /**
  * Whether `GlobalHttpExceptionFilter` logs a validation error with this code.
@@ -28,4 +29,6 @@ export const VALIDATION_ERROR_CODE_LOGGED: Record<
     MISSING_PROPERTY: false,
     OUT_OF_RANGE: false,
     CONFLICTING_VALUES: false,
+    // the user can cause it by removing a row that other data depends on
+    IN_USE: false,
 };

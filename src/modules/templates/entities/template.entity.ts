@@ -7,24 +7,23 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { templateMenuItemExample } from '../../../common/swagger/examples/templates/template-menu-item.example';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from './template-menu-item.entity';
 
-export type TemplateEntity = EntityBase<
-    Template,
-    CreateTemplateDto,
-    UpdateTemplateDto
->;
+export type TemplateEntity = EntityBase<Template, TemplateDto>;
 
 /**
  * A list of {@link TemplateMenuItem} to build forms used for baking lists.
  *
  * Per buisness logic, templates display either pie or pastry products.
+ *
+ * Global: the name is unique across the table, and rows may reference any
+ * menu item.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class Template {
     @ApiProperty({
         example: 1,
@@ -32,17 +31,6 @@ export class Template {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this template belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * Example: "Summer Pies", "Spring Pastries"
@@ -70,4 +58,8 @@ export class Template {
         { cascade: true },
     )
     templateMenuItems: TemplateMenuItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

@@ -8,22 +8,18 @@ import {
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
 import { inventoryAreaCountExample } from '../../../common/swagger/examples/inventory-areas/inventory-area-count.example';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import { InventoryAreaCount } from './inventory-area-count.entity';
 
-export type InventoryAreaEntity = EntityBase<
-    InventoryArea,
-    CreateInventoryAreaDto,
-    UpdateInventoryAreaDto
->;
+export type InventoryAreaEntity = EntityBase<InventoryArea, InventoryAreaDto>;
 /**
  * A declared area that holds inventory. "Walk-in", "Back Room"
  *
  * Is the context of when a inventory count occurs.
  */
 @Entity()
-@Unique(['tenantId', 'locationId', 'name'])
+@Unique(['name'])
 export class InventoryArea {
     @ApiProperty({
         example: 1,
@@ -31,28 +27,6 @@ export class InventoryArea {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this area belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this area belongs to. Denormalized scalar column, same
-     * reasoning as tenantId.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
 
     /**
      * Name of a physical location that stores inventory items.
@@ -78,4 +52,8 @@ export class InventoryArea {
     })
     @OneToMany(() => InventoryAreaCount, (areaCount) => areaCount.inventoryArea)
     inventoryCounts: InventoryAreaCount[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

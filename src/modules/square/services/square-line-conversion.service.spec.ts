@@ -1,23 +1,22 @@
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../../orders/utils/entity-transformers/order.dto.transformer';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
-import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
@@ -27,12 +26,20 @@ import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareSizeAlias } from '../entities/square-size-alias.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareCatalogMappingService } from './square-catalog-mapping.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
 import { SquareOrderIssueService } from './square-order-issue.service';
 import { SquareUnresolvedLineService } from './square-unresolved-line.service';
+import { SquareLineConversionService } from './square-line-conversion.service';
+import { OrderWriteHooks } from '../../orders/services/order-write-hooks.service';
+import { plainToInstance } from 'class-transformer';
+import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
 
 const P = `t${Date.now()}`;
 
@@ -97,6 +104,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let mappingService: SquareCatalogMappingService;
     let lineService: SquareUnresolvedLineService;
     let issueService: SquareOrderIssueService;
+    let conversionService: SquareLineConversionService;
     let orderService: OrderService;
     let requestContext: TestRequestContextService;
     let orderRepo: Repository<Order>;
@@ -112,12 +120,8 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let menuItemRepo: Repository<MenuItem>;
     let containerItemRepo: Repository<MenuItemContainerItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let location: Location;
     let connection: SquareConnection;
     let large: MenuItemSize;
     let each: MenuItemSize;
@@ -128,12 +132,9 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     let lemon: MenuItem;
     let boxOf6: MenuItem;
 
-    /** A manager resolving lines (the services read the tenant and user from the context). */
+    /** A manager resolving lines (the services read the user from the context). */
     const asManager = <T>(fn: () => Promise<T>) =>
-        requestContext.runWithContext(
-            { tenantId: tenant.id, isTenantAdmin: true, userId: MANAGER_ID },
-            fn,
-        );
+        requestContext.runWithContext({ userId: MANAGER_ID }, fn);
 
     const ingest = (order: Square.Order) =>
         ingestService.ingest(connection, order);
@@ -149,7 +150,11 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
     const lineOf = (squareOrderId: string, uid: string) =>
         unresolvedRepo.findOneOrFail({
-            where: { tenantId: tenant.id, squareOrderId, squareLineUid: uid },
+            where: {
+                connectionId: connection.id,
+                squareOrderId,
+                squareLineUid: uid,
+            },
         });
 
     const itemsOf = async (orderId: number) =>
@@ -183,7 +188,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
     ) =>
         variationRepo.save(
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId,
                 squareItemId: `${squareVariationId}-item`,
                 squareItemName: squareVariationId,
@@ -195,13 +200,17 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
 
     const setFrozen = (orderId: number, isFrozen: boolean) =>
-        requestContext.runWithContext(
-            { tenantId: tenant.id, isTenantAdmin: true },
-            () =>
-                orderService.update(
-                    orderId,
-                    plainToInstance(UpdateOrderDto, { isFrozen }),
+        requestContext.runWithContext({}, async () =>
+            orderService.update(
+                orderId,
+                orderToDto(
+                    await orderRepo.findOneOrFail({
+                        where: { id: orderId },
+                        relations: ORDER_DTO_RELATIONS,
+                    }),
+                    { isFrozen },
                 ),
+            ),
         );
 
     beforeAll(async () => {
@@ -212,6 +221,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         mappingService = module.get(SquareCatalogMappingService);
         lineService = module.get(SquareUnresolvedLineService);
         issueService = module.get(SquareOrderIssueService);
+        conversionService = module.get(SquareLineConversionService);
         orderService = module.get(OrderService);
         requestContext = module.get(RequestContextService);
         orderRepo = module.get(getRepositoryToken(Order));
@@ -229,24 +239,14 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             getRepositoryToken(MenuItemContainerItem),
         );
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
         [large, each, boxSize] = await sizeRepo.save(
             ['Large', 'Each', 'Box'].map((name) => ({
-                tenantId: tenant.id,
                 name: `${P} ${name}`,
             })),
         );
         [applePie, cherryPie] = await menuItemRepo.save(
             [`${P} Apple Pie`, `${P} Cherry Pie`].map((name) =>
                 menuItemRepo.create({
-                    tenantId: tenant.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [large],
@@ -256,7 +256,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         [chocChip, lemon] = await menuItemRepo.save(
             [`${P} Chocolate Chip`, `${P} Lemon`].map((name) =>
                 menuItemRepo.create({
-                    tenantId: tenant.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [each],
@@ -265,7 +264,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
         );
         boxOf6 = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
                 name: `${P} Box of 6`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
@@ -273,7 +271,6 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                 // Lemon is added by the retry test
                 containerMenuItems: [
                     {
-                        tenantId: tenant.id,
                         parentItemSize: boxSize,
                         containedMenuItem: chocChip,
                         containedItemSize: each,
@@ -283,47 +280,37 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             }),
         );
 
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, tenant.id);
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         await locationLinkRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: SQ_LOCATION,
             squareName: `${P} Main`,
             timezone: 'America/New_York',
             enabled: true,
-            locationId: location.id,
         });
     });
 
     afterAll(async () => {
-        await locationLinkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         await module.close();
     });
 
     beforeEach(async () => {
         testCtx = new DatabaseTestContext();
         // Ingest runs without a request context (webhooks, import)
-        requestContext.setContext({
-            tenantId: undefined,
-            isTenantAdmin: undefined,
-            userId: undefined,
-            locations: undefined,
-        });
+        requestContext.setContext({ userId: undefined });
         testCtx.addCleanupFunction(async () => {
-            await issueRepo.delete({ tenantId: tenant.id });
-            await unresolvedRepo.delete({ tenantId: tenant.id });
-            await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
-            await modifierRepo.delete({ tenantId: tenant.id });
-            await variationRepo.delete({ tenantId: tenant.id });
-            await aliasRepo.delete({ tenantId: tenant.id });
-            await hintRepo.delete({ tenantId: tenant.id });
+            await issueRepo.delete({ connectionId: connection.id });
+            await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
+            await orderLinkRepo.delete({ connectionId: connection.id });
+            await modifierRepo.delete({ connectionId: connection.id });
+            await variationRepo.delete({ connectionId: connection.id });
+            await aliasRepo.delete({ connectionId: connection.id });
+            await hintRepo.delete({ connectionId: connection.id });
         });
         await seedVariation(VAR_PIE, {
             menuItemId: applePie.id,
@@ -347,7 +334,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const detachedId = await imported(detached);
             await setFrozen(frozenId, true);
             await orderLinkRepo.update(
-                { tenantId: tenant.id, squareOrderId: detached.id },
+                { connectionId: connection.id, squareOrderId: detached.id },
                 { status: 'detached' },
             );
             const appendRevision = jest.spyOn(
@@ -357,7 +344,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             appendRevision.mockClear();
 
             await asManager(() =>
-                mappingService.overrideVariationLinkForCurrentTenant(link.id, {
+                mappingService.overrideVariationLink(connection.id, link.id, {
                     menuItemId: cherryPie.id,
                     menuItemSizeId: large.id,
                 }),
@@ -370,7 +357,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             });
             expect((await lineOf(active.id!, 'l-new')).status).toBe('resolved');
             const orderLink = await orderLinkRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareOrderId: active.id,
             });
             expect(orderLink.lineMap['l-new']).toEqual([converted.id]);
@@ -400,7 +387,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const orderId = await imported(order);
             await setFrozen(orderId, true);
             await asManager(() =>
-                mappingService.overrideVariationLinkForCurrentTenant(link.id, {
+                mappingService.overrideVariationLink(connection.id, link.id, {
                     menuItemId: cherryPie.id,
                     menuItemSizeId: large.id,
                 }),
@@ -417,14 +404,14 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
         it('converts lines that a size alias fix now resolves', async () => {
             await hintRepo.save({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareItemId: `${VAR_NEW}-item`,
                 squareItemName: VAR_NEW,
                 squareCategoryId: null,
                 menuItemId: cherryPie.id,
             });
             const alias = await aliasRepo.save({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationName: 'large',
                 menuItemSizeId: null,
             });
@@ -434,7 +421,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             expect((await lineOf(order.id!, 'l-new')).status).toBe('pending');
 
             await asManager(() =>
-                mappingService.setSizeAliasForCurrentTenant(alias.id, large.id),
+                mappingService.setSizeAlias(connection.id, alias.id, large.id),
             );
 
             expect(await itemsOf(orderId)).toMatchObject([
@@ -451,7 +438,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             });
             const modifier = await modifierRepo.save(
                 modifierRepo.create({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareModifierId: MOD_NEW,
                     squareModifierListId: `${MOD_NEW}-list`,
                     squareModifierListName: 'Flavor',
@@ -470,7 +457,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             );
 
             await asManager(() =>
-                mappingService.setModifierMappingForCurrentTenant(modifier.id, {
+                mappingService.setModifierMapping(connection.id, modifier.id, {
                     kind: 'item',
                     menuItemId: chocChip.id,
                     menuItemSizeId: each.id,
@@ -499,7 +486,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const passingId = await imported(passing);
 
             await asManager(() =>
-                mappingService.overrideVariationLinkForCurrentTenant(link.id, {
+                mappingService.overrideVariationLink(connection.id, link.id, {
                     menuItemId: applePie.id,
                     menuItemSizeId: large.id,
                 }),
@@ -509,14 +496,13 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             expect(failedLine.status).toBe('pending');
             expect(await itemsOf(failingId)).toHaveLength(1);
             const issue = await issueRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareOrderId: failing.id,
             });
             expect(issue).toMatchObject({
                 status: 'open',
                 reason: 'validation_failed',
                 orderId: failingId,
-                locationId: location.id,
             });
             expect(issue.detail?.unresolvedLineIds).toEqual([failedLine.id]);
             expect(issue.detail?.validationErrors).toBeDefined();
@@ -533,13 +519,148 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                 { id: link.id },
                 { menuItemId: cherryPie.id },
             );
-            const retried = await asManager(() =>
-                issueService.retryForCurrentTenant(location.id, issue.id),
-            );
+            const retried = await asManager(() => issueService.retry(issue.id));
             expect(retried.status).toBe('resolved');
             expect((await lineOf(failing.id!, 'l-new')).status).toBe(
                 'resolved',
             );
+        });
+    });
+
+    describe('version retry', () => {
+        /**
+         * The next `times` conversion writes first let a staff write land
+         * (adding an apple pie the first time, an echo after), so the
+         * conversion's loaded version is stale. Injected around
+         * `runWithInTransactionHook`, outside the hook's scope, so the staff
+         * write doesn't run conversion's in-transaction hook.
+         */
+        const staffWritesBeforeNextUpdates = (
+            orderId: number,
+            times: number,
+        ) => {
+            const hooks = module.get(OrderWriteHooks);
+            // captured before spying, so the retry bypasses the spy
+            const original = hooks.runWithInTransactionHook.bind(
+                hooks,
+            ) as OrderWriteHooks['runWithInTransactionHook'];
+            const spy = jest.spyOn(hooks, 'runWithInTransactionHook');
+            for (let i = 0; i < times; i++) {
+                spy.mockImplementationOnce(async (id, hook, fn) => {
+                    const stored = await orderRepo.findOneOrFail({
+                        where: { id: orderId },
+                        relations: ORDER_DTO_RELATIONS,
+                    });
+                    const hasPie = stored.orderedItems.some(
+                        (item) => item.menuItem.id === applePie.id,
+                    );
+                    await orderService.update(
+                        orderId,
+                        orderToDto(stored, {
+                            orderedItems: [
+                                ...stored.orderedItems.map((item) =>
+                                    orderMenuItemToRowDto(item),
+                                ),
+                                ...(hasPie
+                                    ? []
+                                    : [
+                                          plainToInstance(OrderMenuItemRowDto, {
+                                              menuItemId: applePie.id,
+                                              sizeId: large.id,
+                                              quantity: 1,
+                                              containerOrderMenuItems: [],
+                                          }),
+                                      ]),
+                            ],
+                        }),
+                    );
+                    return original(id, hook, fn);
+                });
+            }
+            return spy;
+        };
+
+        const versionOf = async (orderId: number) =>
+            (await orderRepo.findOneByOrFail({ id: orderId })).version;
+
+        it('converts with the loaded version and bumps it', async () => {
+            const link = await seedVariation(VAR_NEW);
+            const order = squareOrder([line('l-new', VAR_NEW, '2')]);
+            const orderId = await imported(order);
+            const before = await versionOf(orderId);
+            await variationRepo.update(
+                { id: link.id },
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
+
+            const result = await asManager(() =>
+                conversionService.convertForVariationLinks(connection.id, [
+                    link.id,
+                ]),
+            );
+
+            expect(result.convertedLineIds).toEqual([
+                (await lineOf(order.id!, 'l-new')).id,
+            ]);
+            expect(await versionOf(orderId)).toBe(before + 1);
+        });
+
+        it('retries after a staff write in between, keeping the staff item', async () => {
+            const link = await seedVariation(VAR_NEW);
+            const order = squareOrder([line('l-new', VAR_NEW, '2')]);
+            const orderId = await imported(order);
+            await variationRepo.update(
+                { id: link.id },
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
+            const spy = staffWritesBeforeNextUpdates(orderId, 1);
+
+            const result = await asManager(() =>
+                conversionService.convertForVariationLinks(connection.id, [
+                    link.id,
+                ]),
+            );
+
+            expect(spy).toHaveBeenCalledTimes(2);
+            expect(result.failedOrderIds).toEqual([]);
+            expect((await itemsOf(orderId)).map((i) => i.menuItemId)).toEqual(
+                [applePie.id, cherryPie.id].sort((a, b) => a - b),
+            );
+            const converted = await lineOf(order.id!, 'l-new');
+            expect(converted.status).toBe('resolved');
+            expect(result.convertedLineIds).toEqual([converted.id]);
+        });
+
+        it('leaves the lines pending, with no issue, when the retry conflicts too', async () => {
+            const link = await seedVariation(VAR_NEW);
+            const order = squareOrder([line('l-new', VAR_NEW, '2')]);
+            const orderId = await imported(order);
+            await variationRepo.update(
+                { id: link.id },
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
+            staffWritesBeforeNextUpdates(orderId, 2);
+
+            const result = await asManager(() =>
+                conversionService.convertForVariationLinks(connection.id, [
+                    link.id,
+                ]),
+            );
+
+            expect(result).toEqual({
+                convertedLineIds: [],
+                failedOrderIds: [],
+            });
+            expect((await itemsOf(orderId)).map((i) => i.menuItemId)).toEqual([
+                applePie.id,
+            ]);
+            expect((await lineOf(order.id!, 'l-new')).status).toBe('pending');
+            expect(
+                await issueRepo.findOneBy({
+                    connectionId: connection.id,
+                    squareOrderId: order.id,
+                }),
+            ).toBeNull();
         });
     });
 
@@ -554,9 +675,10 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             await imported(first);
             await imported(second);
 
-            const groups = await asManager(() =>
-                lineService.findGroupsForCurrentTenant(location.id),
-            );
+            // Only this spec's lines: other specs' rows may share the table
+            const groups = (
+                await asManager(() => lineService.findGroups())
+            ).filter((g) => g.lines.some((l) => l.squareOrderId.startsWith(P)));
 
             expect(groups).toHaveLength(2);
             const variationGroup = groups.find(
@@ -581,7 +703,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const pending = await lineOf(order.id!, 'l-adhoc');
 
             const mapped = await asManager(() =>
-                lineService.mapAdHocForCurrentTenant(location.id, pending.id, {
+                lineService.mapAdHoc(pending.id, {
                     menuItemId: cherryPie.id,
                     menuItemSizeId: large.id,
                 }),
@@ -615,11 +737,10 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
             await expect(
                 asManager(() =>
-                    lineService.mapAdHocForCurrentTenant(
-                        location.id,
-                        pending.id,
-                        { menuItemId: cherryPie.id, menuItemSizeId: each.id },
-                    ),
+                    lineService.mapAdHoc(pending.id, {
+                        menuItemId: cherryPie.id,
+                        menuItemSizeId: each.id,
+                    }),
                 ),
             ).rejects.toThrow(ValidationException);
             expect((await lineOf(order.id!, 'l-adhoc')).status).toBe('pending');
@@ -632,7 +753,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             const pending = await lineOf(order.id!, 'l-new');
 
             const dismissed = await asManager(() =>
-                lineService.dismissForCurrentTenant(location.id, pending.id),
+                lineService.dismiss(pending.id),
             );
 
             expect(dismissed.status).toBe('dismissed');
@@ -647,12 +768,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             await imported(second);
             const pending = await lineOf(first.id!, 'l-new');
 
-            await asManager(() =>
-                lineService.disableVariationForCurrentTenant(
-                    location.id,
-                    pending.id,
-                ),
-            );
+            await asManager(() => lineService.disableVariation(pending.id));
 
             expect(
                 await variationRepo.findOneByOrFail({ id: link.id }),
@@ -681,7 +797,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
                     ] as [string, MenuItem][]
                 ).map(([squareModifierId, item]) =>
                     modifierRepo.create({
-                        tenantId: tenant.id,
+                        connectionId: connection.id,
                         squareModifierId,
                         squareModifierListId: `${squareModifierId}-list`,
                         squareModifierListName: 'Flavor',
@@ -704,13 +820,11 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
 
             // Lemon isn't allowed in the box yet: still pending
             expect(
-                await asManager(() =>
-                    lineService.retryForCurrentTenant(location.id, pending.id),
-                ),
+                await asManager(() => lineService.retry(pending.id)),
             ).toMatchObject({ status: 'pending' });
 
             const allowLemon = await containerItemRepo.save({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 parentMenuItem: boxOf6,
                 parentItemSize: boxSize,
                 containedMenuItem: lemon,
@@ -722,7 +836,7 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             );
 
             const retried = await asManager(() =>
-                lineService.retryForCurrentTenant(location.id, pending.id),
+                lineService.retry(pending.id),
             );
 
             expect(retried.status).toBe('resolved');
@@ -737,16 +851,9 @@ describe('SquareLineConversionService (pending-line conversion and resolution)',
             ]);
         });
 
-        it('404s for a line at another location', async () => {
-            await seedVariation(VAR_NEW);
-            const order = squareOrder([line('l-new', VAR_NEW)]);
-            await imported(order);
-            const pending = await lineOf(order.id!, 'l-new');
-
+        it('404s for an unknown line', async () => {
             await expect(
-                asManager(() =>
-                    lineService.dismissForCurrentTenant(9_999_999, pending.id),
-                ),
+                asManager(() => lineService.dismiss(9_999_999)),
             ).rejects.toThrow('Not Found');
         });
     });

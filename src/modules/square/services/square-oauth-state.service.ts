@@ -7,25 +7,25 @@ import { LessThan, Repository } from 'typeorm';
 import { SquareOAuthState } from '../entities/square-oauth-state.entity';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
 
-/** How long the tenant has to finish authorizing on Square. */
+/** How long the admin has to finish authorizing on Square. */
 export const SQUARE_OAUTH_STATE_TTL_SECONDS = 600;
 
 const STATE_AUDIENCE = 'square-oauth-state';
 
 interface StatePayload {
-    tid: number;
     uid: number | null;
     nonce: string;
 }
 
-export interface VerifiedOAuthState {
-    tenantId: number;
+/** Who started the connect flow. */
+export interface SquareOAuthStateSubject {
     userId: number | null;
 }
 
 /**
- * Issues and consumes the OAuth `state`: a short-lived JWT holding tenant,
- * user and nonce, the only thing tying Square's browser redirect to a tenant.
+ * Issues and consumes the OAuth `state`: a short-lived JWT holding the user
+ * and a nonce, the only thing tying Square's browser redirect to a connect
+ * flow Petsi started.
  *
  * Signed with a key derived from the Square application secret, not
  * `JWT_SECRET`, so a state can never pass `AuthGuard` as an access token.
@@ -42,8 +42,7 @@ export class SquareOAuthStateService {
 
     /** `ttlSeconds` is overridable so specs can issue an expired state. */
     async issue(
-        tenantId: number,
-        userId: number | null,
+        subject: SquareOAuthStateSubject,
         ttlSeconds = SQUARE_OAUTH_STATE_TTL_SECONDS,
     ): Promise<string> {
         await this.stateRepo.delete({ expiresAt: LessThan(new Date()) });
@@ -51,10 +50,12 @@ export class SquareOAuthStateService {
         const nonce = randomBytes(16).toString('base64url');
         await this.stateRepo.insert({
             nonce,
-            tenantId,
             expiresAt: new Date(Date.now() + ttlSeconds * 1000),
         });
-        const payload: StatePayload = { tid: tenantId, uid: userId, nonce };
+        const payload: StatePayload = {
+            uid: subject.userId,
+            nonce,
+        };
         return this.jwtService.signAsync(payload, {
             secret: this.getSecret(),
             audience: STATE_AUDIENCE,
@@ -66,7 +67,7 @@ export class SquareOAuthStateService {
      * Verifies signature and expiry, then consumes the nonce. Returns null for
      * an invalid, expired or already-used state.
      */
-    async consume(state: string): Promise<VerifiedOAuthState | null> {
+    async consume(state: string): Promise<SquareOAuthStateSubject | null> {
         let payload: StatePayload;
         try {
             payload = await this.jwtService.verifyAsync<StatePayload>(state, {
@@ -76,20 +77,18 @@ export class SquareOAuthStateService {
         } catch {
             return null;
         }
-        if (
-            typeof payload.nonce !== 'string' ||
-            !Number.isInteger(payload.tid)
-        ) {
+        if (typeof payload.nonce !== 'string') {
             return null;
         }
         const { affected } = await this.stateRepo.delete({
             nonce: payload.nonce,
-            tenantId: payload.tid,
         });
         if (!affected) {
             return null;
         }
-        return { tenantId: payload.tid, userId: payload.uid ?? null };
+        return {
+            userId: payload.uid ?? null,
+        };
     }
 
     private getSecret(): string {

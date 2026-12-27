@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Setting, SettingValueType } from '../entities/setting.entity';
-import { SettingValue, serializeSettingValue } from './setting-value.util';
+import { Setting } from '../entities/setting.entity';
 
+/**
+ * Settings are one fixed row per registered key, shared by the whole test
+ * database and kept by `SettingsService.ensureGlobalDefaults`, so specs read
+ * the existing row rather than seeding one.
+ */
 @Injectable()
 export class SettingTestUtil {
     constructor(
@@ -11,23 +15,8 @@ export class SettingTestUtil {
         private readonly settingRepo: Repository<Setting>,
     ) {}
 
-    // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
-    // These do not register cleanup — callers are responsible for deleting by ID.
-
-    public async seedSetting(
-        tenantId: number,
-        name: string,
-        valueType: SettingValueType,
-        value: SettingValue,
-        locationId: number | null = null,
-    ): Promise<Setting> {
-        const entity = this.settingRepo.create({
-            tenantId,
-            locationId,
-            name,
-            valueType,
-            value: serializeSettingValue(valueType, value),
-        });
-        return await this.settingRepo.save(entity);
+    /** The row for `name`; throws if there is none. */
+    public async getByName(name: string): Promise<Setting> {
+        return this.settingRepo.findOneOrFail({ where: { name } });
     }
 }

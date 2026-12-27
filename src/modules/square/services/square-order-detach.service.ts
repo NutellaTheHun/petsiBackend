@@ -2,7 +2,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Order } from '../../orders/entities/order.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 
@@ -12,8 +11,7 @@ import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity'
  * locked) and the order's pending unresolved lines are dismissed. Ingest
  * ignores later Square events for a detached order.
  *
- * `RoleGuard` authorizes the caller for the route's `locationId`; an order
- * at another location, of another tenant, or not from Square is a 404.
+ * An order not from Square (or unknown) is a 404.
  */
 @Injectable()
 export class SquareOrderDetachService {
@@ -22,26 +20,18 @@ export class SquareOrderDetachService {
         private readonly orderLinkRepo: Repository<SquareOrderLink>,
         @InjectRepository(Order)
         private readonly orderRepo: Repository<Order>,
-        private readonly requestContextService: RequestContextService,
     ) {}
 
     /** Detaching a detached order is a no-op. */
-    async detachForCurrentTenant(
-        locationId: number,
-        orderId: number,
-    ): Promise<void> {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
+    async detach(orderId: number): Promise<void> {
         const order = await this.orderRepo.findOne({
-            where: { id: orderId, tenantId, locationId },
+            where: { id: orderId },
             select: { id: true },
             loadEagerRelations: false,
         });
         const link = order
             ? await this.orderLinkRepo.findOne({
-                  where: { tenantId, orderId },
+                  where: { orderId },
               })
             : null;
         if (!link) {
@@ -60,7 +50,7 @@ export class SquareOrderDetachService {
             await manager.update(
                 SquareUnresolvedLine,
                 {
-                    tenantId,
+                    connectionId: link.connectionId,
                     squareOrderId: link.squareOrderId,
                     status: 'pending',
                 },

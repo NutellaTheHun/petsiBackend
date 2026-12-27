@@ -1,70 +1,43 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { expectValidationErrorCode } from '../../../common/validation/validation-error';
+import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { NestedCreateInventoryItemSizeDto } from '../../inventory-items/dto/inventory-item-size/nested-create-inventory-item-size.dto';
+import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
-import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
-import { NestedUpdateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-update-inventory-area-item.dto';
+import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
+import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
+import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
-import { inventoryAreaCountToUpdateDto } from '../utils/entity-transformers/inventory-area-count.dto.transformer';
+import { inventoryAreaCountToDto } from '../utils/entity-transformers/inventory-area-count.dto.transformer';
+import { inventoryAreaItemToRowDto } from '../utils/entity-transformers/inventory-area-item.dto.transformer';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
 import { InventoryAreaCountService } from './inventory-area-count.service';
-
-class TestableInventoryAreaCountService extends InventoryAreaCountService {
-    async createEntityForTest(
-        dto: CreateInventoryAreaCountDto,
-        manager: EntityManager,
-    ) {
-        return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateInventoryAreaCountDto,
-        entity: InventoryAreaCount,
-        manager: EntityManager,
-    ) {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
 
 const P = `t${Date.now()}`;
 
 describe('Inventory area count service', () => {
     let testingUtil: InventoryAreaTestUtil;
-    let locationTestUtil: LocationTestUtil;
-    let countService: TestableInventoryAreaCountService;
+    let countService: InventoryAreaCountService;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
 
     let areaRepo: Repository<InventoryArea>;
     let countRepo: Repository<InventoryAreaCount>;
+    let areaItemRepo: Repository<InventoryAreaItem>;
     let categoryRepo: Repository<InventoryItemCategory>;
     let vendorRepo: Repository<InventoryItemVendor>;
     let packageRepo: Repository<InventoryItemPackage>;
     let itemRepo: Repository<InventoryItem>;
     let sizeRepo: Repository<InventoryItemSize>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
-    let location: Location;
-    let otherTenant: Tenant;
-    let otherTenantLocation: Location;
     let areas: InventoryArea[];
     let categories: InventoryItemCategory[];
     let vendors: InventoryItemVendor[];
@@ -72,34 +45,47 @@ describe('Inventory area count service', () => {
     let items: InventoryItem[];
     let sizes: InventoryItemSize[];
 
-    const setAdminContext = () =>
-        requestContext.setContext({
-            tenantId: tenant.id,
-            isTenantAdmin: true,
-            locations: [],
+    /** A row counting items[idx] in its first seeded size (sizes[idx * 2]). */
+    const sizeIdRow = (idx: number, fields: Record<string, unknown> = {}) =>
+        plainToInstance(InventoryAreaItemRowDto, {
+            countedInventoryItemId: items[idx].id,
+            countedItemSizeId: sizes[idx * 2].id,
+            amount: 1,
+            ...fields,
+        });
+
+    /** A row counting items[idx] in a new size (unique to this spec by default). */
+    const newSizeRow = (idx: number, size: Record<string, unknown> = {}) =>
+        plainToInstance(InventoryAreaItemRowDto, {
+            countedInventoryItemId: items[idx].id,
+            amount: 1,
+            newItemSize: {
+                packageId: packages[0].id,
+                unit: 'oz',
+                measureAmount: 7,
+                cost: 1.25,
+                ...size,
+            },
         });
 
     const createSeededCount = async (
         areaId: number,
-        itemDtos: NestedCreateInventoryAreaItemDto[] = [],
+        rows: InventoryAreaItemRowDto[] = [],
     ): Promise<InventoryAreaCount> => {
-        let count!: InventoryAreaCount;
-        await dataSource.transaction(async (manager) => {
-            count = await countService.createEntityForTest(
-                plainToInstance(CreateInventoryAreaCountDto, {
-                    inventoryAreaId: areaId,
-                    countedInventoryItems: itemDtos,
-                }),
-                manager,
-            );
-        });
+        const count = await countService.create(
+            plainToInstance(InventoryAreaCountDto, {
+                inventoryAreaId: areaId,
+                countedInventoryItems: rows,
+            }),
+        );
         testCtx.addCleanupFunction(async () => {
             await countRepo.delete(count.id);
         });
         return count;
     };
 
-    const reloadCount = async (id: number) =>
+    /** The stored count with what its full DTO needs loaded. */
+    const loadCount = (id: number) =>
         countRepo.findOneOrFail({
             where: { id },
             relations: [
@@ -107,100 +93,194 @@ describe('Inventory area count service', () => {
                 'countedInventoryItems',
                 'countedInventoryItems.countedInventoryItem',
                 'countedInventoryItems.countedItemSize',
-                'countedInventoryItems.countedItemSize.package',
             ],
         });
 
-    beforeAll(async () => {
-        const module: TestingModule = await getInventoryAreasTestingModule({
-            countServiceClass: TestableInventoryAreaCountService,
+    /** Updates the count with its stored full DTO (current version), with `merge` applied. */
+    const update = async (
+        count: Pick<InventoryAreaCount, 'id'>,
+        merge: Partial<InventoryAreaCountDto> = {},
+    ) =>
+        countService.update(
+            count.id,
+            inventoryAreaCountToDto(await loadCount(count.id), merge),
+        );
+
+    /** A count's items, by id, with their item and size. */
+    const itemsOf = (countId: number) =>
+        areaItemRepo.find({
+            where: { parentInventoryCount: { id: countId } },
+            relations: ['countedInventoryItem', 'countedItemSize'],
+            order: { id: 'ASC' },
         });
+
+    const sizesOfItem = (itemId: number) =>
+        sizeRepo.find({
+            where: { inventoryItem: { id: itemId } },
+            relations: ['package'],
+            order: { id: 'ASC' },
+        });
+
+    /** Deletes sizes the tests created on seeded items (after their counts). */
+    const deleteNewSizes = async () => {
+        await sizeRepo
+            .createQueryBuilder()
+            .delete()
+            .where('"inventoryItemId" IN (:...itemIds)', {
+                itemIds: items.map((i) => i.id),
+            })
+            .andWhere('id NOT IN (:...sizeIds)', {
+                sizeIds: sizes.map((sz) => sz.id),
+            })
+            .execute();
+    };
+
+    beforeAll(async () => {
+        const module: TestingModule = await getInventoryAreasTestingModule();
         testingUtil = module.get<InventoryAreaTestUtil>(InventoryAreaTestUtil);
-        locationTestUtil = module.get<LocationTestUtil>(LocationTestUtil);
-        countService = module.get<TestableInventoryAreaCountService>(
+        countService = module.get<InventoryAreaCountService>(
             InventoryAreaCountService,
         );
-        dataSource = module.get(DataSource);
 
         areaRepo = module.get(getRepositoryToken(InventoryArea));
         countRepo = module.get(getRepositoryToken(InventoryAreaCount));
+        areaItemRepo = module.get(getRepositoryToken(InventoryAreaItem));
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         vendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        // InventoryItemSize is tenant-scoped — this file creates new sizes via
-        // nested-create DTOs, which route through InventoryItemSizeComposer
-        // and stamp tenantId from RequestContextService. Set a tenant/location
-        // so that stamp (and InventoryAreaCount's own tenant/location
-        // scoping) has something consistent to write/authorize against.
-        ({
-            tenant,
-            locations: [location],
-        } = await locationTestUtil.seedLocations(P, undefined, 1));
-        ({
-            tenant: otherTenant,
-            locations: [otherTenantLocation],
-        } = await locationTestUtil.seedLocations(`${P}-other`, undefined, 1));
-        setAdminContext();
-
-        ({ areas } = await testingUtil.seedAreas(P, tenant.id, location.id));
+        ({ areas } = await testingUtil.seedAreas(P));
         ({ categories, vendors, packages, items, sizes } =
             await testingUtil.seedInventoryItems(P));
     });
 
     afterAll(async () => {
-        await sizeRepo.delete(sizes.map((s) => s.id));
+        await deleteNewSizes();
+        await sizeRepo.delete(sizes.map((sz) => sz.id));
         await itemRepo.delete(items.map((i) => i.id));
         await packageRepo.delete(packages.map((p) => p.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await vendorRepo.delete(vendors.map((v) => v.id));
         await areaRepo.delete(areas.map((a) => a.id));
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        setAdminContext();
+        // registered first so it runs last (LIFO), after the counts that
+        // reference the new sizes are gone
+        testCtx.addCleanupFunction(deleteNewSizes);
     });
 
     afterEach(async () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('count lifecycle', () => {
+    describe('count lifecycle (count items are a full set)', () => {
         let count: InventoryAreaCount;
+        /** Count item ids as created, in the create request's order. */
+        let createdIds: number[];
 
-        it('should create count with no items', async () => {
-            const dto = plainToInstance(CreateInventoryAreaCountDto, {
-                inventoryAreaId: areas[0].id,
-                countedInventoryItems: [],
-            });
-            await dataSource.transaction(async (manager) => {
-                count = await countService.createEntityForTest(dto, manager);
-            });
-            expect(count.id).toBeDefined();
-            expect(count.inventoryArea.id).toBe(areas[0].id);
-            expect(count.countedInventoryItems).toBeUndefined();
+        it('creates the count at version 1 with its items, returned in incoming order', async () => {
+            count = await countService.create(
+                plainToInstance(InventoryAreaCountDto, {
+                    inventoryAreaId: areas[0].id,
+                    countedInventoryItems: [
+                        sizeIdRow(2, { amount: 3 }),
+                        sizeIdRow(0, { amount: 1 }),
+                        sizeIdRow(1, { amount: 2 }),
+                    ],
+                }),
+            );
+            expect(
+                count.countedInventoryItems.map(
+                    (i) => i.countedInventoryItem.id,
+                ),
+            ).toEqual([items[2].id, items[0].id, items[1].id]);
+            expect(count.countedInventoryItems.map((i) => i.amount)).toEqual([
+                3, 1, 2,
+            ]);
+            expect(count.version).toBe(1);
+            createdIds = count.countedInventoryItems.map((i) => i.id);
+
+            const stored = await itemsOf(count.id);
+            expect(stored.map((i) => i.id).sort((a, b) => a - b)).toEqual(
+                [...createdIds].sort((a, b) => a - b),
+            );
         });
 
-        it('should update count inventoryAreaId', async () => {
-            const dto = plainToInstance(UpdateInventoryAreaCountDto, {
+        it('a count-items-only change updates rows by id, adds rows without id, deletes rows left out and bumps the version', async () => {
+            const stored = await itemsOf(count.id);
+            const byId = new Map(stored.map((i) => [i.id, i]));
+            const [first, , third] = createdIds;
+
+            const updated = await update(count, {
+                countedInventoryItems: [
+                    inventoryAreaItemToRowDto(byId.get(third)!, {
+                        amount: 9,
+                        countedInventoryItemId: items[3].id,
+                        countedItemSizeId: sizes[6].id,
+                    }),
+                    sizeIdRow(4, { amount: 4 }),
+                    inventoryAreaItemToRowDto(byId.get(first)!),
+                ],
+            });
+
+            expect(updated.version).toBe(2);
+            const after = await itemsOf(count.id);
+            expect(after).toHaveLength(3);
+            expect(after.map((i) => i.id)).not.toContain(createdIds[1]);
+            const changed = after.find((i) => i.id === third)!;
+            expect(changed.amount).toBe(9);
+            expect(changed.countedInventoryItem.id).toBe(items[3].id);
+            expect(changed.countedItemSize.id).toBe(sizes[6].id);
+            const echoed = after.find((i) => i.id === first)!;
+            expect(echoed.amount).toBe(3);
+            expect(echoed.countedInventoryItem.id).toBe(items[2].id);
+            const added = after.find((i) => !createdIds.includes(i.id))!;
+            expect(added.countedInventoryItem.id).toBe(items[4].id);
+            expect(added.amount).toBe(4);
+        });
+
+        it('an area-only change keeps the echoed items and bumps the version', async () => {
+            const before = await itemsOf(count.id);
+            const updated = await update(count, {
                 inventoryAreaId: areas[1].id,
             });
-            await dataSource.transaction(async (manager) => {
-                await countService.updateEntityForTest(dto, count, manager);
+            expect(updated.version).toBe(3);
+            const reloaded = await countRepo.findOneOrFail({
+                where: { id: count.id },
+                relations: ['inventoryArea'],
             });
-            const reloaded = await reloadCount(count.id);
             expect(reloaded.inventoryArea.id).toBe(areas[1].id);
+            expect(await itemsOf(count.id)).toEqual(before);
         });
 
-        it('should remove count', async () => {
+        it('a stale version is VERSION_CONFLICT and leaves the count and its items untouched', async () => {
+            const before = await itemsOf(count.id);
+            await expect(
+                update(count, {
+                    inventoryAreaId: areas[2].id,
+                    countedInventoryItems: [],
+                    version: 2,
+                }),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await countRepo.findOneOrFail({
+                where: { id: count.id },
+                relations: ['inventoryArea'],
+            });
+            expect(after.version).toBe(3);
+            expect(after.inventoryArea.id).toBe(areas[1].id);
+            expect(await itemsOf(count.id)).toEqual(before);
+        });
+
+        it('deletes every item on []', async () => {
+            const updated = await update(count, { countedInventoryItems: [] });
+            expect(updated.version).toBe(4);
+            expect(await itemsOf(count.id)).toHaveLength(0);
+        });
+
+        it('removes the count', async () => {
             await countService.remove(count.id);
             await expect(countService.findOne(count.id)).rejects.toThrow(
                 NotFoundException,
@@ -208,264 +288,146 @@ describe('Inventory area count service', () => {
         });
     });
 
-    it('should create count with items by itemSizeId', async () => {
-        const itemDtos = [0, 1, 2].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                countedItemSizeId: sizes[idx * 2].id,
-                amount: 1,
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, itemDtos);
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(3);
-    });
+    describe('inline new sizes', () => {
+        it('creates a new size on the counted item', async () => {
+            const before = await sizesOfItem(items[0].id);
+            const count = await createSeededCount(areas[0].id, [
+                newSizeRow(0, { packageId: packages[1].id, cost: 3.5 }),
+            ]);
 
-    it('should create count with items by itemSizeDto', async () => {
-        const itemDtos = [0, 1, 2].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                amount: 1,
-                countedItemSize: plainToInstance(
-                    NestedCreateInventoryItemSizeDto,
-                    {
-                        createId: `s${i}`,
-                        unit: 'lb',
-                        measureAmount: 1,
-                        packageId: packages[i].id,
-                        cost: 1,
-                    },
-                ),
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, itemDtos);
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(3);
-    });
+            const after = await sizesOfItem(items[0].id);
+            expect(after).toHaveLength(before.length + 1);
+            const created = after.find(
+                (sz) => !before.some((b) => b.id === sz.id),
+            )!;
+            expect(created.package.id).toBe(packages[1].id);
+            expect(created.unit).toBe('oz');
+            expect(created.measureAmount).toBe(7);
+            expect(Number(created.cost)).toBe(3.5);
 
-    it('should create count with items by mixed itemSizeId and itemSizeDto', async () => {
-        const idIdtos = [0, 1, 2].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                countedItemSizeId: sizes[idx * 2].id,
-                amount: 1,
-            }),
-        );
-        const dtoIdtos = [3, 4, 5].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `d${i}`,
-                countedInventoryItemId: items[idx].id,
-                amount: 1,
-                countedItemSize: plainToInstance(
-                    NestedCreateInventoryItemSizeDto,
-                    {
-                        createId: `s${i}`,
-                        unit: 'lb',
-                        measureAmount: 1,
-                        packageId: packages[i].id,
-                        cost: 1,
-                    },
-                ),
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, [
-            ...idIdtos,
-            ...dtoIdtos,
-        ]);
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(6);
-    });
-
-    it('removes counted inventory items via authoritative parent update', async () => {
-        const itemDtos = [0, 1].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                countedItemSizeId: sizes[idx * 2].id,
-                amount: 1,
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, itemDtos);
-        const loaded = await reloadCount(count.id);
-
-        const dto = plainToInstance(UpdateInventoryAreaCountDto, {
-            inventoryAreaId: loaded.inventoryArea.id,
-            countedInventoryItems: [],
-        });
-        await dataSource.transaction(async (manager) => {
-            await countService.updateEntityForTest(dto, loaded, manager);
+            const [counted] = await itemsOf(count.id);
+            expect(counted.countedItemSize.id).toBe(created.id);
         });
 
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(0);
-    });
+        it("a count that creates a size bumps that inventory item's version, once per write", async () => {
+            const version = async (id: number) =>
+                (await itemRepo.findOneOrFail({ where: { id } })).version;
+            const [bumped, untouched] = [items[0], items[1]];
+            const before = await version(bumped.id);
+            const untouchedBefore = await version(untouched.id);
 
-    it('should update an existing counted item', async () => {
-        const itemDtos = [0, 1].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                countedItemSizeId: sizes[idx * 2].id,
-                amount: 1,
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, itemDtos);
-        const loaded = await reloadCount(count.id);
+            await createSeededCount(areas[0].id, [
+                newSizeRow(0, { measureAmount: 77 }),
+                newSizeRow(0, { measureAmount: 78 }),
+                sizeIdRow(1),
+            ]);
+            expect(await version(bumped.id)).toBe(before + 1);
+            expect(await version(untouched.id)).toBe(untouchedBefore);
 
-        const transform = inventoryAreaCountToUpdateDto(loaded);
-        const countedInventoryItems = [
-            ...(transform.countedInventoryItems ?? []),
-        ];
-        const areaItemToUpdate = countedInventoryItems.pop();
-        const areaItemUpdateId = (
-            areaItemToUpdate as NestedUpdateInventoryAreaItemDto
-        ).id;
-        countedInventoryItems.push(
-            plainToInstance(NestedUpdateInventoryAreaItemDto, {
-                id: areaItemUpdateId,
-                countedInventoryItemId: items[2].id,
-                countedItemSizeId: sizes[4].id,
-                amount: 2,
-            }),
-        );
-
-        const dto = plainToInstance(UpdateInventoryAreaCountDto, {
-            ...transform,
-            countedInventoryItems,
-        });
-        await dataSource.transaction(async (manager) => {
-            await countService.updateEntityForTest(dto, loaded, manager);
+            // reusing the now-existing size creates nothing, so no bump
+            await createSeededCount(areas[0].id, [
+                newSizeRow(0, { measureAmount: 77 }),
+            ]);
+            expect(await version(bumped.id)).toBe(before + 1);
         });
 
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(2);
-        const updated = reloaded.countedInventoryItems.find(
-            (i) => i.id === areaItemUpdateId,
-        );
-        expect(updated?.countedInventoryItem.id).toBe(items[2].id);
-        expect(updated?.countedItemSize.id).toBe(sizes[4].id);
-        expect(updated?.amount).toBe(2);
-    });
+        it('two rows with the same new size share one created size', async () => {
+            const before = await sizesOfItem(items[1].id);
+            const count = await createSeededCount(areas[0].id, [
+                newSizeRow(1, { amount: 2 }),
+                sizeIdRow(2),
+                newSizeRow(1, { amount: 5 }),
+            ]);
 
-    it('should add a new counted item via update', async () => {
-        const itemDtos = [0, 1].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                countedItemSizeId: sizes[idx * 2].id,
-                amount: 1,
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, itemDtos);
-        const loaded = await reloadCount(count.id);
-
-        const newItemDto = plainToInstance(NestedCreateInventoryAreaItemDto, {
-            createId: 'cNew',
-            countedInventoryItemId: items[6].id,
-            countedItemSizeId: sizes[12].id,
-            amount: 10,
-        });
-        const dto = inventoryAreaCountToUpdateDto(loaded, {
-            countedInventoryItems: [newItemDto],
-        });
-        await dataSource.transaction(async (manager) => {
-            await countService.updateEntityForTest(dto, loaded, manager);
+            const after = await sizesOfItem(items[1].id);
+            expect(after).toHaveLength(before.length + 1);
+            const counted = (await itemsOf(count.id)).filter(
+                (i) => i.countedInventoryItem.id === items[1].id,
+            );
+            expect(counted).toHaveLength(2);
+            expect(counted[0].countedItemSize.id).toBe(
+                counted[1].countedItemSize.id,
+            );
         });
 
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(3);
-        const created = reloaded.countedInventoryItems.find(
-            (i) => i.countedInventoryItem.id === items[6].id,
-        );
-        expect(created?.countedItemSize.id).toBe(sizes[12].id);
-        expect(created?.amount).toBe(10);
-    });
+        it('a new size that matches an existing size of the item reuses it', async () => {
+            const [existing] = await sizesOfItem(items[2].id);
+            const before = await sizesOfItem(items[2].id);
+            const count = await createSeededCount(areas[0].id, [
+                newSizeRow(2, {
+                    packageId: existing.package.id,
+                    unit: existing.unit,
+                    measureAmount: existing.measureAmount,
+                }),
+            ]);
 
-    it('should create and update counted items with itemSizeDtos in one update', async () => {
-        const itemDtos = [0, 1].map((idx, i) =>
-            plainToInstance(NestedCreateInventoryAreaItemDto, {
-                createId: `c${i}`,
-                countedInventoryItemId: items[idx].id,
-                countedItemSizeId: sizes[idx * 2].id,
-                amount: 1,
-            }),
-        );
-        const count = await createSeededCount(areas[0].id, itemDtos);
-        const loaded = await reloadCount(count.id);
+            expect(await sizesOfItem(items[2].id)).toHaveLength(before.length);
+            const [counted] = await itemsOf(count.id);
+            expect(counted.countedItemSize.id).toBe(existing.id);
+        });
 
-        const createSizeDto = plainToInstance(
-            NestedCreateInventoryItemSizeDto,
-            {
-                createId: 'sNew',
-                packageId: packages[2].id,
-                unit: 'lb',
-                measureAmount: 1,
-                cost: 1,
+        it("creates a new size on update too, bumping the item's version", async () => {
+            const count = await createSeededCount(areas[0].id, [sizeIdRow(3)]);
+            const before = await sizesOfItem(items[3].id);
+            const [current] = await itemsOf(count.id);
+            const itemVersion = (
+                await itemRepo.findOneOrFail({ where: { id: items[3].id } })
+            ).version;
+
+            await update(count, {
+                countedInventoryItems: [
+                    plainToInstance(InventoryAreaItemRowDto, {
+                        ...inventoryAreaItemToRowDto(current),
+                        countedItemSizeId: undefined,
+                        newItemSize: newSizeRow(3).newItemSize,
+                    }),
+                ],
+            });
+
+            const after = await sizesOfItem(items[3].id);
+            expect(after).toHaveLength(before.length + 1);
+            const [updated] = await itemsOf(count.id);
+            expect(updated.id).toBe(current.id);
+            expect(
+                before.some((sz) => sz.id === updated.countedItemSize.id),
+            ).toBe(false);
+            expect(
+                (await itemRepo.findOneOrFail({ where: { id: items[3].id } }))
+                    .version,
+            ).toBe(itemVersion + 1);
+        });
+
+        it.each([
+            [
+                'both',
+                () =>
+                    plainToInstance(InventoryAreaItemRowDto, {
+                        ...newSizeRow(4),
+                        countedItemSizeId: sizes[8].id,
+                    }),
+            ],
+            ['neither', () => sizeIdRow(4, { countedItemSizeId: undefined })],
+        ])(
+            '%s size references is INCONSISTENT_STATE at the row index, nothing written',
+            async (_label, bad) => {
+                const before = await sizesOfItem(items[4].id);
+                const err: unknown = await countService
+                    .create(
+                        plainToInstance(InventoryAreaCountDto, {
+                            inventoryAreaId: areas[0].id,
+                            countedInventoryItems: [sizeIdRow(0), bad()],
+                        }),
+                    )
+                    .catch((e: unknown) => e);
+                expect(err).toBeInstanceOf(ValidationException);
+                expectValidationErrorCode(
+                    (err as ValidationException).errors,
+                    [{ prop: 'countedInventoryItems', index: 1 }],
+                    'INCONSISTENT_STATE',
+                );
+                expect(await sizesOfItem(items[4].id)).toEqual(before);
             },
         );
-        const createdItemDto = plainToInstance(
-            NestedCreateInventoryAreaItemDto,
-            {
-                createId: 'cNew',
-                countedInventoryItemId: items[3].id,
-                countedItemSize: createSizeDto,
-                amount: 20,
-            },
-        );
-
-        const transform = inventoryAreaCountToUpdateDto(loaded, {
-            countedInventoryItems: [createdItemDto],
-        });
-        const countedInventoryItems = [
-            ...(transform.countedInventoryItems ?? []),
-        ];
-        const areaItemToUpdate = countedInventoryItems.pop();
-        const areaItemUpdateId = (
-            areaItemToUpdate as NestedUpdateInventoryAreaItemDto
-        ).id;
-
-        const updateSizeDto = plainToInstance(
-            NestedCreateInventoryItemSizeDto,
-            {
-                createId: 'sUpdate',
-                packageId: packages[2].id,
-                unit: 'lb',
-                measureAmount: 1,
-                cost: 1,
-            },
-        );
-        countedInventoryItems.push(
-            plainToInstance(NestedUpdateInventoryAreaItemDto, {
-                id: areaItemUpdateId,
-                countedInventoryItemId: items[4].id,
-                countedItemSize: updateSizeDto,
-                amount: 30,
-            }),
-        );
-
-        const dto = plainToInstance(UpdateInventoryAreaCountDto, {
-            ...transform,
-            countedInventoryItems,
-        });
-        await dataSource.transaction(async (manager) => {
-            await countService.updateEntityForTest(dto, loaded, manager);
-        });
-
-        const reloaded = await reloadCount(count.id);
-        expect(reloaded.countedInventoryItems.length).toBe(3);
-        const created = reloaded.countedInventoryItems.find(
-            (i) => i.countedInventoryItem.id === items[3].id,
-        );
-        expect(created?.amount).toBe(20);
-        expect(created?.countedItemSize.package.id).toBe(packages[2].id);
-        const updated = reloaded.countedInventoryItems.find(
-            (i) => i.id === areaItemUpdateId,
-        );
-        expect(updated?.countedInventoryItem.id).toBe(items[4].id);
-        expect(updated?.amount).toBe(30);
     });
 
     it('should find seeded count in findAll filtered by inventoryArea', async () => {
@@ -484,13 +446,7 @@ describe('Inventory area count service', () => {
     });
 
     it('should find seeded count in findAll search results', async () => {
-        const itemDto = plainToInstance(NestedCreateInventoryAreaItemDto, {
-            createId: 'c0',
-            countedInventoryItemId: items[0].id,
-            countedItemSizeId: sizes[0].id,
-            amount: 1,
-        });
-        const count = await createSeededCount(areas[0].id, [itemDto]);
+        const count = await createSeededCount(areas[0].id, [sizeIdRow(0)]);
         const result = await countService.findAll({
             search: items[0].name,
             limit: 100,
@@ -531,124 +487,5 @@ describe('Inventory area count service', () => {
         await expect(countService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(
-                InventoryAreaCountService.prototype as any,
-                'updateEntity',
-            );
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches current state', async () => {
-            const itemDtos = [0, 1].map((idx, i) =>
-                plainToInstance(NestedCreateInventoryAreaItemDto, {
-                    createId: `c${i}`,
-                    countedInventoryItemId: items[idx].id,
-                    countedItemSizeId: sizes[idx * 2].id,
-                    amount: 1,
-                }),
-            );
-            const count = await createSeededCount(areas[0].id, itemDtos);
-            const loaded = await reloadCount(count.id);
-
-            const dto = inventoryAreaCountToUpdateDto(loaded);
-            const result = await countService.update(count.id, dto);
-            expect(result.id).toBe(count.id);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
-        it('calls updateEntity when a nested item amount changes', async () => {
-            const itemDtos = [0, 1].map((idx, i) =>
-                plainToInstance(NestedCreateInventoryAreaItemDto, {
-                    createId: `c${i}`,
-                    countedInventoryItemId: items[idx].id,
-                    countedItemSizeId: sizes[idx * 2].id,
-                    amount: 1,
-                }),
-            );
-            const count = await createSeededCount(areas[0].id, itemDtos);
-            const loaded = await reloadCount(count.id);
-
-            const transform = inventoryAreaCountToUpdateDto(loaded);
-            const countedInventoryItems = [
-                ...(transform.countedInventoryItems ?? []),
-            ];
-            const areaItemToUpdate = countedInventoryItems.pop();
-            const areaItemUpdateId = (
-                areaItemToUpdate as NestedUpdateInventoryAreaItemDto
-            ).id;
-            countedInventoryItems.push(
-                plainToInstance(NestedUpdateInventoryAreaItemDto, {
-                    id: areaItemUpdateId,
-                    countedInventoryItemId: items[1].id,
-                    countedItemSizeId: sizes[2].id,
-                    amount: 2,
-                }),
-            );
-            const dto = plainToInstance(UpdateInventoryAreaCountDto, {
-                ...transform,
-                countedInventoryItems,
-            });
-
-            await countService.update(count.id, dto);
-            expect(spy).toHaveBeenCalled();
-
-            const reloaded = await reloadCount(count.id);
-            const updated = reloaded.countedInventoryItems.find(
-                (i) => i.id === areaItemUpdateId,
-            );
-            expect(updated?.amount).toBe(2);
-        });
-    });
-
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
-        it("createEntity rejects a caller not authorized for the target area's (derived) location", async () => {
-            requestContext.setContext({
-                tenantId: tenant.id,
-                isTenantAdmin: false,
-                locations: [],
-            });
-            await expect(createSeededCount(areas[0].id)).rejects.toThrow(
-                ForbiddenException,
-            );
-        });
-
-        it("findOne throws NotFoundException for a count belonging to a different tenant's area", async () => {
-            const otherArea = await areaRepo.save({
-                name: `${P}-other-tenant-area`,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
-            } as InventoryArea);
-            const otherCount = await countRepo.save({
-                inventoryArea: otherArea,
-                tenantId: otherTenant.id,
-                locationId: otherTenantLocation.id,
-            } as InventoryAreaCount);
-
-            await expect(countService.findOne(otherCount.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            await countRepo.delete(otherCount.id);
-            await areaRepo.delete(otherArea.id);
-        });
-
-        it('isTenantAdmin bypasses per-location authorization when deriving the location from the target area', async () => {
-            requestContext.setContext({
-                tenantId: tenant.id,
-                isTenantAdmin: true,
-                locations: [],
-            });
-            const count = await createSeededCount(areas[0].id);
-            expect(count.locationId).toBe(areas[0].locationId);
-        });
     });
 });

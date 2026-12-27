@@ -5,34 +5,29 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { createHmac } from 'crypto';
 import { Square } from 'square';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
+import { In, IsNull, Not, Repository, Like } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { createHttpTestApp } from '../../../test/http-test-app';
-import { TenantFeature } from '../../feature-flags/entities/tenant-feature.entity';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { Order } from '../../orders/entities/order.entity';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
-import { SquareCategoryLink } from '../entities/square-category-link.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
-import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
-import { SquareSizeAlias } from '../entities/square-size-alias.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { SquareWebhookReceipt } from '../entities/square-webhook-receipt.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { SQUARE_CONFIG_KEYS } from '../utils/square-config';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import {
     SQUARE_TEST_CONFIG,
     getSquareTestingModule,
@@ -55,10 +50,6 @@ describe('Square webhook endpoint (HTTP)', () => {
         RevisionHistoryService['appendRevision']
     >;
     let testCtx: DatabaseTestContext;
-
-    let tenantRepo: Repository<Tenant>;
-    let locationRepo: Repository<Location>;
-    let featureRepo: Repository<TenantFeature>;
     let connectionRepo: Repository<SquareConnection>;
     let locationLinkRepo: Repository<SquareLocationLink>;
     let variationRepo: Repository<SquareVariationLink>;
@@ -70,13 +61,9 @@ describe('Square webhook endpoint (HTTP)', () => {
     let orderRepo: Repository<Order>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let catalogRepos: Repository<{ tenantId: number }>[];
 
-    let tenant: Tenant;
-    let flaglessTenant: Tenant;
-    let location: Location;
     let connection: SquareConnection;
-    let flaglessConnection: SquareConnection;
+    let reauthConnection: SquareConnection;
     let large: MenuItemSize;
     let applePie: MenuItem;
 
@@ -170,21 +157,29 @@ describe('Square webhook endpoint (HTTP)', () => {
             (req: Square.GetOrdersRequest): Promise<Square.GetOrderResponse> =>
                 Promise.resolve({ order: squareOrder(req.orderId, version) }),
         );
-        fake.tenantApi.orders.get = get;
+        fake.sellerApi.orders.get = get;
         return get;
     }
 
     const newOrderId = () => `${P}-order-${++orderSeq}`;
 
-    const ordersOf = (t: Tenant) =>
-        orderRepo.find({
-            where: { tenantId: t.id },
+    /** The orders imported through either connection. */
+    const importedOrders = async () => {
+        const links = await orderLinkRepo.find({
+            where: {
+                connectionId: In([connection.id, reauthConnection.id]),
+                orderId: Not(IsNull()),
+            },
+        });
+        return orderRepo.find({
+            where: { id: In(links.map((link) => link.orderId!)) },
             relations: ['orderedItems'],
         });
+    };
 
     const linkFor = (squareOrderId: string) =>
         orderLinkRepo.findOne({
-            where: { tenantId: tenant.id, squareOrderId },
+            where: { connectionId: connection.id, squareOrderId },
         });
 
     // ─── setup ───────────────────────────────────────────────────────────
@@ -200,9 +195,6 @@ describe('Square webhook endpoint (HTTP)', () => {
             'appendRevision',
         );
 
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        locationRepo = module.get(getRepositoryToken(Location));
-        featureRepo = module.get(getRepositoryToken(TenantFeature));
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         locationLinkRepo = module.get(getRepositoryToken(SquareLocationLink));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
@@ -214,30 +206,12 @@ describe('Square webhook endpoint (HTTP)', () => {
         orderRepo = module.get(getRepositoryToken(Order));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        catalogRepos = [
-            SquareModifierLink,
-            SquareSizeAlias,
-            SquareCategoryLink,
-        ].map((entity) => module.get(getRepositoryToken(entity)));
-
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
-        flaglessTenant = await locationUtil.seedTenant(`${P}-flagless`);
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
-        await featureRepo.save({
-            tenantId: tenant.id,
-            feature: FEATURE_REGISTRY.SQUARE_INTEGRATION,
-        });
 
         large = await sizeRepo.save({
-            tenantId: tenant.id,
             name: `${P} Large`,
         });
         applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
@@ -245,26 +219,24 @@ describe('Square webhook endpoint (HTTP)', () => {
         );
 
         const squareTestUtil = module.get(SquareTestUtil);
-        connection = await squareTestUtil.seedConnection(P, tenant.id, {
+        connection = await squareTestUtil.seedConnection(P, {
             catalogSyncedAt: CATALOG_CURSOR,
         });
-        flaglessConnection = await squareTestUtil.seedConnection(
-            P,
-            flaglessTenant.id,
-        );
+        reauthConnection = await squareTestUtil.seedConnection(P, {
+            status: 'needs_reauth',
+        });
         await locationLinkRepo.save(
-            [tenant, flaglessTenant].map((t) => ({
-                tenantId: t.id,
+            [connection, reauthConnection].map((c) => ({
+                connectionId: c.id,
                 squareLocationId: SQ_LOCATION,
                 squareName: `${P} Main`,
                 timezone: 'America/New_York',
                 enabled: true,
-                locationId: location.id,
             })),
         );
         await variationRepo.save(
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: VAR_PIE,
                 squareItemId: `${P}-item-pie`,
                 squareItemName: 'Apple Pie',
@@ -278,20 +250,10 @@ describe('Square webhook endpoint (HTTP)', () => {
     });
 
     afterAll(async () => {
-        for (const t of [tenant, flaglessTenant]) {
-            await variationRepo.delete({ tenantId: t.id });
-            await hintRepo.delete({ tenantId: t.id });
-            for (const repo of catalogRepos) {
-                await repo.delete({ tenantId: t.id });
-            }
-            await locationLinkRepo.delete({ tenantId: t.id });
-            await connectionRepo.delete({ tenantId: t.id });
-            await featureRepo.delete({ tenantId: t.id });
-        }
-        await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete([tenant.id, flaglessTenant.id]);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, reauthConnection.id]);
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         await app.close();
     });
 
@@ -300,12 +262,15 @@ describe('Square webhook endpoint (HTTP)', () => {
         fake.reset();
         appendRevision.mockClear();
         testCtx.addCleanupFunction(async () => {
-            for (const t of [tenant, flaglessTenant]) {
-                await receiptRepo.delete({ tenantId: t.id });
-                await issueRepo.delete({ tenantId: t.id });
-                await unresolvedRepo.delete({ tenantId: t.id });
-                await orderLinkRepo.delete({ tenantId: t.id });
-                await orderRepo.delete({ tenantId: t.id });
+            await deleteConnectionOrders(orderRepo.manager, [
+                connection.id,
+                reauthConnection.id,
+            ]);
+            for (const c of [connection, reauthConnection]) {
+                await receiptRepo.delete({ connectionId: c.id });
+                await issueRepo.delete({ connectionId: c.id });
+                await unresolvedRepo.delete({ connectionId: c.id });
+                await orderLinkRepo.delete({ connectionId: c.id });
             }
         });
     });
@@ -326,7 +291,7 @@ describe('Square webhook endpoint (HTTP)', () => {
             ).expect(200);
 
             expect(get).toHaveBeenCalledWith({ orderId: squareOrderId });
-            const [order] = await ordersOf(tenant);
+            const [order] = await importedOrders();
             expect(order.orderedItems).toHaveLength(1);
             expect(order.orderedItems[0].quantity).toBe(1);
             expect((await linkFor(squareOrderId))?.orderId).toBe(order.id);
@@ -350,9 +315,11 @@ describe('Square webhook endpoint (HTTP)', () => {
             await post(body, '').expect(403);
 
             expect(get).not.toHaveBeenCalled();
-            expect(await ordersOf(tenant)).toEqual([]);
+            expect(await importedOrders()).toEqual([]);
             expect(
-                await receiptRepo.count({ where: { tenantId: tenant.id } }),
+                await receiptRepo.count({
+                    where: { connectionId: connection.id },
+                }),
             ).toBe(0);
         });
 
@@ -361,14 +328,14 @@ describe('Square webhook endpoint (HTTP)', () => {
             const eventId = `${P}-event-dup`;
             stubOrder(1);
             await post(orderEvent(squareOrderId, 1, { eventId })).expect(200);
-            const [before] = await ordersOf(tenant);
+            const [before] = await importedOrders();
 
             // Same delivery again, though Square's order has moved on meanwhile
             const get = stubOrder(2);
             await post(orderEvent(squareOrderId, 2, { eventId })).expect(200);
 
             expect(get).not.toHaveBeenCalled();
-            const [after] = await ordersOf(tenant);
+            const [after] = await importedOrders();
             expect(after.orderedItems[0].quantity).toBe(
                 before.orderedItems[0].quantity,
             );
@@ -394,31 +361,31 @@ describe('Square webhook endpoint (HTTP)', () => {
             ).expect(200);
             expect(get).toHaveBeenCalledTimes(1);
 
-            const [order] = await ordersOf(tenant);
+            const [order] = await importedOrders();
             expect(order.orderedItems[0].quantity).toBe(2);
             expect((await linkFor(squareOrderId))?.squareVersion).toBe('2');
             expect(appendRevision).not.toHaveBeenCalled();
         });
 
-        it('acknowledges and drops events for a tenant without SQUARE_INTEGRATION', async () => {
+        it('acknowledges and drops events for a connection that needs reauth', async () => {
             const get = stubOrder(1);
 
             await post(
                 orderEvent(newOrderId(), 1, {
-                    merchantId: flaglessConnection.merchantId,
+                    merchantId: reauthConnection.merchantId,
                 }),
             ).expect(200);
 
             expect(get).not.toHaveBeenCalled();
-            expect(await ordersOf(flaglessTenant)).toEqual([]);
+            expect(await importedOrders()).toEqual([]);
             expect(
                 await orderLinkRepo.count({
-                    where: { tenantId: flaglessTenant.id },
+                    where: { connectionId: reauthConnection.id },
                 }),
             ).toBe(0);
             expect(
                 await receiptRepo.count({
-                    where: { tenantId: flaglessTenant.id },
+                    where: { connectionId: reauthConnection.id },
                 }),
             ).toBe(0);
         });
@@ -434,17 +401,17 @@ describe('Square webhook endpoint (HTTP)', () => {
         it('still acknowledges an order Petsi rejects, and accepts a redelivery after a failure', async () => {
             const squareOrderId = newOrderId();
             const eventId = `${P}-event-retry`;
-            fake.tenantApi.orders.get = () =>
+            fake.sellerApi.orders.get = () =>
                 Promise.reject(new Error('connection reset'));
             await post(orderEvent(squareOrderId, 1, { eventId })).expect(500);
 
             // The failed attempt didn't consume the event id
             stubOrder(1);
             await post(orderEvent(squareOrderId, 1, { eventId })).expect(200);
-            expect(await ordersOf(tenant)).toHaveLength(1);
+            expect(await importedOrders()).toHaveLength(1);
 
             // A rejected order (here: no recipient) is still a 200
-            fake.tenantApi.orders.get = (req) =>
+            fake.sellerApi.orders.get = (req) =>
                 Promise.resolve({
                     order: {
                         ...squareOrder(req.orderId, 1),
@@ -453,10 +420,10 @@ describe('Square webhook endpoint (HTTP)', () => {
                 });
             const rejectedId = newOrderId();
             await post(orderEvent(rejectedId, 1)).expect(200);
-            expect(await ordersOf(tenant)).toHaveLength(1);
+            expect(await importedOrders()).toHaveLength(1);
             expect(
                 await issueRepo.findOneBy({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareOrderId: rejectedId,
                 }),
             ).toMatchObject({ reason: 'validation_failed', status: 'open' });
@@ -466,14 +433,14 @@ describe('Square webhook endpoint (HTTP)', () => {
     describe('catalog.version.updated', () => {
         afterEach(async () => {
             await variationRepo.delete({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareItemId: `${P}-item-new`,
             });
             await variationRepo.delete({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareItemId: `${P}-item-old`,
             });
-            await hintRepo.delete({ tenantId: tenant.id });
+            await hintRepo.delete({ connectionId: connection.id });
             await connectionRepo.update(
                 { id: connection.id },
                 { catalogSyncedAt: CATALOG_CURSOR },
@@ -483,7 +450,7 @@ describe('Square webhook endpoint (HTTP)', () => {
         it('syncs from the stored cursor: a new item needs review and a deleted one is flagged', async () => {
             await variationRepo.save(
                 variationRepo.create({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareVariationId: `${P}-var-old`,
                     squareItemId: `${P}-item-old`,
                     squareItemName: 'Old Pie',
@@ -540,7 +507,7 @@ describe('Square webhook endpoint (HTTP)', () => {
                         ],
                     }),
             );
-            fake.tenantApi.catalog.search = search;
+            fake.sellerApi.catalog.search = search;
 
             await post(
                 envelope(connection.merchantId, 'catalog.version.updated', {
@@ -555,12 +522,12 @@ describe('Square webhook endpoint (HTTP)', () => {
                 }),
             );
             const added = await variationRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: `${P}-var-new`,
             });
             expect(added).toMatchObject({ isDeleted: false, reviewedAt: null });
             const removed = await variationRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: `${P}-var-old`,
             });
             expect(removed.isDeleted).toBe(true);
@@ -572,8 +539,11 @@ describe('Square webhook endpoint (HTTP)', () => {
     });
 
     describe('oauth.authorization.revoked', () => {
-        it('disconnects the tenant and keeps its link tables, even without the flag', async () => {
-            for (const target of [connection, flaglessConnection]) {
+        it('disconnects only the matching connection and keeps its link tables, even when it needs reauth', async () => {
+            for (const [target, other] of [
+                [connection, reauthConnection],
+                [reauthConnection, connection],
+            ]) {
                 await post(
                     envelope(target.merchantId, 'oauth.authorization.revoked', {
                         revocation: {
@@ -591,17 +561,28 @@ describe('Square webhook endpoint (HTTP)', () => {
                     accessToken: null,
                     refreshToken: null,
                 });
+                if (other === reauthConnection) {
+                    // The other merchant's connection is untouched
+                    expect(
+                        await connectionRepo.findOneByOrFail({ id: other.id }),
+                    ).toMatchObject({
+                        status: 'needs_reauth',
+                        accessToken: other.accessToken,
+                    });
+                }
                 expect(
                     await locationLinkRepo.count({
-                        where: { tenantId: target.tenantId },
+                        where: { connectionId: target.id },
                     }),
                 ).toBe(1);
             }
             expect(
-                await variationRepo.count({ where: { tenantId: tenant.id } }),
+                await variationRepo.count({
+                    where: { connectionId: connection.id },
+                }),
             ).toBe(1);
 
-            // A disconnected tenant's order events are dropped
+            // A disconnected connection's order events are dropped
             const get = stubOrder(1);
             await post(orderEvent(newOrderId(), 1)).expect(200);
             expect(get).not.toHaveBeenCalled();

@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
-import { UpdateInventoryItemCategoryDto } from '../dto/inventory-item-category/update-inventory-item-category.dto';
+import { InventoryItemCategoryDto } from '../dto/inventory-item-category/inventory-item-category.dto';
 import {
     InventoryItemCategory,
     InventoryItemCategoryEntity,
@@ -44,7 +42,6 @@ import { InventoryItemCategoryService } from '../services/inventory-item-categor
 
 @ApiTags('Inventory Item Category')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-item-categories')
 @ApiExtraModels(InventoryItemCategory)
 export class InventoryItemCategoryController extends ControllerBase<InventoryItemCategoryEntity> {
@@ -71,9 +68,9 @@ export class InventoryItemCategoryController extends ControllerBase<InventoryIte
         type: InventoryItemCategory,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryItemCategoryDto })
+    @ApiBody({ type: InventoryItemCategoryDto })
     async create(
-        @Body() dto: CreateInventoryItemCategoryDto,
+        @Body() dto: InventoryItemCategoryDto,
     ): Promise<InventoryItemCategory> {
         return super.create(dto);
     }
@@ -88,10 +85,14 @@ export class InventoryItemCategoryController extends ControllerBase<InventoryIte
     @ApiNotFoundResponse({
         description: 'Inventory Item Category to update not found.',
     })
-    @ApiBody({ type: UpdateInventoryItemCategoryDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryItemCategoryDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryItemCategoryDto,
+        @Body() dto: InventoryItemCategoryDto,
     ): Promise<InventoryItemCategory> {
         return super.update(id, dto);
     }
@@ -149,29 +150,20 @@ export class InventoryItemCategoryController extends ControllerBase<InventoryIte
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<InventoryItemCategory>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

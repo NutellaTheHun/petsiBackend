@@ -1,39 +1,49 @@
-import { NotFoundException } from '@nestjs/common';
+import { ValidationError } from 'class-validator';
+import { EntityManager, FindOptionsWhere, In, Repository } from 'typeorm';
+import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import {
-    EntityManager,
-    FindOptionsWhere,
-    In,
-    QueryBuilder,
-    Repository,
-    SelectQueryBuilder,
-} from 'typeorm';
+    invalidateFindAllCache,
+    invalidateFindOneCache,
+} from '../../infrastructure/cache/cache.util';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
-import { PaginatedResult } from '../dto/paginated-result';
 import { DatabaseError } from '../exceptions/database-error';
+import { DtoValidationException } from '../exceptions/dto-validation-exception';
+import { VersionConflictException } from '../exceptions/version-conflict.exception';
 import { ValidationException } from '../validation/validation-exception';
-import {
-    ChangeDetectionResult,
-    ChangeDetectorBase,
-} from './change-detector.base';
 import { EntityBase } from './entity.base';
-import { ValidatorIdentityBaseInterface } from './validator-identity.base.interface';
+import { Versioned, VERSION_PROPERTY } from './entity-version';
+import { ReadServiceBase } from './read-service.base';
 import { ValidatorBase } from './validator.base';
 
-export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
+/**
+ * The write path (`create`/`update`/`remove` and their lifecycle hooks) on
+ * top of `ReadServiceBase`, which owns every read (`findOne`, `findAll`,
+ * the scope and cache-scope hooks).
+ *
+ * Every write invalidates this service's read cache after commit (see
+ * `invalidateCache`), whoever the caller is.
+ */
+export abstract class ServiceBase<
+    TEntity extends EntityBase<any, any>,
+> extends ReadServiceBase<TEntity> {
     constructor(
-        protected readonly entityRepo: Repository<TEntity['__Entity']>,
-        public readonly servicePrefix: string,
-        protected readonly requestContextService: RequestContextService,
-        private readonly validator?: ValidatorBase<
-            TEntity,
-            ValidatorIdentityBaseInterface
-        >,
-    ) {}
+        entityRepo: Repository<TEntity['__Entity']>,
+        servicePrefix: string,
+        requestContextService: RequestContextService,
+        private readonly validator?: ValidatorBase<TEntity>,
+    ) {
+        super(entityRepo, servicePrefix, requestContextService);
+    }
 
     /**
      * @returns The created entity or throws AppHttpException from validation errors.
      */
     public async create(createDto: any): Promise<TEntity['__Entity']> {
+        if (this.isVersioned()) {
+            // create ignores `version`: a new row always starts at 1
+            createDto = withoutVersion<unknown>(createDto);
+        }
+
         if (this.validator) {
             const validationErrors = await this.validator.validate(
                 createDto,
@@ -55,6 +65,11 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
                 }
             },
         );
+        try {
+            await this.afterCreateCommitted(created);
+        } finally {
+            await this.invalidateCache();
+        }
 
         if (created && 'password' in created) {
             (created as { password?: unknown }).password = undefined;
@@ -64,60 +79,78 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
     }
 
     /**
+     * Load-first update:
+     * 1. load the stored entity with `getUpdateDiffRelations()` through
+     *    `findOne`, so not-found comes before validation
+     * 2. validate the request against the stored entity
+     * 3. in one transaction: compare-and-set the version (versioned entities
+     *    only), apply (`updateEntity`), save, in-transaction hooks
+     * 4. after-commit hook, then cache invalidation
+     *
+     * A versioned entity (one declaring `@EntityVersionColumn()`) requires
+     * `updateDto.version` (else 400 `INVALID_REQUEST`) and throws 409
+     * `VERSION_CONFLICT` when it no longer matches the stored row. Every
+     * update bumps it, an echo included.
+     *
      * @returns Updated entity or throws AppHttpException if validation fails, or NotFoundException if the supplied ID doesn't aquire an entity.
      */
     async update(id: number, updateDto: any): Promise<TEntity['__Entity']> {
+        const versioned = this.isVersioned();
+        const sentVersion = versioned
+            ? requireVersion(updateDto as Partial<Versioned> | undefined)
+            : undefined;
+
+        // Not wrapped: findOne already converts DB errors, and its
+        // NotFoundException must surface as a 404, not a DatabaseException.
+        const toUpdate: TEntity['__Entity'] = await this.findOne(
+            id,
+            this.getUpdateDiffRelations(),
+        );
+
         if (this.validator) {
             const validationErrors = await this.validator.validate(
                 updateDto,
                 id,
+                toUpdate,
             );
             if (validationErrors) {
                 throw new ValidationException(validationErrors);
             }
         }
 
-        // retrieve entity from DB. Not wrapped: findOne already converts DB errors,
-        // and its NotFoundException must surface as a 404, not a DatabaseException.
-        const toUpdate: TEntity['__Entity'] = await this.findOne(
-            id,
-            this.getUpdateDiffRelations(),
-        );
-
-        let effectiveUpdateDto = updateDto as TEntity['__UDto'];
-        let detectionResult:
-            | ChangeDetectionResult<TEntity['__UDto']>
-            | undefined;
-        const changeDetector = this.getChangeDetector();
-        if (changeDetector) {
-            detectionResult = changeDetector.detect(
-                toUpdate,
-                updateDto as TEntity['__UDto'],
-            );
-
-            if (!detectionResult.hasChanges) {
-                if (toUpdate && 'password' in toUpdate) {
-                    (toUpdate as { password?: unknown }).password = undefined;
-                }
-                return toUpdate;
-            }
-
-            effectiveUpdateDto = detectionResult.patch;
-        }
-
+        // captured before updateEntity mutates the loaded tree
+        const before = this.captureBeforeUpdate(toUpdate);
         await this.entityRepo.manager.transaction(async (manager) => {
-            await this.updateEntity(effectiveUpdateDto, manager, toUpdate);
+            if (sentVersion !== undefined) {
+                // First statement, outside the DB-error conversion so the
+                // 409 keeps its status
+                await this.compareAndSetVersion(manager, id, sentVersion);
+            }
+            await this.updateEntity(
+                updateDto as TEntity['__Dto'],
+                manager,
+                toUpdate,
+            );
+            if (sentVersion !== undefined) {
+                // the loaded tree holds the old value (and `updateEntity` may
+                // have copied the sent one); the save must keep the bump
+                (toUpdate as Versioned).version = sentVersion + 1;
+            }
             try {
                 //Save in DB
                 await manager.save(toUpdate);
                 await this.afterUpdateInTransaction(manager, toUpdate, {
-                    detectionResult,
+                    before,
                 });
             } catch (err) {
                 throw DatabaseError.fromTypeOrmError(err);
             }
         });
-        await this.afterUpdateCommitted(toUpdate, { detectionResult });
+        try {
+            await this.afterUpdateCommitted(toUpdate, { before });
+        } finally {
+            await this.invalidateCache([id]);
+        }
         const resultEntity = await this.entityRepo.findOne({
             where: { id: toUpdate.id as number } as unknown as FindOptionsWhere<
                 TEntity['__Entity']
@@ -129,152 +162,6 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         }
 
         return resultEntity;
-    }
-
-    async findAll(options?: {
-        relations?: string[];
-        limit?: number;
-        cursor?: string;
-        sortBy?: string;
-        sortOrder?: 'ASC' | 'DESC';
-        search?: string;
-        filters?: string[];
-        dateBy?: string;
-        startDate?: string;
-        endDate?: string;
-        locationId?: number;
-    }): Promise<PaginatedResult<TEntity['__Entity']>> {
-        // Set options with default settings
-        options = {
-            limit: 10,
-            sortOrder: 'ASC',
-            ...options,
-        };
-
-        // Start query with query builder
-        const query = this.entityRepo.createQueryBuilder('entity');
-
-        // Unconditional (unlike applyFilters/applySearch/applyDate below, which only
-        // run when the caller supplied the relevant option): tenant/location scoping
-        // must never depend on the caller passing anything. See
-        // TenantScopedServiceBase/LocationScopedServiceBase.
-        this.applyScope(query, options);
-
-        if (options.relations && options.relations.length > 0) {
-            const relations = this.buildRelationStatements(options.relations);
-            for (const relation of relations) {
-                query.leftJoinAndSelect(relation.property, relation.alias);
-            }
-        }
-
-        if (options.limit) {
-            query.limit(options.limit + 1);
-        }
-
-        if (options.cursor) {
-            const operator = options?.sortOrder === 'DESC' ? '<' : '>';
-            query.andWhere(
-                `entity.${options.sortBy ?? 'id'} ${operator} :cursor`,
-                {
-                    cursor: options.cursor,
-                },
-            );
-        }
-
-        if (options.sortBy && options.sortOrder) {
-            this.applySortBy(query, options.sortBy, options.sortOrder);
-        }
-
-        if (options.search?.trim()) {
-            this.applySearch(query, options.search.trim().toLowerCase());
-        }
-
-        if (options.filters) {
-            // options.filters is always an array of strings here
-            // e.g. ['inventoryArea=1', 'inventoryArea=2']
-            const filterMap: Record<string, string[]> = {};
-            for (const filter of options.filters) {
-                const [key, value] = filter.split('=');
-                if (!key || value === undefined) continue;
-                if (!filterMap[key]) filterMap[key] = [];
-                filterMap[key].push(value);
-            }
-            this.applyFilters(query, filterMap);
-        }
-
-        if (options.startDate) {
-            this.applyDate(
-                query,
-                options.startDate,
-                options.endDate,
-                options.dateBy,
-            );
-        }
-
-        // run query
-        let results: TEntity['__Entity'][] = [];
-        try {
-            results = await query.getMany();
-        } catch (err) {
-            throw DatabaseError.fromTypeOrmError(err);
-        }
-
-        // handle cursor
-        let nextCursor: string | undefined;
-        if (options.limit) {
-            // doesnt handle if sortByValue has duplicates
-            if (results.length > options.limit) {
-                const nextEntity = results.pop()!;
-                const cursorCol = options.sortBy ?? 'id';
-                nextCursor = String(
-                    (nextEntity as Record<string, unknown>)[cursorCol],
-                );
-            }
-        }
-
-        // return result and cursor
-        return {
-            items: results,
-            nextCursor,
-        };
-    }
-
-    /**
-     * @returns Entity or throws NotFoundException
-     */
-    async findOne(
-        id: number,
-        relations?: string[],
-    ): Promise<TEntity['__Entity']> {
-        // run query and return
-        let result: TEntity['__Entity'] | null;
-        try {
-            result = await this.entityRepo.findOne({
-                where: { id } as unknown as FindOptionsWhere<TEntity>,
-                relations: relations,
-            });
-        } catch (err) {
-            throw DatabaseError.fromTypeOrmError(err);
-        }
-
-        if (!result) {
-            throw new NotFoundException();
-        }
-
-        return result;
-    }
-
-    async findEntitiesById(
-        ids: number[],
-        relations?: Array<keyof TEntity['__Entity']>,
-    ): Promise<TEntity['__Entity'][]> {
-        // run query and return
-        const result = await this.entityRepo.find({
-            where: { id: In(ids) } as unknown as FindOptionsWhere<TEntity>,
-            relations: relations as string[],
-        });
-
-        return result;
     }
 
     async remove(id: number): Promise<boolean> {
@@ -289,8 +176,9 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
              throw DatabaseError.fromTypeOrmError(err);
          }*/
 
+        let removed: boolean;
         try {
-            return await this.entityRepo.manager.transaction(
+            removed = await this.entityRepo.manager.transaction(
                 async (manager) => {
                     const entity = await manager.findOne(
                         this.entityRepo.target,
@@ -315,6 +203,127 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         } catch (err) {
             throw DatabaseError.fromTypeOrmError(err);
         }
+        if (removed) {
+            await this.invalidateCache([id]);
+        }
+        return removed;
+    }
+
+    /**
+     * Drops this service's cached reads: every `findAll` list key (across
+     * every scope variant, via `getCacheInvalidationScope()`) and every
+     * cache-scope variant of the `findOne` key for each of `ids`. `create`,
+     * `update` and `remove` call it after commit. Any other write to a root
+     * or its children (a revert, a cron advance, another module's write)
+     * calls it after its own commit, through the owning module's service.
+     */
+    public async invalidateCache(ids: number[] = []): Promise<void> {
+        for (const id of ids) {
+            await invalidateFindOneCache(
+                this.servicePrefix,
+                id,
+                this.cacheManager,
+            );
+        }
+        await invalidateFindAllCache(
+            this.servicePrefix,
+            this.cacheManager,
+            this.getCacheInvalidationScope(),
+        );
+    }
+
+    /**
+     * Whether this service's entity opted into optimistic versioning by
+     * declaring `@EntityVersionColumn()` (a `version` column).
+     */
+    public isVersioned(): boolean {
+        return !!this.entityRepo.metadata.findColumnWithPropertyName(
+            VERSION_PROPERTY,
+        );
+    }
+
+    /**
+     * Bumps the version of each root in `ids` for a write outside `update`
+     * (a revert, the recurrence cron): runs `work` and the increment in one
+     * transaction, then invalidates the roots' cache keys after commit. The
+     * bump has no compare: a revert or cron carries no client version.
+     *
+     * A bump from another module goes through the owning module's service.
+     * When the write already runs inside another service's transaction (an
+     * inventory count creating an item's size), use `incrementVersion` with
+     * that manager instead, and call `invalidateCache(ids)` after its commit.
+     */
+    public async bumpVersion<R = void>(
+        ids: number[],
+        work?: (manager: EntityManager) => Promise<R>,
+    ): Promise<R | undefined> {
+        let result: R | undefined;
+        try {
+            await this.entityRepo.manager.transaction(async (manager) => {
+                result = work ? await work(manager) : undefined;
+                await this.incrementVersion(manager, ids);
+            });
+        } finally {
+            await this.invalidateCache(ids);
+        }
+        return result;
+    }
+
+    /**
+     * Increments the version of each root in `ids` inside the caller's
+     * transaction, with no compare and no cache invalidation: the caller
+     * invalidates through `invalidateCache(ids)` after its commit. Prefer
+     * `bumpVersion`, which does both. Throws for an unversioned entity (a
+     * wiring mistake, not a user error).
+     */
+    public async incrementVersion(
+        manager: EntityManager,
+        ids: number[],
+    ): Promise<void> {
+        if (!this.isVersioned()) {
+            throw new Error(
+                `${this.servicePrefix}: incrementVersion on an entity without a version column`,
+            );
+        }
+        if (ids.length === 0) return;
+        await manager
+            .createQueryBuilder()
+            .update(this.entityRepo.target)
+            .set(this.versionIncrement())
+            .where({ id: In(ids) })
+            .execute();
+    }
+
+    /**
+     * The compare-and-set: increments the version where id and `version`
+     * match, else throws 409 `VERSION_CONFLICT`. The stored row is untouched
+     * on conflict (the throw rolls the transaction back).
+     */
+    private async compareAndSetVersion(
+        manager: EntityManager,
+        id: number,
+        version: number,
+    ): Promise<void> {
+        const result = await manager
+            .createQueryBuilder()
+            .update(this.entityRepo.target)
+            .set(this.versionIncrement())
+            .where({ id, [VERSION_PROPERTY]: version })
+            .execute();
+        if (!result.affected) {
+            throw new VersionConflictException();
+        }
+    }
+
+    private versionIncrement(): QueryDeepPartialEntity<TEntity['__Entity']> {
+        const column =
+            this.entityRepo.metadata.findColumnWithPropertyName(
+                VERSION_PROPERTY,
+            );
+        const name = column?.databaseName ?? VERSION_PROPERTY;
+        return {
+            [VERSION_PROPERTY]: () => `"${name}" + 1`,
+        } as QueryDeepPartialEntity<TEntity['__Entity']>;
     }
 
     async insertEntity(
@@ -333,105 +342,16 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         return results;
     }
 
-    getQueryBuilder(): QueryBuilder<TEntity['__Entity']> {
-        try {
-            return this.entityRepo.createQueryBuilder();
-        } catch (err) {
-            throw DatabaseError.fromTypeOrmError(err);
-        }
-    }
-
-    protected applySearch(
-        _query: SelectQueryBuilder<TEntity['__Entity']>,
-        _search: string,
-    ): void {
-        // Default: do nothing. To be overridden by subclass if needed.
-    }
-
-    protected applyFilters(
-        _query: SelectQueryBuilder<TEntity['__Entity']>,
-        _filters: Record<string, string[]>,
-    ): void {
-        // Default: do nothing. To be overridden by subclass if needed.
-    }
-
-    protected applyDate(
-        _query: SelectQueryBuilder<TEntity['__Entity']>,
-        _startDate: string,
-        _endDate?: string,
-        _dateBy?: string,
-    ) {
-        // Default: do nothing. To be overridden by subclass if needed.
-    }
-
-    protected applySortBy(
-        _query: SelectQueryBuilder<TEntity['__Entity']>,
-        _sortBy: string,
-        _sortOrder: 'ASC' | 'DESC',
-    ): void {
-        // To be overridden by subclass if needed.
-
-        // Default:
-        _query.orderBy('entity.id', 'ASC');
-    }
-
-    /**
-     * Default: no scoping. Overridden by `TenantScopedServiceBase`/
-     * `LocationScopedServiceBase` to filter every `findAll` query by the
-     * caller's tenant (and location). Unlike `applyFilters`/`applySearch`/
-     * `applyDate`, this always runs, regardless of what the caller passed in
-     * `options` — a domain subclass overriding `applyFilters` for its own
-     * filters never affects this, since it's a distinct hook.
-     */
-    protected applyScope(
-        _query: SelectQueryBuilder<TEntity['__Entity']>,
-        _options?: { locationId?: number },
-    ): void {
-        // Default: do nothing.
-    }
-
-    /**
-     * Default: no scoping. Overridden by `TenantScopedServiceBase`/
-     * `LocationScopedServiceBase` so that `ControllerBase`'s cache keys fold in
-     * whatever part of the caller's identity affects query results (tenant,
-     * and for location-scoped entities, the caller's authorized locations) —
-     * otherwise a cached response for one tenant/location could be served to a
-     * different tenant/location within the cache TTL. Public (unlike
-     * `applyScope`) because `ControllerBase` — a sibling class, not a
-     * subclass — needs to call it when building cache keys.
-     */
-    public getCacheScope(): string {
-        return '';
-    }
-
-    /**
-     * The scope `ControllerBase` uses when tracking/invalidating `findAll`
-     * cache entries on create/update/remove. Defaults to `getCacheScope()`.
-     * `LocationScopedServiceBase` overrides this to drop the location
-     * component so a single write invalidates every location-view variant of
-     * the `findAll` cache within the affected tenant, not just the writer's
-     * own location scope.
-     */
-    public getCacheInvalidationScope(): string {
-        return this.getCacheScope();
-    }
-
     protected abstract createEntity(
-        dto: TEntity['__CDto'],
+        dto: TEntity['__Dto'],
         manager: EntityManager,
     ): Promise<TEntity['__Entity']>;
 
     protected abstract updateEntity(
-        dto: TEntity['__UDto'],
+        dto: TEntity['__Dto'],
         manager: EntityManager,
         entity: TEntity['__Entity'],
     ): Promise<void>;
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<TEntity['__Entity'], TEntity['__UDto']>
-        | undefined {
-        return undefined;
-    }
 
     /**
      * Optional hook after create entity persisted inside the same transaction.
@@ -444,13 +364,36 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
     }
 
     /**
+     * Optional hook after the create transaction has committed, for side
+     * effects that must only happen once the write is durable (e.g. dropping
+     * another module's cache).
+     */
+    protected async afterCreateCommitted(
+        _entity: TEntity['__Entity'],
+    ): Promise<void> {
+        return;
+    }
+
+    /**
+     * Optional hook: a snapshot of the entity tree `update` loaded (with
+     * `getUpdateDiffRelations()`), taken before `updateEntity` mutates it.
+     * Passed to the after-update hooks as `ctx.before`, so a revision-tracked
+     * service can diff it against an in-transaction reload. Must return a
+     * detached value (a plain snapshot), not the entity itself.
+     */
+    protected captureBeforeUpdate(_entity: TEntity['__Entity']): unknown {
+        return undefined;
+    }
+
+    /**
      * Optional hook after update entity saved inside the same transaction.
      */
     protected async afterUpdateInTransaction(
         _manager: EntityManager,
         _entity: TEntity['__Entity'],
         _ctx: {
-            detectionResult?: ChangeDetectionResult<TEntity['__UDto']>;
+            /** What `captureBeforeUpdate` returned. */
+            before?: unknown;
         },
     ): Promise<void> {
         return;
@@ -458,12 +401,15 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
 
     /**
      * Optional hook after the update transaction has committed, for side
-     * effects that need their own transaction. Not run on a no-op update.
+     * effects that need their own transaction. Runs on every update: there is
+     * no "nothing changed" short-circuit, so a hook that must only act on a
+     * real change compares `ctx.before` with the saved entity itself.
      */
     protected async afterUpdateCommitted(
         _entity: TEntity['__Entity'],
         _ctx: {
-            detectionResult?: ChangeDetectionResult<TEntity['__UDto']>;
+            /** What `captureBeforeUpdate` returned. */
+            before?: unknown;
         },
     ): Promise<void> {
         return;
@@ -482,25 +428,41 @@ export abstract class ServiceBase<TEntity extends EntityBase<any, any, any>> {
         _entity: TEntity['__Entity'],
         _manager: EntityManager,
     ): Promise<void> {}
+}
 
-    buildRelationStatements(
-        relations: string[],
-    ): { property: string; alias: string }[] {
-        const result: { property: string; alias: string }[] = [];
-        for (const relation of relations) {
-            //query.leftJoinAndSelect(`entity.${relation}`, relation as string);
-            const string = relation.split('.');
-            if (string.length === 1) {
-                result.push({
-                    property: `entity.${string[0]}`,
-                    alias: string[0],
-                });
-            } else {
-                const rel = string.at(-1)!;
-                const alias = string.at(-2)!;
-                result.push({ property: `${alias}.${rel}`, alias: rel });
-            }
-        }
-        return result;
+/**
+ * The create DTO without `version` (create ignores it), keeping its class so
+ * domain code that checks `instanceof` still works. The caller's object is
+ * not mutated.
+ */
+function withoutVersion<T>(dto: T): T {
+    if (!dto || typeof dto !== 'object' || !(VERSION_PROPERTY in dto)) {
+        return dto;
     }
+    const copy = Object.assign(
+        Object.create(Object.getPrototypeOf(dto) as object) as object,
+        dto,
+    ) as Partial<Versioned>;
+    delete copy.version;
+    return copy as T;
+}
+
+/**
+ * The `version` a versioned update must carry. A missing or malformed value
+ * is the DTO-layer 400 `INVALID_REQUEST` on `version` (logged like any DTO
+ * shape failure), for a route and an internal caller alike. Also used by
+ * services off the base that version their entity (`ReportDefinitionService`).
+ */
+export function requireVersion(dto: Partial<Versioned> | undefined): number {
+    const version = dto?.version;
+    if (Number.isInteger(version) && (version as number) > 0) {
+        return version as number;
+    }
+    const error = new ValidationError();
+    error.property = VERSION_PROPERTY;
+    error.children = [];
+    error.constraints = {
+        isDefined: `${VERSION_PROPERTY} must be a positive integer`,
+    };
+    throw new DtoValidationException([error], dto?.constructor?.name);
 }

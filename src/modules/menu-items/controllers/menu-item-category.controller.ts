@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
-import { UpdateMenuItemCategoryDto } from '../dto/menu-item-category/update-menu-item-category.dto';
+import { MenuItemCategoryDto } from '../dto/menu-item-category/menu-item-category.dto';
 import {
     MenuItemCategory,
     MenuItemCategoryEntity,
@@ -44,10 +42,6 @@ import { MenuItemCategoryService } from '../services/menu-item-category.service'
 
 @ApiTags('Menu Item Category')
 @ApiBearerAuth('access-token')
-@RequiresFeature(
-    FEATURE_REGISTRY.ORDER_MANAGEMENT,
-    FEATURE_REGISTRY.RECIPE_MANAGEMENT,
-)
 @Controller('menu-item-categories')
 @ApiExtraModels(MenuItemCategory)
 export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryEntity> {
@@ -74,10 +68,8 @@ export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryE
         type: MenuItemCategory,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateMenuItemCategoryDto })
-    async create(
-        @Body() dto: CreateMenuItemCategoryDto,
-    ): Promise<MenuItemCategory> {
+    @ApiBody({ type: MenuItemCategoryDto })
+    async create(@Body() dto: MenuItemCategoryDto): Promise<MenuItemCategory> {
         return super.create(dto);
     }
 
@@ -91,10 +83,14 @@ export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryE
     @ApiNotFoundResponse({
         description: 'Menu Item Category to update not found.',
     })
-    @ApiBody({ type: UpdateMenuItemCategoryDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: MenuItemCategoryDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateMenuItemCategoryDto,
+        @Body() dto: MenuItemCategoryDto,
     ): Promise<MenuItemCategory> {
         return super.update(id, dto);
     }
@@ -150,29 +146,20 @@ export class MenuItemCategoryController extends ControllerBase<MenuItemCategoryE
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<MenuItemCategory>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

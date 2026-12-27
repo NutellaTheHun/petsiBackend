@@ -1,23 +1,24 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateRecipeCategoryDto } from '../../dto/recipe-category/update-recipe-category.dto';
+import { RecipeCategoryDto } from '../../dto/recipe-category/recipe-category.dto';
 import { RecipeCategory } from '../../entities/recipe-category.entity';
-import { recipeSubCategoryToNestedUpdateDto } from './recipe-sub-category.dto.transformer';
+import { recipeSubCategoryToRowDto } from './recipe-sub-category.dto.transformer';
 
-export function recipeCategoryToUpdateDto(
+/**
+ * The full DTO echoing the category, `version` included, with its
+ * sub-categories (which must be loaded) as the full set of rows. `merge`
+ * replaces fields, including the whole `subCategories` array. Internal
+ * callers and specs build full requests through this.
+ */
+export function recipeCategoryToDto(
     recipeCategory: RecipeCategory,
-    merge: Partial<UpdateRecipeCategoryDto> = {},
-): UpdateRecipeCategoryDto {
-    const existingSubCategories =
-        recipeCategory.subCategories.map((subCategory) =>
-            recipeSubCategoryToNestedUpdateDto(subCategory),
-        ) ?? [];
-    const mergedSubCategories = merge.subCategories
-        ? [...merge.subCategories, ...existingSubCategories]
-        : existingSubCategories;
-
-    return plainToInstance(UpdateRecipeCategoryDto, {
+    merge: Partial<RecipeCategoryDto> = {},
+): RecipeCategoryDto {
+    return plainToInstance(RecipeCategoryDto, {
         name: recipeCategory.name,
+        subCategories: recipeCategory.subCategories.map((s) =>
+            recipeSubCategoryToRowDto(s),
+        ),
+        version: recipeCategory.version,
         ...merge,
-        subCategories: mergedSubCategories,
     });
 }

@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { requireVersion } from '../../../common/base/service.base';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
-import { CreateReportDefinitionDto } from '../dto/create-report-definition.dto';
-import { UpdateReportDefinitionDto } from '../dto/update-report-definition.dto';
+import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportDefinition } from '../entities/report-definition.entity';
+import { canSeeManagementReports } from '../utils/report-visibility';
 
 @Injectable()
 export class ReportDefinitionService {
@@ -15,68 +16,68 @@ export class ReportDefinitionService {
         private readonly requestContextService: RequestContextService,
     ) {}
 
-    /**
-     * The caller's tenant, from `RequestContextService` — never trust a
-     * client-supplied tenantId on a DTO. Mirrors
-     * `TenantScopedServiceBase.getTenantId()`; this service predates that
-     * base class and isn't wired into the `ServiceBase` hierarchy, so tenant
-     * scoping is hand-rolled here rather than inherited.
-     */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
-    }
-
-    async create(dto: CreateReportDefinitionDto): Promise<ReportDefinition> {
+    /** Ignores `dto.version`: a new definition starts at version 1. */
+    async create(dto: ReportDefinitionDto): Promise<ReportDefinition> {
         const entity = this.repo.create({
             name: dto.name,
             visibility: dto.visibility,
-            showHeader: dto.showHeader ?? true,
-            params: dto.params ?? [],
-            sections: dto.sections ?? [],
-            tenantId: this.getTenantId(),
+            showHeader: dto.showHeader,
+            params: dto.params,
+            sections: dto.sections,
+            version: 1,
         });
         return this.repo.save(entity);
     }
 
     async findAll(): Promise<ReportDefinition[]> {
-        const roles = this.requestContextService.get<string[]>('roles') ?? [];
-        const canSeeAll =
-            roles.includes(ROLE_MANAGER) || roles.includes(ROLE_ADMIN);
-
-        const qb = this.repo
-            .createQueryBuilder('rd')
-            .where('rd.tenantId = :tenantId', { tenantId: this.getTenantId() });
-        if (!canSeeAll) {
-            qb.andWhere('rd.visibility = :vis', { vis: 'staff' });
+        const qb = this.repo.createQueryBuilder('rd');
+        if (!canSeeManagementReports(this.requestContextService)) {
+            qb.where('rd.visibility = :vis', { vis: 'staff' });
         }
         return qb.getMany();
     }
 
     async findOne(id: number): Promise<ReportDefinition> {
         const entity = await this.repo.findOne({ where: { id } });
-        // A lookup for an id belonging to a different tenant behaves like the
-        // id doesn't exist at all — never confirm another tenant's data exists.
-        if (!entity || entity.tenantId !== this.getTenantId()) {
+        if (!entity) {
             throw new NotFoundException(`ReportDefinition #${id} not found`);
         }
         return entity;
     }
 
+    /**
+     * Full replace. `dto.version` is required (else 400 `INVALID_REQUEST`).
+     * The first statement of the transaction is the compare-and-set: it
+     * increments the version where id and the sent version match, and a
+     * stale version is 409 `VERSION_CONFLICT` with the row untouched. An
+     * echo PUT bumps too.
+     */
     async update(
         id: number,
-        dto: UpdateReportDefinitionDto,
+        dto: ReportDefinitionDto,
     ): Promise<ReportDefinition> {
-        const entity = await this.findOne(id);
-        if (dto.name !== undefined) entity.name = dto.name;
-        if (dto.visibility !== undefined) entity.visibility = dto.visibility;
-        if (dto.showHeader !== undefined) entity.showHeader = dto.showHeader;
-        if (dto.params !== undefined) entity.params = dto.params;
-        if (dto.sections !== undefined) entity.sections = dto.sections;
-        return this.repo.save(entity);
+        const sentVersion = requireVersion(dto);
+        await this.findOne(id);
+
+        await this.repo.manager.transaction(async (manager) => {
+            const result = await manager
+                .createQueryBuilder()
+                .update(ReportDefinition)
+                .set({ version: () => '"version" + 1' })
+                .where({ id, version: sentVersion })
+                .execute();
+            if (!result.affected) {
+                throw new VersionConflictException();
+            }
+            await manager.update(ReportDefinition, id, {
+                name: dto.name,
+                visibility: dto.visibility,
+                showHeader: dto.showHeader,
+                params: dto.params,
+                sections: dto.sections,
+            });
+        });
+        return this.findOne(id);
     }
 
     async remove(id: number): Promise<void> {

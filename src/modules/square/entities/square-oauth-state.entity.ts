@@ -10,9 +10,6 @@ export class SquareOAuthState {
     @PrimaryColumn()
     nonce: string;
 
-    @Column()
-    tenantId: number;
-
     @Column({ type: 'timestamptz' })
     expiresAt: Date;
 }

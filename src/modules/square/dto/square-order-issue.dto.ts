@@ -21,14 +21,6 @@ export class SquareOrderIssueDto {
     @ApiProperty({
         type: Number,
         nullable: true,
-        example: 3,
-        description: 'The Petsi location the order belongs to',
-    })
-    locationId: number | null;
-
-    @ApiProperty({
-        type: Number,
-        nullable: true,
         example: null,
         description: 'The Petsi order, once one exists',
     })

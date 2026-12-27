@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -28,15 +29,11 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItem, MenuItemEntity } from '../entities/menu-item.entity';
 import { MenuItemService } from '../services/menu-item.service';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
@@ -46,10 +43,6 @@ import { RevisionHistoryService } from '../../revision-history/revision-history.
 
 @ApiTags('Menu Item')
 @ApiBearerAuth('access-token')
-@RequiresFeature(
-    FEATURE_REGISTRY.ORDER_MANAGEMENT,
-    FEATURE_REGISTRY.RECIPE_MANAGEMENT,
-)
 @Controller('menu-items')
 @ApiExtraModels(MenuItem, RevisionHistoryListItemDto, RevisionHistoryDetailDto)
 export class MenuItemController extends ControllerBase<MenuItemEntity> {
@@ -77,8 +70,8 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
         type: MenuItem,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateMenuItemDto })
-    async create(@Body() dto: CreateMenuItemDto): Promise<MenuItem> {
+    @ApiBody({ type: MenuItemDto })
+    async create(@Body() dto: MenuItemDto): Promise<MenuItem> {
         return super.create(dto);
     }
 
@@ -90,10 +83,14 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Menu Item to update not found.' })
-    @ApiBody({ type: UpdateMenuItemDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: MenuItemDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateMenuItemDto,
+        @Body() dto: MenuItemDto,
     ): Promise<MenuItem> {
         return super.update(id, dto);
     }
@@ -107,9 +104,8 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
     async listMenuItemRevisions(
         @Param('id', ParseIntPipe) id: number,
     ): Promise<RevisionHistoryListItemDto[]> {
-        // Resolve the owning entity through the tenant-scoped service first —
-        // RevisionHistoryService itself has no tenant awareness, so this is
-        // what turns a cross-tenant id into NotFoundException instead of a leak.
+        // Resolve the owning entity first, so an unknown id is a
+        // NotFoundException rather than an empty revision list.
         await this.menuItemService.findOne(id);
         return this.revisionHistoryService.listRevisions(
             REVISION_ENTITY_TYPES.MENU_ITEM,
@@ -125,7 +121,7 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
         @Param('id', ParseIntPipe) id: number,
         @Param('revisionNumber', ParseIntPipe) revisionNumber: number,
     ): Promise<RevisionHistoryDetailDto> {
-        // See listMenuItemRevisions — owning-entity lookup enforces tenant scope.
+        // See listMenuItemRevisions — the owning entity must exist.
         await this.menuItemService.findOne(id);
         return this.revisionHistoryService.getRevisionOrThrow(
             REVISION_ENTITY_TYPES.MENU_ITEM,
@@ -146,7 +142,6 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
             id,
             revisionNumber,
         );
-        await invalidateFindAllCache('MenuItemService', this.cacheManager);
         return result;
     }
 
@@ -215,6 +210,8 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
@@ -222,9 +219,9 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
         @Query('search') search?: string,
         @Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<MenuItem>> {
         return super.findAll(
             rawRelations,
@@ -234,9 +231,6 @@ export class MenuItemController extends ControllerBase<MenuItemEntity> {
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

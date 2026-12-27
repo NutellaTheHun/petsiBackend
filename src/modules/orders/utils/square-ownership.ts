@@ -1,7 +1,5 @@
-import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
-import { NestedUpdateOrderContainerItemDto } from '../dto/order-container-item/nested-update-order-container-item.dto';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderContainerItemRowDto } from '../dto/order-container-item/order-container-item-row.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 
@@ -23,13 +21,15 @@ export interface SquareOwnershipViolations {
     fields: string[];
     /** Square-derived items the update leaves out (removes). */
     removedLineIds: number[];
-    /** Square-derived items the update changes, with the changed fields. */
-    changedLines: { id: number; fields: string[] }[];
+    /**
+     * Square-derived items the update changes, with the changed fields and
+     * the index of the row that changes them in `orderedItems`.
+     */
+    changedLines: { id: number; index: number; fields: string[] }[];
 }
 
-/** `undefined` means "not sent": unchanged. */
+/** Compared by value: dates by time, null and undefined alike. */
 function changed(next: unknown, current: unknown): boolean {
-    if (next === undefined) return false;
     if (next instanceof Date || current instanceof Date) {
         const a = next == null ? null : new Date(next as Date).getTime();
         const b = current == null ? null : new Date(current as Date).getTime();
@@ -39,10 +39,7 @@ function changed(next: unknown, current: unknown): boolean {
 }
 
 function containerContentsChanged(
-    next: (
-        | NestedCreateOrderContainerItemDto
-        | NestedUpdateOrderContainerItemDto
-    )[],
+    next: OrderContainerItemRowDto[],
     current: OrderMenuItem,
 ): boolean {
     const currentById = new Map(
@@ -50,7 +47,8 @@ function containerContentsChanged(
     );
     if (next.length !== currentById.size) return true;
     return next.some((item) => {
-        if (item instanceof NestedCreateOrderContainerItemDto) return true;
+        // a row without id adds a contained item
+        if (item.id == null) return true;
         const existing = currentById.get(item.id);
         return (
             !existing ||
@@ -64,8 +62,9 @@ function containerContentsChanged(
 /**
  * What a staff update changes of a Square-linked order's Square-owned data:
  * the fields in `SQUARE_OWNED_ORDER_FIELDS`, and the Square-derived items
- * (`squareLineIds`) with their container contents. Values equal to the
- * current ones are not changes, so a full DTO echoing the order passes.
+ * (`squareLineIds`) with their container contents. The DTO is the full order,
+ * so every field is compared by value: values equal to the current ones are
+ * not changes, and a DTO echoing the order passes.
  *
  * @param current the order with `orderedItems` (menu item, size and
  * container contents with their menu item and size) loaded.
@@ -74,7 +73,7 @@ export function squareOwnershipViolations(
     current: Order,
     squareLineIds: ReadonlySet<number>,
     dto: Pick<
-        UpdateOrderDto,
+        OrderDto,
         (typeof SQUARE_OWNED_ORDER_FIELDS)[number] | 'orderedItems'
     >,
 ): SquareOwnershipViolations {
@@ -83,41 +82,40 @@ export function squareOwnershipViolations(
     );
 
     const removedLineIds: number[] = [];
-    const changedLines: { id: number; fields: string[] }[] = [];
-    if (dto.orderedItems !== undefined) {
-        const sentById = new Map(
-            dto.orderedItems.flatMap((item) =>
-                item instanceof NestedCreateOrderMenuItemDto
-                    ? []
-                    : [[item.id, item] as const],
-            ),
-        );
-        for (const existing of current.orderedItems ?? []) {
-            if (!squareLineIds.has(existing.id)) continue;
-            const sent = sentById.get(existing.id);
-            if (!sent) {
-                removedLineIds.push(existing.id);
-                continue;
-            }
-            const lineFields: string[] = [];
-            if (changed(sent.menuItemId, existing.menuItem.id)) {
-                lineFields.push('menuItemId');
-            }
-            if (changed(sent.sizeId, existing.size?.id)) {
-                lineFields.push('sizeId');
-            }
-            if (changed(sent.quantity, existing.quantity)) {
-                lineFields.push('quantity');
-            }
-            if (
-                sent.containerOrderMenuItems !== undefined &&
-                containerContentsChanged(sent.containerOrderMenuItems, existing)
-            ) {
-                lineFields.push('containerOrderMenuItems');
-            }
-            if (lineFields.length) {
-                changedLines.push({ id: existing.id, fields: lineFields });
-            }
+    const changedLines: SquareOwnershipViolations['changedLines'] = [];
+    // rows with an id, by id; a row without one is a new (staff) item
+    const sentById = new Map(
+        dto.orderedItems.flatMap((item, index) =>
+            item.id == null ? [] : [[item.id, { item, index }] as const],
+        ),
+    );
+    for (const existing of current.orderedItems ?? []) {
+        if (!squareLineIds.has(existing.id)) continue;
+        const match = sentById.get(existing.id);
+        if (!match) {
+            removedLineIds.push(existing.id);
+            continue;
+        }
+        const sent = match.item;
+        const lineFields: string[] = [];
+        if (changed(sent.menuItemId, existing.menuItem.id)) {
+            lineFields.push('menuItemId');
+        }
+        if (changed(sent.sizeId, existing.size?.id)) {
+            lineFields.push('sizeId');
+        }
+        if (changed(sent.quantity, existing.quantity)) {
+            lineFields.push('quantity');
+        }
+        if (containerContentsChanged(sent.containerOrderMenuItems, existing)) {
+            lineFields.push('containerOrderMenuItems');
+        }
+        if (lineFields.length) {
+            changedLines.push({
+                id: existing.id,
+                index: match.index,
+                fields: lineFields,
+            });
         }
     }
 

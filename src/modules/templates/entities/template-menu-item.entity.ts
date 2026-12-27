@@ -6,23 +6,14 @@ import {
     ManyToOne,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { templateExample } from '../../../common/swagger/examples/templates/template.example';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateTemplateMenuItemDto } from '../dto/template-menu-item/create-template-menu-item.dto';
-import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
-import { NestedUpdateTemplateMenuItemDto } from '../dto/template-menu-item/nested-update-template-menu-item.dto';
-import { UpdateTemplateMenuItemDto } from '../dto/template-menu-item/update-template-menu-item.dto';
 import { Template } from './template.entity';
 
-export type TemplateMenuItemEntity = NestedEntityBase<
-    TemplateMenuItem,
-    CreateTemplateMenuItemDto,
-    UpdateTemplateMenuItemDto,
-    NestedCreateTemplateMenuItemDto,
-    NestedUpdateTemplateMenuItemDto
->;
+/** Read-only: template items are written only through their template's `templateMenuItems` array. */
+export type TemplateMenuItemEntity = EntityBase<TemplateMenuItem, never>;
 
 /**
  * A row item on a {@link Template} representing a {@link MenuItem}
@@ -35,17 +26,6 @@ export class TemplateMenuItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this template item belongs to. Denormalized scalar column
-     * (not a relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The name value to be displayed on the row, representing the referenced {@link MenuItem}
@@ -90,7 +70,8 @@ export class TemplateMenuItem {
         type: () => Template,
     })
     @ManyToOne(() => Template, (template) => template.templateMenuItems, {
-        orphanedRowAction: 'delete',
+        // removed template items are deleted by id in `syncChildren` only
+        orphanedRowAction: 'disable',
         onDelete: 'CASCADE',
     })
     parentTemplate: Template;

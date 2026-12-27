@@ -23,12 +23,16 @@ export const ERROR_RESPONSE_CODES = [
     'INVALID_REQUEST',
     'ALREADY_EXISTS',
     'REFERENCE_CONFLICT',
+    // optimistic versioning (src/common/exceptions/version-conflict.exception.ts)
+    'VERSION_CONFLICT',
     'INTERNAL_ERROR',
-    'REFERENCE_NOT_FOUND',
     // Square integration (src/modules/square/client/square-error-boundary.ts)
     'SQUARE_NOT_CONNECTED',
     'SQUARE_REAUTH_REQUIRED',
     'SQUARE_NOT_FOUND',
+    'SQUARE_CONNECTION_NOT_DISCONNECTED',
+    'SQUARE_CONNECTION_HAS_ORDERS',
+    'SQUARE_ALREADY_CONNECTED',
 ] as const;
 
 export type ErrorResponseCode = (typeof ERROR_RESPONSE_CODES)[number];
@@ -46,13 +50,31 @@ export class ValidationErrorPayloadDto {
     })
     ids?: (string | number)[];
 
+    @ApiPropertyOptional({
+        type: [Number],
+        description:
+            'Positions in the incoming array of the rows involved (e.g. colliding duplicates). Never sent together with `ids`.',
+    })
+    indexes?: number[];
+
     @ApiPropertyOptional({ type: [String] })
     fields?: string[];
 }
 
 export class ValidationErrorResponseDto {
-    @ApiPropertyOptional({ oneOf: [{ type: 'string' }, { type: 'number' }] })
+    @ApiPropertyOptional({
+        oneOf: [{ type: 'string' }, { type: 'number' }],
+        description:
+            "Id of the validated entity ('root' on create). Root entry only.",
+    })
     id?: string | number;
+
+    @ApiPropertyOptional({
+        type: Number,
+        description:
+            'Position of the row in the incoming array, as received. Set on child entries for array rows; a single nested object (e.g. `newItemSize`) has neither `index` nor `id`.',
+    })
+    index?: number;
 
     @ApiPropertyOptional({ type: [ValidationErrorPayloadDto] })
     errorPayload?: ValidationErrorPayloadDto[];

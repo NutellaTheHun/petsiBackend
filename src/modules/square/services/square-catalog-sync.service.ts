@@ -44,11 +44,11 @@ function hasId<T extends { id?: string }>(obj: T): obj is WithId<T> {
 
 /**
  * Pulls the seller's catalog into the category, item-hint, size-alias,
- * variation and modifier link tables, then re-derives the tenant's `derived`
- * variation links. Runs without a request context, so the tenant comes from the
- * connection.
+ * variation and modifier link tables, then re-derives the connection's
+ * `derived` variation links. Runs without a request context; every row is
+ * keyed by the connection passed in, which keeps its own `catalogSyncedAt`.
  *
- * Existing rows get only their Square-side fields refreshed; tenant choices
+ * Existing rows get only their Square-side fields refreshed; user choices
  * (`enabled`, mappings, modes, `reviewedAt`) are never touched. New hints and
  * aliases are auto-matched by exact normalized name (one candidate only). New
  * variation links start as needing review, with their category link's
@@ -95,8 +95,8 @@ export class SquareCatalogSyncService {
         beginTime: string | undefined,
     ): Promise<void> {
         const { batch, latestTime } = await this.search(connection, beginTime);
-        await this.apply(connection.tenantId, batch);
-        await this.derivation.deriveForTenant(connection.tenantId);
+        await this.apply(connection.id, batch);
+        await this.derivation.deriveForConnection(connection.id);
         if (latestTime) {
             await this.connectionRepo.update(
                 { id: connection.id },
@@ -148,7 +148,7 @@ export class SquareCatalogSyncService {
         let cursor: string | undefined;
         let latestTime: string | undefined;
         do {
-            const page = await this.connectionService.callTenant(
+            const page = await this.connectionService.callSeller(
                 connection,
                 (api) =>
                     api.catalog.search({
@@ -202,22 +202,22 @@ export class SquareCatalogSyncService {
      * needs when its item isn't in the batch (an incremental sync). Items
      * also say which modifier lists they carry, so modifiers come last.
      */
-    async apply(tenantId: number, batch: CatalogBatch): Promise<void> {
-        await this.applyCategories(tenantId, batch.categories);
-        await this.applyItems(tenantId, batch.items);
-        await this.applyAliases(tenantId, batch.variations);
-        await this.applyVariations(tenantId, batch.variations);
-        const newModifierIds = await this.applyModifiers(tenantId, batch);
-        await this.modifierPropagation.fillUnmappedFromSiblings(tenantId);
-        await this.autoMatchModifiers(tenantId, newModifierIds);
+    async apply(connectionId: number, batch: CatalogBatch): Promise<void> {
+        await this.applyCategories(connectionId, batch.categories);
+        await this.applyItems(connectionId, batch.items);
+        await this.applyAliases(connectionId, batch.variations);
+        await this.applyVariations(connectionId, batch.variations);
+        const newModifierIds = await this.applyModifiers(connectionId, batch);
+        await this.modifierPropagation.fillUnmappedFromSiblings(connectionId);
+        await this.autoMatchModifiers(connectionId, newModifierIds);
     }
 
     private async applyCategories(
-        tenantId: number,
+        connectionId: number,
         categories: CatalogBatch['categories'],
     ): Promise<void> {
         const existing = keyBy(
-            await this.categoryRepo.find({ where: { tenantId } }),
+            await this.categoryRepo.find({ where: { connectionId } }),
             'squareCategoryId',
         );
         const inserts: Partial<SquareCategoryLink>[] = [];
@@ -234,7 +234,7 @@ export class SquareCatalogSyncService {
                 );
             } else {
                 inserts.push({
-                    tenantId,
+                    connectionId,
                     squareCategoryId: category.id,
                     ...squareFields,
                     enabled: true,
@@ -245,11 +245,11 @@ export class SquareCatalogSyncService {
     }
 
     private async applyItems(
-        tenantId: number,
+        connectionId: number,
         items: CatalogBatch['items'],
     ): Promise<void> {
         const existing = keyBy(
-            await this.hintRepo.find({ where: { tenantId } }),
+            await this.hintRepo.find({ where: { connectionId } }),
             'squareItemId',
         );
         let menuItemIdsByName: Map<string, number[]> | undefined;
@@ -272,7 +272,6 @@ export class SquareCatalogSyncService {
             } else {
                 menuItemIdsByName ??= idsByName(
                     await this.menuItemRepo.find({
-                        where: { tenantId },
                         select: { id: true, name: true },
                         loadEagerRelations: false,
                     }),
@@ -282,7 +281,7 @@ export class SquareCatalogSyncService {
                         normalizeSquareName(squareFields.squareItemName),
                     ) ?? [];
                 inserts.push({
-                    tenantId,
+                    connectionId,
                     squareItemId: item.id,
                     ...squareFields,
                     menuItemId: candidates.length === 1 ? candidates[0] : null,
@@ -292,7 +291,7 @@ export class SquareCatalogSyncService {
             // The item's name and flags also live on its variation links,
             // including variations this batch doesn't carry
             await this.variationRepo.update(
-                { tenantId, squareItemId: item.id },
+                { connectionId, squareItemId: item.id },
                 {
                     squareItemName: squareFields.squareItemName,
                     isArchived: squareFields.isArchived,
@@ -304,11 +303,11 @@ export class SquareCatalogSyncService {
     }
 
     private async applyAliases(
-        tenantId: number,
+        connectionId: number,
         variations: CatalogBatch['variations'],
     ): Promise<void> {
         const existing = keyBy(
-            await this.aliasRepo.find({ where: { tenantId } }),
+            await this.aliasRepo.find({ where: { connectionId } }),
             'squareVariationName',
         );
         const newNames = new Set(
@@ -323,7 +322,6 @@ export class SquareCatalogSyncService {
         }
         const sizeIdsByName = idsByName(
             await this.sizeRepo.find({
-                where: { tenantId },
                 select: { id: true, name: true },
             }),
         );
@@ -332,7 +330,7 @@ export class SquareCatalogSyncService {
             [...newNames].map((name) => {
                 const candidates = sizeIdsByName.get(name) ?? [];
                 return {
-                    tenantId,
+                    connectionId,
                     squareVariationName: name,
                     menuItemSizeId:
                         candidates.length === 1 ? candidates[0] : null,
@@ -342,25 +340,24 @@ export class SquareCatalogSyncService {
     }
 
     private async applyVariations(
-        tenantId: number,
+        connectionId: number,
         variations: CatalogBatch['variations'],
     ): Promise<void> {
         if (variations.length === 0) {
             return;
         }
         const existing = keyBy(
-            await this.variationRepo.find({ where: { tenantId } }),
+            await this.variationRepo.find({ where: { connectionId } }),
             'squareVariationId',
         );
         const hints = keyBy(
-            await this.hintRepo.find({ where: { tenantId } }),
+            await this.hintRepo.find({ where: { connectionId } }),
             'squareItemId',
         );
         const categoryEnabled = new Map(
-            (await this.categoryRepo.find({ where: { tenantId } })).map((c) => [
-                c.squareCategoryId,
-                c.enabled,
-            ]),
+            (await this.categoryRepo.find({ where: { connectionId } })).map(
+                (c) => [c.squareCategoryId, c.enabled],
+            ),
         );
 
         const inserts: Partial<SquareVariationLink>[] = [];
@@ -396,7 +393,7 @@ export class SquareCatalogSyncService {
                     ? undefined
                     : categoryEnabled.get(categoryId)) ?? true;
             inserts.push({
-                tenantId,
+                connectionId,
                 squareVariationId: variation.id,
                 ...squareFields,
                 enabled,
@@ -415,7 +412,7 @@ export class SquareCatalogSyncService {
      * Returns the Square ids of the rows it inserted.
      */
     private async applyModifiers(
-        tenantId: number,
+        connectionId: number,
         batch: CatalogBatch,
     ): Promise<string[]> {
         const lists = keyBy(batch.modifierLists ?? [], 'id');
@@ -443,7 +440,7 @@ export class SquareCatalogSyncService {
         }
 
         const existingLinks = await this.modifierRepo.find({
-            where: { tenantId },
+            where: { connectionId },
         });
         const existing = keyBy(existingLinks, 'squareModifierId');
         const storedByList = keyBy(existingLinks, 'squareModifierListId');
@@ -504,9 +501,9 @@ export class SquareCatalogSyncService {
                 );
                 continue;
             }
-            enabledFor ??= await this.modifierEnabledResolver(tenantId);
+            enabledFor ??= await this.modifierEnabledResolver(connectionId);
             inserts.push({
-                tenantId,
+                connectionId,
                 squareModifierId: modifier.id,
                 ...squareFields,
                 enabled: enabledFor(squareFields.squareItemIds),
@@ -523,19 +520,18 @@ export class SquareCatalogSyncService {
 
     /** A new modifier link's `enabled`, from its items' category links. */
     private async modifierEnabledResolver(
-        tenantId: number,
+        connectionId: number,
     ): Promise<(itemIds: string[]) => boolean> {
         const categoryIdByItem = new Map(
-            (await this.hintRepo.find({ where: { tenantId } })).map((h) => [
+            (await this.hintRepo.find({ where: { connectionId } })).map((h) => [
                 h.squareItemId,
                 h.squareCategoryId,
             ]),
         );
         const categoryEnabled = new Map(
-            (await this.categoryRepo.find({ where: { tenantId } })).map((c) => [
-                c.squareCategoryId,
-                c.enabled,
-            ]),
+            (await this.categoryRepo.find({ where: { connectionId } })).map(
+                (c) => [c.squareCategoryId, c.enabled],
+            ),
         );
         return (itemIds) =>
             modifierEnabledFromCategories(
@@ -547,12 +543,12 @@ export class SquareCatalogSyncService {
 
     /**
      * New modifier links no sibling mapped: exact normalized name against the
-     * tenant's `SINGLE` menu items, one candidate only. The size is filled
+     * `SINGLE` menu items, one candidate only. The size is filled
      * only when that item has exactly one; otherwise the link stays unmapped
      * rather than half-mapped.
      */
     private async autoMatchModifiers(
-        tenantId: number,
+        connectionId: number,
         newModifierIds: string[],
     ): Promise<void> {
         if (newModifierIds.length === 0) {
@@ -560,7 +556,7 @@ export class SquareCatalogSyncService {
         }
         const unmapped = await this.modifierRepo.find({
             where: {
-                tenantId,
+                connectionId,
                 squareModifierId: In(newModifierIds),
                 kind: 'item',
                 menuItemId: IsNull(),
@@ -571,7 +567,7 @@ export class SquareCatalogSyncService {
             return;
         }
         const singles = await this.menuItemRepo.find({
-            where: { tenantId, type: MENU_ITEM_TYPES.SINGLE },
+            where: { type: MENU_ITEM_TYPES.SINGLE },
             relations: { sizes: true },
             loadEagerRelations: false,
         });

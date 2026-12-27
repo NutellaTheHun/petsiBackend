@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -38,8 +39,7 @@ import {
     ROLE_MANAGER,
     ROLE_STAFF,
 } from '../../roles/utils/constants';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { Template, TemplateEntity } from '../entities/template.entity';
 import { TemplateService } from '../services/template.service';
 
@@ -72,8 +72,8 @@ export class TemplateController extends ControllerBase<TemplateEntity> {
         type: Template,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateTemplateDto })
-    async create(@Body() dto: CreateTemplateDto): Promise<Template> {
+    @ApiBody({ type: TemplateDto })
+    async create(@Body() dto: TemplateDto): Promise<Template> {
         return super.create(dto);
     }
 
@@ -85,10 +85,14 @@ export class TemplateController extends ControllerBase<TemplateEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Template to update not found.' })
-    @ApiBody({ type: UpdateTemplateDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: TemplateDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateTemplateDto,
+        @Body() dto: TemplateDto,
     ): Promise<Template> {
         return super.update(id, dto);
     }
@@ -142,29 +146,20 @@ export class TemplateController extends ControllerBase<TemplateEntity> {
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<Template>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

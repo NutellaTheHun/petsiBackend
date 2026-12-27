@@ -14,10 +14,8 @@ export const REQUEST_NAMESPACE = 'request';
 export interface RequestContextValues {
     requestId?: string;
     userId?: number;
+    /** The caller's flat role set (role names), from the JWT `roles` claim. */
     roles?: string[];
-    tenantId?: number;
-    isTenantAdmin?: boolean;
-    locations?: { locationId: number; roles: string[] }[];
     /**
      * Set by system writers acting on Square's behalf (the webhook path), so
      * `getRevisionActor` records `square_webhook` instead of `system`.

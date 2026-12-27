@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -28,17 +29,12 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { invalidateFindAllCache } from '../../../infrastructure/cache/cache.util';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { LocationScope } from '../../../common/decorators/LocationScope';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
 import { OrderResponseDto } from '../dto/order/order-response.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderDto } from '../dto/order/order.dto';
 import { Order, OrderEntity } from '../entities/order.entity';
 import { OrderSquareStatusService } from '../services/order-square-status.service';
 import { OrderService } from '../services/order.service';
@@ -50,7 +46,6 @@ import { RevisionHistoryService } from '../../revision-history/revision-history.
 
 @ApiTags('Order')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.ORDER_MANAGEMENT)
 @Controller('orders')
 @ApiExtraModels(Order, RevisionHistoryListItemDto, RevisionHistoryDetailDto)
 export class OrderController extends ControllerBase<OrderEntity> {
@@ -76,16 +71,15 @@ export class OrderController extends ControllerBase<OrderEntity> {
      */
     @Post()
     @HttpCode(HttpStatus.CREATED)
-    @LocationScope('body', 'locationId')
     @ApiOperation({ summary: 'Creates a Order' })
     @ApiCreatedResponse({
         description: 'Order successfully created',
         type: OrderResponseDto,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateOrderDto })
+    @ApiBody({ type: OrderDto })
     async createOrderResponse(
-        @Body() dto: CreateOrderDto,
+        @Body() dto: OrderDto,
     ): Promise<OrderResponseDto> {
         const result = await super.create(dto);
         return this.toResponse(result);
@@ -102,10 +96,14 @@ export class OrderController extends ControllerBase<OrderEntity> {
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Order to update not found.' })
-    @ApiBody({ type: UpdateOrderDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: OrderDto })
     async updateOrderResponse(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateOrderDto,
+        @Body() dto: OrderDto,
     ): Promise<OrderResponseDto> {
         const result = await super.update(id, dto);
         return this.toResponse(result);
@@ -121,10 +119,8 @@ export class OrderController extends ControllerBase<OrderEntity> {
     async listOrderRevisions(
         @Param('id', ParseIntPipe) id: number,
     ): Promise<RevisionHistoryListItemDto[]> {
-        // Resolve the owning entity through the tenant/location-scoped service
-        // first — RevisionHistoryService itself has no tenant/location
-        // awareness, so this is what turns a cross-tenant/location id into
-        // NotFoundException instead of a leak.
+        // 404 for an unknown order: RevisionHistoryService doesn't check
+        // that the owning entity exists.
         await this.orderService.findOne(id);
         return this.revisionHistoryService.listRevisions(
             REVISION_ENTITY_TYPES.ORDER,
@@ -140,7 +136,7 @@ export class OrderController extends ControllerBase<OrderEntity> {
         @Param('id', ParseIntPipe) id: number,
         @Param('revisionNumber', ParseIntPipe) revisionNumber: number,
     ): Promise<RevisionHistoryDetailDto> {
-        // See listOrderRevisions — owning-entity lookup enforces tenant/location scope.
+        // 404 for an unknown order, as in listOrderRevisions.
         await this.orderService.findOne(id);
         return this.revisionHistoryService.getRevisionOrThrow(
             REVISION_ENTITY_TYPES.ORDER,
@@ -161,7 +157,6 @@ export class OrderController extends ControllerBase<OrderEntity> {
             id,
             revisionNumber,
         );
-        await invalidateFindAllCache('OrderService', this.cacheManager);
         return this.toResponse(result);
     }
 
@@ -356,13 +351,13 @@ export class OrderController extends ControllerBase<OrderEntity> {
     // Not used, but kept for reference
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateOrderDto,
+        @Body() dto: OrderDto,
     ): Promise<Order> {
         return super.update(id, dto);
     }
 
     // Not used, but kept for reference,
-    async create(@Body() dto: CreateOrderDto): Promise<Order> {
+    async create(@Body() dto: OrderDto): Promise<Order> {
         return super.create(dto);
     }
 }

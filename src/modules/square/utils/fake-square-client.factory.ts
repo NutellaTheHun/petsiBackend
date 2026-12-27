@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SquareAppApi, SquareTenantApi } from '../client/square-api';
+import { SquareAppApi, SquareSellerApi } from '../client/square-api';
 import { SquareClientFactory } from '../client/square-client.factory';
 
 function notStubbed(method: string): () => Promise<never> {
@@ -9,8 +9,8 @@ function notStubbed(method: string): () => Promise<never> {
         );
 }
 
-/** A tenant API whose every method rejects until a spec assigns a fixture. */
-export function unstubbedTenantApi(): SquareTenantApi {
+/** A seller API whose every method rejects until a spec assigns a fixture. */
+export function unstubbedSellerApi(): SquareSellerApi {
     return {
         orders: {
             get: notStubbed('orders.get'),
@@ -42,24 +42,24 @@ export function unstubbedAppApi(): SquareAppApi {
 /**
  * Test double for `SquareClientFactory`. The connection-status check and token
  * decryption are inherited; only client construction is replaced. Specs assign
- * typed `Square.*` fixtures to `tenantApi` / `appApi` methods, and can read the
+ * typed `Square.*` fixtures to `sellerApi` / `appApi` methods, and can read the
  * decrypted tokens the factory was asked to use.
  */
 @Injectable()
 export class FakeSquareClientFactory extends SquareClientFactory {
-    tenantApi: SquareTenantApi = unstubbedTenantApi();
+    sellerApi: SquareSellerApi = unstubbedSellerApi();
     appApi: SquareAppApi = unstubbedAppApi();
-    readonly tenantAccessTokens: string[] = [];
+    readonly sellerAccessTokens: string[] = [];
 
     reset(): void {
-        this.tenantApi = unstubbedTenantApi();
+        this.sellerApi = unstubbedSellerApi();
         this.appApi = unstubbedAppApi();
-        this.tenantAccessTokens.length = 0;
+        this.sellerAccessTokens.length = 0;
     }
 
-    protected createTenantClient(accessToken: string): SquareTenantApi {
-        this.tenantAccessTokens.push(accessToken);
-        return this.tenantApi;
+    protected createSellerClient(accessToken: string): SquareSellerApi {
+        this.sellerAccessTokens.push(accessToken);
+        return this.sellerApi;
     }
 
     protected createAppClient(): SquareAppApi {

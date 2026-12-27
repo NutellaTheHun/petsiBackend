@@ -5,8 +5,12 @@ import { AppHttpException } from '../../../common/exceptions/app-http-exception'
 export const SQUARE_NOT_CONNECTED = 'SQUARE_NOT_CONNECTED';
 export const SQUARE_REAUTH_REQUIRED = 'SQUARE_REAUTH_REQUIRED';
 export const SQUARE_NOT_FOUND = 'SQUARE_NOT_FOUND';
+export const SQUARE_CONNECTION_NOT_DISCONNECTED =
+    'SQUARE_CONNECTION_NOT_DISCONNECTED';
+export const SQUARE_CONNECTION_HAS_ORDERS = 'SQUARE_CONNECTION_HAS_ORDERS';
+export const SQUARE_ALREADY_CONNECTED = 'SQUARE_ALREADY_CONNECTED';
 
-/** The tenant has no usable connection (none, or `disconnected`). */
+/** There is no usable connection (none, or `disconnected`). */
 export class SquareNotConnectedException extends AppHttpException {
     constructor() {
         super(
@@ -18,7 +22,7 @@ export class SquareNotConnectedException extends AppHttpException {
 }
 
 /**
- * Square rejected the tenant's token (401), or the connection is already
+ * Square rejected the connection's token (401), or the connection is already
  * `needs_reauth`. A 409 rather than a 401, so the frontend doesn't treat it as
  * its own session expiring. Catch this type to set `needs_reauth`.
  */
@@ -38,6 +42,46 @@ export class SquareNotFoundException extends AppHttpException {
             'The Square object was not found',
             HttpStatus.NOT_FOUND,
             SQUARE_NOT_FOUND,
+        );
+    }
+}
+
+/** Remove was asked for a connection that isn't `disconnected` yet. */
+export class SquareConnectionNotDisconnectedException extends AppHttpException {
+    constructor() {
+        super(
+            'Disconnect the Square connection before removing it',
+            HttpStatus.CONFLICT,
+            SQUARE_CONNECTION_NOT_DISCONNECTED,
+        );
+    }
+}
+
+/**
+ * Remove was asked for a connection with an order link that still has a Petsi
+ * order (linked or detached). Removing would cascade the link away and lose
+ * the order's Square provenance.
+ */
+export class SquareConnectionHasOrdersException extends AppHttpException {
+    constructor() {
+        super(
+            'The Square connection has imported orders and cannot be removed',
+            HttpStatus.CONFLICT,
+            SQUARE_CONNECTION_HAS_ORDERS,
+        );
+    }
+}
+
+/**
+ * Connecting was started while the Square connection is `connected`. A
+ * `needs_reauth` or `disconnected` connection can be reconnected.
+ */
+export class SquareAlreadyConnectedException extends AppHttpException {
+    constructor() {
+        super(
+            'Square is already connected',
+            HttpStatus.CONFLICT,
+            SQUARE_ALREADY_CONNECTED,
         );
     }
 }

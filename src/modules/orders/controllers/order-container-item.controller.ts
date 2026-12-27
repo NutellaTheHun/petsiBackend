@@ -1,6 +1,5 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
-    Body,
     Controller,
     Get,
     HttpCode,
@@ -21,14 +20,10 @@ import {
     getSchemaPath,
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
-import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
+import { ReadControllerBase } from '../../../common/base/read-controller.base';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
-import { UpdateOrderContainerItemDto } from '../dto/order-container-item/update-order-container-item.dto';
 import {
     OrderContainerItem,
     OrderContainerItemEntity,
@@ -37,10 +32,13 @@ import { OrderContainerItemService } from '../services/order-container-item.serv
 
 @ApiTags('Order Container Item')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.ORDER_MANAGEMENT)
 @Controller('order-container-items')
 @ApiExtraModels(OrderContainerItem)
-export class OrderContainerItemController extends ControllerBase<OrderContainerItemEntity> {
+/**
+ * Read-only: contained items are written only through their order item's
+ * `containerOrderMenuItems` rows (on the order's `orderedItems`), so there are no create, update or delete routes.
+ */
+export class OrderContainerItemController extends ReadControllerBase<OrderContainerItemEntity> {
     constructor(
         service: OrderContainerItemService,
         @Inject(CACHE_MANAGER) cacheManager: Cache,
@@ -56,66 +54,10 @@ export class OrderContainerItemController extends ControllerBase<OrderContainerI
         );
     }
 
-    /*@Post()
-    @HttpCode(HttpStatus.CREATED)
-    @ApiOperation({ summary: 'Creates a Order Menu Item Component' })
-    @ApiCreatedResponse({
-        description: 'Order Menu Item Component successfully created',
-        type: OrderContainerItem,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateOrderContainerItemDto })*/
-    async create(
-        @Body() _dto: CreateOrderContainerItemDto,
-    ): Promise<OrderContainerItem> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.create(dto);
-    
-        await invalidateFindAllCache('OrderMenuItemService', this.cacheManager);
-    
-        return super.create(dto);*/
+    /** Contained items change whenever their order is written, so reads aren't cached. */
+    protected cachesReads(): boolean {
+        return false;
     }
-
-    /*@Put(':id')
-    @ApiOperation({ summary: 'Updates a Order Menu Item Component' })
-    @ApiOkResponse({
-        description: 'Order Menu Item Component successfully updated',
-        type: OrderContainerItem,
-    })
-    @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiNotFoundResponse({
-        description: 'Order Menu Item Component to update not found.',
-    })
-    @ApiBody({ type: UpdateOrderContainerItemDto })*/
-    async update(
-        @Param('id', ParseIntPipe) _id: number,
-        @Body() _dto: UpdateOrderContainerItemDto,
-    ): Promise<OrderContainerItem> {
-        throw new Error('Endpoint not available');
-        /*const result = await super.update(id, dto);
-
-        await invalidateFindAllCache('OrderMenuItemService', this.cacheManager);
-
-        return super.update(id, dto);*/
-    }
-
-    /* Container lines are managed via parent Order update. */
-    /*
-    @Delete(':id')
-    @HttpCode(HttpStatus.NO_CONTENT)
-    @ApiOperation({ summary: 'Removes a Order Menu Item Component' })
-    @ApiNoContentResponse({
-        description: 'Order Menu Item Component successfully removed',
-    })
-    @ApiNotFoundResponse({ description: 'Order Menu Item Component not found' })
-    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-        const result = await super.remove(id);
-
-        await invalidateFindAllCache('OrderMenuItemService', this.cacheManager);
-
-        return result;
-    }
-    */
 
     @Get()
     @HttpCode(HttpStatus.OK)
@@ -167,6 +109,8 @@ export class OrderContainerItemController extends ControllerBase<OrderContainerI
           - **parentOrderMenuItem** (e.g., \`parentOrderMenuItem=5\`)`,
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ReadControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
@@ -174,9 +118,9 @@ export class OrderContainerItemController extends ControllerBase<OrderContainerI
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
         @Query('search') search?: string,
         @Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<OrderContainerItem>> {
         return super.findAll(
             rawRelations,
@@ -186,9 +130,6 @@ export class OrderContainerItemController extends ControllerBase<OrderContainerI
             sortOrder,
             undefined,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

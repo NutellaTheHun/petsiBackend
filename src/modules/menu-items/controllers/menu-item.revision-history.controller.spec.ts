@@ -4,14 +4,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem } from '../entities/menu-item.entity';
-import { menuItemToUpdateDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
+import { menuItemToDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
@@ -28,10 +25,7 @@ describe('menu item revision history (controller)', () => {
     let itemRepo: Repository<MenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
 
-    let tenant: Tenant;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let singleItems: MenuItem[];
@@ -45,16 +39,6 @@ describe('menu item revision history (controller)', () => {
         itemRepo = module.get(getRepositoryToken(MenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
 
         ({
             categories,
@@ -62,7 +46,7 @@ describe('menu item revision history (controller)', () => {
             singleItems,
             fixedContainerItems,
             varContainerItems,
-        } = await testingUtil.seedItems(P, tenant.id));
+        } = await testingUtil.seedItems(P));
     });
 
     afterAll(async () => {
@@ -73,7 +57,6 @@ describe('menu item revision history (controller)', () => {
         ]);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await tenantRepo.delete(tenant.id);
         await module.close();
     });
 
@@ -91,7 +74,10 @@ describe('menu item revision history (controller)', () => {
             typeof (rhs as unknown as Record<string, unknown>).listRevisions,
         ).toEqual('function');
 
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = plainToInstance(MenuItemDto, {
+            variableMaxAmount: null,
+            containerMenuItems: [],
+            dynamicProperties: [],
             name: `${P}-revision-item`,
             categoryId: categories[0].id,
             type: MENU_ITEM_TYPES.SINGLE,
@@ -118,7 +104,7 @@ describe('menu item revision history (controller)', () => {
                 'containerMenuItems.containedItemSize',
             ],
         });
-        const updateDto = menuItemToUpdateDto(row, {
+        const updateDto = menuItemToDto(row, {
             name: `${P}-revision-item-v2`,
         });
         await controller.update(created.id, updateDto);
@@ -128,8 +114,18 @@ describe('menu item revision history (controller)', () => {
         expect(afterUpdate[0].revisionNumber).toEqual(2);
         expect(afterUpdate[0].changeLog.kind).toEqual('updated');
 
+        // cache the current state, so the revert must invalidate it
+        expect((await controller.findOne(created.id)).name).toEqual(
+            `${P}-revision-item-v2`,
+        );
+
         const reverted = await controller.revertMenuItem(created.id, 1);
         expect(reverted.name).toEqual(`${P}-revision-item`);
+        expect(reverted.version).toEqual(3);
+        // the revert's bump dropped the cached read
+        const afterRevertRead = await controller.findOne(created.id);
+        expect(afterRevertRead.name).toEqual(`${P}-revision-item`);
+        expect(afterRevertRead.version).toEqual(3);
 
         const afterRevert = await rhs.listRevisions('menu_item', created.id);
         expect(afterRevert[0].revisionNumber).toEqual(3);
@@ -140,7 +136,10 @@ describe('menu item revision history (controller)', () => {
         const rhs = module.get(RevisionHistoryService);
 
         const created = await controller.create(
-            plainToInstance(CreateMenuItemDto, {
+            plainToInstance(MenuItemDto, {
+                variableMaxAmount: null,
+                containerMenuItems: [],
+                dynamicProperties: [],
                 name: `${P}-revision-detail-item`,
                 categoryId: categories[0].id,
                 type: MENU_ITEM_TYPES.SINGLE,
@@ -165,40 +164,15 @@ describe('menu item revision history (controller)', () => {
         expect(rev.payload).toBeDefined();
     });
 
-    it('blocks revision reads/revert for a menu item belonging to a different tenant', async () => {
-        const created = await controller.create(
-            plainToInstance(CreateMenuItemDto, {
-                name: `${P}-cross-tenant-item`,
-                categoryId: categories[0].id,
-                type: MENU_ITEM_TYPES.SINGLE,
-                sizeIds: [sizes[0].id],
-            }),
+    it('404s revision reads/revert for a menu item that does not exist', async () => {
+        await expect(
+            controller.listMenuItemRevisions(9_999_999),
+        ).rejects.toThrow(NotFoundException);
+        await expect(
+            controller.getMenuItemRevision(9_999_999, 1),
+        ).rejects.toThrow(NotFoundException);
+        await expect(controller.revertMenuItem(9_999_999, 1)).rejects.toThrow(
+            NotFoundException,
         );
-        testCtx.addCleanupFunction(async () => {
-            await itemRepo.delete(created.id);
-        });
-
-        const otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        testCtx.addCleanupFunction(async () => {
-            await tenantRepo.delete(otherTenant.id);
-        });
-
-        requestContext.setContext({ tenantId: otherTenant.id });
-        try {
-            await expect(
-                controller.listMenuItemRevisions(created.id),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                controller.getMenuItemRevision(created.id, 1),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                controller.revertMenuItem(created.id, 1),
-            ).rejects.toThrow(NotFoundException);
-        } finally {
-            requestContext.setContext({ tenantId: tenant.id });
-        }
     });
 });

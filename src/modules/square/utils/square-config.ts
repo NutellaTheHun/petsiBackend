@@ -3,7 +3,7 @@ import { SquareEnvironment } from 'square';
 /** Pinned so a dependency bump can't silently change response shapes. */
 export const SQUARE_API_VERSION = '2026-09-16';
 
-/** Read-only scopes. Adding one forces every tenant to re-authorize. */
+/** Read-only scopes. Adding one forces every connected seller to re-authorize. */
 export const SQUARE_OAUTH_SCOPES = [
     'ORDERS_READ',
     'ITEMS_READ',

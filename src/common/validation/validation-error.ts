@@ -7,7 +7,10 @@ import {
  * Response object to be returned to the client. A translated version of ValidationErrorMap.
  */
 export type ValidationErrorResponse = {
+    /** The validated entity's id (or `'root'` on create). Root entry only. */
     id?: string | number;
+    /** Position of the row in the incoming array. Child entries for array rows only. */
+    index?: number;
     errorPayload?: ValidationErrorPayload[];
     nestedErrors?: Record<string, ValidationErrorResponse[]>;
 };
@@ -18,6 +21,8 @@ export type ValidationErrorResponse = {
 export type ValidationErrorPayload = {
     errorCode: ValidationErrorCode;
     ids?: (string | number)[];
+    /** Positions in the incoming array of the rows involved (e.g. colliding duplicates). Never mixed with `ids`. */
+    indexes?: number[];
     fields?: string[];
 };
 
@@ -25,11 +30,22 @@ export function createValidationErrorPayload(
     errorCode: ValidationErrorCode,
     ids?: (string | number)[],
     fields?: string[],
+    indexes?: number[],
 ): ValidationErrorPayload {
     if (fields && fields.length === 0) {
         throw new Error('Fields cannot be empty');
     }
-    return { errorCode, ids, fields };
+    if (indexes && indexes.length === 0) {
+        throw new Error('Indexes cannot be empty');
+    }
+    if (ids && indexes) {
+        throw new Error('An error carries ids or indexes, never both');
+    }
+    const payload: ValidationErrorPayload = { errorCode, ids, fields };
+    if (indexes) {
+        payload.indexes = indexes;
+    }
+    return payload;
 }
 
 /**
@@ -45,11 +61,17 @@ export type StoredValidationError = ValidationErrorPayload & {
 
 /** One logged (anomalous) error, flattened with its path in the tree. */
 export type LoggedValidationError = {
-    /** Nested `prop[id]` segments joined by `.`; empty for errors on the root entity. */
+    /**
+     * Nested segments joined by `.`; empty for errors on the root entity. A row entry
+     * reads `prop[index]`, plus `(id=<db id>)` when the row has one
+     * (`orderedItems[1](id=5012)`). A single nested object (no index, e.g. a count row's
+     * `newItemSize`) reads `prop`.
+     */
     path: string;
     code: ValidationErrorCode;
     fields?: string[];
     ids?: (string | number)[];
+    indexes?: number[];
     value?: string | number;
 };
 
@@ -59,9 +81,17 @@ export class ValidationErrorMap {
      */
     private children?: Map<string, ValidationErrorMap[]>;
     /**
-     * id to identify entity who errs pertains to.
+     * Id of the entity being validated (or `'root'` on create). Root only: a
+     * child entry is never keyed by id (`addChild` rejects one that is).
      */
     id?: string | number;
+    /**
+     * Position of the row in the incoming array. Set on child entries for
+     * array rows (see `forRow`); the root and single nested objects have none.
+     */
+    index?: number;
+    /** Db id of an index-keyed row, log-only: appears in logged paths, never in the response. */
+    private rowDbId?: number;
     /**
      * Actual errors resulting from validation, contains error code, ids associated with error, and fields associated with error.
      */
@@ -73,17 +103,38 @@ export class ValidationErrorMap {
     }
 
     /**
-     * Adds a child map under `field`. A child with the same id as one already under
-     * `field` is merged into it, so each nested entity appears once in the tree.
+     * A child entry keyed by the row's position in the incoming array.
+     * @param index the row's index in the array, as received
+     * @param dbId the row's db id when it updates an existing child; log-only
+     */
+    public static forRow(index: number, dbId?: number): ValidationErrorMap {
+        const map = new ValidationErrorMap();
+        map.index = index;
+        if (dbId !== undefined) {
+            map.rowDbId = dbId;
+        }
+        return map;
+    }
+
+    /**
+     * Adds a child map under `field`: a row entry (`forRow`) or a single nested
+     * object (`new ValidationErrorMap()`). A row with the same index as one
+     * already under `field` is merged into it, so each row appears once in the
+     * tree. A child keyed by id throws (a validator bug).
      */
     public addChild(field: string, child: ValidationErrorMap) {
+        if (child.id !== undefined) {
+            throw new Error(
+                'A child entry is keyed by index (forRow), never by id',
+            );
+        }
         if (!this.children) {
             this.children = new Map();
         }
         const list = this.children.get(field) ?? [];
         const existing =
-            child.id !== undefined
-                ? list.find((c) => c.id === child.id)
+            child.index !== undefined
+                ? list.find((c) => c.index === child.index)
                 : undefined;
         if (existing) {
             existing.merge(child);
@@ -94,6 +145,9 @@ export class ValidationErrorMap {
     }
 
     private merge(other: ValidationErrorMap) {
+        if (this.rowDbId === undefined && other.rowDbId !== undefined) {
+            this.rowDbId = other.rowDbId;
+        }
         if (other.errors?.length) {
             this.errors = [...(this.errors ?? []), ...other.errors];
         }
@@ -127,11 +181,37 @@ export class ValidationErrorMap {
         if (logContext) {
             newError.logContext = logContext;
         }
+        this.pushError(newError);
+    }
+
+    /**
+     * Adds an error about rows identified by their positions in the incoming array
+     * (e.g. `DUPLICATE_ITEMS` on colliding rows). The client sees `indexes`, never ids.
+     */
+    public addIndexesError(
+        errorCode: ValidationErrorCode,
+        indexes: number[],
+        fields?: string[],
+    ) {
+        this.pushError(
+            createValidationErrorPayload(errorCode, undefined, fields, indexes),
+        );
+    }
+
+    private pushError(error: StoredValidationError) {
         if (this.errors) {
-            this.errors.push(newError);
+            this.errors.push(error);
         } else {
-            this.errors = [newError];
+            this.errors = [error];
         }
+    }
+
+    /**
+     * Whether an error added directly on this map lists `field`. Errors in
+     * child maps don't count.
+     */
+    public hasErrorOn(field: string): boolean {
+        return !!this.errors?.some((e) => e.fields?.includes(field));
     }
 
     public isEmpty(): boolean {
@@ -147,14 +227,27 @@ export class ValidationErrorMap {
     public buildResponse(): ValidationErrorResponse {
         const result: ValidationErrorResponse = {};
 
-        if (this.id !== undefined) {
+        // a row entry exposes only its index; its db id is log-only
+        if (this.index !== undefined) {
+            result.index = this.index;
+        } else if (this.id !== undefined) {
             result.id = this.id;
         }
 
         if (this.errors) {
             // log-only context never reaches the client
             result.errorPayload = this.errors.map(
-                ({ errorCode, ids, fields }) => ({ errorCode, ids, fields }),
+                ({ errorCode, ids, fields, indexes }) => {
+                    const payload: ValidationErrorPayload = {
+                        errorCode,
+                        ids,
+                        fields,
+                    };
+                    if (indexes) {
+                        payload.indexes = indexes;
+                    }
+                    return payload;
+                },
             );
         }
 
@@ -181,18 +274,22 @@ export class ValidationErrorMap {
 
         for (const err of this.errors ?? []) {
             if (!VALIDATION_ERROR_CODE_LOGGED[err.errorCode]) continue;
-            result.push({
+            const logged: LoggedValidationError = {
                 path,
                 code: err.errorCode,
                 fields: err.fields,
                 ids: err.ids,
                 value: err.logContext?.value,
-            });
+            };
+            if (err.indexes) {
+                logged.indexes = err.indexes;
+            }
+            result.push(logged);
         }
 
         for (const [field, children] of this.children?.entries() ?? []) {
             for (const child of children) {
-                const segment = `${field}[${child.id}]`;
+                const segment = child.pathSegment(field);
                 result.push(
                     ...child.collectLoggedErrors(
                         path ? `${path}.${segment}` : segment,
@@ -203,13 +300,20 @@ export class ValidationErrorMap {
 
         return result;
     }
+
+    private pathSegment(field: string): string {
+        // a single nested object (not an array row) is just its field
+        if (this.index === undefined) {
+            return field;
+        }
+        const dbId = this.rowDbId !== undefined ? `(id=${this.rowDbId})` : '';
+        return `${field}[${this.index}]${dbId}`;
+    }
 }
 
 // Helper functions to make testing easier
 
-export type ErrorSelector =
-    | { prop: string }
-    | { prop: string; id?: string | number };
+export type ErrorSelector = { prop: string } | { prop: string; index: number };
 
 export function findValidationErrorResponseByPath(
     root: ValidationErrorResponse | null | undefined,
@@ -224,8 +328,8 @@ export function findValidationErrorResponseByPath(
 
         if (next.length === 0) return null;
 
-        if ('id' in selector && selector.id !== undefined) {
-            next = next.filter((err) => err.id === selector.id);
+        if ('index' in selector) {
+            next = next.filter((err) => err.index === selector.index);
             if (next.length === 0) return null;
         }
 

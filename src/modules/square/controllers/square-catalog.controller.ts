@@ -24,8 +24,6 @@ import {
     ApiTags,
 } from '@nestjs/swagger';
 import { Roles } from '../../../common/decorators/PublicRole';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import {
     MarkSquareLinksReviewedDto,
@@ -49,16 +47,17 @@ import {
 import { SquareCatalogMappingService } from '../services/square-catalog-mapping.service';
 import { SquareCatalogService } from '../services/square-catalog.service';
 
-/** Catalog mapping is tenant-wide: an admin or manager at any location. */
+/**
+ * One connection's catalog mapping: an admin or manager at any location, in
+ * either business (no per-business check).
+ */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not an admin or manager at any location',
+    description: 'Caller is not an admin or manager at any location',
 })
-@Controller('square/catalog')
+@Controller('square/connections/:connectionId/catalog')
 export class SquareCatalogController {
     constructor(
         private readonly catalogService: SquareCatalogService,
@@ -69,7 +68,7 @@ export class SquareCatalogController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            "Lists the tenant's Square items, their variations and how they map to Petsi (admins and managers)",
+            "Lists a connection's Square items, their variations and how they map to Petsi (admins and managers)",
     })
     @ApiQuery({
         name: 'view',
@@ -80,6 +79,7 @@ export class SquareCatalogController {
     })
     @ApiOkResponse({ type: SquareCatalogDto })
     async findCatalog(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Query(
             'view',
             new DefaultValuePipe(SQUARE_CATALOG_VIEW.ACTIVE),
@@ -87,7 +87,7 @@ export class SquareCatalogController {
         )
         view: SquareCatalogView,
     ): Promise<SquareCatalogDto> {
-        return this.catalogService.findCatalogForCurrentTenant(view);
+        return this.catalogService.findCatalog(connectionId, view);
     }
 
     @Get('size-alias-suggestions')
@@ -97,8 +97,10 @@ export class SquareCatalogController {
             'Groups size aliases whose names differ only in their "serves N" text (admins and managers)',
     })
     @ApiOkResponse({ type: [SquareSizeAliasSuggestionDto] })
-    async findSizeAliasSuggestions(): Promise<SquareSizeAliasSuggestionDto[]> {
-        return this.mappingService.findSizeAliasSuggestionsForCurrentTenant();
+    async findSizeAliasSuggestions(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
+    ): Promise<SquareSizeAliasSuggestionDto[]> {
+        return this.mappingService.findSizeAliasSuggestions(connectionId);
     }
 
     @Patch('items/:id/menu-item')
@@ -111,12 +113,16 @@ export class SquareCatalogController {
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the menu item does not exist',
     })
-    @ApiNotFoundResponse({ description: 'No such item hint' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such item hint on it',
+    })
     async setItemHint(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareItemHintDto,
     ): Promise<SquareVariationLinkDto[]> {
-        return this.mappingService.setItemHintForCurrentTenant(
+        return this.mappingService.setItemHint(
+            connectionId,
             id,
             dto.menuItemId,
         );
@@ -132,12 +138,16 @@ export class SquareCatalogController {
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the size does not exist',
     })
-    @ApiNotFoundResponse({ description: 'No such size alias' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such size alias on it',
+    })
     async setSizeAlias(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareSizeAliasDto,
     ): Promise<SquareSizeAliasDto> {
-        return this.mappingService.setSizeAliasForCurrentTenant(
+        return this.mappingService.setSizeAlias(
+            connectionId,
             id,
             dto.menuItemSizeId,
         );
@@ -154,15 +164,15 @@ export class SquareCatalogController {
         description:
             'VALIDATION_ERROR: unknown menu item, a size the item is not offered in, or container_contents on a non-variable-container item',
     })
-    @ApiNotFoundResponse({ description: 'No such variation link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such variation link on it',
+    })
     async overrideVariation(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareVariationLinkDto,
     ): Promise<SquareVariationLinkDto> {
-        return this.mappingService.overrideVariationLinkForCurrentTenant(
-            id,
-            dto,
-        );
+        return this.mappingService.overrideVariationLink(connectionId, id, dto);
     }
 
     @Post('variations/:id/reset')
@@ -172,11 +182,14 @@ export class SquareCatalogController {
             'Resets a manual variation link to derived and re-derives it (admins and managers)',
     })
     @ApiOkResponse({ type: SquareVariationLinkDto })
-    @ApiNotFoundResponse({ description: 'No such variation link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such variation link on it',
+    })
     async resetVariation(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
     ): Promise<SquareVariationLinkDto> {
-        return this.mappingService.resetVariationLinkForCurrentTenant(id);
+        return this.mappingService.resetVariationLink(connectionId, id);
     }
 
     @Patch('modifiers/:id/mapping')
@@ -190,12 +203,15 @@ export class SquareCatalogController {
         description:
             'VALIDATION_ERROR: unknown or non-SINGLE menu item, a size the item is not offered in, a missing size, or a menu item on an ignored modifier',
     })
-    @ApiNotFoundResponse({ description: 'No such modifier link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such modifier link on it',
+    })
     async setModifierMapping(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareModifierLinkMappingDto,
     ): Promise<SquareModifierLinkDto[]> {
-        return this.mappingService.setModifierMappingForCurrentTenant(id, dto);
+        return this.mappingService.setModifierMapping(connectionId, id, dto);
     }
 
     @Patch('modifiers/:id/enabled')
@@ -205,12 +221,16 @@ export class SquareCatalogController {
             'Enables or disables one modifier link; it becomes manual and reviewed (admins and managers)',
     })
     @ApiOkResponse({ type: SquareModifierLinkDto })
-    @ApiNotFoundResponse({ description: 'No such modifier link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such modifier link on it',
+    })
     async setModifierEnabled(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareModifierLinkEnabledDto,
     ): Promise<SquareModifierLinkDto> {
-        return this.mappingService.setModifierEnabledForCurrentTenant(
+        return this.mappingService.setModifierEnabled(
+            connectionId,
             id,
             dto.enabled,
         );
@@ -223,12 +243,16 @@ export class SquareCatalogController {
             'Enables or disables a Square category and its non-manual variation and modifier links (admins and managers)',
     })
     @ApiOkResponse({ type: SquareCategoryLinkDto })
-    @ApiNotFoundResponse({ description: 'No such category link' })
+    @ApiNotFoundResponse({
+        description: 'No such connection, or no such category link on it',
+    })
     async setCategoryEnabled(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
         @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareCategoryLinkEnabledDto,
     ): Promise<SquareCategoryLinkDto> {
-        return this.mappingService.setCategoryEnabledForCurrentTenant(
+        return this.mappingService.setCategoryEnabled(
+            connectionId,
             id,
             dto.enabled,
         );
@@ -241,7 +265,10 @@ export class SquareCatalogController {
             'Marks variation and modifier links as reviewed (admins and managers)',
     })
     @ApiNoContentResponse()
-    async markReviewed(@Body() dto: MarkSquareLinksReviewedDto): Promise<void> {
-        await this.mappingService.markReviewedForCurrentTenant(dto);
+    async markReviewed(
+        @Param('connectionId', ParseIntPipe) connectionId: number,
+        @Body() dto: MarkSquareLinksReviewedDto,
+    ): Promise<void> {
+        await this.mappingService.markReviewed(connectionId, dto);
     }
 }

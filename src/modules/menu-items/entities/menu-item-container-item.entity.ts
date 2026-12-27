@@ -6,22 +6,16 @@ import {
     PrimaryGeneratedColumn,
     Unique,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { menuItemSizeExample } from '../../../common/swagger/examples/menu-items/menu-item-size.example';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
-import { CreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/create-menu-item-container-item.dto';
-import { NestedCreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-create-menu-item-container-item.dto';
-import { NestedUpdateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-update-menu-item-container-item.dto';
-import { UpdateMenuItemContainerItemDto } from '../dto/menu-item-container-item/update-menu-item-container-item.dto';
 import { MenuItemSize } from './menu-item-size.entity';
 import { MenuItem } from './menu-item.entity';
 
-export type MenuItemContainerItemEntity = NestedEntityBase<
+/** Read-only: container lines are written only through their menu item's `containerMenuItems` array. */
+export type MenuItemContainerItemEntity = EntityBase<
     MenuItemContainerItem,
-    CreateMenuItemContainerItemDto,
-    UpdateMenuItemContainerItemDto,
-    NestedCreateMenuItemContainerItemDto,
-    NestedUpdateMenuItemContainerItemDto
+    never
 >;
 
 /**
@@ -38,7 +32,6 @@ export type MenuItemContainerItemEntity = NestedEntityBase<
  * - Can be { lemon: 2, trip: 2, currant: 2 }
  */
 @Unique([
-    'tenantId',
     'parentMenuItem',
     'parentItemSize',
     'containedMenuItem',
@@ -52,17 +45,6 @@ export class MenuItemContainerItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this container line belongs to. Denormalized scalar column
-     * (not a relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The {@link MenuItem} the component represents.
@@ -115,9 +97,10 @@ export class MenuItemContainerItem {
         description: 'The MenuItem that is the container to this item',
         type: () => MenuItem,
     })
-    @ManyToOne(() => MenuItem, {
+    @ManyToOne(() => MenuItem, (item) => item.containerMenuItems, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        // removed lines are deleted by id in `syncChildren` only
+        orphanedRowAction: 'disable',
     })
     parentMenuItem: MenuItem;
 

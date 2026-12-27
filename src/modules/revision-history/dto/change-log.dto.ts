@@ -45,6 +45,12 @@ export class AggregateChangeDto {
 
     @ApiProperty()
     modified: boolean;
+
+    @ApiProperty({
+        description:
+            'Rows kept by id whose fields changed. 0 for id arrays and for change logs before schema version 2.',
+    })
+    updated: number;
 }
 
 export class ReferenceChangeDto {
@@ -91,6 +97,14 @@ export class ChangeLogDto {
 
     @ApiProperty({ type: () => RevertInfoDto, required: false })
     revert?: RevertInfoDto;
+
+    @ApiProperty({
+        required: false,
+        description:
+            "The `payloadVersion` of the snapshots the changes were diffed from; each change's `path` is a path in that snapshot shape. Absent on change logs not computed from snapshots.",
+        example: 3,
+    })
+    snapshotVersion?: number;
 
     @ApiProperty({
         isArray: true,

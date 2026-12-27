@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { DynamicPropertyConfigService } from '../../dynamic-properties/services/dynamic-property-config.service';
 import {
@@ -9,28 +12,46 @@ import {
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-create-menu-item-container-item.dto';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../entities/menu-item-size.entity';
 import { MenuItem, MenuItemEntity } from '../entities/menu-item.entity';
+import {
+    menuItemContainerItemKey,
+    validateMenuItemContainerItemRow,
+} from '../utils/menu-item-container-item-row';
 import { MENU_ITEM_TYPES } from '../utils/menu-item-type';
-import { MenuItemContainerItemValidatorIdentity } from './identities/menu-item-container-item.validator.identity.interface';
-import { MenuItemValidatorIdentity } from './identities/menu-item.validator.identity.interface';
-import { MenuItemContainerItemValidator } from './menu-item-container-item.validator';
 
+/**
+ * Validates the full `MenuItemDto` against the stored menu item
+ * (`ctx.stored`, loaded by `ServiceBase.update` with its sizes, container
+ * lines and dynamic property values; none on create).
+ *
+ * A menu item's name is unique across the table. Its category, its sizes
+ * and each container line's contained item and size must exist (menu items
+ * and their lookups are global).
+ *
+ * `containerMenuItems` is the full set (see `MenuItemContainerItemRowDto`).
+ * Each row is reported at its index: an `id` on create is
+ * `INCONSISTENT_STATE`, an `id` that isn't a stored line of this menu item
+ * is `INVALID_REFERENCE`, a row's own field errors come from
+ * `validateMenuItemContainerItemRow` (checked against the request's
+ * `sizeIds` and `variableMaxAmount`), and rows sharing a container size,
+ * contained item and contained size are `DUPLICATE_ITEMS` with their
+ * `indexes`. Lines on a non-container are `INCONSISTENT_STATE` on `type`.
+ *
+ * `dynamicProperties` is the full set of values. Each entry is reported at
+ * its index. Changing the category while keeping a stored value whose config
+ * is scoped to another category is `CONFLICTING_VALUES` on `categoryId` (the
+ * value must be left out, or sent as `null`, in the same request).
+ */
 @Injectable()
-export class MenuItemValidator extends ValidatorBase<
-    MenuItemEntity,
-    MenuItemValidatorIdentity
-> {
+export class MenuItemValidator extends ValidatorBase<MenuItemEntity> {
     constructor(
         @InjectRepository(MenuItem)
         private readonly repo: Repository<MenuItem>,
-
-        private readonly menuItemContainerValidator: MenuItemContainerItemValidator,
 
         @InjectRepository(MenuItemSize)
         private readonly menuItemSizeRepo: Repository<MenuItemSize>,
@@ -38,154 +59,175 @@ export class MenuItemValidator extends ValidatorBase<
         @InjectRepository(MenuItemCategory)
         private readonly categoryRepo: Repository<MenuItemCategory>,
 
-        @InjectRepository(MenuItemContainerItem)
-        private readonly containerItemRepo: Repository<MenuItemContainerItem>,
-
         private readonly configService: DynamicPropertyConfigService,
+
         requestContextService: RequestContextService,
     ) {
         super(repo, 'MenuItem', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: MenuItemValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: MenuItemDto,
+        ctx: ValidatorContext<MenuItem>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
-        if (identity.categoryId !== undefined && identity.categoryId !== null) {
+        if (dto.categoryId != null) {
             await this.helper.enforceExists(
-                identity.categoryId,
+                dto.categoryId,
                 this.categoryRepo,
                 'category',
                 errorMap,
             );
         }
+        for (const sizeId of dto.sizeIds ?? []) {
+            await this.helper.enforceExists(
+                sizeId,
+                this.menuItemSizeRepo,
+                'sizes',
+                errorMap,
+            );
+        }
 
-        if (
-            identity.variableMaxAmount !== undefined &&
-            identity.variableMaxAmount !== null
-        ) {
+        if (dto.variableMaxAmount != null) {
             this.helper.enforcePositive(
-                identity.variableMaxAmount,
+                dto.variableMaxAmount,
                 'variableMaxAmount',
                 errorMap,
             );
         }
 
-        if (identity.sizeIds && identity.sizeIds.length) {
-            for (const sizeId of identity.sizeIds) {
-                await this.helper.enforceExists(
-                    sizeId,
-                    this.menuItemSizeRepo,
-                    'sizes',
-                    errorMap,
-                );
-            }
+        await this.validateContainerMenuItems(
+            dto,
+            dto.containerMenuItems ?? [],
+            stored?.containerMenuItems ?? undefined,
+            stored?.id,
+            errorMap,
+        );
+
+        await this.validateDynamicProperties(dto, stored, errorMap);
+
+        return errorMap;
+    }
+
+    /**
+     * @param rows the incoming lines, in the order received
+     * @param current the stored item's lines; `undefined` on create
+     */
+    private async validateContainerMenuItems(
+        dto: MenuItemDto,
+        rows: MenuItemContainerItemRowDto[],
+        current: MenuItemContainerItem[] | undefined,
+        menuItemId: number | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        if (rows.length && dto.type !== MENU_ITEM_TYPES.CONTAINER) {
+            errorMap.addError('INCONSISTENT_STATE', undefined, ['type']);
         }
 
-        if (identity.containerMenuItems && identity.containerMenuItems.length) {
-            if (identity.type !== MENU_ITEM_TYPES.CONTAINER) {
-                errorMap.addError('INCONSISTENT_STATE', undefined, ['type']);
+        const isCreate = current === undefined;
+        const currentIds = new Set((current ?? []).map((l) => l.id));
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const ownedId =
+                row.id != null && currentIds.has(row.id) ? row.id : undefined;
+            if (row.id != null && ownedId === undefined) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    isCreate ? 'INCONSISTENT_STATE' : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('containerMenuItems', rowErrors);
             }
 
-            await this.helper.enforceNestedOwnership(
-                identity.containerMenuItems,
-                id,
-                this.containerItemRepo,
-                'parentMenuItem',
-                this.requestContextService.get<number>('tenantId'),
-                'containerMenuItems',
+            await validateMenuItemContainerItemRow({
+                field: 'containerMenuItems',
+                index,
+                row,
+                current: ownedId !== undefined ? { id: ownedId } : undefined,
+                menuItemId,
+                parentSizeIds: dto.sizeIds ?? [],
+                variableMaxAmount: dto.variableMaxAmount,
+                menuItemRepo: this.repo,
+                menuItemSizeRepo: this.menuItemSizeRepo,
                 errorMap,
-            );
+            });
+        }
 
-            // validate no duplicates
-            this.helper.enforceNoDuplicateElements(
-                identity.containerMenuItems,
-                (item) => ({
-                    id: item.id ?? item.createId,
-                    identity: `${item.containedMenuItemId}:${item.containedItemSizeId}:${item.parentItemSizeId}`,
-                }),
-                'containerMenuItems',
-                errorMap,
-            );
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            menuItemContainerItemKey,
+            'containerMenuItems',
+            errorMap,
+        );
+    }
 
-            // if variable max amount is set, validate container item quantities match variable max amount
+    private async validateDynamicProperties(
+        dto: MenuItemDto,
+        stored: MenuItem | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const categoryId = dto.categoryId ?? null;
+        const categoryChanged =
+            !!stored && (stored.category?.id ?? null) !== categoryId;
+        const storedConfigIds = new Set(
+            (stored?.dynamicPropertyValues ?? []).map((v) => v.config.id),
+        );
+        // a stored value the request keeps although its config is scoped to
+        // another category than the new one
+        let keepsStaleValue = false;
+
+        for (const [index, dp] of (dto.dynamicProperties ?? []).entries()) {
+            const childErrorMap = ValidationErrorMap.forRow(index);
+
+            const config = await this.configService.findConfigById(dp.configId);
+            if (!config) {
+                childErrorMap.addError(
+                    'REFERENCE_NOT_FOUND',
+                    undefined,
+                    ['configId'],
+                    { value: dp.configId },
+                );
+                errorMap.addChild('dynamicProperties', childErrorMap);
+                continue;
+            }
+
+            if (config.holderEntityType !== HolderEntityType.MenuItem) {
+                childErrorMap.addError(
+                    'INVALID_REFERENCE',
+                    undefined,
+                    ['configId'],
+                    { value: dp.configId },
+                );
+                errorMap.addChild('dynamicProperties', childErrorMap);
+                continue;
+            }
+
+            // `null` stores no value: nothing more to check
+            if (dp.value === null) {
+                continue;
+            }
+
             if (
-                identity.variableMaxAmount !== undefined &&
-                identity.variableMaxAmount !== null
+                config.holderCategory !== null &&
+                config.holderCategory.id !== categoryId
             ) {
-                for (const containerItem of identity.containerMenuItems) {
-                    if (containerItem.quantity !== identity.variableMaxAmount) {
-                        const id = containerItem.id ?? containerItem.createId;
-                        if (id == null) throw new Error('id is required');
-                        const childErrorMap = new ValidationErrorMap(id);
-                        childErrorMap.addError('OUT_OF_RANGE', undefined, [
-                            'quantity',
-                        ]);
-                        errorMap.addChild('containerMenuItems', childErrorMap);
-                    }
-                }
-            }
-
-            for (const containerItem of identity.containerMenuItems) {
-                // validate contained menu item is not the same as the parent menu item
-                if (containerItem.containedMenuItemId === identity.id) {
-                    errorMap.addError('INCONSISTENT_STATE', undefined, [
-                        'containedMenuItem',
-                    ]);
-                }
-
-                // nested validator call
-                await this.menuItemContainerValidator.validateNestedIdentity(
-                    'containerMenuItems',
-                    containerItem,
-                    errorMap,
-                );
-            }
-        }
-
-        if (
-            identity.dynamicProperties &&
-            identity.dynamicProperties.length > 0
-        ) {
-            const effectiveCategoryId =
-                identity.categoryId !== undefined
-                    ? identity.categoryId
-                    : identity.existingCategoryId;
-
-            for (const dp of identity.dynamicProperties) {
-                const childErrorMap = new ValidationErrorMap(dp.configId);
-
-                const config = await this.configService.findConfigById(
-                    dp.configId,
-                );
-                if (!config) {
-                    childErrorMap.addError(
-                        'REFERENCE_NOT_FOUND',
-                        undefined,
-                        ['configId'],
-                        { value: dp.configId },
-                    );
-                    errorMap.addChild('dynamicProperties', childErrorMap);
-                    continue;
-                }
-
-                if (config.holderEntityType !== HolderEntityType.MenuItem) {
+                if (categoryChanged && storedConfigIds.has(dp.configId)) {
+                    keepsStaleValue = true;
+                } else {
                     childErrorMap.addError(
                         'INVALID_REFERENCE',
                         undefined,
@@ -193,124 +235,44 @@ export class MenuItemValidator extends ValidatorBase<
                         { value: dp.configId },
                     );
                     errorMap.addChild('dynamicProperties', childErrorMap);
+                }
+                continue;
+            }
+
+            if (config.valueType === ValueType.EntityReference) {
+                const valueEntityId = parseInt(dp.value, 10);
+                const valueEntity = await this.repo.findOne({
+                    where: { id: valueEntityId },
+                });
+
+                if (!valueEntity) {
+                    childErrorMap.addError(
+                        'REFERENCE_NOT_FOUND',
+                        undefined,
+                        ['value'],
+                        { value: valueEntityId },
+                    );
+                    errorMap.addChild('dynamicProperties', childErrorMap);
                     continue;
                 }
 
-                if (config.holderCategory !== null) {
-                    if (
-                        effectiveCategoryId == null ||
-                        config.holderCategory.id !== effectiveCategoryId
-                    ) {
-                        childErrorMap.addError(
-                            'INVALID_REFERENCE',
-                            undefined,
-                            ['configId'],
-                            { value: dp.configId },
-                        );
-                        errorMap.addChild('dynamicProperties', childErrorMap);
-                        continue;
-                    }
-                }
-
                 if (
-                    config.valueType === ValueType.EntityReference &&
-                    dp.value !== null
+                    config.valueEntityCategory !== null &&
+                    valueEntity.category?.id !== config.valueEntityCategory.id
                 ) {
-                    const valueEntityId = parseInt(dp.value, 10);
-                    const valueEntity = await this.repo.findOne({
-                        where: { id: valueEntityId },
-                    });
-
-                    if (!valueEntity) {
-                        childErrorMap.addError(
-                            'REFERENCE_NOT_FOUND',
-                            undefined,
-                            ['value'],
-                            { value: valueEntityId },
-                        );
-                        errorMap.addChild('dynamicProperties', childErrorMap);
-                        continue;
-                    }
-
-                    if (config.valueEntityCategory !== null) {
-                        if (
-                            !valueEntity.category ||
-                            valueEntity.category.id !==
-                                config.valueEntityCategory.id
-                        ) {
-                            childErrorMap.addError(
-                                'INVALID_REFERENCE',
-                                undefined,
-                                ['value'],
-                                { value: valueEntityId },
-                            );
-                            errorMap.addChild(
-                                'dynamicProperties',
-                                childErrorMap,
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
-        if (id !== 'root' && identity.categoryId !== undefined) {
-            if (identity.categoryId !== identity.existingCategoryId) {
-                const hasStale =
-                    await this.configService.hasStaleDynamicPropertyValues(
-                        id as number,
-                        identity.categoryId ?? null,
+                    childErrorMap.addError(
+                        'INVALID_REFERENCE',
+                        undefined,
+                        ['value'],
+                        { value: valueEntityId },
                     );
-                if (hasStale) {
-                    errorMap.addError('CONFLICTING_VALUES', undefined, [
-                        'categoryId',
-                    ]);
+                    errorMap.addChild('dynamicProperties', childErrorMap);
                 }
             }
         }
 
-        return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateMenuItemDto | UpdateMenuItemDto,
-        id: number | string,
-    ): Promise<MenuItemValidatorIdentity> {
-        const containerItemIdentities: MenuItemContainerItemValidatorIdentity[] =
-            [];
-        if (dto.containerMenuItems && dto.containerMenuItems.length) {
-            for (const containerItem of dto.containerMenuItems) {
-                const itemId =
-                    containerItem instanceof
-                    NestedCreateMenuItemContainerItemDto
-                        ? containerItem.createId
-                        : containerItem.id;
-                containerItemIdentities.push(
-                    await this.menuItemContainerValidator.resolveIdentity(
-                        containerItem,
-                        itemId,
-                    ),
-                );
-            }
+        if (keepsStaleValue) {
+            errorMap.addError('CONFLICTING_VALUES', undefined, ['categoryId']);
         }
-
-        let existingCategoryId: number | null | undefined = undefined;
-        if (id !== 'root') {
-            const existing = await this.repo.findOne({
-                where: { id: id as number },
-            });
-            existingCategoryId = existing?.category?.id ?? null;
-        }
-
-        return {
-            name: dto.name,
-            type: dto.type,
-            categoryId: dto.categoryId,
-            sizeIds: dto.sizeIds,
-            containerMenuItems: containerItemIdentities,
-            variableMaxAmount: dto.variableMaxAmount,
-            dynamicProperties: dto.dynamicProperties,
-            existingCategoryId,
-        } as MenuItemValidatorIdentity;
     }
 }

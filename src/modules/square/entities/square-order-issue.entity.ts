@@ -8,14 +8,15 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { ValidationErrorResponse } from '../../../common/validation/validation-error';
 import { Order } from '../../orders/entities/order.entity';
 
 export const SQUARE_ORDER_ISSUE_REASONS = [
     'validation_failed',
-    'location_unmapped',
     'refund_received',
     'cancelled_while_detached',
+    'delivery_address_missing',
 ] as const;
 
 export type SquareOrderIssueReason =
@@ -23,7 +24,7 @@ export type SquareOrderIssueReason =
 
 /** Reasons a later ingest of the order can fix, so a success resolves them. */
 export const SQUARE_RETRYABLE_ISSUE_REASONS: readonly SquareOrderIssueReason[] =
-    ['validation_failed', 'location_unmapped'];
+    ['validation_failed', 'delivery_address_missing'];
 
 export const SQUARE_ORDER_ISSUE_STATUSES = [
     'open',
@@ -65,32 +66,28 @@ export interface SquareOrderIssueDetail {
 
 /**
  * One row per Square order that needs a person at the order level: Petsi
- * rejected it, or it can't be placed at a Petsi location (no order is created
+ * rejected it, or it's a pickup to deliver to a spot with no address
+ * (`delivery_address_missing`) (no order is created
  * and nothing is invented; retried by the next Square update, a manual retry
  * or a re-sync, and a successful ingest resolves it), or Square refunded or
  * cancelled an order Petsi won't change by itself (`refund_received`,
  * `cancelled_while_detached`: staff decide, nothing retries them).
  */
 @Entity()
-@Unique(['tenantId', 'squareOrderId'])
+@Unique(['connectionId', 'squareOrderId'])
 export class SquareOrderIssue {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareLocationId: string;
-
-    /**
-     * The Petsi location the order belongs to, for location-scoped access:
-     * the location link's, or the existing order's. Null when neither exists
-     * (a `location_unmapped` order never imported), so only tenant admins
-     * can reach it.
-     */
-    @Column({ type: 'int', nullable: true })
-    locationId: number | null;
 
     @Column()
     squareOrderId: string;

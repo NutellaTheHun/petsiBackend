@@ -1,54 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
-import { UpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/update-recipe-sub-category.dto';
 import {
     RecipeSubCategory,
     RecipeSubCategoryEntity,
 } from '../entities/recipe-sub-category.entity';
-import { RecipeSubCategoryComposer } from '../utils/composers/recipe-sub-category.composer';
-import { RecipeSubCategoryChangeDetector } from '../utils/change-detectors/recipe-sub-category.change-detector';
-import { RecipeSubCategoryValidator } from '../validators/recipe-sub-category.validator';
 
+/**
+ * Read-only: sub-categories are written only through their category
+ * (`RecipeCategoryService`, `subCategories` array).
+ */
 @Injectable()
-export class RecipeSubCategoryService extends TenantScopedServiceBase<RecipeSubCategoryEntity> {
+export class RecipeSubCategoryService extends ReadServiceBase<RecipeSubCategoryEntity> {
     constructor(
         @InjectRepository(RecipeSubCategory)
         repo: Repository<RecipeSubCategory>,
         requestContextService: RequestContextService,
-        validator: RecipeSubCategoryValidator,
-
-        private readonly subCategoryComposer: RecipeSubCategoryComposer,
-        private readonly subCategoryChangeDetector: RecipeSubCategoryChangeDetector,
     ) {
-        super(
-            repo,
-            'RecipeSubCategoryService',
-            requestContextService,
-            validator,
-        );
-    }
-
-    protected async createEntity(
-        dto: CreateRecipeSubCategoryDto,
-        manager: EntityManager,
-    ): Promise<RecipeSubCategory> {
-        return await manager.save(
-            await this.subCategoryComposer.composeCreate(dto, manager),
-        );
-    }
-
-    protected async updateEntity(
-        dto: UpdateRecipeSubCategoryDto,
-        manager: EntityManager,
-        entity: RecipeSubCategory,
-    ): Promise<void> {
-        await this.subCategoryComposer.composeUpdate(dto, manager, entity);
-        await manager.save(entity);
+        super(repo, 'RecipeSubCategoryService', requestContextService);
     }
 
     protected applySortBy(
@@ -71,11 +42,5 @@ export class RecipeSubCategoryService extends TenantScopedServiceBase<RecipeSubC
                 parentCategories: filters.parentCategory,
             });
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<RecipeSubCategory, UpdateRecipeSubCategoryDto>
-        | undefined {
-        return this.subCategoryChangeDetector;
     }
 }

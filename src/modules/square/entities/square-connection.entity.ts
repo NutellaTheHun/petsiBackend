@@ -19,20 +19,17 @@ export type SquareConnectionStatus =
     (typeof SQUARE_CONNECTION_STATUSES)[number];
 
 /**
- * A tenant's OAuth link to one Square seller. One per tenant, and a Square
- * merchant can belong to only one tenant (webhooks are routed by merchant id).
+ * Petsi's OAuth link to its Square seller. There is at most one: the OAuth
+ * flow refuses to connect a different merchant while one exists.
+ * `merchantId` never changes on a row once set, and webhooks are routed by it.
  *
  * Never returned from an endpoint: the tokens must not reach any response,
- * DTO, log or revision snapshot. Map to `SquareConnectionStatusDto` instead.
+ * DTO, log or revision snapshot. Map to `SquareConnectionDto` instead.
  */
 @Entity()
 export class SquareConnection {
     @PrimaryGeneratedColumn()
     id: number;
-
-    /** Denormalized scalar column (not a relation), like other tenant-scoped entities. */
-    @Column({ unique: true })
-    tenantId: number;
 
     @Column({ unique: true })
     merchantId: string;

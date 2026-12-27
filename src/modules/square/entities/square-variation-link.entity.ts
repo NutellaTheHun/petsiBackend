@@ -8,6 +8,7 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 
@@ -28,17 +29,21 @@ export type SquareMappingSource = (typeof SQUARE_MAPPING_SOURCES)[number];
  * source of truth for ingest. The catalog sync writes the Square-side fields.
  * A `derived` link's mapping and `modifierMode` are recomputed from the item
  * hint and size alias (`SquareCatalogDerivationService`); a `manual` link's
- * are the tenant's and are never touched. `enabled` is always the tenant's
+ * are the user's and are never touched. `enabled` is always the user's
  * after insert.
  */
 @Entity()
-@Unique(['tenantId', 'squareVariationId'])
+@Unique(['connectionId', 'squareVariationId'])
 export class SquareVariationLink {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareVariationId: string;
@@ -96,7 +101,7 @@ export class SquareVariationLink {
     })
     mappingSource: SquareMappingSource;
 
-    /** Null until the tenant views or saves it: "needs review". */
+    /** Null until someone views or saves it: "needs review". */
     @Column({ type: 'timestamptz', nullable: true })
     reviewedAt: Date | null;
 

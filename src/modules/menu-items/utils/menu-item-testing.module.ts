@@ -14,7 +14,6 @@ import { Order } from '../../orders/entities/order.entity';
 import { RecurringOrderSchedule } from '../../orders/entities/recurring-order-schedule.entity';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { MenuItemCategoryController } from '../controllers/menu-item-category.controller';
 import { MenuItemContainerItemController } from '../controllers/menu-item-container-item.controller';
 import { MenuItemSizeController } from '../controllers/menu-item-size.controller';
@@ -32,10 +31,6 @@ import { MenuItemService } from '../services/menu-item.service';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
 import { RevisionHistory } from '../../revision-history/entities/revision-history.entity';
 import { RevisionHistoryModule } from '../../revision-history/revision-history.module';
-import { MenuItemCategoryChangeDetector } from './change-detectors/menu-item-category.change-detector';
-import { MenuItemContainerItemChangeDetector } from './change-detectors/menu-item-container-item.change-detector';
-import { MenuItemSizeChangeDetector } from './change-detectors/menu-item-size.change-detector';
-import { MenuItemChangeDetector } from './change-detectors/menu-item.change-detector';
 
 export async function getMenuItemTestingModule(opts?: {
     menuItemCategoryServiceClass?: new (
@@ -46,18 +41,6 @@ export async function getMenuItemTestingModule(opts?: {
     menuItemContainerItemServiceClass?: new (
         ...args: any[]
     ) => MenuItemContainerItemService;
-    menuItemChangeDetectorClass?: new (
-        ...args: any[]
-    ) => MenuItemChangeDetector;
-    menuItemCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => MenuItemCategoryChangeDetector;
-    menuItemSizeChangeDetectorClass?: new (
-        ...args: any[]
-    ) => MenuItemSizeChangeDetector;
-    menuItemContainerItemChangeDetectorClass?: new (
-        ...args: any[]
-    ) => MenuItemContainerItemChangeDetector;
     mockRevisionHistory?: boolean;
 }): Promise<TestingModule> {
     const mockRevisionHistory = opts?.mockRevisionHistory ?? true;
@@ -104,7 +87,6 @@ export async function getMenuItemTestingModule(opts?: {
                 },
             }),
             RequestContextModule,
-            TenantsModule,
         ],
 
         controllers: [
@@ -130,22 +112,6 @@ export async function getMenuItemTestingModule(opts?: {
         .useClass(
             opts?.menuItemContainerItemServiceClass ||
                 MenuItemContainerItemService,
-        )
-        .overrideProvider(MenuItemChangeDetector)
-        .useClass(opts?.menuItemChangeDetectorClass || MenuItemChangeDetector)
-        .overrideProvider(MenuItemCategoryChangeDetector)
-        .useClass(
-            opts?.menuItemCategoryChangeDetectorClass ||
-                MenuItemCategoryChangeDetector,
-        )
-        .overrideProvider(MenuItemSizeChangeDetector)
-        .useClass(
-            opts?.menuItemSizeChangeDetectorClass || MenuItemSizeChangeDetector,
-        )
-        .overrideProvider(MenuItemContainerItemChangeDetector)
-        .useClass(
-            opts?.menuItemContainerItemChangeDetectorClass ||
-                MenuItemContainerItemChangeDetector,
         );
 
     if (mockRevisionHistory) {

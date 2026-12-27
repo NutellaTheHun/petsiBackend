@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { AppUnit } from '../../../common/units';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
@@ -17,12 +16,6 @@ import {
     OTHER_C,
 } from '../../inventory-items/utils/constants';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { RecipeCategoryBuilder } from '../builders/recipe-category.builder';
-import { RecipeIngredientBuilder } from '../builders/recipe-ingredient.builder';
-import { RecipeSubCategoryBuilder } from '../builders/recipe-sub-category.builder';
-import { RecipeBuilder } from '../builders/recipe.builder';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -41,52 +34,26 @@ export class RecipeTestUtil {
 
         @InjectRepository(RecipeIngredient)
         private readonly ingredientRepo: Repository<RecipeIngredient>,
-        private readonly ingredientBuilder: RecipeIngredientBuilder,
 
         @InjectRepository(RecipeCategory)
         private readonly categoryRepo: Repository<RecipeCategory>,
-        private readonly categorybuilder: RecipeCategoryBuilder,
 
         @InjectRepository(RecipeSubCategory)
         private readonly subCategoryRepo: Repository<RecipeSubCategory>,
-        private readonly subCategoryBuilder: RecipeSubCategoryBuilder,
 
         @InjectRepository(Recipe)
         private readonly recipeRepo: Repository<Recipe>,
-        private readonly recipeBuilder: RecipeBuilder,
 
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
+        @InjectRepository(InventoryItem)
+        private readonly inventoryItemRepo: Repository<InventoryItem>,
     ) {}
 
-    /**
-     * All 4 recipe-module entities (`Recipe`, `RecipeCategory`,
-     * `RecipeSubCategory`, `RecipeIngredient`) now require a tenantId (NOT
-     * NULL). Most recipe-module fixtures don't care about tenant scoping
-     * themselves — they only need a valid tenantId to satisfy the column —
-     * so this lazily provisions (or reuses, by fixed subdomain, across the
-     * whole test run) one shared fixture Tenant rather than requiring every
-     * seed method's callers to plumb a tenantId through. Tests that actually
-     * exercise tenant scoping (the `*.service.spec.ts` "tenant scoping"
-     * blocks) seed and pass their own explicit tenantId.
-     */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'recipe-test-util-fixture-tenant';
-    private defaultTenantId?: number;
-    public async getDefaultTenantId(): Promise<number> {
-        if (this.defaultTenantId === undefined) {
-            const existing = await this.tenantRepo.findOne({
-                where: { subdomain: RecipeTestUtil.DEFAULT_TENANT_SUBDOMAIN },
-            });
-            const tenant =
-                existing ??
-                (await this.tenantRepo.save({
-                    name: 'Recipe Test Util Fixture Tenant',
-                    subdomain: RecipeTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                }));
-            this.defaultTenantId = tenant.id;
-        }
-        return this.defaultTenantId;
+    private async recipeByName(name: string): Promise<Recipe> {
+        return this.recipeRepo.findOneOrFail({ where: { name } });
+    }
+
+    private async categoryByName(name: string): Promise<RecipeCategory> {
+        return this.categoryRepo.findOneOrFail({ where: { name } });
     }
 
     /**
@@ -101,95 +68,74 @@ export class RecipeTestUtil {
         );
         await this.initRecipeTestingDatabase(testContext);
 
-        const tenantId = await this.getDefaultTenantId();
-        const ingredients = [
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_A)
-                .quantity(0.5)
-                .parentRecipeByName(CONSTANT.REC_A)
-                .unit('oz')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(DRY_A)
-                .quantity(1.0)
-                .parentRecipeByName(CONSTANT.REC_A)
-                .unit('lb')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_B)
-                .quantity(1.5)
-                .parentRecipeByName(CONSTANT.REC_B)
-                .unit('g')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_B)
-                .quantity(2)
-                .parentRecipeByName(CONSTANT.REC_B)
-                .unit('fl-oz')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientRecipeByName(CONSTANT.REC_B)
-                .quantity(2.5)
-                .parentRecipeByName(CONSTANT.REC_C)
-                .unit('l')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_C)
-                .quantity(2.75)
-                .parentRecipeByName(CONSTANT.REC_C)
-                .unit('gal')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_B)
-                .quantity(3)
-                .parentRecipeByName(CONSTANT.REC_D)
-                .unit('kg')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(FOOD_A)
-                .quantity(3.5)
-                .parentRecipeByName(CONSTANT.REC_D)
-                .unit('g')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_B)
-                .quantity(10)
-                .parentRecipeByName(CONSTANT.REC_E)
-                .unit('lb')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_C)
-                .quantity(10.5)
-                .parentRecipeByName(CONSTANT.REC_E)
-                .unit('cup')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(DRY_C)
-                .quantity(10.75)
-                .parentRecipeByName(CONSTANT.REC_F)
-                .unit('Tbs')
-                .build(),
-            await this.ingredientBuilder
-                .reset()
-                .ingredientInventoryItemByName(OTHER_A)
-                .quantity(15)
-                .parentRecipeByName(CONSTANT.REC_F)
-                .unit('tsp')
-                .build(),
+        const specs: {
+            item?: string;
+            recipe?: string;
+            quantity: number;
+            parent: string;
+            unit: AppUnit;
+        }[] = [
+            { item: FOOD_A, quantity: 0.5, parent: CONSTANT.REC_A, unit: 'oz' },
+            { item: DRY_A, quantity: 1.0, parent: CONSTANT.REC_A, unit: 'lb' },
+            { item: OTHER_B, quantity: 1.5, parent: CONSTANT.REC_B, unit: 'g' },
+            {
+                item: FOOD_B,
+                quantity: 2,
+                parent: CONSTANT.REC_B,
+                unit: 'fl-oz',
+            },
+            {
+                recipe: CONSTANT.REC_B,
+                quantity: 2.5,
+                parent: CONSTANT.REC_C,
+                unit: 'l',
+            },
+            {
+                item: OTHER_C,
+                quantity: 2.75,
+                parent: CONSTANT.REC_C,
+                unit: 'gal',
+            },
+            { item: FOOD_B, quantity: 3, parent: CONSTANT.REC_D, unit: 'kg' },
+            { item: FOOD_A, quantity: 3.5, parent: CONSTANT.REC_D, unit: 'g' },
+            { item: OTHER_B, quantity: 10, parent: CONSTANT.REC_E, unit: 'lb' },
+            {
+                item: OTHER_C,
+                quantity: 10.5,
+                parent: CONSTANT.REC_E,
+                unit: 'cup',
+            },
+            {
+                item: DRY_C,
+                quantity: 10.75,
+                parent: CONSTANT.REC_F,
+                unit: 'Tbs',
+            },
+            {
+                item: OTHER_A,
+                quantity: 15,
+                parent: CONSTANT.REC_F,
+                unit: 'tsp',
+            },
         ];
-        for (const ingredient of ingredients) {
-            ingredient.tenantId = tenantId;
+
+        const ingredients: RecipeIngredient[] = [];
+        for (const spec of specs) {
+            ingredients.push(
+                this.ingredientRepo.create({
+                    ingredientInventoryItem: spec.item
+                        ? await this.inventoryItemRepo.findOneOrFail({
+                              where: { name: spec.item },
+                          })
+                        : null,
+                    ingredientRecipe: spec.recipe
+                        ? await this.recipeByName(spec.recipe)
+                        : null,
+                    parentRecipe: await this.recipeByName(spec.parent),
+                    quantity: spec.quantity,
+                    unit: spec.unit,
+                }),
+            );
         }
         return ingredients;
     }
@@ -201,16 +147,11 @@ export class RecipeTestUtil {
     public async getTestRecipeCategoryEntities(
         _testContext: DatabaseTestContext,
     ): Promise<RecipeCategory[]> {
-        const tenantId = await this.getDefaultTenantId();
-        const categories = [
-            await this.categorybuilder.reset().name(CONSTANT.REC_CAT_A).build(),
-            await this.categorybuilder.reset().name(CONSTANT.REC_CAT_B).build(),
-            await this.categorybuilder.reset().name(CONSTANT.REC_CAT_C).build(),
-        ];
-        for (const category of categories) {
-            category.tenantId = tenantId;
-        }
-        return categories;
+        return Promise.resolve(
+            [CONSTANT.REC_CAT_A, CONSTANT.REC_CAT_B, CONSTANT.REC_CAT_C].map(
+                (name) => this.categoryRepo.create({ name }),
+            ),
+        );
     }
 
     /**
@@ -222,32 +163,21 @@ export class RecipeTestUtil {
     ): Promise<RecipeSubCategory[]> {
         await this.initRecipeCategoryTestingDatabase(testContext);
 
-        const tenantId = await this.getDefaultTenantId();
-        const subCategories = [
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_1)
-                .parentCategoryByName(CONSTANT.REC_CAT_A)
-                .build(),
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_2)
-                .parentCategoryByName(CONSTANT.REC_CAT_A)
-                .build(),
-
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_3)
-                .parentCategoryByName(CONSTANT.REC_CAT_B)
-                .build(),
-            await this.subCategoryBuilder
-                .reset()
-                .name(CONSTANT.REC_SUBCAT_4)
-                .parentCategoryByName(CONSTANT.REC_CAT_B)
-                .build(),
+        const specs: [name: string, parentName: string][] = [
+            [CONSTANT.REC_SUBCAT_1, CONSTANT.REC_CAT_A],
+            [CONSTANT.REC_SUBCAT_2, CONSTANT.REC_CAT_A],
+            [CONSTANT.REC_SUBCAT_3, CONSTANT.REC_CAT_B],
+            [CONSTANT.REC_SUBCAT_4, CONSTANT.REC_CAT_B],
         ];
-        for (const subCategory of subCategories) {
-            subCategory.tenantId = tenantId;
+
+        const subCategories: RecipeSubCategory[] = [];
+        for (const [name, parentName] of specs) {
+            subCategories.push(
+                this.subCategoryRepo.create({
+                    name,
+                    parentCategory: await this.categoryByName(parentName),
+                }),
+            );
         }
         return subCategories;
     }
@@ -265,80 +195,106 @@ export class RecipeTestUtil {
             testContext,
         );
 
-        const tenantId = await this.getDefaultTenantId();
-        const recipes = [
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_A)
-                .isIngredient(false)
-                .batchResultQuantity(1)
-                .servingSizeQuantity(2)
-                .salesPrice(4.99)
-                .servingSizeUnit('oz')
-                .batchResultUnit('lb')
-                .categoryByName(CONSTANT.REC_CAT_A)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_1)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_B)
-                .isIngredient(true)
-                .batchResultQuantity(3)
-                .servingSizeQuantity(4)
-                .salesPrice(8.99)
-                .servingSizeUnit('ml')
-                .batchResultUnit('l')
-                .categoryByName(CONSTANT.REC_CAT_A)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_2)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_C)
-                .isIngredient(false)
-                .batchResultQuantity(5)
-                .servingSizeQuantity(6)
-                .salesPrice(12.99)
-                .servingSizeUnit('g')
-                .batchResultUnit('kg')
-                .categoryByName(CONSTANT.REC_CAT_A)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_D)
-                .isIngredient(false)
-                .batchResultQuantity(1)
-                .servingSizeQuantity(2)
-                .salesPrice(4.99)
-                .servingSizeUnit('oz')
-                .batchResultUnit('lb')
-                .categoryByName(CONSTANT.REC_CAT_B)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_3)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_E)
-                .isIngredient(false)
-                .batchResultQuantity(3)
-                .servingSizeQuantity(4)
-                .salesPrice(8.99)
-                .servingSizeUnit('ml')
-                .batchResultUnit('l')
-                .categoryByName(CONSTANT.REC_CAT_B)
-                .subCategoryByName(CONSTANT.REC_SUBCAT_4)
-                .build(),
-            await this.recipeBuilder
-                .reset()
-                .name(CONSTANT.REC_F)
-                .isIngredient(true)
-                .batchResultQuantity(5)
-                .servingSizeQuantity(6)
-                .salesPrice(12.99)
-                .servingSizeUnit('g')
-                .batchResultUnit('kg')
-                .build(),
+        const specs: {
+            name: string;
+            isIngredient: boolean;
+            batchResultQuantity: number;
+            batchResultUnit: AppUnit;
+            servingSizeQuantity: number;
+            servingSizeUnit: AppUnit;
+            salesPrice: number;
+            category: string | null;
+            subCategory: string | null;
+        }[] = [
+            {
+                name: CONSTANT.REC_A,
+                isIngredient: false,
+                batchResultQuantity: 1,
+                batchResultUnit: 'lb',
+                servingSizeQuantity: 2,
+                servingSizeUnit: 'oz',
+                salesPrice: 4.99,
+                category: CONSTANT.REC_CAT_A,
+                subCategory: CONSTANT.REC_SUBCAT_1,
+            },
+            {
+                name: CONSTANT.REC_B,
+                isIngredient: true,
+                batchResultQuantity: 3,
+                batchResultUnit: 'l',
+                servingSizeQuantity: 4,
+                servingSizeUnit: 'ml',
+                salesPrice: 8.99,
+                category: CONSTANT.REC_CAT_A,
+                subCategory: CONSTANT.REC_SUBCAT_2,
+            },
+            {
+                name: CONSTANT.REC_C,
+                isIngredient: false,
+                batchResultQuantity: 5,
+                batchResultUnit: 'kg',
+                servingSizeQuantity: 6,
+                servingSizeUnit: 'g',
+                salesPrice: 12.99,
+                category: CONSTANT.REC_CAT_A,
+                subCategory: null,
+            },
+            {
+                name: CONSTANT.REC_D,
+                isIngredient: false,
+                batchResultQuantity: 1,
+                batchResultUnit: 'lb',
+                servingSizeQuantity: 2,
+                servingSizeUnit: 'oz',
+                salesPrice: 4.99,
+                category: CONSTANT.REC_CAT_B,
+                subCategory: CONSTANT.REC_SUBCAT_3,
+            },
+            {
+                name: CONSTANT.REC_E,
+                isIngredient: false,
+                batchResultQuantity: 3,
+                batchResultUnit: 'l',
+                servingSizeQuantity: 4,
+                servingSizeUnit: 'ml',
+                salesPrice: 8.99,
+                category: CONSTANT.REC_CAT_B,
+                subCategory: CONSTANT.REC_SUBCAT_4,
+            },
+            {
+                name: CONSTANT.REC_F,
+                isIngredient: true,
+                batchResultQuantity: 5,
+                batchResultUnit: 'kg',
+                servingSizeQuantity: 6,
+                servingSizeUnit: 'g',
+                salesPrice: 12.99,
+                category: null,
+                subCategory: null,
+            },
         ];
-        for (const recipe of recipes) {
-            recipe.tenantId = tenantId;
+
+        const recipes: Recipe[] = [];
+        for (const spec of specs) {
+            recipes.push(
+                this.recipeRepo.create({
+                    name: spec.name,
+                    isIngredient: spec.isIngredient,
+                    batchResultQuantity: spec.batchResultQuantity,
+                    batchResultUnit: spec.batchResultUnit,
+                    servingSizeQuantity: spec.servingSizeQuantity,
+                    servingSizeUnit: spec.servingSizeUnit,
+                    salesPrice: String(spec.salesPrice),
+                    category: spec.category
+                        ? await this.categoryByName(spec.category)
+                        : null,
+                    subCategory: spec.subCategory
+                        ? await this.subCategoryRepo.findOneOrFail({
+                              where: { name: spec.subCategory },
+                          })
+                        : null,
+                }),
+            );
         }
         return recipes;
     }
@@ -495,74 +451,13 @@ export class RecipeTestUtil {
         await this.recipeRepo.deleteAll();
     }
 
-    /**
-     * Returns a array CreateRecipeIngredientDto with no recipe Ids assigned,
-     * - total amount of DTOs is equal to the number of elements of quantities array,
-     * - creates ingredients from inventoryItem ids array, then subRecipe ids array.
-     * - will loop through inventoryItems and subRecipes if size of quantites array is larger than the combined length of items and subRecipes
-     */
-    public createNestedRecipeIngredientDtos(
-        itemIds: number[],
-        subRecipeIds: number[],
-        units: AppUnit[],
-        quantities: number[],
-    ): NestedCreateRecipeIngredientDto[] {
-        const results: NestedCreateRecipeIngredientDto[] = [];
-
-        let itemIndex = 0;
-        let subRecipeIndex = 0;
-        let createId = 1;
-
-        for (let i = 0; i < quantities.length; i++) {
-            if (itemIndex < itemIds.length) {
-                results.push(
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: `c${createId++}`,
-                        ingredientInventoryItemId: itemIds[itemIndex++],
-                        unit: units[i % units.length],
-                        quantity: quantities[i],
-                    }),
-                );
-            } else if (subRecipeIndex < subRecipeIds.length) {
-                results.push(
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: `c${createId++}`,
-                        ingredientRecipeId:
-                            subRecipeIds[i - itemIds.length - 1],
-                        unit: units[i % units.length],
-                        quantity: quantities[i],
-                    }),
-                );
-            } else {
-                itemIndex = 0;
-                subRecipeIndex = 0;
-
-                results.push(
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: `c${createId++}`,
-                        ingredientInventoryItemId: itemIds[itemIndex++],
-                        unit: units[i % units.length],
-                        quantity: quantities[i],
-                    }),
-                );
-            }
-        }
-        return results;
-    }
-
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
     // These do not register cleanup — callers are responsible for deleting by ID.
 
-    /**
-     * 3 categories: A, B, C. `tenantId` defaults to a shared fixture tenant
-     * (see `getDefaultTenantId`) — pass one explicitly when the test actually
-     * exercises tenant scoping.
-     */
+    /** 3 categories: A, B, C (global; names carry the prefix). */
     public async seedCategories(
         P: string = '',
-        tenantId?: number,
     ): Promise<{ categories: RecipeCategory[] }> {
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
         const names = [
             CONSTANT.REC_CAT_A,
             CONSTANT.REC_CAT_B,
@@ -571,30 +466,26 @@ export class RecipeTestUtil {
         const categories: RecipeCategory[] = [];
         for (const name of names) {
             const entityName = P ? `${P}-${name}` : name;
-            const entity = await this.categorybuilder
-                .reset()
-                .name(entityName)
-                .build();
-            entity.tenantId = effectiveTenantId;
-            categories.push(await this.categoryRepo.save(entity));
+            categories.push(
+                await this.categoryRepo.save(
+                    this.categoryRepo.create({
+                        name: entityName,
+                    }),
+                ),
+            );
         }
         return { categories };
     }
 
     /**
      * categories order: [A, B, C]. subCategories order: [sub1, sub2] under A, [sub3, sub4] under B.
-     * `tenantId` defaults to a shared fixture tenant — pass one explicitly
-     * when the test actually exercises tenant scoping.
+     * Global, like their categories.
      */
-    public async seedSubCategories(
-        P: string = '',
-        tenantId?: number,
-    ): Promise<{
+    public async seedSubCategories(P: string = ''): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
     }> {
-        const { categories } = await this.seedCategories(P, tenantId);
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const { categories } = await this.seedCategories(P);
         const names = [
             CONSTANT.REC_SUBCAT_1,
             CONSTANT.REC_SUBCAT_2,
@@ -611,19 +502,22 @@ export class RecipeTestUtil {
         const subCategories: RecipeSubCategory[] = [];
         for (let i = 0; i < names.length; i++) {
             const entityName = P ? `${P}-${names[i]}` : names[i];
-            const entity = await this.subCategoryBuilder
-                .reset()
-                .name(entityName)
-                .parentCategoryById(parents[i].id)
-                .build();
-            entity.tenantId = effectiveTenantId;
-            subCategories.push(await this.subCategoryRepo.save(entity));
+            subCategories.push(
+                await this.subCategoryRepo.save(
+                    this.subCategoryRepo.create({
+                        name: entityName,
+                        parentCategory: parents[i],
+                    }),
+                ),
+            );
         }
         return { categories, subCategories };
     }
 
     /**
-     * Delegates to InventoryItemTestingUtil.seedItems(P) for the ingredient dependency chain.
+     * Delegates to InventoryItemTestingUtil.seedItems for the ingredient
+     * dependency chain. Inventory items are global, so they're valid
+     * ingredients of any recipe.
      */
     public async seedInventoryItems(P: string = ''): Promise<{
         categories: InventoryItemCategory[];
@@ -639,23 +533,13 @@ export class RecipeTestUtil {
      * - B: category A / sub2, isIngredient = true (usable as a sub-recipe ingredient).
      * - C: category B / sub3, not an ingredient.
      * - D: uncategorized, not an ingredient.
-     *
-     * `tenantId` defaults to a shared fixture tenant — pass one explicitly
-     * when the test actually exercises tenant scoping.
      */
-    public async seedRecipes(
-        P: string = '',
-        tenantId?: number,
-    ): Promise<{
+    public async seedRecipes(P: string = ''): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
         recipes: Recipe[];
     }> {
-        const { categories, subCategories } = await this.seedSubCategories(
-            P,
-            tenantId,
-        );
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
+        const { categories, subCategories } = await this.seedSubCategories(P);
 
         const specs: {
             name: string;
@@ -717,24 +601,21 @@ export class RecipeTestUtil {
         const recipes: Recipe[] = [];
         for (const spec of specs) {
             const entityName = P ? `${P}-${spec.name}` : spec.name;
-            let builder = this.recipeBuilder
-                .reset()
-                .name(entityName)
-                .isIngredient(spec.isIngredient)
-                .batchResultQuantity(spec.batchQty)
-                .batchResultUnit(spec.batchUnit)
-                .servingSizeQuantity(spec.servingQty)
-                .servingSizeUnit(spec.servingUnit)
-                .salesPrice(spec.price);
-            if (spec.category) {
-                builder = builder.categoryById(spec.category.id);
-            }
-            if (spec.subCategory) {
-                builder = builder.subCategoryById(spec.subCategory.id);
-            }
-            const entity = await builder.build();
-            entity.tenantId = effectiveTenantId;
-            recipes.push(await this.recipeRepo.save(entity));
+            recipes.push(
+                await this.recipeRepo.save(
+                    this.recipeRepo.create({
+                        name: entityName,
+                        isIngredient: spec.isIngredient,
+                        batchResultQuantity: spec.batchQty,
+                        batchResultUnit: spec.batchUnit,
+                        servingSizeQuantity: spec.servingQty,
+                        servingSizeUnit: spec.servingUnit,
+                        salesPrice: String(spec.price),
+                        category: spec.category,
+                        subCategory: spec.subCategory,
+                    }),
+                ),
+            );
         }
 
         return { categories, subCategories, recipes };
@@ -744,10 +625,7 @@ export class RecipeTestUtil {
      * ingredients order: [recipeA<-invItems[0], recipeA<-recipeB, recipeC<-invItems[3]].
      * recipeB (isIngredient=true) and recipeD have no ingredients of their own.
      */
-    public async seedIngredients(
-        P: string = '',
-        tenantId?: number,
-    ): Promise<{
+    public async seedIngredients(P: string = ''): Promise<{
         categories: RecipeCategory[];
         subCategories: RecipeSubCategory[];
         recipes: Recipe[];
@@ -756,50 +634,60 @@ export class RecipeTestUtil {
         invItems: InventoryItem[];
         ingredients: RecipeIngredient[];
     }> {
-        const { categories, subCategories, recipes } = await this.seedRecipes(
-            P,
-            tenantId,
-        );
+        const { categories, subCategories, recipes } =
+            await this.seedRecipes(P);
         const {
             categories: invCategories,
             vendors: invVendors,
             items: invItems,
         } = await this.seedInventoryItems(P);
-        const effectiveTenantId = tenantId ?? (await this.getDefaultTenantId());
 
         const [recipeA, recipeB, recipeC] = recipes;
 
+        const specs: {
+            parent: Recipe;
+            item: InventoryItem | null;
+            recipe: Recipe | null;
+            quantity: number;
+            unit: AppUnit;
+        }[] = [
+            {
+                parent: recipeA,
+                item: invItems[0],
+                recipe: null,
+                quantity: 0.5,
+                unit: 'oz',
+            },
+            {
+                parent: recipeA,
+                item: null,
+                recipe: recipeB,
+                quantity: 1,
+                unit: 'oz',
+            },
+            {
+                parent: recipeC,
+                item: invItems[3],
+                recipe: null,
+                quantity: 2,
+                unit: 'lb',
+            },
+        ];
+
         const ingredients: RecipeIngredient[] = [];
-
-        const ingredient1 = await this.ingredientBuilder
-            .reset()
-            .parentRecipeById(recipeA.id)
-            .ingredientInventoryItemById(invItems[0].id)
-            .quantity(0.5)
-            .unit('oz')
-            .build();
-        ingredient1.tenantId = effectiveTenantId;
-        ingredients.push(await this.ingredientRepo.save(ingredient1));
-
-        const ingredient2 = await this.ingredientBuilder
-            .reset()
-            .parentRecipeById(recipeA.id)
-            .ingredientRecipeById(recipeB.id)
-            .quantity(1)
-            .unit('oz')
-            .build();
-        ingredient2.tenantId = effectiveTenantId;
-        ingredients.push(await this.ingredientRepo.save(ingredient2));
-
-        const ingredient3 = await this.ingredientBuilder
-            .reset()
-            .parentRecipeById(recipeC.id)
-            .ingredientInventoryItemById(invItems[3].id)
-            .quantity(2)
-            .unit('lb')
-            .build();
-        ingredient3.tenantId = effectiveTenantId;
-        ingredients.push(await this.ingredientRepo.save(ingredient3));
+        for (const spec of specs) {
+            ingredients.push(
+                await this.ingredientRepo.save(
+                    this.ingredientRepo.create({
+                        parentRecipe: spec.parent,
+                        ingredientInventoryItem: spec.item,
+                        ingredientRecipe: spec.recipe,
+                        quantity: spec.quantity,
+                        unit: spec.unit,
+                    }),
+                ),
+            );
+        }
 
         return {
             categories,

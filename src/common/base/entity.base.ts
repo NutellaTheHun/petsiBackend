@@ -1,27 +1,10 @@
-import { NestedCreateDto } from './nested-create-dto.base';
-import { NestedUpdateDto } from './nested-update-dto.base';
-
-export abstract class EntityBase<
-    TEntity,
-    CDto,
-    UDto,
-    //nCDto extends NestedCreateDto = NestedCreateDto,
-    //nUDto extends NestedUpdateDto = NestedUpdateDto,
-> {
+/**
+ * Type-level pairing of an entity with the one DTO its `POST` and `PUT` take
+ * (`never` for an entity with no write route of its own). Services,
+ * validators and controllers read the types back as `T['__Entity']` and
+ * `T['__Dto']`.
+ */
+export abstract class EntityBase<TEntity, TDto> {
     declare __Entity: TEntity;
-    declare __CDto: CDto;
-    declare __UDto: UDto;
-    //declare __NcDto: nCDto;
-    //declare __NuDto: nUDto;
-}
-
-export abstract class NestedEntityBase<
-    TEntity,
-    CDto,
-    UDto,
-    nCDto extends NestedCreateDto = NestedCreateDto,
-    nUDto extends NestedUpdateDto = NestedUpdateDto,
-> extends EntityBase<TEntity, CDto, UDto> {
-    declare __NcDto: nCDto;
-    declare __NuDto: nUDto;
+    declare __Dto: TDto;
 }

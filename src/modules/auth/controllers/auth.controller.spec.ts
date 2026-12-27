@@ -43,21 +43,16 @@ describe('AuthController', () => {
 
         signInSpy = jest
             .spyOn(authService, 'signIn')
-            .mockImplementation(async (username, inputPass, _tenantId) => {
+            .mockImplementation(async (username, inputPass) => {
                 const user = users.find((user) => user.name === username);
                 if (!user || !(await isPassHashMatch(inputPass, user.password)))
                     throw new UnauthorizedException();
                 return {
                     access_token: 'mock_token',
                     roles: ['role'],
-                    features: [],
                 };
             });
     });
-
-    function reqWithTenant(tenantId = 1): any {
-        return { tenant: { id: tenantId } };
-    }
 
     it('should be defined', () => {
         expect(controller).toBeDefined();
@@ -66,29 +61,23 @@ describe('AuthController', () => {
     it('should sign in', async () => {
         const username = 'user_A';
         const pass = 'passA';
-        const result = await controller.signIn(
-            { username: username, password: pass },
-            reqWithTenant(),
-        );
+        const result = await controller.signIn({
+            username: username,
+            password: pass,
+        });
         expect(result.access_token).toEqual('mock_token');
     });
 
-    it('passes the tenant resolved by TenantResolutionMiddleware into AuthService.signIn', async () => {
-        await controller.signIn(
-            { username: 'user_A', password: 'passA' },
-            reqWithTenant(42),
-        );
-        expect(signInSpy).toHaveBeenCalledWith('user_A', 'passA', 42);
+    it('passes the credentials into AuthService.signIn', async () => {
+        await controller.signIn({ username: 'user_A', password: 'passA' });
+        expect(signInSpy).toHaveBeenCalledWith('user_A', 'passA');
     });
 
     it('should fail to sign in (username doesnt exist)', async () => {
         const username = 'userE';
         const pass = 'passA';
         await expect(
-            controller.signIn(
-                { username: username, password: pass },
-                reqWithTenant(),
-            ),
+            controller.signIn({ username: username, password: pass }),
         ).rejects.toThrow(UnauthorizedException);
     });
 
@@ -96,10 +85,7 @@ describe('AuthController', () => {
         const username = 'userA';
         const pass = 'passB';
         await expect(
-            controller.signIn(
-                { username: username, password: pass },
-                reqWithTenant(),
-            ),
+            controller.signIn({ username: username, password: pass }),
         ).rejects.toThrow(UnauthorizedException);
     });
 });

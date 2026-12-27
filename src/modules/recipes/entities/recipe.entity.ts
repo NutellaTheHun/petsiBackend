@@ -12,27 +12,30 @@ import {
 } from 'typeorm';
 
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/recipe-category.example';
 import { recipeIngredientExample } from '../../../common/swagger/examples/recipes/recipe-ingredient.example';
 import { recipeSubCategoryExample } from '../../../common/swagger/examples/recipes/recipe-sub-category.example';
 import { AppUnit } from '../../../common/units';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from './recipe-category.entity';
 import { RecipeIngredient } from './recipe-ingredient.entity';
 import { RecipeSubCategory } from './recipe-sub-category.entity';
 
-export type RecipeEntity = EntityBase<Recipe, CreateRecipeDto, UpdateRecipeDto>;
+export type RecipeEntity = EntityBase<Recipe, RecipeDto>;
 
 /**
  * The list of {@link RecipeIngredient} and details of yield, cost, and sales price.
  *
  * A Recipe can map to a {@link MenuItem}, or be used in another Recipe.
+ *
+ * Global: its name is unique across the table, and any recipe may use any
+ * inventory item or ingredient recipe.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class Recipe {
     @ApiProperty({
         example: 1,
@@ -40,17 +43,6 @@ export class Recipe {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this recipe belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ example: 'Apple Mix', description: 'Name of the recipe' })
     @Column()
@@ -220,4 +212,8 @@ export class Recipe {
         },
     )
     ingredients: RecipeIngredient[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

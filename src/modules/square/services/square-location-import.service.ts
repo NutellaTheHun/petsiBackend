@@ -59,8 +59,8 @@ export function importQueries(now: Date): Square.SearchOrdersQuery[] {
  * The initial order import for one location link: search the location's
  * open and recently completed pickup and delivery orders (`importQueries`),
  * keep those due today or later in
- * the link's timezone, and ingest each one as the triggering user. Run when a
- * tenant admin enables a link and by the manual "Re-sync location" action;
+ * the link's timezone, and ingest each one as the triggering user. Run when an
+ * admin enables a link and by the manual "Re-sync location" action;
  * never from a sync, the OAuth callback or a cron. Idempotent through
  * ingest's dedupe and version checks.
  */
@@ -72,11 +72,11 @@ export class SquareLocationImportService {
     ) {}
 
     /**
-     * The tenant's connection, if it can make Square calls. Checked before a
+     * The link's connection, if it can make Square calls. Checked before a
      * link is enabled, so a dead connection fails the request up front.
      */
-    async requireConnection(tenantId: number): Promise<SquareConnection> {
-        const connection = await this.connectionService.findByTenant(tenantId);
+    async requireConnection(connectionId: number): Promise<SquareConnection> {
+        const connection = await this.connectionService.findById(connectionId);
         if (connection?.status === 'needs_reauth') {
             throw new SquareReauthRequiredException();
         }
@@ -87,7 +87,7 @@ export class SquareLocationImportService {
     }
 
     /**
-     * @param actorUserId the tenant admin who triggered it; recorded as the
+     * @param actorUserId the admin who triggered it; recorded as the
      * revision actor on every order written.
      * @param now injectable for specs; the import window is relative to it.
      */
@@ -96,7 +96,7 @@ export class SquareLocationImportService {
         actorUserId: number | undefined,
         now = new Date(),
     ): Promise<SquareLocationImportResultDto> {
-        const connection = await this.requireConnection(link.tenantId);
+        const connection = await this.requireConnection(link.connectionId);
         const result: SquareLocationImportResultDto = {
             found: 0,
             pastDue: 0,
@@ -143,7 +143,7 @@ export class SquareLocationImportService {
         query: Square.SearchOrdersQuery,
         cursor: string | undefined,
     ): Promise<Square.SearchOrdersResponse> {
-        return this.connectionService.callTenant(connection, (api) =>
+        return this.connectionService.callSeller(connection, (api) =>
             api.orders.search({
                 locationIds: [link.squareLocationId],
                 cursor,
@@ -169,7 +169,11 @@ export class SquareLocationImportService {
         } else if (outcome.outcome === 'cancelled') {
             // Every fulfillment cancelled on an open order
             result.updated++;
-        } else if (outcome.outcome === 'flagged') {
+        } else if (
+            outcome.outcome === 'flagged' ||
+            // changed under both attempts; the next re-sync applies it
+            outcome.outcome === 'conflict'
+        ) {
             result.skipped++;
         } else {
             result[outcome.outcome]++;

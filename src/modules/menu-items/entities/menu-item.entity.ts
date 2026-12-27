@@ -13,6 +13,7 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { menuItemCategoryExample } from '../../../common/swagger/examples/menu-items/menu-item-category.example';
 import { menuItemSizeExample } from '../../../common/swagger/examples/menu-items/menu-item-size.example';
 import {
@@ -20,8 +21,7 @@ import {
     FieldRenderType,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MENU_ITEM_TYPES, MenuItemType } from '../utils/menu-item-type';
 import { MenuItemCategory } from './menu-item-category.entity';
 import { MenuItemContainerItem } from './menu-item-container-item.entity';
@@ -38,17 +38,16 @@ export interface DynamicPropertyResponseItem {
     value: string | null;
 }
 
-export type MenuItemEntity = EntityBase<
-    MenuItem,
-    CreateMenuItemDto,
-    UpdateMenuItemDto
->;
+export type MenuItemEntity = EntityBase<MenuItem, MenuItemDto>;
 
 /**
  * An item that is a product to be sold.
+ *
+ * Global: its name is unique across the table, and a container line may
+ * contain any single menu item.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class MenuItem {
     @ApiProperty({
         example: 1,
@@ -56,17 +55,6 @@ export class MenuItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this item belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The date the order is inserted into the database.
@@ -169,6 +157,13 @@ export class MenuItem {
     dynamicPropertyValues: MenuItemDynamicPropertyValue[];
 
     dynamicProperties: DynamicPropertyResponseItem[] = [];
+
+    /**
+     * Optimistic version (`ServiceBase` compare-and-set). Also bumped by a
+     * revert (`MenuItemService.revertToRevision`).
+     */
+    @EntityVersionColumn()
+    version: number;
 
     @AfterLoad()
     computeDynamicProperties(): void {

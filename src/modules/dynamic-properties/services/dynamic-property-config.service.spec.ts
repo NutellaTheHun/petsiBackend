@@ -2,96 +2,85 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { MenuItemDynamicPropertyValue } from '../../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
-import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
+import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic-property-config.dto';
 import {
     DynamicPropertyConfig,
     HolderEntityType,
     ValueType,
 } from '../entities/dynamic-property-config.entity';
 import { getDynamicPropertiesTestingModule } from '../utils/dynamic-properties-testing.module';
+import { dynamicPropertyConfigToDto } from '../utils/entity-transformers/dynamic-property-config.dto.transformer';
 import { DynamicPropertyConfigService } from './dynamic-property-config.service';
-
-class TestableDynamicPropertyConfigService extends DynamicPropertyConfigService {
-    async createEntityForTest(
-        dto: CreateDynamicPropertyConfigDto,
-        manager: EntityManager,
-    ): Promise<DynamicPropertyConfig> {
-        return this.createEntity(dto, manager);
-    }
-
-    async updateEntityForTest(
-        dto: UpdateDynamicPropertyConfigDto,
-        entity: DynamicPropertyConfig,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
 
 const P = `t${Date.now()}`;
 
+/** A full create DTO for a filepath config; `merge` replaces fields. */
+function configDto(
+    propertyName: string,
+    merge: Partial<DynamicPropertyConfigDto> = {},
+): DynamicPropertyConfigDto {
+    return plainToInstance(DynamicPropertyConfigDto, {
+        holderEntityType: HolderEntityType.MenuItem,
+        holderCategoryId: null,
+        propertyName,
+        valueType: ValueType.Filepath,
+        valueEntityType: null,
+        valueEntityCategoryId: null,
+        ...merge,
+    });
+}
+
 describe('DynamicPropertyConfigService', () => {
-    let service: TestableDynamicPropertyConfigService;
+    let service: DynamicPropertyConfigService;
     let configRepo: Repository<DynamicPropertyConfig>;
     let menuItemRepo: Repository<MenuItem>;
     let dynPropValueRepo: Repository<MenuItemDynamicPropertyValue>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let lockTestMenuItem: MenuItem;
 
-    beforeAll(async () => {
-        const module: TestingModule = await getDynamicPropertiesTestingModule({
-            dynamicPropertyConfigServiceClass:
-                TestableDynamicPropertyConfigService,
+    const createConfig = async (dto: DynamicPropertyConfigDto) => {
+        const created = await service.create(dto);
+        testCtx.addCleanupFunction(async () => {
+            await configRepo.delete(created.id);
         });
+        return created;
+    };
 
-        service = module.get<TestableDynamicPropertyConfigService>(
-            DynamicPropertyConfigService,
-        );
+    const addValue = async (config: DynamicPropertyConfig, text: string) => {
+        const value = await dynPropValueRepo.save({
+            menuItem: { id: lockTestMenuItem.id },
+            config: { id: config.id },
+            valueText: text,
+        });
+        testCtx.addCleanupFunction(async () => {
+            await dynPropValueRepo.delete(value.id);
+        });
+    };
+
+    beforeAll(async () => {
+        const module: TestingModule = await getDynamicPropertiesTestingModule();
+
+        service = module.get(DynamicPropertyConfigService);
         configRepo = module.get(getRepositoryToken(DynamicPropertyConfig));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         dynPropValueRepo = module.get(
             getRepositoryToken(MenuItemDynamicPropertyValue),
         );
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-        dataSource = module.get(DataSource);
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
 
         lockTestMenuItem = await menuItemRepo.save({
             name: `${P}-lock-test-item`,
-            tenantId: tenant.id,
         } as MenuItem);
     });
 
     afterAll(async () => {
         await menuItemRepo.delete(lockTestMenuItem.id);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
     });
 
     beforeEach(() => {
@@ -102,158 +91,127 @@ describe('DynamicPropertyConfigService', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    it('creates a config with valid fields and returns it with fieldRenderType', async () => {
-        const dto = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            holderCategoryId: null,
-            propertyName: `${P}-vegan-counterpart`,
-            valueType: ValueType.EntityReference,
-            valueEntityType: 'menuItem',
-            valueEntityCategoryId: null,
+    describe('config lifecycle (versioned full PUT)', () => {
+        let config: DynamicPropertyConfig;
+
+        afterAll(async () => {
+            if (config) {
+                await configRepo.delete(config.id);
+            }
         });
 
-        await dataSource.transaction(async (manager) => {
-            const result = await service.createEntityForTest(dto, manager);
-            testCtx.addCleanupFunction(async () => {
-                await configRepo.delete(result.id);
-            });
+        it('creates at version 1 with fieldRenderType', async () => {
+            config = await service.create(
+                configDto(`${P}-vegan-counterpart`, {
+                    valueType: ValueType.EntityReference,
+                    valueEntityType: 'menuItem',
+                }),
+            );
+            expect(config.id).toBeDefined();
+            expect(config.holderEntityType).toEqual(HolderEntityType.MenuItem);
+            expect(config.propertyName).toEqual(`${P}-vegan-counterpart`);
+            expect(config.valueType).toEqual(ValueType.EntityReference);
+            expect(config.valueEntityType).toEqual('menuItem');
+            expect(config.fieldRenderType).toEqual('entity-select');
+            expect(config.version).toBe(1);
+        });
 
-            expect(result).toBeDefined();
-            expect(result.id).toBeDefined();
-            expect(result.holderEntityType).toEqual(HolderEntityType.MenuItem);
-            expect(result.propertyName).toEqual(dto.propertyName);
-            expect(result.valueType).toEqual(ValueType.EntityReference);
-            expect(result.valueEntityType).toEqual('menuItem');
-            expect(result.fieldRenderType).toEqual('entity-select');
+        it('updates with the current version and returns the next one', async () => {
+            const updated = await service.update(
+                config.id,
+                dynamicPropertyConfigToDto(config, {
+                    propertyName: `${P}-after-update`,
+                    valueType: ValueType.Filepath,
+                    valueEntityType: null,
+                }),
+            );
+            expect(updated.version).toBe(2);
+            expect(updated.fieldRenderType).toEqual('file-upload');
+            const reloaded = await configRepo.findOneOrFail({
+                where: { id: config.id },
+            });
+            expect(reloaded.propertyName).toEqual(`${P}-after-update`);
+            expect(reloaded.valueType).toEqual(ValueType.Filepath);
+            expect(reloaded.valueEntityType).toBeNull();
+            expect(reloaded.version).toBe(2);
+            config = reloaded;
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the config untouched', async () => {
+            await expect(
+                service.update(
+                    config.id,
+                    dynamicPropertyConfigToDto(config, {
+                        propertyName: `${P}-stale`,
+                        version: 1,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await configRepo.findOneOrFail({
+                where: { id: config.id },
+            });
+            expect(after.propertyName).toEqual(`${P}-after-update`);
+            expect(after.version).toBe(2);
+        });
+
+        it('findOne returns fieldRenderType', async () => {
+            const found = await service.findOne(config.id);
+            expect(found.fieldRenderType).toEqual('file-upload');
         });
     });
 
     it('creates a filepath config and derives fieldRenderType as file-upload', async () => {
-        const dto = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            holderCategoryId: null,
-            propertyName: `${P}-spec-sheet`,
-            valueType: ValueType.Filepath,
-            valueEntityType: null,
-            valueEntityCategoryId: null,
-        });
-
-        await dataSource.transaction(async (manager) => {
-            const result = await service.createEntityForTest(dto, manager);
-            testCtx.addCleanupFunction(async () => {
-                await configRepo.delete(result.id);
-            });
-            expect(result.fieldRenderType).toEqual('file-upload');
-        });
+        const result = await createConfig(configDto(`${P}-spec-sheet`));
+        expect(result.fieldRenderType).toEqual('file-upload');
     });
 
     it('enforces propertyName uniqueness per holderEntityType', async () => {
         const propertyName = `${P}-unique-name-test`;
-        const dto = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            propertyName,
-            valueType: ValueType.Filepath,
-            valueEntityType: null,
-        });
+        await createConfig(configDto(propertyName));
 
-        const created = await service.create(dto);
-        testCtx.addCleanupFunction(async () => {
-            await configRepo.delete(created.id);
-        });
-
-        const duplicate = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            propertyName,
-            valueType: ValueType.Filepath,
-            valueEntityType: null,
-        });
-
-        await expect(service.create(duplicate)).rejects.toThrow(
+        await expect(service.create(configDto(propertyName))).rejects.toThrow(
             ValidationException,
         );
     });
 
+    it('rejects a reference config without valueEntityType as MISSING_PROPERTY', async () => {
+        let caught: ValidationException | undefined;
+        try {
+            await service.create(
+                configDto(`${P}-missing-entity-type`, {
+                    valueType: ValueType.EntityReference,
+                }),
+            );
+        } catch (e) {
+            caught = e as ValidationException;
+        }
+        expect(caught).toBeInstanceOf(ValidationException);
+        expect(caught!.errors.errorPayload).toEqual([
+            expect.objectContaining({
+                errorCode: 'MISSING_PROPERTY',
+                fields: ['valueEntityType'],
+            }),
+        ]);
+    });
+
     it('deletes a config and removes it from the database', async () => {
-        const dto = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            propertyName: `${P}-to-be-deleted`,
-            valueType: ValueType.Filepath,
-            valueEntityType: null,
-        });
+        const created = await service.create(configDto(`${P}-to-be-deleted`));
 
-        const created = await service.create(dto);
-        const id = created.id;
-
-        const removed = await service.remove(id);
-        expect(removed).toBe(true);
-
-        await expect(service.findOne(id)).rejects.toThrow(NotFoundException);
-    });
-
-    it('returns config with fieldRenderType from findOne', async () => {
-        const dto = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            propertyName: `${P}-find-one-test`,
-            valueType: ValueType.EntityReference,
-            valueEntityType: 'menuItem',
-        });
-
-        const created = await service.create(dto);
-        testCtx.addCleanupFunction(async () => {
-            await configRepo.delete(created.id);
-        });
-
-        const found = await service.findOne(created.id);
-
-        expect(found.fieldRenderType).toEqual('entity-select');
-    });
-
-    it('updates a config and persists the changes', async () => {
-        const dto = plainToInstance(CreateDynamicPropertyConfigDto, {
-            holderEntityType: HolderEntityType.MenuItem,
-            propertyName: `${P}-before-update`,
-            valueType: ValueType.Filepath,
-            valueEntityType: null,
-        });
-
-        const created = await service.create(dto);
-        testCtx.addCleanupFunction(async () => {
-            await configRepo.delete(created.id);
-        });
-
-        const updateDto = plainToInstance(UpdateDynamicPropertyConfigDto, {
-            propertyName: `${P}-after-update`,
-        });
-
-        const updated = await service.update(created.id, updateDto);
-        expect(updated.propertyName).toEqual(`${P}-after-update`);
+        expect(await service.remove(created.id)).toBe(true);
+        await expect(service.findOne(created.id)).rejects.toThrow(
+            NotFoundException,
+        );
     });
 
     it('allows renaming propertyName when value rows exist', async () => {
-        const config = await service.create(
-            plainToInstance(CreateDynamicPropertyConfigDto, {
-                holderEntityType: HolderEntityType.MenuItem,
-                propertyName: `${P}-lock-test-rename-prop`,
-                valueType: ValueType.Filepath,
-                valueEntityType: null,
-            }),
+        const config = await createConfig(
+            configDto(`${P}-lock-test-rename-prop`),
         );
-        testCtx.addCleanupFunction(async () => {
-            await configRepo.delete(config.id);
-        });
-
-        const value = await dynPropValueRepo.save({
-            menuItem: { id: lockTestMenuItem.id },
-            config: { id: config.id },
-            valueText: '/file',
-        });
-        testCtx.addCleanupFunction(async () => {
-            await dynPropValueRepo.delete(value.id);
-        });
+        await addValue(config, '/file');
 
         const updated = await service.update(
             config.id,
-            plainToInstance(UpdateDynamicPropertyConfigDto, {
+            dynamicPropertyConfigToDto(config, {
                 propertyName: `${P}-lock-test-rename-prop-updated`,
             }),
         );
@@ -262,36 +220,21 @@ describe('DynamicPropertyConfigService', () => {
         );
     });
 
-    it('returns IMMUTABLE_FIELD validation error when changing a locked field with existing value rows', async () => {
-        const config = await service.create(
-            plainToInstance(CreateDynamicPropertyConfigDto, {
-                holderEntityType: HolderEntityType.MenuItem,
-                propertyName: `${P}-lock-test-locked-field-prop`,
-                valueType: ValueType.Filepath,
-                valueEntityType: null,
-            }),
+    it('returns IMMUTABLE_FIELD for each changed structural field when value rows exist', async () => {
+        const config = await createConfig(
+            configDto(`${P}-lock-test-locked-field-prop`),
         );
-        testCtx.addCleanupFunction(async () => {
-            await configRepo.delete(config.id);
-        });
-
-        const value = await dynPropValueRepo.save({
-            menuItem: { id: lockTestMenuItem.id },
-            config: { id: config.id },
-            valueText: '/file2',
-        });
-        testCtx.addCleanupFunction(async () => {
-            await dynPropValueRepo.delete(value.id);
-        });
-
-        const updateDto = plainToInstance(UpdateDynamicPropertyConfigDto, {
-            valueType: ValueType.EntityReference,
-            valueEntityType: 'menuItem',
-        });
+        await addValue(config, '/file2');
 
         let caught: ValidationException | undefined;
         try {
-            await service.update(config.id, updateDto);
+            await service.update(
+                config.id,
+                dynamicPropertyConfigToDto(config, {
+                    valueType: ValueType.EntityReference,
+                    valueEntityType: 'menuItem',
+                }),
+            );
         } catch (e) {
             caught = e as ValidationException;
         }
@@ -303,26 +246,34 @@ describe('DynamicPropertyConfigService', () => {
                     errorCode: 'IMMUTABLE_FIELD',
                     fields: ['valueType'],
                 }),
+                expect.objectContaining({
+                    errorCode: 'IMMUTABLE_FIELD',
+                    fields: ['valueEntityType'],
+                }),
             ]),
         );
+        expect(caught!.errors.errorPayload).toHaveLength(2);
     });
 
-    it('allows changing a structural field when no value rows exist', async () => {
-        const config = await service.create(
-            plainToInstance(CreateDynamicPropertyConfigDto, {
-                holderEntityType: HolderEntityType.MenuItem,
-                propertyName: `${P}-lock-test-no-values-prop`,
-                valueType: ValueType.Filepath,
-                valueEntityType: null,
-            }),
-        );
-        testCtx.addCleanupFunction(async () => {
-            await configRepo.delete(config.id);
-        });
+    it('an echo update passes when value rows exist', async () => {
+        const config = await createConfig(configDto(`${P}-lock-test-echo`));
+        await addValue(config, '/file3');
 
         const updated = await service.update(
             config.id,
-            plainToInstance(UpdateDynamicPropertyConfigDto, {
+            dynamicPropertyConfigToDto(config),
+        );
+        expect(updated.version).toBe(2);
+    });
+
+    it('allows changing a structural field when no value rows exist', async () => {
+        const config = await createConfig(
+            configDto(`${P}-lock-test-no-values-prop`),
+        );
+
+        const updated = await service.update(
+            config.id,
+            dynamicPropertyConfigToDto(config, {
                 valueType: ValueType.EntityReference,
                 valueEntityType: 'menuItem',
             }),
@@ -330,37 +281,28 @@ describe('DynamicPropertyConfigService', () => {
         expect(updated.valueType).toEqual(ValueType.EntityReference);
     });
 
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await service.create(
-                plainToInstance(CreateDynamicPropertyConfigDto, {
-                    holderEntityType: HolderEntityType.MenuItem,
-                    propertyName: `${P}-tenant-stamped-prop`,
-                    valueType: ValueType.Filepath,
-                    valueEntityType: null,
-                }),
-            );
-            testCtx.addCleanupFunction(async () => {
-                await configRepo.delete(created.id);
-            });
-            expect(created.tenantId).toBe(tenant.id);
-        });
+    it('findOne throws NotFoundException for nonexistent id', async () => {
+        await expect(service.findOne(9_999_999)).rejects.toThrow(
+            NotFoundException,
+        );
+    });
 
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            const otherTenantConfig = await configRepo.save({
+    describe('global configs', () => {
+        it('the database enforces one config per (holder type, property name)', async () => {
+            const row = {
                 holderEntityType: HolderEntityType.MenuItem,
-                propertyName: `${P}-other-tenant-prop`,
+                propertyName: `${P}-db-unique-prop`,
                 valueType: ValueType.Filepath,
                 valueEntityType: null,
-                tenantId: otherTenant.id,
-            } as DynamicPropertyConfig);
+            } as DynamicPropertyConfig;
+            const first = await configRepo.save(configRepo.create(row));
             testCtx.addCleanupFunction(async () => {
-                await configRepo.delete(otherTenantConfig.id);
+                await configRepo.delete(first.id);
             });
 
-            await expect(service.findOne(otherTenantConfig.id)).rejects.toThrow(
-                NotFoundException,
-            );
+            await expect(
+                configRepo.insert(configRepo.create(row)),
+            ).rejects.toThrow(QueryFailedError);
         });
     });
 });

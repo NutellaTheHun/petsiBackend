@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import {
     InventoryAreaCount,
     InventoryAreaCountEntity,
@@ -44,7 +42,6 @@ import { InventoryAreaCountService } from '../services/inventory-area-count.serv
 
 @ApiTags('Inventory Area Count')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-area-counts')
 @ApiExtraModels(InventoryAreaCount)
 export class InventoryAreaCountController extends ControllerBase<InventoryAreaCountEntity> {
@@ -73,9 +70,9 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
     @ApiBadRequestResponse({
         description: 'Bad request: ValidationException or DatabaseException',
     })
-    @ApiBody({ type: CreateInventoryAreaCountDto })
+    @ApiBody({ type: InventoryAreaCountDto })
     async create(
-        @Body() dto: CreateInventoryAreaCountDto,
+        @Body() dto: InventoryAreaCountDto,
     ): Promise<InventoryAreaCount> {
         return super.create(dto);
     }
@@ -93,10 +90,14 @@ export class InventoryAreaCountController extends ControllerBase<InventoryAreaCo
     @ApiNotFoundResponse({
         description: 'Inventory Area Count to update not found.',
     })
-    @ApiBody({ type: UpdateInventoryAreaCountDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryAreaCountDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryAreaCountDto,
+        @Body() dto: InventoryAreaCountDto,
     ): Promise<InventoryAreaCount> {
         return super.update(id, dto);
     }

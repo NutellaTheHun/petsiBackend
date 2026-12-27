@@ -1,23 +1,20 @@
-import { FindOptionsWhere, In, ObjectLiteral, Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../base/validator-identity.base.interface';
+import { FindOptionsWhere, ObjectLiteral, Repository } from 'typeorm';
 import { ArrayKeys, NumericKeys } from '../types';
 import { ValidationErrorMap } from './validation-error';
 
-export class ValidatorHelper<
-    TEntity extends ObjectLiteral,
-    TIdentity extends ValidatorIdentityBaseInterface,
-> {
+/**
+ * Business-rule checks shared by validators. `TEntity` is the entity the
+ * error fields name; the values checked come from the DTO (or a row of it).
+ */
+export class ValidatorHelper<TEntity extends ObjectLiteral> {
     /**
      * Array must not be empty. Returns 'MISSING_PROPERTY' error.
      * @param arrayVal any array
      * @param field array property of entity
      * @param rootErrMap error map to add error to
      */
-    public enforceArrayNotEmpty<
-        DtoProp extends ArrayKeys<TIdentity>,
-        EntityProp extends ArrayKeys<TEntity>,
-    >(
-        arrayVal: TIdentity[DtoProp] | null | undefined,
+    public enforceArrayNotEmpty<EntityProp extends ArrayKeys<TEntity>>(
+        arrayVal: readonly unknown[] | null | undefined,
         field: EntityProp,
         rootErrMap: ValidationErrorMap,
     ): void {
@@ -109,17 +106,14 @@ export class ValidatorHelper<
      * @param field corresponding property of entity
      * @param rootErrMap error map to add error to
      */
-    public enforcePositive<
-        DtoProp extends NumericKeys<TIdentity>,
-        EntityProp extends keyof TEntity,
-    >(
-        val: TIdentity[DtoProp],
+    public enforcePositive<EntityProp extends keyof TEntity>(
+        val: number | null | undefined,
         field: EntityProp,
         rootErrMap: ValidationErrorMap,
     ): void {
         if (val == null) return;
 
-        if ((val as number) <= 0) {
+        if (val <= 0) {
             rootErrMap.addError('OUT_OF_RANGE', undefined, [String(field)]);
         }
     }
@@ -132,16 +126,13 @@ export class ValidatorHelper<
      * @param field corresponding property of entity
      * @param rootErrMap error map to add error to
      */
-    public enforceNonNegative<
-        DtoProp extends NumericKeys<TIdentity>,
-        EntityProp extends NumericKeys<TEntity>,
-    >(
-        val: TIdentity[DtoProp],
+    public enforceNonNegative<EntityProp extends NumericKeys<TEntity>>(
+        val: number | null | undefined,
         field: EntityProp,
         rootErrMap: ValidationErrorMap,
     ): void {
         if (val == null) return;
-        if ((val as number) < 0) {
+        if (val < 0) {
             rootErrMap.addError('OUT_OF_RANGE', undefined, [String(field)]);
         }
     }
@@ -193,23 +184,23 @@ export class ValidatorHelper<
     }
 
     /**
-     * Given size ID must be found within the entities list of valid sizes.
-     * Returns 'INVALID_REFERENCE' error (size id as log-only context) if not found.
-     * Returns 'REFERENCE_NOT_FOUND' on the same field (foreign entity id as log-only context) if the foreign entity doesn't exist.
+     * The size id must be one of the foreign (parent) entity's sizes, e.g. an
+     * order item's `sizeId` must be in its menu item's `sizes`. Adds
+     * `INVALID_REFERENCE` on `field` (size id as log-only context) when it
+     * isn't.
      *
-     * List of sizes to validate from will come from a foreign entity
+     * One error per bad reference: the check is skipped when `field` or
+     * `parentField` already has an error on `rootErrMap`, and when the parent
+     * row doesn't exist. So run the parent's and the size's existence
+     * checks first; they report a missing row, and this check never adds `REFERENCE_NOT_FOUND`.
      *
-     * example:
-     *
-     * validating size of an OrderMenuItem must get list of valid sizes from the MenuItem entity
-     *
-     * @param sizeId Give Id that must be validated
-     * @param foreignEntityId Entity of foreign enttiy containing valid sizes
-     * @param foreignRepo repository of entity being validated, can be from a foreign entity
-     * @param foreignEntitySizeArrayProp propery of entity contained the list of valid sizes, typically will be from a foreign entity
-     * @param field property of entity being validated
-     * @param rootErrMap error map to add error to
-     * @param id id of the entity being validated
+     * @param sizeId the size id to check; null skips the check
+     * @param foreignEntityId id of the parent entity holding the valid sizes
+     * @param foreignRepo repository of the parent entity
+     * @param foreignEntitySizeArrayProp the parent's array relation of valid sizes
+     * @param field error field for the size
+     * @param parentField error field for the parent reference
+     * @param rootErrMap error map to add the error to
      */
     public async enforceValidSize<
         Entity extends ObjectLiteral,
@@ -221,25 +212,22 @@ export class ValidatorHelper<
         foreignRepo: Repository<ForeignEntity>,
         foreignEntitySizeArrayProp: ArrayKeys<ForeignEntity>,
         field: Prop,
+        parentField: Prop,
         rootErrMap: ValidationErrorMap,
     ): Promise<void> {
-        if (sizeId == null) return;
+        if (sizeId == null || foreignEntityId == null) return;
+        if (
+            rootErrMap.hasErrorOn(String(field)) ||
+            rootErrMap.hasErrorOn(String(parentField))
+        ) {
+            return;
+        }
 
         const entity = await foreignRepo.findOne({
             where: { id: foreignEntityId } as FindOptionsWhere<ForeignEntity>,
             relations: [foreignEntitySizeArrayProp as string],
         });
-        if (!entity) {
-            rootErrMap.addError(
-                'REFERENCE_NOT_FOUND',
-                undefined,
-                [String(field)],
-                {
-                    value: foreignEntityId as number,
-                },
-            );
-            return;
-        }
+        if (!entity) return;
 
         const sizeArray = entity[foreignEntitySizeArrayProp] as Array<{
             id: number;
@@ -256,72 +244,14 @@ export class ValidatorHelper<
     }
 
     /**
-     * Every nested item upserted by `id` must be an existing child of the parent being validated.
-     * Errors go on the item's own child map under `field` (keyed by the nested id), on its `id` field,
-     * with the nested id as log-only context:
-     * - 'REFERENCE_NOT_FOUND' when no row has that id, or the row is in another tenant
-     *   (another tenant's data is never confirmed to exist).
-     * - 'INVALID_REFERENCE' when the row exists but belongs to a different parent. On create
-     *   (`parentId` isn't a number) there is no parent yet, so any nested id is invalid.
-     *
-     * Items with only a `createId` are skipped.
-     * @param items nested identities of the collection (or a single nested child wrapped in an array)
-     * @param parentId id of the entity being validated; a string ('root' or a createId) on create
-     * @param childRepo repository of the nested entity
-     * @param parentRelation relation on the nested entity that points at its parent
-     * @param tenantId caller's tenant; when undefined the tenant check is skipped
-     * @param field property of the parent entity holding the nested collection
-     * @param rootErrMap error map to add errors to
-     */
-    public async enforceNestedOwnership<
-        Child extends ObjectLiteral & { id: number; tenantId: number },
-    >(
-        items: ValidatorIdentityBaseInterface[] | null | undefined,
-        parentId: number | string | undefined,
-        childRepo: Repository<Child>,
-        parentRelation: keyof Child & string,
-        tenantId: number | undefined,
-        field: keyof TEntity,
-        rootErrMap: ValidationErrorMap,
-    ): Promise<void> {
-        const ids = (items ?? [])
-            .map((item) => item.id)
-            .filter((id): id is number => id != null);
-        if (ids.length === 0) return;
-
-        // loadRelationIds replaces the relation with the raw parent id
-        const rows = await childRepo.find({
-            where: { id: In(ids) } as unknown as FindOptionsWhere<Child>,
-            loadEagerRelations: false,
-            loadRelationIds: { relations: [parentRelation] },
-        });
-        const byId = new Map(rows.map((row) => [row.id, row]));
-
-        for (const id of ids) {
-            const row = byId.get(id);
-            let code: 'REFERENCE_NOT_FOUND' | 'INVALID_REFERENCE' | undefined;
-            if (!row || (tenantId != null && row.tenantId !== tenantId)) {
-                code = 'REFERENCE_NOT_FOUND';
-            } else if (
-                typeof parentId !== 'number' ||
-                (row[parentRelation] as unknown) !== parentId
-            ) {
-                code = 'INVALID_REFERENCE';
-            }
-            if (!code) continue;
-
-            const childErrMap = new ValidationErrorMap(id);
-            childErrMap.addError(code, undefined, ['id'], { value: id });
-            rootErrMap.addChild(String(field), childErrMap);
-        }
-    }
-
-    /**
      * Entity with provided value for property must not be found in the database. Returns 'ALREADY_EXISTS' error.
      * @param repo repo that is being checked for uniqueness
      * @param field Name of property being checked for uniqueness
      * @param val value being checked against prop for uniqueness
      * @param rootErrMap error map to add error to
+     * @param id the row being validated, so it doesn't collide with itself
+     * @param scope extra where conditions the uniqueness is scoped to, e.g.
+     *   a relation path (`{ parentTemplate: { id: Not(templateId) } }`)
      */
     public async enforceUnique<
         Entity extends ObjectLiteral,
@@ -332,7 +262,7 @@ export class ValidatorHelper<
         field: Prop,
         rootErrMap: ValidationErrorMap,
         id?: number | string,
-        scope?: Partial<Entity>,
+        scope?: Partial<Entity> | FindOptionsWhere<Entity>,
     ): Promise<void> {
         if (val == null) return;
 
@@ -340,7 +270,7 @@ export class ValidatorHelper<
             where: { [field]: val, ...scope } as FindOptionsWhere<Entity>,
         });
         if (exists && exists.length > 0) {
-            // if the id is the same as the existing id, not a validation error, createIds are strings and will always fail this check.
+            // the row being validated never collides with itself (on create `id` is the string 'root', which matches no row)
             for (const exist of exists) {
                 if (exist.id !== id) {
                     rootErrMap.addError('ALREADY_EXISTS', undefined, [
@@ -375,38 +305,31 @@ export class ValidatorHelper<
     }
 
     /**
-     * Ensures there are no duplicate elements in an array based on a key extractor. Returns 'DUPLICATE_ITEMS' error.
-     * A duplicate is determined if the same key is generated for more than one element.
-     * @param items Array of items to check for duplicates
-     * @param keyExtractor Function that extracts a unique key from each item
-     * @param prop Property name for error reporting
-     * @param rootErrMap error map to add error to
+     * Rows of an incoming child array must not collide on `key`. Emits one
+     * `DUPLICATE_ITEMS` per colliding key on `field`, with `indexes` set to the
+     * colliding rows' positions in the array as received. Rows whose key is
+     * null/undefined are skipped.
      */
-    public enforceNoDuplicateElements<TItem>(
-        items: TItem[] | null | undefined,
-        keyExtractor: (item: TItem) => {
-            id: string | number | undefined;
-            identity: string | number;
-        },
-        field: keyof TEntity,
+    public enforceNoDuplicateRows<TRow>(
+        rows: TRow[] | null | undefined,
+        key: (row: TRow) => string | number | null | undefined,
+        field: string,
         rootErrMap: ValidationErrorMap,
     ): void {
-        if (!items || items.length === 0) return;
+        if (!rows || rows.length === 0) return;
 
-        // map where key is the identity that checks for uniqueness, and value is an array of ids that have the same key
-        const identityCount = new Map<string | number, (string | number)[]>();
-
-        items.forEach((item) => {
-            const { id, identity } = keyExtractor(item);
-            if (id == null) throw new Error('id is required');
-            const duplicatesOfIds = identityCount.get(identity) || [];
-            duplicatesOfIds.push(id);
-            identityCount.set(identity, duplicatesOfIds);
+        const indexesByKey = new Map<string | number, number[]>();
+        rows.forEach((row, index) => {
+            const k = key(row);
+            if (k == null) return;
+            const indexes = indexesByKey.get(k) ?? [];
+            indexes.push(index);
+            indexesByKey.set(k, indexes);
         });
 
-        for (const ids of identityCount.values()) {
-            if (ids.length > 1) {
-                rootErrMap.addError('DUPLICATE_ITEMS', ids, [String(field)]);
+        for (const indexes of indexesByKey.values()) {
+            if (indexes.length > 1) {
+                rootErrMap.addIndexesError('DUPLICATE_ITEMS', indexes, [field]);
             }
         }
     }
@@ -420,12 +343,13 @@ export class ValidatorHelper<
      * @param rootErrMap error map to add error to
      */
     public enforceConditionalRequired<
-        Prop extends keyof TIdentity,
-        Dep extends readonly (keyof TIdentity)[],
+        TDto extends object,
+        Prop extends keyof TDto,
+        Dep extends readonly (keyof TDto)[],
     >(
-        identity: TIdentity,
+        identity: TDto,
         hinge: Prop,
-        hingeValue: TIdentity[Prop],
+        hingeValue: TDto[Prop],
         dependents: Dep,
         rootErrMap: ValidationErrorMap,
     ): void {
@@ -452,11 +376,10 @@ export class ValidatorHelper<
      * @param mutuals array of properties that are grouped together
      * @param rootErrMap error map to add error to
      */
-    public enforceMutualRequired<Dep extends readonly (keyof TIdentity)[]>(
-        dto: TIdentity,
-        mutuals: Dep,
-        rootErrMap: ValidationErrorMap,
-    ): void {
+    public enforceMutualRequired<
+        TDto extends object,
+        Dep extends readonly (keyof TDto)[],
+    >(dto: TDto, mutuals: Dep, rootErrMap: ValidationErrorMap): void {
         if (mutuals.length < 2) return;
 
         const hasAny = mutuals.some((field) => dto[field] != undefined);
@@ -476,8 +399,8 @@ export class ValidatorHelper<
      * @param secondProp any prop of dto, the (id property)
      * @param rootErrMap error map to add error to
      */
-    public enforceOnlyOne<Prop extends keyof TIdentity>(
-        identity: TIdentity,
+    public enforceOnlyOne<TDto extends object, Prop extends keyof TDto>(
+        identity: TDto,
         firstfield: Prop,
         secondfield: Prop,
         rootErrMap: ValidationErrorMap,

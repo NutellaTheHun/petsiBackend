@@ -17,7 +17,6 @@ import { RecurringOrderSchedule } from '../orders/entities/recurring-order-sched
 import { TestRequestContextService } from '../../test/mocks/test-request-context.service';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { RequestContextService } from '../request-context/RequestContextService';
-import { TenantsModule } from '../tenants/tenants.module';
 import { ReportDefinitionController } from './controllers/report-definition.controller';
 import { ReportDefinition } from './entities/report-definition.entity';
 import { ReportDefinitionService } from './services/report-definition.service';
@@ -34,7 +33,6 @@ export async function getReportsTestingModule(opts?: {
             TypeORMPostgresTestingModule([ReportDefinition]),
             TypeOrmModule.forFeature([ReportDefinition]),
             RequestContextModule,
-            TenantsModule,
             LoggerModule.forRoot({
                 pinoHttp: {
                     level: 'warn',
@@ -89,7 +87,6 @@ export async function getReportsExecutionTestingModule(): Promise<TestingModule>
                 DynamicPropertyConfig,
             ]),
             RequestContextModule,
-            TenantsModule,
             LoggerModule.forRoot({
                 pinoHttp: {
                     level: 'warn',
@@ -97,6 +94,7 @@ export async function getReportsExecutionTestingModule(): Promise<TestingModule>
                 },
             }),
         ],
+        controllers: [ReportDefinitionController],
         providers: [ReportDefinitionService, ReportExecutionService],
     })
         .overrideProvider(RequestContextService)

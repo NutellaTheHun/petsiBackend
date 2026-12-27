@@ -2,94 +2,46 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
-import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
-import { NestedCreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-create-recipe-sub-category.dto';
-import { NestedUpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-update-recipe-sub-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
+import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
+import { Recipe } from '../entities/recipe.entity';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { recipeCategoryToDto } from '../utils/entity-transformers/recipe-category.dto.transformer';
 import { getRecipeTestingModule } from '../utils/recipes-testing.module';
 import { RecipeCategoryService } from './recipe-category.service';
-
-class TestableRecipeCategoryService extends RecipeCategoryService {
-    async createEntityForTest(
-        dto: CreateRecipeCategoryDto,
-        manager: EntityManager,
-    ): Promise<RecipeCategory> {
-        return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateRecipeCategoryDto,
-        entity: RecipeCategory,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
 
 const P = `t${Date.now()}`;
 
 describe('recipe category service', () => {
-    let categoryService: TestableRecipeCategoryService;
+    let categoryService: RecipeCategoryService;
     let testUtil: RecipeTestUtil;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
 
     let categoryRepo: Repository<RecipeCategory>;
     let subCategoryRepo: Repository<RecipeSubCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
+    let recipeRepo: Repository<Recipe>;
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
-    let otherTenant: Tenant;
-    let otherTenantCategory: RecipeCategory;
 
     beforeAll(async () => {
-        const module: TestingModule = await getRecipeTestingModule({
-            recipeCategoryServiceClass: TestableRecipeCategoryService,
-        });
+        const module: TestingModule = await getRecipeTestingModule();
 
         testUtil = module.get<RecipeTestUtil>(RecipeTestUtil);
-        categoryService = module.get<TestableRecipeCategoryService>(
-            RecipeCategoryService,
-        );
+        categoryService = module.get(RecipeCategoryService);
         categoryRepo = module.get(getRepositoryToken(RecipeCategory));
         subCategoryRepo = module.get(getRepositoryToken(RecipeSubCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        dataSource = module.get(DataSource);
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        const tenantId = await testUtil.getDefaultTenantId();
-        requestContext.setContext({ tenantId });
-
+        recipeRepo = module.get(getRepositoryToken(Recipe));
         ({ categories, subCategories } = await testUtil.seedSubCategories(P));
-
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        otherTenantCategory = await categoryRepo.save({
-            name: `${P}-other-tenant-category`,
-            tenantId: otherTenant.id,
-        } as RecipeCategory);
     });
 
     afterAll(async () => {
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            otherTenantCategory.id,
-        ]);
-        await tenantRepo.delete(otherTenant.id);
+        await categoryRepo.delete(categories.map((c) => c.id));
     });
 
     beforeEach(() => {
@@ -100,38 +52,129 @@ describe('recipe category service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('category lifecycle', () => {
-        let category: RecipeCategory;
-
-        it('should create category', async () => {
-            const dto = plainToInstance(CreateRecipeCategoryDto, {
-                name: `${P}-lifecycle-category`,
-            });
-            await dataSource.transaction(async (manager) => {
-                category = await categoryService.createEntityForTest(
-                    dto,
-                    manager,
-                );
-            });
-            expect(category.id).toBeDefined();
-            expect(category.name).toEqual(dto.name);
+    /** A category's sub-categories, by id. */
+    const subCategoriesOf = (categoryId: number) =>
+        subCategoryRepo.find({
+            where: { parentCategory: { id: categoryId } },
+            order: { id: 'ASC' },
         });
 
-        it('should update category', async () => {
-            const dto = plainToInstance(UpdateRecipeCategoryDto, {
-                name: `${P}-lifecycle-category-updated`,
-            });
-            await dataSource.transaction(async (manager) => {
-                await categoryService.updateEntityForTest(
-                    dto,
-                    category,
-                    manager,
-                );
-            });
+    /** The stored category as its full DTO (current version), with `merge` applied. */
+    const dtoOf = async (
+        categoryId: number,
+        merge: Partial<RecipeCategoryDto> = {},
+    ) =>
+        recipeCategoryToDto(
+            await categoryRepo.findOneOrFail({
+                where: { id: categoryId },
+                relations: ['subCategories'],
+            }),
+            merge,
+        );
+
+    const row = (fields: { id?: number; name: string }) =>
+        plainToInstance(RecipeSubCategoryRowDto, fields);
+
+    describe('category lifecycle (sub-categories are a full set)', () => {
+        let category: RecipeCategory;
+        /** Sub-category ids as created, in the create request's order. */
+        let createdIds: number[];
+
+        it('creates the category with its sub-categories, returned in incoming order', async () => {
+            category = await categoryService.create(
+                plainToInstance(RecipeCategoryDto, {
+                    name: `${P}-lifecycle-category`,
+                    subCategories: [
+                        row({ name: `${P}-sub-c` }),
+                        row({ name: `${P}-sub-a` }),
+                        row({ name: `${P}-sub-b` }),
+                    ],
+                }),
+            );
+            expect(category.id).toBeDefined();
+            expect(category.version).toBe(1);
+            expect(category.subCategories.map((s) => s.name)).toEqual([
+                `${P}-sub-c`,
+                `${P}-sub-a`,
+                `${P}-sub-b`,
+            ]);
+            createdIds = category.subCategories.map((s) => s.id);
+
+            const stored = await subCategoriesOf(category.id);
+            expect(stored.map((s) => s.id).sort()).toEqual(
+                [...createdIds].sort(),
+            );
+        });
+
+        it('updates kept sub-categories by id, creates new rows and deletes the ones left out', async () => {
+            const [first, second, third] = createdIds;
+            const updated = await categoryService.update(
+                category.id,
+                await dtoOf(category.id, {
+                    subCategories: [
+                        row({ id: second, name: `${P}-sub-a-renamed` }),
+                        row({ name: `${P}-sub-new` }),
+                        row({ id: first, name: `${P}-sub-c` }),
+                    ],
+                }),
+            );
+            // a sub-categories-only change bumps the root's version
+            expect(updated.version).toBe(2);
+
+            const stored = await subCategoriesOf(category.id);
+            expect(stored).toHaveLength(3);
+            const byId = new Map(stored.map((s) => [s.id, s]));
+            expect(byId.get(second)?.name).toBe(`${P}-sub-a-renamed`);
+            expect(byId.get(first)?.name).toBe(`${P}-sub-c`);
+            expect(byId.has(third)).toBe(false);
+            expect(stored.some((s) => s.name === `${P}-sub-new`)).toBe(true);
+            expect(
+                await subCategoryRepo.findOne({ where: { id: third } }),
+            ).toBeNull();
+        });
+
+        it('a name change keeps the echoed sub-categories and bumps the version', async () => {
+            const before = await subCategoriesOf(category.id);
+            const updated = await categoryService.update(
+                category.id,
+                await dtoOf(category.id, {
+                    name: `${P}-lifecycle-category-renamed`,
+                }),
+            );
+            expect(updated.version).toBe(3);
             const reloaded = await categoryRepo.findOneOrFail({
                 where: { id: category.id },
             });
-            expect(reloaded.name).toEqual(`${P}-lifecycle-category-updated`);
+            expect(reloaded.name).toBe(`${P}-lifecycle-category-renamed`);
+            expect(await subCategoriesOf(category.id)).toEqual(before);
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the category and its sub-categories untouched', async () => {
+            const before = await subCategoriesOf(category.id);
+            await expect(
+                categoryService.update(
+                    category.id,
+                    await dtoOf(category.id, {
+                        name: `${P}-stale`,
+                        subCategories: [],
+                        version: 2,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await categoryRepo.findOneOrFail({
+                where: { id: category.id },
+            });
+            expect(after.name).toBe(`${P}-lifecycle-category-renamed`);
+            expect(after.version).toBe(3);
+            expect(await subCategoriesOf(category.id)).toEqual(before);
+        });
+
+        it('deletes every sub-category for []', async () => {
+            await categoryService.update(
+                category.id,
+                await dtoOf(category.id, { subCategories: [] }),
+            );
+            expect(await subCategoriesOf(category.id)).toHaveLength(0);
         });
 
         it('should remove category', async () => {
@@ -142,77 +185,49 @@ describe('recipe category service', () => {
         });
     });
 
-    it('should create category with NestedCreateRecipeSubCategoryDtos', async () => {
-        const dto = plainToInstance(CreateRecipeCategoryDto, {
-            name: `${P}-category-with-subs`,
-            subCategories: [
-                plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                    createId: 'c1',
-                    name: `${P}-nested-sub-a`,
-                }),
-                plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                    createId: 'c2',
-                    name: `${P}-nested-sub-b`,
-                }),
-            ],
-        });
-
-        let created!: RecipeCategory;
-        await dataSource.transaction(async (manager) => {
-            created = await categoryService.createEntityForTest(dto, manager);
-        });
-        testCtx.addCleanupFunction(async () => {
-            await categoryRepo.delete(created.id);
-        });
-
-        expect(created.subCategories?.length).toBe(2);
-        expect(created.subCategories?.map((s) => s.name).sort()).toEqual([
-            `${P}-nested-sub-a`,
-            `${P}-nested-sub-b`,
-        ]);
-    });
-
-    it('should update category with NestedUpdateRecipeSubCategoryDto and NestedCreateRecipeSubCategoryDto', async () => {
-        const cat = await categoryRepo.findOneOrFail({
-            where: { id: categories[0].id },
-            relations: ['subCategories'],
-        });
-        const existing = cat.subCategories[0];
-
-        const dto = plainToInstance(UpdateRecipeCategoryDto, {
-            subCategories: [
-                plainToInstance(NestedUpdateRecipeSubCategoryDto, {
-                    id: existing.id,
-                    name: `${P}-updated-sub`,
-                }),
-                plainToInstance(NestedCreateRecipeSubCategoryDto, {
-                    createId: 'c2',
-                    name: `${P}-new-sub`,
-                }),
-            ],
-        });
-
-        await dataSource.transaction(async (manager) => {
-            await categoryService.updateEntityForTest(dto, cat, manager);
-        });
-
-        const updated = await categoryRepo.findOneOrFail({
-            where: { id: cat.id },
-            relations: ['subCategories'],
-        });
-        const updatedSub = updated.subCategories.find(
-            (s) => s.id === existing.id,
+    it('removing a sub-category through its category leaves its recipes with no sub-category', async () => {
+        const category = await categoryService.create(
+            plainToInstance(RecipeCategoryDto, {
+                name: `${P}-nullify-category`,
+                subCategories: [
+                    row({ name: `${P}-nullify-keep` }),
+                    row({ name: `${P}-nullify-drop` }),
+                ],
+            }),
         );
-        expect(updatedSub?.name).toEqual(`${P}-updated-sub`);
-        const newSub = updated.subCategories.find(
-            (s) => s.name === `${P}-new-sub`,
-        );
-        expect(newSub).toBeDefined();
         testCtx.addCleanupFunction(async () => {
-            if (newSub) {
-                await subCategoryRepo.delete(newSub.id);
-            }
+            await categoryRepo.delete(category.id);
         });
+        const [keep, drop] = category.subCategories;
+
+        const recipe = await recipeRepo.save(
+            recipeRepo.create({
+                name: `${P}-nullify-recipe`,
+                isIngredient: false,
+                category: { id: category.id },
+                subCategory: { id: drop.id },
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await recipeRepo.delete(recipe.id);
+        });
+
+        await categoryService.update(
+            category.id,
+            await dtoOf(category.id, {
+                subCategories: [row({ id: keep.id, name: keep.name })],
+            }),
+        );
+
+        const reloaded = await recipeRepo.findOneOrFail({
+            where: { id: recipe.id },
+            relations: ['category', 'subCategory'],
+        });
+        expect(reloaded.category?.id).toBe(category.id);
+        expect(reloaded.subCategory).toBeNull();
+        expect(
+            await subCategoryRepo.findOne({ where: { id: drop.id } }),
+        ).toBeNull();
     });
 
     it('should find seeded category in findAll results', async () => {
@@ -235,67 +250,5 @@ describe('recipe category service', () => {
         await expect(categoryService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(
-                RecipeCategoryService.prototype as any,
-                'updateEntity',
-            );
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches entity', async () => {
-            const category = await categoryRepo.findOneOrFail({
-                where: { id: categories[2].id },
-                relations: ['subCategories'],
-            });
-            const dto = plainToInstance(UpdateRecipeCategoryDto, {
-                name: category.name,
-            });
-            const result = await categoryService.update(category.id, dto);
-            expect(result.name).toEqual(category.name);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const category = await categoryRepo.findOneOrFail({
-                where: { id: categories[2].id },
-                relations: ['subCategories'],
-            });
-            const dto = plainToInstance(UpdateRecipeCategoryDto, {
-                name: `${P}-category-renamed`,
-            });
-            await categoryService.update(category.id, dto);
-            expect(spy).toHaveBeenCalled();
-            const row = await categoryRepo.findOneOrFail({
-                where: { id: category.id },
-            });
-            expect(row.name).toEqual(`${P}-category-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await categoryService.create(
-                plainToInstance(CreateRecipeCategoryDto, {
-                    name: `${P}-tenant-stamped`,
-                }),
-            );
-            expect(created.tenantId).toBe(await testUtil.getDefaultTenantId());
-            await categoryRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                categoryService.findOne(otherTenantCategory.id),
-            ).rejects.toThrow(NotFoundException);
-        });
     });
 });

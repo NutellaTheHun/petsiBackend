@@ -1,64 +1,50 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLabelDto } from '../dto/label/create-label.dto';
-import { UpdateLabelDto } from '../dto/label/update-label.dto';
+import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { Label, LabelEntity } from '../entities/label.entity';
-import { LabelChangeDetector } from '../utils/change-detectors/label.change-detector';
 import { LabelValidator } from '../validators/label.validator';
 
 @Injectable()
-export class LabelService extends TenantScopedServiceBase<LabelEntity> {
+export class LabelService extends ServiceBase<LabelEntity> {
     constructor(
         @InjectRepository(Label)
         repo: Repository<Label>,
         requestContextService: RequestContextService,
         validator: LabelValidator,
-        private readonly labelChangeDetector: LabelChangeDetector,
     ) {
         super(repo, 'LabelService', requestContextService, validator);
     }
 
     protected async createEntity(
-        dto: CreateLabelDto,
+        dto: LabelDto,
         manager: EntityManager,
     ): Promise<Label> {
         const result = manager.create(Label, {
             menuItem: { id: dto.menuItemId },
             imageUrl: dto.imageUrl,
             labelType: { id: dto.labelTypeId },
-            tenantId: this.getTenantId(),
         });
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateLabelDto,
+    /**
+     * Applies the full DTO. `version` is the base's, and the base saves the
+     * entity afterwards.
+     */
+    protected updateEntity(
+        dto: LabelDto,
         manager: EntityManager,
         entity: Label,
     ): Promise<void> {
-        if (dto.imageUrl !== undefined) {
-            entity.imageUrl = dto.imageUrl;
-        }
-
-        if (dto.labelTypeId !== undefined) {
-            entity.labelType = manager.create(LabelType, {
-                id: dto.labelTypeId,
-            });
-        }
-
-        if (dto.menuItemId !== undefined) {
-            entity.menuItem = manager.create(MenuItem, {
-                id: dto.menuItemId,
-            });
-        }
-
-        await manager.save(entity);
+        entity.imageUrl = dto.imageUrl;
+        entity.labelType = manager.create(LabelType, { id: dto.labelTypeId });
+        entity.menuItem = manager.create(MenuItem, { id: dto.menuItemId });
+        return Promise.resolve();
     }
 
     protected applySearch(
@@ -92,12 +78,6 @@ export class LabelService extends TenantScopedServiceBase<LabelEntity> {
             query.leftJoinAndSelect('entity.labelType', 'labelType');
             query.orderBy('labelType.name', sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<Label, UpdateLabelDto>
-        | undefined {
-        return this.labelChangeDetector;
     }
 
     protected getUpdateDiffRelations(): string[] {

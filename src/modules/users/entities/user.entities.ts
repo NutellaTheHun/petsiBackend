@@ -3,24 +3,28 @@ import {
     Column,
     CreateDateColumn,
     Entity,
+    JoinTable,
+    ManyToMany,
     PrimaryGeneratedColumn,
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { roleExample } from '../../../common/swagger/examples/roles/role.example';
+import { Role } from '../../roles/entities/role.entity';
+import { UserDto } from '../dto/user.dto';
 
-export type UserEntity = EntityBase<User, CreateUserDto, UpdateUserDto>;
+export type UserEntity = EntityBase<User, UserDto>;
 
 /**
  * A set of credentials to control access to features such as order management, recipe costing, and inventory management.
  *
- * Roles are attached per-location via {@link UserLocation}, not directly on the user — a user's roles at one
- * location can differ from their roles at another.
+ * A user holds a flat set of {@link Role}s (`roles`), replaced as a whole by the
+ * user's own `POST`/`PUT` (`roleIds`). The username is unique across the app.
  */
 @Entity({ name: 'app_users' })
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class User {
     @ApiProperty({
         example: 1,
@@ -28,25 +32,6 @@ export class User {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this user belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    @ApiProperty({
-        example: false,
-        description:
-            'Grants access to every current and future location under the tenant without a per-location UserLocation assignment',
-    })
-    @Column({ default: false })
-    isTenantAdmin: boolean;
 
     @ApiProperty({
         example: '2025-06-05T23:00:17.814Z',
@@ -84,4 +69,23 @@ export class User {
     })
     @Column({ nullable: true, type: 'varchar' })
     email: string | null = null;
+
+    /**
+     * The user's flat role set. Eager, so every `find*` load carries it;
+     * `UserService.findAll` (a query builder, which skips eager relations)
+     * loads it separately.
+     */
+    @ApiProperty({
+        example: [roleExample(new Set<string>(), true)],
+        description: 'The roles the user holds',
+        type: () => Role,
+        isArray: true,
+    })
+    @ManyToMany(() => Role, { eager: true })
+    @JoinTable({ name: 'app_user_roles' })
+    roles: Role[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

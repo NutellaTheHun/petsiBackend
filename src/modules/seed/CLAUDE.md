@@ -1,12 +1,12 @@
 ---
 module: src/modules/seed
-last_reviewed: 2026-08-07
+last_reviewed: 2026-12-15
 ---
 
 ## Overview
 `SeedService` populates the Postgres database with baseline reference and sample data across every domain module: inventory-areas, inventory-items, labels, menu-items, orders, recipes, templates, roles, and users. It is invoked two ways:
 - `npm run seedTestDb` → `src/scripts/db/seedTestDb.ts`, which boots a full Nest application context from `AppModule` and calls `seedService.seedTestDb()` with no `ctx`, so each call creates its own internal `DatabaseTestContext`.
-- Directly from `seed.service.spec.ts`, which passes in its own `DatabaseTestContext` and asserts every domain's `findAll()` returns a non-empty result afterward.
+- Directly from `seed.service.spec.ts`, which passes in its own `DatabaseTestContext` and asserts every domain's `findAll()` returns a non-empty result afterward. It then runs `seedTestDb` a second time and asserts the row count of every mapped table (entity and join tables) is unchanged, so a non-idempotent seed step fails the suite.
 
 `SeedModule` imports every domain module it seeds (`InventoryAreasModule`, `InventoryItemsModule`, `LabelsModule`, `MenuItemsModule`, `OrdersModule`, `RecipesModule`, `TemplatesModule`, `RoleModule`) plus registers `User`/`Role` repositories directly via `TypeOrmModule.forFeature`, since roles/users seeding lives inline in `SeedService` rather than behind a dedicated test util.
 
@@ -14,13 +14,16 @@ last_reviewed: 2026-08-07
 
 Role/user seeding (`seedRoleTestDb`, `seedUserTestDb`) is idempotent: it looks up each fixed name (`admin`/`manager`/`staff`) before inserting, so re-running the seed script against an already-seeded database is safe. `seedUserModuleTestDb` always calls `seedRoleTestDb` first since user creation assigns roles by name lookup. `seedRolesAndUsers` is a near-duplicate of this same role/user logic but is only referenced from a commented-out block in `seed.service.spec.ts` — it is not part of the `seedTestDb()` call graph.
 
-`Role`/`User` require a `tenantId` (NOT NULL), and role assignment lives on `UserLocation` rather than a direct `User.roles` relation. `getSeedFixtureLocation()` lazily provisions (or reuses, by the fixed subdomain `seed-service-fixture-tenant`) one shared `Tenant`+`Location` for the whole seed run, and `ensureUserLocation()` attaches each seeded user's roles via a `UserLocation` row at that fixture location — seed data doesn't care about tenant/location scoping itself, it only needs valid ids to satisfy those columns.
+`Role`/`User` are global (names unique app-wide), and roles are a flat set on `User.roles`. The seed creates no business or location; there are none. `ensureUserRoles(user, roleNames)` adds any missing named roles to `User.roles` (never removes one, so re-runs write nothing): `manager` and `staff` to those accounts.
+
+The `admin` account is created, or given the `admin` role, through `bootstrapAdmin` (`src/modules/users/utils/bootstrap-admin.ts`, the same function as `npm run bootstrapAdmin`), so it goes through `UserService` (hashed password, validator). `SeedModule` imports `UserModule` and `RequestContextModule` for this.
 
 ## Enforced Patterns
 - Seeding methods here call the domain test utils' legacy `init<Entity>TestDatabase(ctx)` methods (idempotent, fixed entity names, existence-checked via `findOne` before `save`) — **not** the newer prefix-based `seed<Entity>(P)` helpers that atomic test specs use for per-test isolation. Do not swap these to the `P`-prefixed variants; that would break idempotency of `npm run seedTestDb` against a database that already has seed data.
 - Seed order within `seedTestDb()` follows each domain's FK dependency chain (parent entities before children, e.g. category/package/vendor before item, item before size). New seed steps must be inserted at the correct point in this chain, not appended at the end.
 - Every seeding step accepts and threads through the same `DatabaseTestContext` (`ctx`) passed into `seedTestDb()`, so callers can register cleanup or share context across the whole seed run.
-- `seedRoleTestDb`/`seedUserTestDb` write `Role`/`User` rows via their repositories directly rather than through `RoleService`/`UserService` — both extend `TenantScopedServiceBase`, which stamps `tenantId` from `RequestContextService`, and there's no request/CLS context to read that from outside an HTTP request. `src/modules/tenant-provisioning/tenant-provisioning.service.ts` (the `npm run provisionTenant` script) follows this same repository-bypass rationale for the identical reason.
-- Most domain services seeded here are now `TenantScopedServiceBase` (or `LocationScopedServiceBase`), each behind its own module's independent default-fixture `Tenant` (keyed by that module's own subdomain, e.g. `menu-item-testing-util-fixture-tenant`, `inventory-item-testing-util-fixture-tenant` — these are **not** shared with each other or with `SeedService`'s own `seed-service-fixture-tenant`). `seed.service.spec.ts`'s `findAll()` assertions must switch `RequestContextService` to the right fixture tenant (via that domain's `*TestUtil.getDefaultTenantId()`) immediately before checking each domain's `findAll()` — get the wrong tenant in context and `findAll()` returns an empty page instead of an error, since the scoping filter just silently excludes everything.
+- `seedRoleTestDb` and the manager/staff accounts in `seedUserTestDb` write `Role`/`User` rows via their repositories directly (find by name, then create), rather than through `RoleService`/`UserService` (the `admin` account is the exception, see Overview).
+- Manager and staff go through `ensureSeedUser(userRepo, name, password)` (`utils/seed-user.util.ts`), which stores the password bcrypt-hashed (`hashPassword`) so `AuthService` can log them in. A row whose stored password isn't a bcrypt hash (seeded before hashing) is re-hashed and saved; a hashed one is left alone, so re-runs write nothing. Never `save` a `User` with a raw password.
+- Orders, inventory areas and counts are global (plain `ServiceBase`), so `seed.service.spec.ts` reads them with no request context. Users and roles are global too. All catalog data is global, and its `findAll` needs no request context either.
 
 ## Gotchas

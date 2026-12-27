@@ -12,8 +12,11 @@ import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { ROLE_MANAGER, ROLE_STAFF } from '../../roles/utils/constants';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../../roles/utils/constants';
 import {
     ReportDefinition,
     ReportVisibility,
@@ -30,9 +33,8 @@ const P = `t${Date.now()}`;
 
 const DATE_1 = new Date('2025-01-15T00:00:00.000Z');
 const DATE_2 = new Date('2025-01-16T00:00:00.000Z');
-// No FK constraint on Order/OrderMenuItem/OrderContainerItem.locationId —
-// a real Location row isn't needed to satisfy the NOT NULL column.
-const FIXTURE_LOCATION_ID = 1;
+// Only the caller's `locations` claim uses a location id (visibility reads
+// roles from it until roles are flat); orders have no location.
 
 type ReportRow = Record<string, unknown>;
 
@@ -77,9 +79,6 @@ describe('ReportExecutionService', () => {
     let menuItemCategoryRepo: Repository<MenuItemCategory>;
     let testContextService: TestRequestContextService;
     let testCtx: DatabaseTestContext;
-    let tenantRepo: Repository<Tenant>;
-
-    let tenant: Tenant;
     let menuItem: MenuItem;
     let menuItem2: MenuItem;
     let menuItemSize: MenuItemSize;
@@ -100,40 +99,30 @@ describe('ReportExecutionService', () => {
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         testContextService = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        // Order/OrderMenuItem/OrderContainerItem are location-bound (NOT
-        // NULL locationId) but ReportExecutionService queries them
-        // unscoped (see reports/CLAUDE.md) — no real Location row is
-        // needed here, locationId has no FK constraint.
+        // Runs are made as a manager.
         testContextService.setContext({
-            tenantId: tenant.id,
-            isTenantAdmin: true,
-            locations: [],
+            roles: [ROLE_MANAGER],
         });
 
-        menuItemCategory = await menuItemCategoryRepo.save({
-            name: `${P}-pie`,
-            tenantId: tenant.id,
-        } as MenuItemCategory);
-        menuItemSize = await menuItemSizeRepo.save({
-            name: `${P}-regular`,
-            tenantId: tenant.id,
-        } as MenuItemSize);
+        menuItemCategory = await menuItemCategoryRepo.save(
+            menuItemCategoryRepo.create({
+                name: `${P}-pie`,
+            }),
+        );
+        menuItemSize = await menuItemSizeRepo.save(
+            menuItemSizeRepo.create({
+                name: `${P}-regular`,
+            }),
+        );
         menuItem = await menuItemRepo.save({
             name: `${P}-apple-pie`,
-            tenantId: tenant.id,
         } as MenuItem);
         menuItem2 = await menuItemRepo.save({
             name: `${P}-cherry-pie`,
-            tenantId: tenant.id,
         } as MenuItem);
 
         orderAlice = await orderRepo.save({
@@ -141,24 +130,18 @@ describe('ReportExecutionService', () => {
             fulfillmentDate: DATE_1,
             fulfillmentType: 'pickup',
             isFrozen: false,
-            tenantId: tenant.id,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderBob = await orderRepo.save({
             recipient: `${P}-bob`,
             fulfillmentDate: DATE_2,
             fulfillmentType: 'delivery',
             isFrozen: false,
-            tenantId: tenant.id,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderFrozen = await orderRepo.save({
             recipient: `${P}-frozen`,
             fulfillmentDate: DATE_1,
             fulfillmentType: 'pickup',
             isFrozen: true,
-            tenantId: tenant.id,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderCancelled = await orderRepo.save({
             recipient: `${P}-cancelled`,
@@ -166,8 +149,6 @@ describe('ReportExecutionService', () => {
             fulfillmentType: 'pickup',
             isFrozen: false,
             status: ORDER_STATUSES.CANCELLED,
-            tenantId: tenant.id,
-            locationId: FIXTURE_LOCATION_ID,
         });
 
         orderMenuItemAlice = await orderMenuItemRepo.save({
@@ -175,19 +156,13 @@ describe('ReportExecutionService', () => {
             size: menuItemSize,
             quantity: 2,
             parentOrder: orderAlice,
-            tenantId: tenant.id,
-            locationId: FIXTURE_LOCATION_ID,
         });
         orderMenuItemBob = await orderMenuItemRepo.save({
             menuItem: menuItem2,
             size: menuItemSize,
             quantity: 3,
             parentOrder: orderBob,
-            tenantId: tenant.id,
-            locationId: FIXTURE_LOCATION_ID,
         });
-
-        testContextService.run(() => {}, { roles: [ROLE_MANAGER] });
     });
 
     afterAll(async () => {
@@ -204,7 +179,6 @@ describe('ReportExecutionService', () => {
         await menuItemRepo.delete([menuItem.id, menuItem2.id]);
         await menuItemSizeRepo.delete(menuItemSize.id);
         await menuItemCategoryRepo.delete(menuItemCategory.id);
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -225,7 +199,6 @@ describe('ReportExecutionService', () => {
             showHeader: true,
             params: [],
             sections,
-            tenantId: tenant.id,
         });
         testCtx.addCleanupFunction(async () => {
             await definitionRepo.delete(defn.id);
@@ -652,18 +625,122 @@ describe('ReportExecutionService', () => {
         });
     });
 
-    describe('visibility enforcement', () => {
-        it('staff role receives ForbiddenException for management-visibility definition', async () => {
-            const defn = await createDefinition(
-                [{ type: 'text', order: 1, title: 'T', content: 'c' }],
-                'management',
-            );
+    describe('unscoped runs and flat visibility', () => {
+        // A run reads every order, whoever runs it.
+        let allOrders: Order[];
+        let allLines: OrderMenuItem[];
 
-            testContextService.run(() => {}, { roles: [ROLE_STAFF] });
+        const asUser = (roles: string[]) =>
+            testContextService.setContext({
+                roles,
+            });
+
+        const recipientsTable = (): ReportDefinition['sections'] => [
+            {
+                type: 'table',
+                order: 1,
+                title: 'Orders',
+                entity: 'orders',
+                columns: [{ fieldKey: 'recipient' }],
+                filters: [
+                    {
+                        source: 'fixed',
+                        field: 'recipient',
+                        operator: 'LIKE',
+                        value: `${P}-all-%`,
+                    },
+                ],
+            },
+        ];
+        const quantityMetric = (): ReportDefinition['sections'] => [
+            {
+                type: 'metric',
+                order: 1,
+                title: 'Qty',
+                entity: 'orderMenuItems',
+                columns: [],
+                filters: [
+                    {
+                        source: 'fixed',
+                        field: 'itemName',
+                        operator: 'LIKE',
+                        value: `${P}-%`,
+                    },
+                ],
+                aggregates: [{ fieldKey: 'quantity', fn: 'sum', label: 'qty' }],
+            },
+        ];
+        const recipients = (result: ReportResultDto) =>
+            tableSection(result).rows.map((r) => r.recipient);
+        const qty = (result: ReportResultDto) =>
+            Number(metricSection(result).metrics[0].value);
+
+        beforeAll(async () => {
+            const fixtures: [string, MenuItem, number][] = [
+                ['one', menuItem, 7],
+                ['two', menuItem2, 13],
+            ];
+            allOrders = [];
+            allLines = [];
+            for (const [name, item, quantity] of fixtures) {
+                const order = await orderRepo.save({
+                    recipient: `${P}-all-${name}`,
+                    fulfillmentDate: DATE_1,
+                    fulfillmentType: 'pickup',
+                    isFrozen: false,
+                });
+                allOrders.push(order);
+                allLines.push(
+                    await orderMenuItemRepo.save({
+                        menuItem: item,
+                        quantity,
+                        parentOrder: order,
+                    }),
+                );
+            }
+        });
+
+        afterEach(() => asUser([ROLE_MANAGER]));
+
+        afterAll(async () => {
+            await orderMenuItemRepo.delete(allLines.map((l) => l.id));
+            await orderRepo.delete(allOrders.map((o) => o.id));
+        });
+
+        it('a run reads every order in table and metric sections', async () => {
+            const table = await createDefinition(recipientsTable());
+            const metric = await createDefinition(quantityMetric());
+            asUser([ROLE_MANAGER]);
+
+            expect(recipients(await service.execute(table.id, {}))).toEqual(
+                expect.arrayContaining([`${P}-all-one`, `${P}-all-two`]),
+            );
+            // 7 + 13, plus the file's top-level alice (2) and bob (3) lines.
+            expect(qty(await service.execute(metric.id, {}))).toBe(25);
+        });
+
+        it('staff run staff definitions', async () => {
+            const table = await createDefinition(recipientsTable(), 'staff');
+            asUser([ROLE_STAFF]);
+            expect(
+                recipients(await service.execute(table.id, {})),
+            ).toHaveLength(2);
+        });
+
+        it('managers and admins run management definitions', async () => {
+            const defn = await createDefinition(recipientsTable());
+            asUser([ROLE_MANAGER]);
+            await expect(service.execute(defn.id, {})).resolves.toBeDefined();
+            asUser([ROLE_ADMIN]);
+            await expect(service.execute(defn.id, {})).resolves.toBeDefined();
+        });
+
+        it('staff are denied management definitions', async () => {
+            const defn = await createDefinition(recipientsTable());
+            asUser([ROLE_STAFF]);
             await expect(service.execute(defn.id, {})).rejects.toThrow(
                 ForbiddenException,
             );
-            testContextService.run(() => {}, { roles: [ROLE_MANAGER] });
         });
     });
 
@@ -674,8 +751,6 @@ describe('ReportExecutionService', () => {
                 fulfillmentDate: DATE_1,
                 fulfillmentType: 'pickup',
                 isFrozen: false,
-                tenantId: tenant.id,
-                locationId: FIXTURE_LOCATION_ID,
             });
             testCtx.addCleanupFunction(async () => {
                 await orderRepo.delete(containerOrder.id);
@@ -686,22 +761,16 @@ describe('ReportExecutionService', () => {
                 size: menuItemSize,
                 quantity: 1,
                 parentOrder: containerOrder,
-                tenantId: tenant.id,
-                locationId: FIXTURE_LOCATION_ID,
                 containerOrderMenuItems: [
                     {
                         containedMenuItem: menuItem,
                         containedItemSize: menuItemSize,
                         quantity: 2,
-                        tenantId: tenant.id,
-                        locationId: FIXTURE_LOCATION_ID,
                     },
                     {
                         containedMenuItem: menuItem2,
                         containedItemSize: menuItemSize,
                         quantity: 3,
-                        tenantId: tenant.id,
-                        locationId: FIXTURE_LOCATION_ID,
                     },
                 ],
             } as DeepPartial<OrderMenuItem>);

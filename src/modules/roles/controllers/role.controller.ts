@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -33,8 +34,7 @@ import { Roles } from '../../../common/decorators/PublicRole';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role, RoleEntity } from '../entities/role.entity';
 import { RoleService } from '../services/role.service';
 import { ROLE_ADMIN } from '../utils/constants';
@@ -68,8 +68,8 @@ export class RoleController extends ControllerBase<RoleEntity> {
         type: Role,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateRoleDto })
-    async create(@Body() dto: CreateRoleDto): Promise<Role> {
+    @ApiBody({ type: RoleDto })
+    async create(@Body() dto: RoleDto): Promise<Role> {
         return super.create(dto);
     }
 
@@ -78,10 +78,14 @@ export class RoleController extends ControllerBase<RoleEntity> {
     @ApiOkResponse({ description: 'Role successfully updated', type: Role })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Role to update not found.' })
-    @ApiBody({ type: UpdateRoleDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: RoleDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateRoleDto,
+        @Body() dto: RoleDto,
     ): Promise<Role> {
         return super.update(id, dto);
     }
@@ -135,29 +139,20 @@ export class RoleController extends ControllerBase<RoleEntity> {
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<Role>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

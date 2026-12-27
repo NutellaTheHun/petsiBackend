@@ -1,12 +1,10 @@
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
+import { In, IsNull, Not, Repository, Like } from 'typeorm';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -14,7 +12,6 @@ import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../client/square-client.factory';
 import { SquareReauthRequiredException } from '../client/square-error-boundary';
 import { SquareConnection } from '../entities/square-connection.entity';
@@ -24,7 +21,10 @@ import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import {
     SQUARE_IMPORT_COMPLETED_LOOKBACK_DAYS,
@@ -68,12 +68,8 @@ describe('SquareLocationImportService', () => {
     let connectionRepo: Repository<SquareConnection>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let location: Location;
     let connection: SquareConnection;
 
     /**
@@ -104,21 +100,22 @@ describe('SquareLocationImportService', () => {
         ...overrides,
     });
 
-    /** A mapped location link, disabled unless `enabled` is set. */
+    /** A location link, disabled unless `enabled` is set. */
     async function seedLink(
         suffix: string,
         overrides: Partial<SquareLocationLink> = {},
     ): Promise<SquareLocationLink> {
         const link = await locationLinkRepo.save({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareLocationId: `${P}-sq-${suffix}`,
             squareName: `${P} ${suffix}`,
             timezone: 'America/New_York',
             enabled: false,
-            locationId: location.id,
             ...overrides,
         });
         testCtx.addCleanupFunction(async () => {
+            // Order links restrict deleting their location link
+            await orderLinkRepo.delete({ locationLinkId: link.id });
             await locationLinkRepo.delete(link.id);
         });
         return link;
@@ -126,7 +123,7 @@ describe('SquareLocationImportService', () => {
 
     const linkFor = (squareOrderId: string) =>
         orderLinkRepo.findOne({
-            where: { tenantId: tenant.id, squareOrderId },
+            where: { connectionId: connection.id, squareOrderId },
         });
 
     beforeAll(async () => {
@@ -145,29 +142,21 @@ describe('SquareLocationImportService', () => {
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
 
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
         const large = await sizeRepo.save({
-            tenantId: tenant.id,
             name: `${P} Large`,
         });
         const applePie = await menuItemRepo.save(
             menuItemRepo.create({
-                tenantId: tenant.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
             }),
         );
+        connection = await module.get(SquareTestUtil).seedConnection(P);
         await variationRepo.save([
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: VAR_PIE,
                 squareItemId: `${VAR_PIE}-item`,
                 squareItemName: 'Apple Pie',
@@ -176,26 +165,20 @@ describe('SquareLocationImportService', () => {
                 menuItemSizeId: large.id,
             }),
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId: VAR_UNMAPPED,
                 squareItemId: `${VAR_UNMAPPED}-item`,
                 squareItemName: 'Mystery',
                 squareVariationName: 'Large',
             }),
         ]);
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, tenant.id);
     });
 
     afterAll(async () => {
-        await variationRepo.delete({ tenantId: tenant.id });
-        await locationLinkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
         await module.close();
     });
 
@@ -205,7 +188,7 @@ describe('SquareLocationImportService', () => {
         searchPages = [];
         completedPages = [];
         searchRequests = [];
-        fake.tenantApi.orders.search = (request) => {
+        fake.sellerApi.orders.search = (request) => {
             searchRequests.push(request);
             const pages = request.query?.filter?.stateFilter?.states.includes(
                 'COMPLETED',
@@ -218,18 +201,13 @@ describe('SquareLocationImportService', () => {
                 cursor: page + 1 < pages.length ? String(page + 1) : undefined,
             });
         };
-        // The tenant admin who enables or re-syncs
-        requestContext.setContext({
-            tenantId: tenant.id,
-            isTenantAdmin: true,
-            userId: ACTOR_USER_ID,
-            locations: undefined,
-        });
+        // The admin who enables or re-syncs
+        requestContext.setContext({ userId: ACTOR_USER_ID });
         testCtx.addCleanupFunction(async () => {
-            await issueRepo.delete({ tenantId: tenant.id });
-            await unresolvedRepo.delete({ tenantId: tenant.id });
-            await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await issueRepo.delete({ connectionId: connection.id });
+            await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
+            await orderLinkRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -247,7 +225,7 @@ describe('SquareLocationImportService', () => {
             });
             searchPages = [[future, past]];
 
-            await linkService.setEnabledForCurrentTenant(link.id, true);
+            await linkService.setEnabled(connection.id, link.id, true);
 
             expect(searchRequests).toEqual([
                 expect.objectContaining({
@@ -273,7 +251,7 @@ describe('SquareLocationImportService', () => {
             expect(futureLink?.status).toBe('linked');
             expect(
                 await orderRepo.findOneBy({ id: futureLink!.orderId! }),
-            ).toMatchObject({ locationId: location.id, recipient: 'Jane Doe' });
+            ).toMatchObject({ recipient: 'Jane Doe' });
             expect(await linkFor(past.id!)).toBeNull();
         });
 
@@ -287,7 +265,7 @@ describe('SquareLocationImportService', () => {
             const link = await seedLink('actor');
             searchPages = [[squareOrder(link.squareLocationId, {})]];
 
-            await linkService.setEnabledForCurrentTenant(link.id, true);
+            await linkService.setEnabled(connection.id, link.id, true);
 
             expect(appendRevision).toHaveBeenCalledTimes(1);
             expect(appendRevision.mock.calls[0][1]).toMatchObject({
@@ -305,7 +283,7 @@ describe('SquareLocationImportService', () => {
             });
             try {
                 await expect(
-                    linkService.setEnabledForCurrentTenant(link.id, true),
+                    linkService.setEnabled(connection.id, link.id, true),
                 ).rejects.toThrow(SquareReauthRequiredException);
             } finally {
                 await connectionRepo.update(connection.id, {
@@ -388,24 +366,35 @@ describe('SquareLocationImportService', () => {
                     squareOrder(link.squareLocationId, {}),
                 ],
             ];
-            const counts = async () => ({
-                orders: await orderRepo.count({
-                    where: { tenantId: tenant.id },
-                }),
-                items: await orderItemRepo.count({
-                    where: { parentOrder: { tenantId: tenant.id } },
-                }),
-                unresolved: await unresolvedRepo.count({
-                    where: { tenantId: tenant.id },
-                }),
-                links: await orderLinkRepo.count({
-                    where: { tenantId: tenant.id },
-                }),
-            });
+            // Orders carry no location: reach them through the order links
+            const counts = async () => {
+                const orderIds = (
+                    await orderLinkRepo.find({
+                        where: {
+                            connectionId: connection.id,
+                            orderId: Not(IsNull()),
+                        },
+                    })
+                ).map((l) => l.orderId!);
+                return {
+                    orders: await orderRepo.count({
+                        where: { id: In(orderIds) },
+                    }),
+                    items: await orderItemRepo.count({
+                        where: { parentOrder: { id: In(orderIds) } },
+                    }),
+                    unresolved: await unresolvedRepo.count({
+                        where: { connectionId: connection.id },
+                    }),
+                    links: await orderLinkRepo.count({
+                        where: { connectionId: connection.id },
+                    }),
+                };
+            };
 
-            const first = await linkService.resyncForCurrentTenant(link.id);
+            const first = await linkService.resync(connection.id, link.id);
             const afterFirst = await counts();
-            const second = await linkService.resyncForCurrentTenant(link.id);
+            const second = await linkService.resync(connection.id, link.id);
 
             expect(first).toMatchObject({ created: 2, unchanged: 0 });
             expect(afterFirst).toEqual({
@@ -425,7 +414,7 @@ describe('SquareLocationImportService', () => {
                 [squareOrder(link.squareLocationId, {})],
             ];
 
-            const result = await linkService.resyncForCurrentTenant(link.id);
+            const result = await linkService.resync(connection.id, link.id);
 
             // Two OPEN pages, then the (empty) COMPLETED search
             expect(searchRequests.map((r) => r.cursor)).toEqual([
@@ -490,14 +479,14 @@ describe('SquareLocationImportService', () => {
             const good = squareOrder(link.squareLocationId, {});
             searchPages = [[noRecipient, good]];
 
-            const result = await linkService.resyncForCurrentTenant(link.id);
+            const result = await linkService.resync(connection.id, link.id);
 
             expect(result).toMatchObject({ rejected: 1, created: 1 });
             expect(await linkFor(noRecipient.id!)).toBeNull();
             expect(await linkFor(good.id!)).not.toBeNull();
             expect(
                 await issueRepo.findOneBy({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareOrderId: noRecipient.id!,
                 }),
             ).toMatchObject({ reason: 'validation_failed', status: 'open' });
@@ -512,11 +501,11 @@ describe('SquareLocationImportService', () => {
                     },
                 ],
             ];
-            const retried = await linkService.resyncForCurrentTenant(link.id);
+            const retried = await linkService.resync(connection.id, link.id);
             expect(retried).toMatchObject({ rejected: 0, created: 1 });
             expect(
                 await issueRepo.findOneBy({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareOrderId: noRecipient.id!,
                 }),
             ).toMatchObject({ status: 'resolved' });
@@ -525,7 +514,7 @@ describe('SquareLocationImportService', () => {
         it('rejects re-syncing a disabled link', async () => {
             const link = await seedLink('resync-disabled');
             const err: unknown = await linkService
-                .resyncForCurrentTenant(link.id)
+                .resync(connection.id, link.id)
                 .catch((e: unknown) => e);
             expect(err).toBeInstanceOf(ValidationException);
             expect((err as ValidationException).errors).toMatchObject({

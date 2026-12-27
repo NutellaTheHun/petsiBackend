@@ -1,23 +1,26 @@
 import { plainToInstance } from 'class-transformer';
-import { UpdateInventoryAreaCountDto } from '../../dto/inventory-area-count/update-inventory-area-count.dto';
+import { InventoryAreaCountDto } from '../../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaCount } from '../../entities/inventory-area-count.entity';
-import { inventoryAreaItemToNestedUpdateDto } from './inventory-area-item.dto.transformer';
+import { inventoryAreaItemToRowDto } from './inventory-area-item.dto.transformer';
 
-export function inventoryAreaCountToUpdateDto(
+/**
+ * The full DTO echoing the count, `version` included, with every current
+ * count item as a row (relations `inventoryArea`, `countedInventoryItems`,
+ * `countedInventoryItems.countedInventoryItem` and
+ * `countedInventoryItems.countedItemSize` must be loaded). `merge` replaces
+ * fields, `countedInventoryItems` included. Internal callers and specs build
+ * full requests through this.
+ */
+export function inventoryAreaCountToDto(
     inventoryAreaCount: InventoryAreaCount,
-    merge: Partial<UpdateInventoryAreaCountDto> = {},
-): UpdateInventoryAreaCountDto {
-    const existingInventoryItems =
-        inventoryAreaCount.countedInventoryItems.map((inventoryAreaItem) =>
-            inventoryAreaItemToNestedUpdateDto(inventoryAreaItem),
-        ) ?? [];
-
-    const mergedInventoryItems = merge.countedInventoryItems
-        ? [...merge.countedInventoryItems, ...existingInventoryItems]
-        : existingInventoryItems;
-    return plainToInstance(UpdateInventoryAreaCountDto, {
+    merge: Partial<InventoryAreaCountDto> = {},
+): InventoryAreaCountDto {
+    return plainToInstance(InventoryAreaCountDto, {
         inventoryAreaId: inventoryAreaCount.inventoryArea.id,
+        countedInventoryItems: inventoryAreaCount.countedInventoryItems.map(
+            (item) => inventoryAreaItemToRowDto(item),
+        ),
+        version: inventoryAreaCount.version,
         ...merge,
-        countedInventoryItems: mergedInventoryItems,
     });
 }

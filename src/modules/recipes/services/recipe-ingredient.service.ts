@@ -1,54 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeIngredientDto } from '../dto/recipe-ingredient/create-recipe-ingredient.dto';
-import { UpdateRecipeIngredientDto } from '../dto/recipe-ingredient/update-recipe-ingedient.dto';
 import {
     RecipeIngredient,
     RecipeIngredientEntity,
 } from '../entities/recipe-ingredient.entity';
-import { RecipeIngredientComposer } from '../utils/composers/recipe-ingredient.composer';
-import { RecipeIngredientChangeDetector } from '../utils/change-detectors/recipe-ingredient.change-detector';
-import { RecipeIngredientValidator } from '../validators/recipe-ingredient.validator';
 
+/**
+ * Read-only: ingredients are written only through their recipe
+ * (`RecipeService`, `ingredients` array).
+ */
 @Injectable()
-export class RecipeIngredientService extends TenantScopedServiceBase<RecipeIngredientEntity> {
+export class RecipeIngredientService extends ReadServiceBase<RecipeIngredientEntity> {
     constructor(
         @InjectRepository(RecipeIngredient)
         repo: Repository<RecipeIngredient>,
         requestContextService: RequestContextService,
-        validator: RecipeIngredientValidator,
-
-        private readonly ingredientComposer: RecipeIngredientComposer,
-        private readonly ingredientChangeDetector: RecipeIngredientChangeDetector,
     ) {
-        super(
-            repo,
-            'RecipeIngredientService',
-            requestContextService,
-            validator,
-        );
-    }
-
-    protected async createEntity(
-        dto: CreateRecipeIngredientDto,
-        manager: EntityManager,
-    ): Promise<RecipeIngredient> {
-        return await manager.save(
-            await this.ingredientComposer.composeCreate(dto, manager),
-        );
-    }
-
-    protected async updateEntity(
-        dto: UpdateRecipeIngredientDto,
-        manager: EntityManager,
-        entity: RecipeIngredient,
-    ): Promise<void> {
-        await this.ingredientComposer.composeUpdate(dto, manager, entity);
-        await manager.save(entity);
+        super(repo, 'RecipeIngredientService', requestContextService);
     }
 
     protected applySortBy(
@@ -81,15 +52,5 @@ export class RecipeIngredientService extends TenantScopedServiceBase<RecipeIngre
                 parentRecipes: filters.parentRecipe,
             });
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<RecipeIngredient, UpdateRecipeIngredientDto>
-        | undefined {
-        return this.ingredientChangeDetector;
-    }
-
-    protected getUpdateDiffRelations(): string[] {
-        return ['ingredientInventoryItem', 'ingredientRecipe'];
     }
 }

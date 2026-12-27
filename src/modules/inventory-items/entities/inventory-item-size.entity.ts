@@ -6,24 +6,14 @@ import {
     ManyToOne,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { AppUnit } from '../../../common/units';
 import { inventoryItemPackageExample } from '../../../common/swagger/examples/inventory-items/inventory-item-package.example';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
-import { CreateInventoryItemSizeDto } from '../dto/inventory-item-size/create-inventory-item-size.dto';
-import { NestedCreateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-create-inventory-item-size.dto';
-import { NestedUpdateInventoryItemSizeDto } from '../dto/inventory-item-size/nested-update-inventory-item-size.dto';
-import { UpdateInventoryItemSizeDto } from '../dto/inventory-item-size/update-inventory-item-size.dto';
 import { InventoryItemPackage } from './inventory-item-package.entity';
 import { InventoryItem } from './inventory-item.entity';
 
-export type InventoryItemSizeEntity = NestedEntityBase<
-    InventoryItemSize,
-    CreateInventoryItemSizeDto,
-    UpdateInventoryItemSizeDto,
-    NestedCreateInventoryItemSizeDto,
-    NestedUpdateInventoryItemSizeDto
->;
+export type InventoryItemSizeEntity = EntityBase<InventoryItemSize, never>;
 
 /**
  * The possible physical form of an {@link InventoryItem}, an item can have multiple sizes.
@@ -32,6 +22,9 @@ export type InventoryItemSizeEntity = NestedEntityBase<
  *
  * Example:
  * - Flour(InventoryItem), lb(unit), Box(InventoryItemPackage)
+ *
+ * Has no business column: a size belongs to its item's business. Its
+ * package is a global lookup.
  */
 @Entity()
 export class InventoryItemSize {
@@ -41,17 +34,6 @@ export class InventoryItemSize {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this size belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * The parent {@link InventoryItem} that this specific unit of measurement/package type combination refers to.
@@ -65,7 +47,8 @@ export class InventoryItemSize {
     })
     @ManyToOne(() => InventoryItem, (item) => item.sizes, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        // Removed sizes are deleted explicitly by the parent's child sync.
+        orphanedRowAction: 'disable',
     })
     inventoryItem: InventoryItem;
 

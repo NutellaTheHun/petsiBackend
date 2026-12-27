@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemPackageDto } from '../dto/inventory-item-package/create-inventory-item-package.dto';
-import { UpdateInventoryItemPackageDto } from '../dto/inventory-item-package/update-inventory-item-package.dto';
+import { InventoryItemPackageDto } from '../dto/inventory-item-package/inventory-item-package.dto';
 import {
     InventoryItemPackage,
     InventoryItemPackageEntity,
@@ -44,7 +42,6 @@ import { InventoryItemPackageService } from '../services/inventory-item-package.
 
 @ApiTags('Inventory Item Package')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-item-packages')
 @ApiExtraModels(InventoryItemPackage)
 export class InventoryItemPackageController extends ControllerBase<InventoryItemPackageEntity> {
@@ -71,9 +68,9 @@ export class InventoryItemPackageController extends ControllerBase<InventoryItem
         type: InventoryItemPackage,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryItemPackageDto })
+    @ApiBody({ type: InventoryItemPackageDto })
     async create(
-        @Body() dto: CreateInventoryItemPackageDto,
+        @Body() dto: InventoryItemPackageDto,
     ): Promise<InventoryItemPackage> {
         return super.create(dto);
     }
@@ -88,10 +85,14 @@ export class InventoryItemPackageController extends ControllerBase<InventoryItem
     @ApiNotFoundResponse({
         description: 'Inventory Item Package to update not found.',
     })
-    @ApiBody({ type: UpdateInventoryItemPackageDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryItemPackageDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryItemPackageDto,
+        @Body() dto: InventoryItemPackageDto,
     ): Promise<InventoryItemPackage> {
         return super.update(id, dto);
     }
@@ -147,29 +148,20 @@ export class InventoryItemPackageController extends ControllerBase<InventoryItem
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<InventoryItemPackage>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

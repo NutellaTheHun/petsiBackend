@@ -6,15 +6,16 @@ import { DatabaseTestContext } from '../../test/DatabaseTestContext';
 import { InventoryAreaTestUtil } from '../inventory-areas/utils/inventory-area-test.util';
 import { InventoryItemTestingUtil } from '../inventory-items/utils/inventory-item-testing.util';
 import { LabelTestingUtil } from '../labels/utils/label-testing.util';
-import { Location } from '../locations/entities/location.entity';
-import { UserLocation } from '../locations/entities/user-location.entity';
 import { MenuItemTestingUtil } from '../menu-items/utils/menu-item-testing.util';
 import { OrderTestingUtil } from '../orders/utils/order-testing.util';
 import { RecipeTestUtil } from '../recipes/utils/recipe-test.util';
 import { Role } from '../roles/entities/role.entity';
-import { Tenant } from '../tenants/entities/tenant.entity';
 import { TemplateTestingUtil } from '../templates/utils/template-testing.util';
 import { User } from '../users/entities/user.entities';
+import { UserService } from '../users/services/user.service';
+import { bootstrapAdmin } from '../users/utils/bootstrap-admin';
+import { RequestContextService } from '../request-context/RequestContextService';
+import { ensureSeedUser } from './utils/seed-user.util';
 
 @Injectable()
 export class SeedService {
@@ -25,12 +26,6 @@ export class SeedService {
         private readonly userRepo: Repository<User>,
         @InjectRepository(Role)
         private readonly roleRepo: Repository<Role>,
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
-        @InjectRepository(UserLocation)
-        private readonly userLocationRepo: Repository<UserLocation>,
 
         private readonly inventoryAreaTestUtil: InventoryAreaTestUtil,
         private readonly inventoryItemTestUtil: InventoryItemTestingUtil,
@@ -39,68 +34,32 @@ export class SeedService {
         private readonly orderTestUtil: OrderTestingUtil,
         private readonly recipeTestUtil: RecipeTestUtil,
         private readonly templateTestUtil: TemplateTestingUtil,
+        private readonly userService: UserService,
+        private readonly requestContext: RequestContextService,
     ) {}
 
     /**
-     * `Role`/`User` now require a tenantId (NOT NULL), and role assignment
-     * moved from a direct `User.roles` relation onto `UserLocation`. Seed data
-     * doesn't care about tenant/location scoping itself — it only needs a
-     * valid tenant+location to satisfy those columns and to attach the
-     * seeded admin/manager/staff accounts' roles — so this lazily provisions
-     * (or reuses, by fixed subdomain, across the whole seed run) one shared
-     * fixture Tenant+Location.
+     * Adds any of `roleNames` the user doesn't hold yet to `User.roles`.
+     * Never removes a role, so re-running the seed writes nothing.
      */
-    private static readonly SEED_TENANT_SUBDOMAIN =
-        'seed-service-fixture-tenant';
-    private seedFixtureLocation?: { tenant: Tenant; location: Location };
-    public async getSeedFixtureLocation(): Promise<{
-        tenant: Tenant;
-        location: Location;
-    }> {
-        if (!this.seedFixtureLocation) {
-            let tenant = await this.tenantRepo.findOne({
-                where: { subdomain: SeedService.SEED_TENANT_SUBDOMAIN },
-            });
-            if (!tenant) {
-                tenant = await this.tenantRepo.save({
-                    name: 'Seed Service Fixture Tenant',
-                    subdomain: SeedService.SEED_TENANT_SUBDOMAIN,
-                });
-            }
-
-            let location = await this.locationRepo.findOne({
-                where: { tenant: { id: tenant.id }, name: 'fixture-location' },
-                relations: ['tenant'],
-            });
-            if (!location) {
-                location = await this.locationRepo.save({
-                    tenant,
-                    name: 'fixture-location',
-                });
-                location.tenant = tenant;
-            }
-            this.seedFixtureLocation = { tenant, location };
-        }
-        return this.seedFixtureLocation;
-    }
-
-    private async ensureUserLocation(
-        tenantId: number,
-        locationId: number,
+    private async ensureUserRoles(
         user: User,
         roleNames: string[],
     ): Promise<void> {
-        const existing = await this.userLocationRepo.findOne({
-            where: { tenantId, locationId, user: { id: user.id } },
+        const stored = await this.userRepo.findOneOrFail({
+            where: { id: user.id },
+            relations: { roles: true },
         });
-        if (existing) {
+        const held = new Set(stored.roles.map((role) => role.name));
+        const missing = roleNames.filter((name) => !held.has(name));
+        if (missing.length === 0) {
             return;
         }
-
-        const roles = await this.roleRepo.find({
-            where: { tenantId, name: In(roleNames) },
+        const toAdd = await this.roleRepo.find({
+            where: { name: In(missing) },
         });
-        await this.userLocationRepo.save({ tenantId, locationId, user, roles });
+        stored.roles = [...stored.roles, ...toAdd];
+        await this.userRepo.save(stored);
     }
 
     async seedTestDb(inputCtx?: DatabaseTestContext) {
@@ -289,14 +248,13 @@ export class SeedService {
     }
 
     private async seedRoleTestDb(_ctx: DatabaseTestContext) {
-        const { tenant } = await this.getSeedFixtureLocation();
         const roles = ['admin', 'manager', 'staff'];
         for (const role of roles) {
             const roleExists = await this.roleRepo.findOne({
-                where: { name: role, tenantId: tenant.id },
+                where: { name: role },
             });
             if (!roleExists) {
-                await this.roleRepo.save({ name: role, tenantId: tenant.id });
+                await this.roleRepo.save({ name: role });
             }
         }
     }
@@ -314,60 +272,31 @@ export class SeedService {
      */
     private async seedUserTestDb(ctx: DatabaseTestContext) {
         await this.seedRoleTestDb(ctx);
-        const { tenant, location } = await this.getSeedFixtureLocation();
 
-        // Seed Admin account
-        let adminUser = await this.userRepo.findOne({
-            where: { name: 'admin', tenantId: tenant.id },
-        });
-        if (!adminUser) {
-            const pwrd =
-                this.configService.get<string>('seed_admin_pwrd') || 'error';
-            if (!pwrd) {
-                throw new Error();
-            }
+        // Admin account: through the admin bootstrap (creates the user with
+        // `admin` or adds it, safe to re-run).
+        await bootstrapAdmin(
+            this.userService,
+            this.roleRepo,
+            this.requestContext,
+            {
+                username: 'admin',
+                password:
+                    this.configService.get<string>('seed_admin_pwrd') ||
+                    'error',
+            },
+        );
 
-            adminUser = await this.userRepo.save({
-                name: 'admin',
-                password: pwrd,
-                tenantId: tenant.id,
-                isTenantAdmin: true,
-            });
-        }
-        await this.ensureUserLocation(tenant.id, location.id, adminUser, [
-            'admin',
+        // Manager and staff accounts: hashed passwords, and a row seeded
+        // before hashing gets repaired (ensureSeedUser).
+        const managerUser = await ensureSeedUser(
+            this.userRepo,
             'manager',
-            'staff',
-        ]);
-
-        //Seed Manager account
-        let managerUser = await this.userRepo.findOne({
-            where: { name: 'manager', tenantId: tenant.id },
-        });
-        if (!managerUser) {
-            managerUser = await this.userRepo.save({
-                name: 'manager',
-                password: 'manager',
-                tenantId: tenant.id,
-            });
-        }
-        await this.ensureUserLocation(tenant.id, location.id, managerUser, [
             'manager',
-        ]);
+        );
+        await this.ensureUserRoles(managerUser, ['manager']);
 
-        //Seed Staff account
-        let staffUser = await this.userRepo.findOne({
-            where: { name: 'staff', tenantId: tenant.id },
-        });
-        if (!staffUser) {
-            staffUser = await this.userRepo.save({
-                name: 'staff',
-                password: 'staff',
-                tenantId: tenant.id,
-            });
-        }
-        await this.ensureUserLocation(tenant.id, location.id, staffUser, [
-            'staff',
-        ]);
+        const staffUser = await ensureSeedUser(this.userRepo, 'staff', 'staff');
+        await this.ensureUserRoles(staffUser, ['staff']);
     }
 }

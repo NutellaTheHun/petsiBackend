@@ -3,8 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { WebhooksHelper } from 'square';
 import { Repository } from 'typeorm';
-import { TenantFeatureService } from '../../feature-flags/services/tenant-feature.service';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import {
     SquareNotConnectedException,
     SquareNotFoundException,
@@ -27,12 +25,14 @@ export type SquareWebhookOutcome =
     | 'duplicate'
     | 'stale'
     | 'rejected'
+    /** The order kept changing under ingest; a later event or re-sync applies it. */
+    | 'conflict'
     | 'unprocessable'
     | 'dropped';
 
 /**
  * Handles the app-level webhook subscription. The signature is the only auth:
- * it's checked over the raw body before anything is parsed. The tenant then
+ * it's checked over the raw body before anything is parsed. The connection then
  * comes from the event's `merchant_id`. Everything after verification is
  * acknowledged (Square retries anything else), except an unexpected failure,
  * which is rethrown so Square redelivers it. Never logs bodies or keys.
@@ -47,7 +47,6 @@ export class SquareWebhookService {
         private readonly connectionService: SquareConnectionService,
         private readonly catalogSync: SquareCatalogSyncService,
         private readonly ingest: SquareOrderIngestService,
-        private readonly tenantFeatures: TenantFeatureService,
         private readonly config: ConfigService,
     ) {}
 
@@ -71,24 +70,18 @@ export class SquareWebhookService {
         if (!connection) {
             return 'dropped';
         }
-        // Revocation is honoured whatever the connection's state or flag
+        // Revocation is honoured whatever the connection's state
         if (event.kind === 'revoked') {
             if (connection.status !== 'disconnected') {
-                await this.connectionService.markDisconnected(
-                    connection.tenantId,
-                );
+                await this.connectionService.markDisconnected(connection.id);
             }
             return 'processed';
         }
-        if (
-            event.kind === 'ignored' ||
-            connection.status !== 'connected' ||
-            !(await this.hasFeature(connection.tenantId))
-        ) {
+        if (event.kind === 'ignored' || connection.status !== 'connected') {
             return 'dropped';
         }
 
-        if (!(await this.claim(event, connection.tenantId))) {
+        if (!(await this.claim(event, connection.id))) {
             return 'duplicate';
         }
         try {
@@ -124,7 +117,7 @@ export class SquareWebhookService {
         if (event.version != null) {
             const link = await this.orderLinkRepo.findOne({
                 where: {
-                    tenantId: connection.tenantId,
+                    connectionId: connection.id,
                     squareOrderId: event.orderId,
                 },
             });
@@ -132,7 +125,7 @@ export class SquareWebhookService {
                 return 'stale';
             }
         }
-        const { order } = await this.connectionService.callTenant(
+        const { order } = await this.connectionService.callSeller(
             connection,
             (api) => api.orders.get({ orderId: event.orderId }),
         );
@@ -141,7 +134,11 @@ export class SquareWebhookService {
         }
         // A rejected order is recorded as an order issue and still acknowledged
         const result = await this.ingest.ingest(connection, order);
-        if (result.outcome === 'stale' || result.outcome === 'rejected') {
+        if (
+            result.outcome === 'stale' ||
+            result.outcome === 'rejected' ||
+            result.outcome === 'conflict'
+        ) {
             return result.outcome;
         }
         return 'processed';
@@ -160,23 +157,17 @@ export class SquareWebhookService {
         });
     }
 
-    private async hasFeature(tenantId: number): Promise<boolean> {
-        const features =
-            await this.tenantFeatures.findEnabledFeatures(tenantId);
-        return features.includes(FEATURE_REGISTRY.SQUARE_INTEGRATION);
-    }
-
     /** Records the event id; `false` when it was already processed. */
     private async claim(
         event: SquareWebhookEvent,
-        tenantId: number,
+        connectionId: number,
     ): Promise<boolean> {
         const result = await this.receiptRepo
             .createQueryBuilder()
             .insert()
             .values({
                 eventId: event.eventId,
-                tenantId,
+                connectionId,
                 type: event.type,
             })
             .orIgnore()

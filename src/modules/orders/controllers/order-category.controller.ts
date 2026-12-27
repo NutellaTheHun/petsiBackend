@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateOrderCategoryDto } from '../dto/order-category/create-order-category.dto';
-import { UpdateOrderCategoryDto } from '../dto/order-category/update-order-category.dto';
+import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import {
     OrderCategory,
     OrderCategoryEntity,
@@ -44,7 +42,6 @@ import { OrderCategoryService } from '../services/order-category.service';
 
 @ApiTags('Order Category')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.ORDER_MANAGEMENT)
 @Controller('order-categories')
 @ApiExtraModels(OrderCategory)
 export class OrderCategoryController extends ControllerBase<OrderCategoryEntity> {
@@ -71,8 +68,8 @@ export class OrderCategoryController extends ControllerBase<OrderCategoryEntity>
         type: OrderCategory,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateOrderCategoryDto })
-    async create(@Body() dto: CreateOrderCategoryDto): Promise<OrderCategory> {
+    @ApiBody({ type: OrderCategoryDto })
+    async create(@Body() dto: OrderCategoryDto): Promise<OrderCategory> {
         return super.create(dto);
     }
 
@@ -84,10 +81,14 @@ export class OrderCategoryController extends ControllerBase<OrderCategoryEntity>
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Order Type to update not found.' })
-    @ApiBody({ type: UpdateOrderCategoryDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: OrderCategoryDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateOrderCategoryDto,
+        @Body() dto: OrderCategoryDto,
     ): Promise<OrderCategory> {
         return super.update(id, dto);
     }
@@ -141,29 +142,20 @@ export class OrderCategoryController extends ControllerBase<OrderCategoryEntity>
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<OrderCategory>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

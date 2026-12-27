@@ -10,9 +10,7 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRoleDto } from '../dto/create-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role } from '../entities/role.entity';
 import { RoleTestUtil } from '../utils/role-test.util';
 import { getRoleTestingModule } from '../utils/role-testing-module';
@@ -23,11 +21,9 @@ const P = `t${Date.now()}`;
 describe('RoleController', () => {
     let testingUtil: RoleTestUtil;
     let testCtx: DatabaseTestContext;
-    let requestContext: TestRequestContextService;
     let controller: RoleController;
     let roleRepo: Repository<Role>;
 
-    let tenantId: number;
     let roles: Role[];
 
     beforeAll(async () => {
@@ -35,12 +31,8 @@ describe('RoleController', () => {
         testingUtil = module.get<RoleTestUtil>(RoleTestUtil);
         controller = module.get(RoleController);
         roleRepo = module.get(getRepositoryToken(Role));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
 
-        ({ tenantId, roles } = await testingUtil.seedRoles(P));
-        requestContext.setContext({ tenantId });
+        ({ roles } = await testingUtil.seedRoles(P));
     });
 
     afterAll(async () => {
@@ -56,7 +48,7 @@ describe('RoleController', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateRoleDto, { name: roles[0].name });
+        const dto = plainToInstance(RoleDto, { name: roles[0].name });
         try {
             await controller.create(dto);
             throw new Error('expected ValidationException');
@@ -76,7 +68,7 @@ describe('RoleController', () => {
 
     it('remove deletes a created role then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateRoleDto, {
+            plainToInstance(RoleDto, {
                 name: `${P}-controller-role-remove`,
             }),
         );

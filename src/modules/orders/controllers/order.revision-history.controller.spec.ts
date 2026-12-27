@@ -1,4 +1,3 @@
-import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
@@ -10,13 +9,16 @@ import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-conta
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
+import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
-import { orderToUpdateDto } from '../utils/entity-transformers/order.dto.transformer';
+import { orderMenuItemToRowDto } from '../utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderToDto } from '../utils/entity-transformers/order.dto.transformer';
+import { newOrderDto } from '../utils/order-testing.util';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { recurringOrderScheduleToDto } from '../utils/entity-transformers/recurring-order-schedule.dto.transformer';
 import { ORDER_STATUSES } from '../utils/order-statuses';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderTestingUtil } from '../utils/order-testing.util';
@@ -44,10 +46,7 @@ describe('order revision history (controller)', () => {
     let orderMenuItems: OrderMenuItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
-    let fixtureLocationId: number;
-    let fixtureTenantId: number;
     let requestContext: TestRequestContextService;
-    let tenantRepo: Repository<Tenant>;
 
     const createdOrderIds: number[] = [];
 
@@ -65,17 +64,11 @@ describe('order revision history (controller)', () => {
         );
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-
-        fixtureTenantId = await testingUtil.getDefaultTenantId();
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
-            tenantId: fixtureTenantId,
-            isTenantAdmin: true,
-            locations: [],
+            roles: [],
         });
 
         ({
@@ -114,15 +107,13 @@ describe('order revision history (controller)', () => {
         const cat = categories[0];
         const mi = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-revision-history-order`,
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
             categoryId: cat.id,
-            locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 2,
@@ -150,7 +141,7 @@ describe('order revision history (controller)', () => {
                 'orderedItems.containerOrderMenuItems.containedItemSize',
             ],
         });
-        const updateDto = orderToUpdateDto(row, {
+        const updateDto = orderToDto(row, {
             recipient: `${P}-revision-history-order-v2`,
         });
         await controller.updateOrderResponse(created.id, updateDto);
@@ -160,27 +151,138 @@ describe('order revision history (controller)', () => {
         expect(afterUpdate[0].revisionNumber).toEqual(2);
         expect(afterUpdate[0].changeLog.kind).toEqual('updated');
 
+        // cache the current state, so the revert must invalidate it
+        expect(
+            (await controller.findOneOrderResponse(created.id)).recipient,
+        ).toEqual(`${P}-revision-history-order-v2`);
+
+        const beforeRevert = await orderRepo.findOneOrFail({
+            where: { id: created.id },
+        });
         const reverted = await controller.revertOrder(created.id, 1);
         expect(reverted.recipient).toEqual(`${P}-revision-history-order`);
+        // a revert bumps the version: a PUT with the pre-revert one conflicts
+        expect(reverted.version).toBe(beforeRevert.version + 1);
+        await expect(
+            controller.updateOrderResponse(
+                created.id,
+                // the revert recreated the items (new ids): send none
+                orderToDto(row, {
+                    orderedItems: [],
+                    version: beforeRevert.version,
+                }),
+            ),
+        ).rejects.toThrow(VersionConflictException);
+        expect(
+            (await controller.findOneOrderResponse(created.id)).recipient,
+        ).toEqual(`${P}-revision-history-order`);
 
         const afterRevert = await rhs.listRevisions('order', created.id);
         expect(afterRevert[0].revisionNumber).toEqual(3);
         expect(afterRevert[0].changeLog.kind).toEqual('reverted');
     });
 
+    it('an echoed update writes no revision; a real change writes one with item counts; revert restores the items', async () => {
+        const rhs = module.get(RevisionHistoryService);
+        const [a, b, c] = singleItems;
+        const row = (mi: MenuItem, quantity = 1) =>
+            plainToInstance(OrderMenuItemRowDto, {
+                menuItemId: mi.id,
+                sizeId: mi.sizes[0].id,
+                quantity,
+                containerOrderMenuItems: [],
+            });
+        const load = () =>
+            orderRepo.findOneOrFail({
+                where: { id: created.id },
+                relations: [
+                    'recurrenceSchedule',
+                    'orderedItems',
+                    'orderedItems.menuItem',
+                    'orderedItems.size',
+                    'category',
+                    'orderedItems.containerOrderMenuItems',
+                    'orderedItems.containerOrderMenuItems.containedMenuItem',
+                    'orderedItems.containerOrderMenuItems.containedItemSize',
+                ],
+            });
+        const itemsOf = (o: Order) =>
+            o.orderedItems
+                .map((i) => [i.menuItem.id, i.quantity])
+                .sort((x, y) => x[0] - y[0]);
+
+        const created = await controller.createOrderResponse(
+            newOrderDto({
+                recipient: `${P}-revision-items-order`,
+                fulfillmentDate: new Date('2026-02-01'),
+                fulfillmentType: 'pickup',
+                categoryId: categories[0].id,
+                orderedItems: [row(a), row(b)],
+            }),
+        );
+        createdOrderIds.push(created.id);
+
+        // an echo (twice, like a repeated Square webhook) bumps the version
+        // and writes no revision
+        await controller.updateOrderResponse(
+            created.id,
+            orderToDto(await load()),
+        );
+        const echoed = await controller.updateOrderResponse(
+            created.id,
+            orderToDto(await load()),
+        );
+        expect(echoed.version).toBe(3);
+        expect(await rhs.listRevisions('order', created.id)).toHaveLength(1);
+
+        // a updated by id, b left out (removed), c added
+        const current = await load();
+        const itemA = current.orderedItems.find((i) => i.menuItem.id === a.id)!;
+        await controller.updateOrderResponse(
+            created.id,
+            orderToDto(current, {
+                orderedItems: [
+                    { ...orderMenuItemToRowDto(itemA), quantity: 5 },
+                    row(c, 2),
+                ],
+            }),
+        );
+
+        const revisions = await rhs.listRevisions('order', created.id);
+        expect(revisions).toHaveLength(2);
+        const { changeLog } = revisions[0];
+        expect(changeLog.kind).toEqual('updated');
+        expect(changeLog.snapshotVersion).toEqual(2);
+        expect(changeLog.changes).toEqual([
+            expect.objectContaining({
+                op: 'aggregate',
+                path: 'orderedItems',
+                added: 1,
+                removed: 1,
+                updated: 1,
+            }),
+        ]);
+
+        await controller.revertOrder(created.id, 1);
+        expect(itemsOf(await load())).toEqual(
+            [
+                [a.id, 1],
+                [b.id, 1],
+            ].sort((x, y) => x[0] - y[0]),
+        );
+    });
+
     it('records status in the snapshot and restores it on revert', async () => {
         const rhs = module.get(RevisionHistoryService);
         const mi = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-revision-status-order`,
             fulfillmentDate: new Date('2026-02-01'),
             fulfillmentType: 'pickup',
             categoryId: categories[0].id,
-            locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'o1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: mi.id,
                     sizeId: mi.sizes[0].id,
                     quantity: 1,
@@ -206,7 +308,7 @@ describe('order revision history (controller)', () => {
         });
         await controller.updateOrderResponse(
             created.id,
-            orderToUpdateDto(row, { status: ORDER_STATUSES.CANCELLED }),
+            orderToDto(row, { status: ORDER_STATUSES.CANCELLED }),
         );
 
         const v1 = await rhs.getRevisionRow('order', created.id, 1);
@@ -228,15 +330,13 @@ describe('order revision history (controller)', () => {
         const mi = singleItems[1];
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-revision-detail-order`,
                 fulfillmentDate: new Date('2026-02-01'),
                 fulfillmentType: 'pickup',
                 categoryId: cat.id,
-                locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: mi.id,
                         sizeId: mi.sizes[0].id,
                         quantity: 1,
@@ -259,105 +359,91 @@ describe('order revision history (controller)', () => {
         expect(rev.payload).toBeDefined();
     });
 
-    it('blocks revision reads/revert for an order belonging to a different tenant', async () => {
-        const cat = categories[0];
-        const mi = singleItems[0];
+    it('records recurrence schedule changes from the snapshot, and an echoed schedule writes no revision', async () => {
+        const rhs = module.get(RevisionHistoryService);
+        const load = () =>
+            orderRepo.findOneOrFail({
+                where: { id: created.id },
+                relations: [
+                    'recurrenceSchedule',
+                    'orderedItems',
+                    'orderedItems.menuItem',
+                    'orderedItems.size',
+                    'category',
+                    'orderedItems.containerOrderMenuItems',
+                    'orderedItems.containerOrderMenuItems.containedMenuItem',
+                    'orderedItems.containerOrderMenuItems.containedItemSize',
+                ],
+            });
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() + 1);
+        startDate.setHours(12, 0, 0, 0);
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
-                recipient: `${P}-cross-tenant-order`,
-                fulfillmentDate: new Date('2026-02-01'),
+            newOrderDto({
+                recipient: `${P}-revision-schedule-order`,
+                fulfillmentDate: startDate,
                 fulfillmentType: 'pickup',
-                categoryId: cat.id,
-                locationId: fixtureLocationId,
+                categoryId: categories[0].id,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
-                        menuItemId: mi.id,
-                        sizeId: mi.sizes[0].id,
+                    plainToInstance(OrderMenuItemRowDto, {
+                        menuItemId: singleItems[0].id,
+                        sizeId: singleItems[0].sizes[0].id,
                         quantity: 1,
                     }),
                 ],
+                recurrenceSchedule: plainToInstance(RecurringOrderScheduleDto, {
+                    frequency: 'WEEKLY',
+                    interval: 1,
+                    daysOfWeek: [startDate.getDay()],
+                    startDate,
+                }),
             }),
         );
         createdOrderIds.push(created.id);
-
-        const otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-
         try {
-            requestContext.setContext({
-                tenantId: otherTenant.id,
-                isTenantAdmin: true,
-                locations: [],
-            });
-            await expect(
-                controller.listOrderRevisions(created.id),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                controller.getOrderRevision(created.id, 1),
-            ).rejects.toThrow(NotFoundException);
-            await expect(controller.revertOrder(created.id, 1)).rejects.toThrow(
-                NotFoundException,
+            // the echoed schedule (sent with the rest of the order) changes nothing
+            await controller.updateOrderResponse(
+                created.id,
+                orderToDto(await load()),
+            );
+            expect(await rhs.listRevisions('order', created.id)).toHaveLength(
+                1,
+            );
+
+            const current = await load();
+            await controller.updateOrderResponse(
+                created.id,
+                orderToDto(current, {
+                    recurrenceSchedule: recurringOrderScheduleToDto(
+                        current.recurrenceSchedule!,
+                        { interval: 2 },
+                    ),
+                }),
+            );
+            let revisions = await rhs.listRevisions('order', created.id);
+            expect(revisions).toHaveLength(2);
+            expect(revisions[0].changeLog.changes).toEqual([
+                expect.objectContaining({
+                    op: 'scalar',
+                    path: 'recurrenceSchedule.rrule',
+                }),
+            ]);
+
+            await controller.updateOrderResponse(
+                created.id,
+                orderToDto(await load(), { recurrenceSchedule: null }),
+            );
+            revisions = await rhs.listRevisions('order', created.id);
+            expect(revisions).toHaveLength(3);
+            expect(revisions[0].changeLog.changes).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({ path: 'recurrenceSchedule' }),
+                    expect.objectContaining({ path: 'occurrenceType' }),
+                ]),
             );
         } finally {
-            await tenantRepo.delete(otherTenant.id);
-            requestContext.setContext({
-                tenantId: fixtureTenantId,
-                isTenantAdmin: true,
-                locations: [],
-            });
-        }
-    });
-
-    it('blocks revision reads/revert for an order at a location the caller is not assigned to', async () => {
-        const cat = categories[1];
-        const mi = singleItems[1];
-
-        const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
-                recipient: `${P}-cross-location-order`,
-                fulfillmentDate: new Date('2026-02-01'),
-                fulfillmentType: 'pickup',
-                categoryId: cat.id,
-                locationId: fixtureLocationId,
-                orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'o1',
-                        menuItemId: mi.id,
-                        sizeId: mi.sizes[0].id,
-                        quantity: 1,
-                    }),
-                ],
-            }),
-        );
-        createdOrderIds.push(created.id);
-
-        try {
-            // Same tenant, but not a tenant admin and no UserLocation
-            // assignment for the fixture location.
-            requestContext.setContext({
-                tenantId: fixtureTenantId,
-                isTenantAdmin: false,
-                locations: [],
-            });
-            await expect(
-                controller.listOrderRevisions(created.id),
-            ).rejects.toThrow(NotFoundException);
-            await expect(
-                controller.getOrderRevision(created.id, 1),
-            ).rejects.toThrow(NotFoundException);
-            await expect(controller.revertOrder(created.id, 1)).rejects.toThrow(
-                NotFoundException,
-            );
-        } finally {
-            requestContext.setContext({
-                tenantId: fixtureTenantId,
-                isTenantAdmin: true,
-                locations: [],
-            });
+            await orderRepo.delete({ templateOrderId: created.id });
         }
     });
 });

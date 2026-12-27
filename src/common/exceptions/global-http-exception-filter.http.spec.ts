@@ -7,17 +7,20 @@ import { MenuItemCategory } from '../../modules/menu-items/entities/menu-item-ca
 import { MenuItem } from '../../modules/menu-items/entities/menu-item.entity';
 import { MenuItemSize } from '../../modules/menu-items/entities/menu-item-size.entity';
 import { MenuItemCategoryService } from '../../modules/menu-items/services/menu-item-category.service';
-import { MenuItemCategoryValidator } from '../../modules/menu-items/validators/menu-item-category.validator';
+import { NamedLookupValidator } from '../base/named-lookup.validator';
 import { AppHttpException } from './app-http-exception';
 import { DatabaseError } from './database-error';
 import { getMenuItemTestingModule } from '../../modules/menu-items/utils/menu-item-testing.module';
 import { RequestContextService } from '../../modules/request-context/RequestContextService';
-import { Tenant } from '../../modules/tenants/entities/tenant.entity';
 import {
     expectValidationErrorCode,
     ValidationErrorResponse,
 } from '../validation/validation-error';
 import { ErrorResponseDto } from './error-response.dto';
+import {
+    VERSION_CONFLICT_MESSAGE,
+    VersionConflictException,
+} from './version-conflict.exception';
 import { createHttpTestApp, RecordingLogger } from '../../test/http-test-app';
 import { TestRequestContextService } from '../../test/mocks/test-request-context.service';
 
@@ -31,28 +34,15 @@ const validationErrorsOf = (res: request.Response) =>
 describe('error envelope + request id (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let tenantRepo: Repository<Tenant>;
-    let tenant: Tenant;
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule();
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        const requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
 
         // Exercises the error envelope, not access control
         ({ app, logger } = await createHttpTestApp(module, { guards: false }));
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
         await app.close();
     });
 
@@ -116,11 +106,8 @@ describe('error envelope + request id (HTTP)', () => {
 describe('database and server error mapping (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let tenantRepo: Repository<Tenant>;
     let categoryRepo: Repository<MenuItemCategory>;
     let categoryService: MenuItemCategoryService;
-    let categoryValidator: MenuItemCategoryValidator;
-    let tenant: Tenant;
     let existingCategory: MenuItemCategory;
     const userId = 4242;
 
@@ -141,21 +128,14 @@ describe('database and server error mapping (HTTP)', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule();
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         categoryService = module.get(MenuItemCategoryService);
-        categoryValidator = module.get(MenuItemCategoryValidator);
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-db-tenant`,
-            subdomain: `${P}-db-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id, userId });
+        requestContext.setContext({ userId });
         existingCategory = await categoryRepo.save({
-            tenantId: tenant.id,
             name: `${P}-taken`,
         });
 
@@ -165,7 +145,6 @@ describe('database and server error mapping (HTTP)', () => {
 
     afterAll(async () => {
         await categoryRepo.delete(existingCategory.id);
-        await tenantRepo.delete(tenant.id);
         await app.close();
     });
 
@@ -174,7 +153,10 @@ describe('database and server error mapping (HTTP)', () => {
 
     it('maps a unique violation that slipped past the validator to 409 ALREADY_EXISTS', async () => {
         // Simulates the race where a concurrent request inserted the name after validation
-        jest.spyOn(categoryValidator, 'validate').mockResolvedValueOnce(null);
+        jest.spyOn(
+            NamedLookupValidator.prototype,
+            'validate',
+        ).mockResolvedValueOnce(null);
 
         const res = await request(app.getHttpServer())
             .post('/menu-item-categories')
@@ -200,7 +182,6 @@ describe('database and server error mapping (HTTP)', () => {
                 method: 'POST',
                 route: '/menu-item-categories',
                 userId,
-                tenantId: tenant.id,
                 constraint: expect.any(String),
             }),
         );
@@ -218,7 +199,6 @@ describe('database and server error mapping (HTTP)', () => {
             const em = manager as EntityManager;
             return em.save(
                 em.create(MenuItem, {
-                    tenantId: tenant.id,
                     name: `${P}-orphan`,
                     category: { id: 9_999_999 },
                 }),
@@ -280,7 +260,6 @@ describe('database and server error mapping (HTTP)', () => {
                 method: 'GET',
                 route: '/menu-item-categories/:id',
                 userId,
-                tenantId: tenant.id,
                 err: expect.objectContaining<Record<string, unknown>>({
                     message: 'secret internal failure',
                     stack: expect.stringContaining('secret internal failure'),
@@ -349,10 +328,37 @@ describe('database and server error mapping (HTTP)', () => {
         expect(logger.logs[0].level).toBe('error');
     });
 
+    it('maps a version conflict to 409 VERSION_CONFLICT without logging, like other 4xx', async () => {
+        jest.spyOn(categoryService, 'update').mockRejectedValueOnce(
+            new VersionConflictException(),
+        );
+
+        const res = await request(app.getHttpServer())
+            .put(`/menu-item-categories/${existingCategory.id}`)
+            .send({
+                name: `${P}-conflict`,
+                version: 1,
+            })
+            .expect(409);
+
+        expect(res.body).toEqual<Record<string, unknown>>({
+            statusCode: 409,
+            timestamp: expect.any(String),
+            path: `/menu-item-categories/${existingCategory.id}`,
+            requestId: res.headers['x-request-id'],
+            message: VERSION_CONFLICT_MESSAGE,
+            code: 'VERSION_CONFLICT',
+        });
+        expect(logger.logs).toHaveLength(0);
+    });
+
     it('returns 404 without logging when updating a missing id', async () => {
         const res = await request(app.getHttpServer())
             .put('/menu-item-categories/9999999')
-            .send({ name: `${P}-missing` })
+            .send({
+                name: `${P}-missing`,
+                version: 1,
+            })
             .expect(404);
 
         expect(bodyOf(res).requestId).toBe(res.headers['x-request-id']);
@@ -373,10 +379,8 @@ describe('database and server error mapping (HTTP)', () => {
 describe('business validation logging (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let tenantRepo: Repository<Tenant>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
-    let tenant: Tenant;
     let existingCategory: MenuItemCategory;
     let size: MenuItemSize;
     let singleItem: MenuItem;
@@ -384,30 +388,22 @@ describe('business validation logging (HTTP)', () => {
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule();
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-bv-tenant`,
-            subdomain: `${P}-bv-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id, userId });
+        requestContext.setContext({ userId });
         existingCategory = await categoryRepo.save({
-            tenantId: tenant.id,
             name: `${P}-bv-taken`,
         });
         size = await sizeRepo.save({
-            tenantId: tenant.id,
             name: `${P}-bv-size`,
         });
         singleItem = await module
             .get<Repository<MenuItem>>(getRepositoryToken(MenuItem))
             .save({
-                tenantId: tenant.id,
                 name: `${P}-bv-single`,
                 type: 'single',
                 sizes: [size],
@@ -423,7 +419,6 @@ describe('business validation logging (HTTP)', () => {
             .delete(singleItem.id);
         await sizeRepo.delete(size.id);
         await categoryRepo.delete(existingCategory.id);
-        await tenantRepo.delete(tenant.id);
         await app.close();
     });
 
@@ -437,6 +432,9 @@ describe('business validation logging (HTTP)', () => {
                 type: 'single',
                 categoryId: 9_999_999,
                 sizeIds: [size.id],
+                variableMaxAmount: null,
+                containerMenuItems: [],
+                dynamicProperties: [],
             })
             .expect(400);
 
@@ -472,7 +470,6 @@ describe('business validation logging (HTTP)', () => {
                 method: 'POST',
                 route: '/menu-items',
                 userId,
-                tenantId: tenant.id,
                 errors: [
                     {
                         path: '',
@@ -486,16 +483,18 @@ describe('business validation logging (HTTP)', () => {
         expect(JSON.stringify(entry.payload)).not.toContain(`${P}-bv-item`);
     });
 
-    it('logs nested anomalies with prop[id] path segments', async () => {
+    it('logs nested anomalies with prop[index] path segments', async () => {
         const res = await request(app.getHttpServer())
             .post('/menu-items')
             .send({
                 name: `${P}-bv-container`,
                 type: 'container',
+                categoryId: null,
                 sizeIds: [size.id],
+                variableMaxAmount: null,
+                dynamicProperties: [],
                 containerMenuItems: [
                     {
-                        createId: 'c1',
                         containedMenuItemId: 9_999_999,
                         containedItemSizeId: size.id,
                         quantity: 1,
@@ -507,7 +506,7 @@ describe('business validation logging (HTTP)', () => {
 
         expectValidationErrorCode(
             validationErrorsOf(res),
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             'REFERENCE_NOT_FOUND',
         );
         expect(JSON.stringify(res.body)).not.toContain('9999999');
@@ -516,7 +515,7 @@ describe('business validation logging (HTTP)', () => {
         expect(
             (logger.logs[0].payload as { errors: unknown[] }).errors,
         ).toContainEqual<Record<string, unknown>>({
-            path: 'containerMenuItems[c1]',
+            path: 'containerMenuItems[0]',
             code: 'REFERENCE_NOT_FOUND',
             fields: ['containedMenuItem'],
             value: 9_999_999,
@@ -545,10 +544,12 @@ describe('business validation logging (HTTP)', () => {
             .send({
                 name: `${P}-bv-not-a-container`,
                 type: 'single',
+                categoryId: null,
                 sizeIds: [size.id],
+                variableMaxAmount: null,
+                dynamicProperties: [],
                 containerMenuItems: [
                     {
-                        createId: 'c1',
                         containedMenuItemId: singleItem.id,
                         containedItemSizeId: size.id,
                         quantity: 1,
@@ -582,11 +583,12 @@ describe('business validation logging (HTTP)', () => {
             .send({
                 name: `${P}-bv-variable-container`,
                 type: 'container',
+                categoryId: null,
                 sizeIds: [size.id],
                 variableMaxAmount: 2,
+                dynamicProperties: [],
                 containerMenuItems: [
                     {
-                        createId: 'c1',
                         containedMenuItemId: singleItem.id,
                         containedItemSizeId: size.id,
                         quantity: 1,
@@ -599,7 +601,7 @@ describe('business validation logging (HTTP)', () => {
         expect(bodyOf(res).code).toBe('VALIDATION_ERROR');
         expectValidationErrorCode(
             validationErrorsOf(res),
-            [{ prop: 'containerMenuItems', id: 'c1' }],
+            [{ prop: 'containerMenuItems', index: 0 }],
             'OUT_OF_RANGE',
         );
         expect(logger.logs).toHaveLength(0);

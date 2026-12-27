@@ -1,52 +1,48 @@
 import { TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 import { DatabaseTestContext } from '../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../test/mocks/test-request-context.service';
 import { InventoryAreaCountService } from '../inventory-areas/services/inventory-area-count.service';
 import { InventoryAreaItemService } from '../inventory-areas/services/inventory-area-item.service';
 import { InventoryAreaService } from '../inventory-areas/services/inventory-area.service';
-import { InventoryAreaTestUtil } from '../inventory-areas/utils/inventory-area-test.util';
 import { InventoryItemCategoryService } from '../inventory-items/services/inventory-item-category.service';
 import { InventoryItemPackageService } from '../inventory-items/services/inventory-item-package.service';
 import { InventoryItemSizeService } from '../inventory-items/services/inventory-item-size.service';
 import { InventoryItemVendorService } from '../inventory-items/services/inventory-item-vendor.service';
 import { InventoryItemService } from '../inventory-items/services/inventory-item.service';
-import { InventoryItemTestingUtil } from '../inventory-items/utils/inventory-item-testing.util';
 import { LabelTypeService } from '../labels/services/label-type.service';
 import { LabelService } from '../labels/services/label.service';
-import { LabelTestingUtil } from '../labels/utils/label-testing.util';
 import { MenuItemCategoryService } from '../menu-items/services/menu-item-category.service';
 import { MenuItemContainerItemService } from '../menu-items/services/menu-item-container-item.service';
 import { MenuItemSizeService } from '../menu-items/services/menu-item-size.service';
 import { MenuItemService } from '../menu-items/services/menu-item.service';
-import { MenuItemTestingUtil } from '../menu-items/utils/menu-item-testing.util';
 import { OrderCategoryService } from '../orders/services/order-category.service';
 import { OrderContainerItemService } from '../orders/services/order-container-item.service';
 import { OrderMenuItemService } from '../orders/services/order-menu-item.service';
 import { OrderService } from '../orders/services/order.service';
-import { OrderTestingUtil } from '../orders/utils/order-testing.util';
 import { RecipeCategoryService } from '../recipes/services/recipe-category.service';
 import { RecipeIngredientService } from '../recipes/services/recipe-ingredient.service';
 import { RecipeSubCategoryService } from '../recipes/services/recipe-sub-category.service';
 import { RecipeService } from '../recipes/services/recipe.service';
-import { RecipeTestUtil } from '../recipes/utils/recipe-test.util';
 import { RequestContextService } from '../request-context/RequestContextService';
 import { RoleService } from '../roles/services/role.service';
+import { ROLE_ADMIN } from '../roles/utils/constants';
 import { TemplateMenuItemService } from '../templates/services/template-menu-item.service';
 import { TemplateService } from '../templates/services/template.service';
-import { TemplateTestingUtil } from '../templates/utils/template-testing.util';
 import { UserService } from '../users/services/user.service';
+import { isPassHashMatch } from '../auth/utils/hash';
+import { User } from '../users/entities/user.entities';
 import { getSeedTestingModule } from './seed-testing.module';
 import { SeedService } from './seed.service';
 
 describe('Seed Service', () => {
     let seedService: SeedService;
     let textContext: DatabaseTestContext;
+    let dataSource: DataSource;
 
     let inventoryAreaCountService: InventoryAreaCountService;
     let inventoryAreaItemService: InventoryAreaItemService;
     let inventoryAreaService: InventoryAreaService;
-    let inventoryAreaTestUtil: InventoryAreaTestUtil;
-    let orderTestingUtil: OrderTestingUtil;
     let requestContext: TestRequestContextService;
 
     let inventoryItemService: InventoryItemService;
@@ -54,17 +50,14 @@ describe('Seed Service', () => {
     let inventoryItemPackageService: InventoryItemPackageService;
     let inventoryItemVendorService: InventoryItemVendorService;
     let inventoryItemSizeService: InventoryItemSizeService;
-    let inventoryItemTestUtil: InventoryItemTestingUtil;
 
     let labelService: LabelService;
     let labelTypeService: LabelTypeService;
-    let labelTestUtil: LabelTestingUtil;
 
     let menuItemService: MenuItemService;
     let menuItemCategoryService: MenuItemCategoryService;
     let menuItemContainerItemService: MenuItemContainerItemService;
     let menuItemSizeService: MenuItemSizeService;
-    let menuItemTestUtil: MenuItemTestingUtil;
 
     let orderService: OrderService;
     let orderCategoryService: OrderCategoryService;
@@ -75,13 +68,11 @@ describe('Seed Service', () => {
     let recipeCategoryService: RecipeCategoryService;
     let recipeIngredientService: RecipeIngredientService;
     let recipeSubCategoryService: RecipeSubCategoryService;
-    let recipeTestUtil: RecipeTestUtil;
 
     let roleService: RoleService;
 
     let templateService: TemplateService;
     let templateMenuItemService: TemplateMenuItemService;
-    let templateTestUtil: TemplateTestingUtil;
 
     let userService: UserService;
 
@@ -89,6 +80,7 @@ describe('Seed Service', () => {
         const module: TestingModule = await getSeedTestingModule();
         seedService = module.get<SeedService>(SeedService);
         textContext = new DatabaseTestContext();
+        dataSource = module.get(DataSource);
 
         // Inventory Area
         inventoryAreaCountService = module.get<InventoryAreaCountService>(
@@ -99,10 +91,6 @@ describe('Seed Service', () => {
         );
         inventoryAreaService =
             module.get<InventoryAreaService>(InventoryAreaService);
-        inventoryAreaTestUtil = module.get<InventoryAreaTestUtil>(
-            InventoryAreaTestUtil,
-        );
-        orderTestingUtil = module.get<OrderTestingUtil>(OrderTestingUtil);
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
@@ -122,14 +110,10 @@ describe('Seed Service', () => {
         inventoryItemSizeService = module.get<InventoryItemSizeService>(
             InventoryItemSizeService,
         );
-        inventoryItemTestUtil = module.get<InventoryItemTestingUtil>(
-            InventoryItemTestingUtil,
-        );
 
         // Label
         labelService = module.get<LabelService>(LabelService);
         labelTypeService = module.get<LabelTypeService>(LabelTypeService);
-        labelTestUtil = module.get<LabelTestingUtil>(LabelTestingUtil);
 
         // Menu Item
         menuItemService = module.get<MenuItemService>(MenuItemService);
@@ -141,7 +125,6 @@ describe('Seed Service', () => {
         );
         menuItemSizeService =
             module.get<MenuItemSizeService>(MenuItemSizeService);
-        menuItemTestUtil = module.get<MenuItemTestingUtil>(MenuItemTestingUtil);
 
         // Order
         orderService = module.get<OrderService>(OrderService);
@@ -164,7 +147,6 @@ describe('Seed Service', () => {
         recipeSubCategoryService = module.get<RecipeSubCategoryService>(
             RecipeSubCategoryService,
         );
-        recipeTestUtil = module.get<RecipeTestUtil>(RecipeTestUtil);
 
         // Role
         roleService = module.get<RoleService>(RoleService);
@@ -174,7 +156,6 @@ describe('Seed Service', () => {
         templateMenuItemService = module.get<TemplateMenuItemService>(
             TemplateMenuItemService,
         );
-        templateTestUtil = module.get<TemplateTestingUtil>(TemplateTestingUtil);
 
         // user
         userService = module.get<UserService>(UserService);
@@ -201,19 +182,6 @@ describe('Seed Service', () => {
     it('should seed the entire database', async () => {
         await seedService.seedTestDb(textContext);
 
-        // inventory areas — InventoryAreaService/InventoryAreaCountService/
-        // InventoryAreaItemService are all tenant/location-scoped
-        // (TenantScopedServiceBase/LocationScopedServiceBase) — read as the
-        // fixture tenant-admin so findAll sees every location's seeded rows
-        // under that tenant.
-        const fixtureLocation =
-            await inventoryAreaTestUtil.getDefaultLocation();
-        requestContext.setContext({
-            tenantId: fixtureLocation.tenant.id,
-            isTenantAdmin: true,
-            locations: [],
-        });
-
         const invAreaCounts = await inventoryAreaCountService.findAll();
         expect(invAreaCounts.items.length).toBeGreaterThan(0);
 
@@ -223,12 +191,8 @@ describe('Seed Service', () => {
         const invAreas = await inventoryAreaService.findAll();
         expect(invAreas.items.length).toBeGreaterThan(0);
 
-        // inventory items — the *-items services are tenant-scoped
-        // (TenantScopedServiceBase); read as InventoryItemTestingUtil's own
-        // fixture tenant so findAll sees the seeded rows.
-        requestContext.setContext({
-            tenantId: await inventoryItemTestUtil.getDefaultTenantId(),
-        });
+        // inventory items — business-partitioned, so findAll spans businesses
+        // with no request context.
         const invItems = await inventoryItemService.findAll();
         expect(invItems.items.length).toBeGreaterThan(0);
 
@@ -244,22 +208,15 @@ describe('Seed Service', () => {
         const invSizes = await inventoryItemSizeService.findAll();
         expect(invSizes.items.length).toBeGreaterThan(0);
 
-        // labels — Label/LabelType are tenant-scoped; read as LabelTestingUtil's
-        // own fixture tenant.
-        requestContext.setContext({
-            tenantId: await labelTestUtil.getDefaultTenantId(),
-        });
+        // labels — business-partitioned (labels via their menu item); findAll
+        // spans every business.
         const labels = await labelService.findAll();
         expect(labels.items.length).toBeGreaterThan(0);
 
         const labelTypes = await labelTypeService.findAll();
         expect(labelTypes.items.length).toBeGreaterThan(0);
 
-        // Menu Items — all tenant-scoped; read as MenuItemTestingUtil's own
-        // fixture tenant.
-        requestContext.setContext({
-            tenantId: await menuItemTestUtil.getDefaultTenantId(),
-        });
+        // Menu Items — business-partitioned; findAll spans every business.
         const menuItems = await menuItemService.findAll();
         expect(menuItems.items.length).toBeGreaterThan(0);
 
@@ -274,17 +231,8 @@ describe('Seed Service', () => {
         const menuSizes = await menuItemSizeService.findAll();
         expect(menuSizes.items.length).toBeGreaterThan(0);
 
-        // Orders — Order/OrderMenuItem/OrderContainerItem are tenant/location-
-        // scoped (LocationScopedServiceBase), OrderCategory is tenant-scoped
-        // (TenantScopedServiceBase); all read as the OrderTestingUtil fixture
-        // tenant-admin so findAll sees every seeded row.
-        const orderFixtureTenantId =
-            await orderTestingUtil.getDefaultTenantId();
-        requestContext.setContext({
-            tenantId: orderFixtureTenantId,
-            isTenantAdmin: true,
-            locations: [],
-        });
+        // Orders are global. OrderCategory is business-partitioned and
+        // unscoped.
         const orders = await orderService.findAll();
         expect(orders.items.length).toBeGreaterThan(0);
 
@@ -297,11 +245,7 @@ describe('Seed Service', () => {
         const orderMenuItems = await orderMenuItemService.findAll();
         expect(orderMenuItems.items.length).toBeGreaterThan(0);
 
-        // Recipes — all tenant-scoped; read as RecipeTestUtil's own fixture
-        // tenant.
-        requestContext.setContext({
-            tenantId: await recipeTestUtil.getDefaultTenantId(),
-        });
+        // Recipes — business-partitioned, so findAll spans businesses.
         const recipes = await recipeService.findAll();
         expect(recipes.items.length).toBeGreaterThan(0);
 
@@ -314,27 +258,19 @@ describe('Seed Service', () => {
         const recipeSubCategories = await recipeSubCategoryService.findAll();
         expect(recipeSubCategories.items.length).toBeGreaterThan(0);
 
-        // Templates — all tenant-scoped; read as TemplateTestingUtil's own
-        // fixture tenant.
-        requestContext.setContext({
-            tenantId: await templateTestUtil.getDefaultTenantId(),
-        });
+        // Templates
         const templates = await templateService.findAll();
         expect(templates.items.length).toBeGreaterThan(0);
 
         const templateItems = await templateMenuItemService.findAll();
         expect(templateItems.items.length).toBeGreaterThan(0);
 
-        // RoleService/UserService are tenant-scoped (TenantScopedServiceBase) —
-        // read as the SeedService fixture tenant-admin so findAll sees the
-        // seeded admin/manager/staff roles and accounts.
-        const { tenant: seedFixtureTenant } =
-            await seedService.getSeedFixtureLocation();
-        requestContext.setContext({
-            tenantId: seedFixtureTenant.id,
-            isTenantAdmin: true,
-            locations: [],
-        });
+        // Users and roles are global; read as an admin.
+        requestContext.setContext({ roles: [ROLE_ADMIN] });
+
+        // Admin, via the admin bootstrap
+        const admin = await userService.findByName('admin');
+        expect(admin?.roles.map((role) => role.name)).toContain(ROLE_ADMIN);
 
         // Roles
         const roles = await roleService.findAll();
@@ -343,5 +279,44 @@ describe('Seed Service', () => {
         // Users
         const users = await userService.findAll();
         expect(users.items.length).toBeGreaterThan(0);
+
+        // Manager and staff passwords are stored hashed, so both can log in.
+        const userRepo = dataSource.getRepository(User);
+        for (const name of ['manager', 'staff']) {
+            const user = await userRepo.findOneByOrFail({ name });
+            expect(await isPassHashMatch(name, user.password)).toBe(true);
+        }
+
+        // Re-running the seed against a seeded database is safe: it
+        // succeeds and creates no rows in any table.
+        const countsAfterFirstRun = await countRowsPerTable(dataSource);
+        expect(
+            countsAfterFirstRun[
+                dataSource.getMetadata(invItems.items[0].constructor).tablePath
+            ],
+        ).toBeGreaterThan(0);
+        await seedService.seedTestDb(textContext);
+        const countsAfterSecondRun = await countRowsPerTable(dataSource);
+        expect(countsAfterSecondRun).toEqual(countsAfterFirstRun);
     });
 });
+
+/**
+ * Row count of every table the data source maps (entity and junction tables),
+ * keyed by table name.
+ */
+async function countRowsPerTable(
+    dataSource: DataSource,
+): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const meta of dataSource.entityMetadatas) {
+        if (meta.tableType !== 'regular' && meta.tableType !== 'junction') {
+            continue;
+        }
+        const rows: { count: string }[] = await dataSource.query(
+            `SELECT COUNT(*) AS count FROM "${meta.tablePath}"`,
+        );
+        counts[meta.tablePath] = Number(rows[0].count);
+    }
+    return counts;
+}

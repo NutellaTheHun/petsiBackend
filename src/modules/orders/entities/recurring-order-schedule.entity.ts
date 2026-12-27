@@ -6,48 +6,12 @@ import {
     OneToOne,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
-import { CreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/create-recurring-order-schedule.dto';
-import { NestedCreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-create-recurring-order-schedule.dto';
-import { NestedUpdateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/nested-update-recurring-order-schedule.dto';
-import { UpdateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/update-recurring-order-schedule.dto';
 import { Order } from './order.entity';
-
-export type RecurringOrderScheduleEntity = NestedEntityBase<
-    RecurringOrderSchedule,
-    CreateRecurringOrderScheduleDto,
-    UpdateRecurringOrderScheduleDto,
-    NestedCreateRecurringOrderScheduleDto,
-    NestedUpdateRecurringOrderScheduleDto
->;
 
 @Entity()
 export class RecurringOrderSchedule {
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this schedule belongs to. Denormalized scalar column,
-     * always copied from the parent {@link Order}, never re-derived
-     * independently.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this schedule belongs to. Denormalized scalar column,
-     * same reasoning as tenantId.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
 
     @ApiProperty({
         example: 1,

@@ -2,58 +2,33 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template } from '../entities/template.entity';
-import { templateToUpdateDto } from '../utils/entity-transformers/template.dto.transformer';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { templateToDto } from '../utils/entity-transformers/template.dto.transformer';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
 import { TemplateService } from './template.service';
-
-class TestableTemplateService extends TemplateService {
-    async createEntityForTest(
-        dto: CreateTemplateDto,
-        manager: EntityManager,
-    ): Promise<Template> {
-        return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateTemplateDto,
-        entity: Template,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
 
 const P = `t${Date.now()}`;
 
 describe('Template Service', () => {
     let testingUtil: TemplateTestingUtil;
-    let templateService: TestableTemplateService;
+    let templateService: TemplateService;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
 
     let templateRepo: Repository<Template>;
     let templateItemRepo: Repository<TemplateMenuItem>;
     let categoryRepo: Repository<MenuItemCategory>;
     let sizeRepo: Repository<MenuItemSize>;
     let itemRepo: Repository<MenuItem>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let templates: Template[];
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
@@ -61,36 +36,17 @@ describe('Template Service', () => {
     let fixedContainerItems: MenuItem[];
     let varContainerItems: MenuItem[];
     let templateMenuItems: TemplateMenuItem[];
-    let otherTenantTemplate: Template;
 
     beforeAll(async () => {
-        const module: TestingModule = await getTemplateTestingModule({
-            templateServiceClass: TestableTemplateService,
-        });
+        const module: TestingModule = await getTemplateTestingModule();
         testingUtil = module.get<TemplateTestingUtil>(TemplateTestingUtil);
-        templateService = module.get<TestableTemplateService>(TemplateService);
-        dataSource = module.get(DataSource);
+        templateService = module.get(TemplateService);
 
         templateRepo = module.get(getRepositoryToken(Template));
         templateItemRepo = module.get(getRepositoryToken(TemplateMenuItem));
         categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         itemRepo = module.get(getRepositoryToken(MenuItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
         ({
             templates,
             categories,
@@ -99,20 +55,12 @@ describe('Template Service', () => {
             fixedContainerItems,
             varContainerItems,
             templateMenuItems,
-        } = await testingUtil.seedTemplateMenuItems(P, tenant.id));
-
-        otherTenantTemplate = await templateRepo.save({
-            name: `${P}-other-tenant-template`,
-            tenantId: otherTenant.id,
-        } as Template);
+        } = await testingUtil.seedTemplateMenuItems(P));
     });
 
     afterAll(async () => {
         await templateItemRepo.delete(templateMenuItems.map((t) => t.id));
-        await templateRepo.delete([
-            ...templates.map((t) => t.id),
-            otherTenantTemplate.id,
-        ]);
+        await templateRepo.delete(templates.map((t) => t.id));
         const allItems = [
             ...singleItems,
             ...fixedContainerItems,
@@ -121,7 +69,6 @@ describe('Template Service', () => {
         await itemRepo.delete(allItems.map((i) => i.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
     });
 
     beforeEach(() => {
@@ -132,38 +79,164 @@ describe('Template Service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('template lifecycle', () => {
-        let template: Template;
-
-        it('should create template', async () => {
-            const dto = plainToInstance(CreateTemplateDto, {
-                name: `${P}-lifecycle-template`,
-            });
-            await dataSource.transaction(async (manager) => {
-                template = await templateService.createEntityForTest(
-                    dto,
-                    manager,
-                );
-            });
-            expect(template.id).toBeDefined();
-            expect(template.name).toBe(dto.name);
+    /** A template's items, by id, with their menu items. */
+    const itemsOf = (templateId: number) =>
+        templateItemRepo.find({
+            where: { parentTemplate: { id: templateId } },
+            relations: ['menuItem'],
+            order: { id: 'ASC' },
         });
 
-        it('should update template', async () => {
-            const dto = plainToInstance(UpdateTemplateDto, {
-                name: `${P}-lifecycle-template-updated`,
-            });
-            await dataSource.transaction(async (manager) => {
-                await templateService.updateEntityForTest(
-                    dto,
-                    template,
-                    manager,
-                );
-            });
+    /** The stored template as its full DTO (current version), with `merge` applied. */
+    const dtoOf = async (
+        templateId: number,
+        merge: Partial<TemplateDto> = {},
+    ) =>
+        templateToDto(
+            await templateRepo.findOneOrFail({
+                where: { id: templateId },
+                relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
+            }),
+            merge,
+        );
+
+    const row = (fields: {
+        id?: number;
+        displayName: string;
+        menuItemId: number;
+        tablePosIndex: number;
+    }) => plainToInstance(TemplateMenuItemRowDto, fields);
+
+    describe('template lifecycle (template items are a full set)', () => {
+        let template: Template;
+        /** Template item ids as created, in the create request's order. */
+        let createdIds: number[];
+
+        it('creates the template with its items, returned in incoming order', async () => {
+            template = await templateService.create(
+                plainToInstance(TemplateDto, {
+                    name: `${P}-lifecycle-template`,
+                    templateMenuItems: [
+                        row({
+                            displayName: `${P}-row-c`,
+                            menuItemId: singleItems[2].id,
+                            tablePosIndex: 3,
+                        }),
+                        row({
+                            displayName: `${P}-row-a`,
+                            menuItemId: singleItems[0].id,
+                            tablePosIndex: 1,
+                        }),
+                        row({
+                            displayName: `${P}-row-b`,
+                            menuItemId: singleItems[1].id,
+                            tablePosIndex: 2,
+                        }),
+                    ],
+                }),
+            );
+            expect(template.id).toBeDefined();
+            expect(template.version).toBe(1);
+            expect(
+                template.templateMenuItems.map((t) => t.displayName),
+            ).toEqual([`${P}-row-c`, `${P}-row-a`, `${P}-row-b`]);
+            createdIds = template.templateMenuItems.map((t) => t.id);
+
+            const stored = await itemsOf(template.id);
+            expect(stored.map((t) => t.id).sort()).toEqual(
+                [...createdIds].sort(),
+            );
+        });
+
+        it('updates kept items by id, creates new rows and deletes the ones left out', async () => {
+            const [first, second, third] = createdIds;
+            const updated = await templateService.update(
+                template.id,
+                await dtoOf(template.id, {
+                    templateMenuItems: [
+                        row({
+                            id: second,
+                            displayName: `${P}-row-a-renamed`,
+                            menuItemId: singleItems[3].id,
+                            tablePosIndex: 5,
+                        }),
+                        row({
+                            displayName: `${P}-row-new`,
+                            menuItemId: singleItems[1].id,
+                            tablePosIndex: 6,
+                        }),
+                        row({
+                            id: first,
+                            displayName: `${P}-row-c`,
+                            menuItemId: singleItems[2].id,
+                            tablePosIndex: 3,
+                        }),
+                    ],
+                }),
+            );
+            // an items-only change bumps the root's version
+            expect(updated.version).toBe(2);
+            const stored = await itemsOf(template.id);
+            expect(stored).toHaveLength(3);
+            const byId = new Map(stored.map((t) => [t.id, t]));
+            expect(byId.get(second)).toEqual(
+                expect.objectContaining({
+                    displayName: `${P}-row-a-renamed`,
+                    tablePosIndex: 5,
+                    menuItem: expect.objectContaining({
+                        id: singleItems[3].id,
+                    }) as MenuItem,
+                }),
+            );
+            expect(byId.get(first)?.displayName).toBe(`${P}-row-c`);
+            expect(byId.has(third)).toBe(false);
+            expect(
+                await templateItemRepo.findOne({ where: { id: third } }),
+            ).toBeNull();
+        });
+
+        it('a name change keeps the echoed items and bumps the version', async () => {
+            const before = await itemsOf(template.id);
+            const updated = await templateService.update(
+                template.id,
+                await dtoOf(template.id, {
+                    name: `${P}-lifecycle-template-renamed`,
+                }),
+            );
+            expect(updated.version).toBe(3);
             const reloaded = await templateRepo.findOneOrFail({
                 where: { id: template.id },
             });
-            expect(reloaded.name).toBe(`${P}-lifecycle-template-updated`);
+            expect(reloaded.name).toBe(`${P}-lifecycle-template-renamed`);
+            expect(await itemsOf(template.id)).toEqual(before);
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the template and its items untouched', async () => {
+            const before = await itemsOf(template.id);
+            await expect(
+                templateService.update(
+                    template.id,
+                    await dtoOf(template.id, {
+                        name: `${P}-stale`,
+                        templateMenuItems: [],
+                        version: 2,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await templateRepo.findOneOrFail({
+                where: { id: template.id },
+            });
+            expect(after.name).toBe(`${P}-lifecycle-template-renamed`);
+            expect(after.version).toBe(3);
+            expect(await itemsOf(template.id)).toEqual(before);
+        });
+
+        it('deletes every item for []', async () => {
+            await templateService.update(
+                template.id,
+                await dtoOf(template.id, { templateMenuItems: [] }),
+            );
+            expect(await itemsOf(template.id)).toHaveLength(0);
         });
 
         it('should remove template', async () => {
@@ -172,66 +245,6 @@ describe('Template Service', () => {
                 NotFoundException,
             );
         });
-    });
-
-    it('should create template with nested menu items', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
-            name: `${P}-with-items`,
-            templateMenuItems: [
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c1',
-                    displayName: `${P}-row-a`,
-                    menuItemId: singleItems[0].id,
-                    tablePosIndex: 1,
-                }),
-                plainToInstance(NestedCreateTemplateMenuItemDto, {
-                    createId: 'c2',
-                    displayName: `${P}-row-b`,
-                    menuItemId: singleItems[1].id,
-                    tablePosIndex: 2,
-                }),
-            ],
-        });
-
-        let created: Template;
-        await dataSource.transaction(async (manager) => {
-            created = await templateService.createEntityForTest(dto, manager);
-        });
-        testCtx.addCleanupFunction(async () => {
-            await templateItemRepo.delete({
-                parentTemplate: { id: created.id },
-            });
-            await templateRepo.delete(created.id);
-        });
-
-        expect(created!.id).toBeDefined();
-        expect(created!.templateMenuItems.length).toBe(2);
-        expect(created!.templateMenuItems[0].displayName).toBe(
-            dto.templateMenuItems[0].displayName,
-        );
-    });
-
-    it('removes template menu items via authoritative parent update', async () => {
-        const toUpdate = await templateRepo.findOneOrFail({
-            where: { id: templates[0].id },
-            relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
-        });
-        expect(toUpdate.templateMenuItems.length).toBeGreaterThan(0);
-
-        const dto = plainToInstance(UpdateTemplateDto, {
-            name: toUpdate.name,
-            templateMenuItems: [],
-        });
-
-        await dataSource.transaction(async (manager) => {
-            await templateService.updateEntityForTest(dto, toUpdate, manager);
-        });
-
-        const reloaded = await templateRepo.findOneOrFail({
-            where: { id: toUpdate.id },
-            relations: ['templateMenuItems'],
-        });
-        expect(reloaded.templateMenuItems.length).toBe(0);
     });
 
     it('should find seeded template in findAll results', async () => {
@@ -252,60 +265,5 @@ describe('Template Service', () => {
         await expect(templateService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(TemplateService.prototype as any, 'updateEntity');
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches entity', async () => {
-            const entity = await templateRepo.findOneOrFail({
-                where: { id: templates[3].id },
-                relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
-            });
-            const dto = templateToUpdateDto(entity);
-            const result = await templateService.update(entity.id, dto);
-            expect(result.name).toBe(entity.name);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const entity = await templateRepo.findOneOrFail({
-                where: { id: templates[3].id },
-                relations: ['templateMenuItems', 'templateMenuItems.menuItem'],
-            });
-            const dto = templateToUpdateDto(entity, { name: `${P}-renamed` });
-            await templateService.update(entity.id, dto);
-            expect(spy).toHaveBeenCalled();
-            const row = await templateRepo.findOneOrFail({
-                where: { id: entity.id },
-            });
-            expect(row.name).toBe(`${P}-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await templateService.create(
-                plainToInstance(CreateTemplateDto, {
-                    name: `${P}-tenant-stamped`,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            await templateRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                templateService.findOne(otherTenantTemplate.id),
-            ).rejects.toThrow(NotFoundException);
-        });
     });
 });

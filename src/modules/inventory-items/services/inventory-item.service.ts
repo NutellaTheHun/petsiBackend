@@ -1,11 +1,11 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { syncChildren } from '../../../common/base/child-sync';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemSizeRowDto } from '../dto/inventory-item-size/inventory-item-size-row.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { InventoryItemSize } from '../entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../entities/inventory-item-vendor.entity';
@@ -13,96 +13,82 @@ import {
     InventoryItem,
     InventoryItemEntity,
 } from '../entities/inventory-item.entity';
-import { InventoryItemSizeComposer } from '../utils/composers/inventory-item-size.composer';
-import { InventoryItemChangeDetector } from '../utils/change-detectors/inventory-item.change-detector';
+import {
+    applyInventoryItemSizeFields,
+    buildInventoryItemSize,
+} from '../utils/inventory-item-size-row';
 import { InventoryItemValidator } from '../validators/inventory-item.validator';
 
 @Injectable()
-export class InventoryItemService extends TenantScopedServiceBase<InventoryItemEntity> {
+export class InventoryItemService extends ServiceBase<InventoryItemEntity> {
     constructor(
         @InjectRepository(InventoryItem)
         repo: Repository<InventoryItem>,
         requestContextService: RequestContextService,
         @Inject(forwardRef(() => InventoryItemValidator))
         validator: InventoryItemValidator,
-
-        private readonly itemSizeComposer: InventoryItemSizeComposer,
-        private readonly inventoryItemChangeDetector: InventoryItemChangeDetector,
     ) {
         super(repo, 'InventoryItemService', requestContextService, validator);
     }
 
     protected async createEntity(
-        dto: CreateInventoryItemDto,
+        dto: InventoryItemDto,
         manager: EntityManager,
     ): Promise<InventoryItem> {
         const result = manager.create(InventoryItem, {
             name: dto.name,
             category: dto.categoryId ? { id: dto.categoryId } : null,
             vendor: dto.vendorId ? { id: dto.vendorId } : null,
-            tenantId: this.getTenantId(),
         });
 
-        const savedResult = await manager.save(result);
-
-        if (dto.sizes?.length) {
-            savedResult.sizes =
-                await this.itemSizeComposer.composeManyNestedEntity(
-                    dto.sizes,
-                    manager,
-                    [],
-                    { inventoryItemId: savedResult.id },
-                );
-            await manager.save(savedResult);
-        }
-
-        return savedResult;
+        // Saved first: a size built against an unsaved item (which also lists
+        // it in `sizes`) makes TypeORM issue an empty UPDATE.
+        const saved = await manager.save(result);
+        await this.syncSizes(manager, saved, [], dto.sizes);
+        return await manager.save(saved);
     }
 
+    /**
+     * Applies the full DTO: every field is present (`null` clears category
+     * or vendor) and `sizes` is the full set. `version` is the base's.
+     */
     protected async updateEntity(
-        dto: UpdateInventoryItemDto,
+        dto: InventoryItemDto,
         manager: EntityManager,
         entity: InventoryItem,
     ): Promise<void> {
-        if (dto.categoryId !== undefined) {
-            if (dto.categoryId === null) {
-                entity.category = null;
-            } else {
-                const newCategory = manager.create(InventoryItemCategory, {
-                    id: dto.categoryId,
-                });
-                entity.category = newCategory;
-            }
-        }
+        entity.name = dto.name;
+        entity.category =
+            dto.categoryId === null
+                ? null
+                : manager.create(InventoryItemCategory, { id: dto.categoryId });
+        entity.vendor =
+            dto.vendorId === null
+                ? null
+                : manager.create(InventoryItemVendor, { id: dto.vendorId });
+        await this.syncSizes(manager, entity, entity.sizes, dto.sizes);
+    }
 
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
+    private async syncSizes(
+        manager: EntityManager,
+        item: InventoryItem,
+        current: InventoryItemSize[],
+        rows: InventoryItemSizeRowDto[],
+    ): Promise<void> {
+        await syncChildren(manager, {
+            childClass: InventoryItemSize,
+            parent: item,
+            relation: 'sizes',
+            current,
+            rows,
+            create: (row) => buildInventoryItemSize(manager, item, row),
+            update: (size, row) =>
+                applyInventoryItemSizeFields(manager, size, row),
+        });
+    }
 
-        if (dto.vendorId !== undefined) {
-            if (dto.vendorId === null) {
-                entity.vendor = null;
-            } else {
-                const newVendor = manager.create(InventoryItemVendor, {
-                    id: dto.vendorId,
-                });
-                entity.vendor = newVendor;
-            }
-        }
-
-        if (dto.sizes?.length) {
-            const existingSizes = await manager.find(InventoryItemSize, {
-                where: { inventoryItem: { id: entity.id } },
-            });
-            entity.sizes = await this.itemSizeComposer.composeManyNestedEntity(
-                dto.sizes,
-                manager,
-                existingSizes,
-                { inventoryItemId: entity.id },
-            );
-        }
-
-        await manager.save(entity);
+    protected getUpdateDiffRelations(): string[] {
+        return ['sizes'];
     }
 
     protected applySearch(
@@ -148,15 +134,5 @@ export class InventoryItemService extends TenantScopedServiceBase<InventoryItemE
             query.leftJoinAndSelect('entity.category', 'category');
             query.orderBy('category.name', sortOrder, 'NULLS LAST');
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<InventoryItem, UpdateInventoryItemDto>
-        | undefined {
-        return this.inventoryItemChangeDetector;
-    }
-
-    protected getUpdateDiffRelations(): string[] {
-        return ['category', 'vendor', 'sizes', 'sizes.package'];
     }
 }

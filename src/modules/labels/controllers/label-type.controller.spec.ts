@@ -10,10 +10,7 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
 import { LabelTestingUtil } from '../utils/label-testing.util';
@@ -26,10 +23,6 @@ describe('label type controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: LabelTypeController;
     let typeRepo: Repository<LabelType>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let labelTypes: LabelType[];
 
     beforeAll(async () => {
@@ -37,23 +30,11 @@ describe('label type controller', () => {
         testingUtil = module.get<LabelTestingUtil>(LabelTestingUtil);
         controller = module.get<LabelTypeController>(LabelTypeController);
         typeRepo = module.get(getRepositoryToken(LabelType));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ labelTypes } = await testingUtil.seedLabelTypes(P, tenant.id));
+        ({ labelTypes } = await testingUtil.seedLabelTypes(P));
     });
 
     afterAll(async () => {
         await typeRepo.delete(labelTypes.map((t) => t.id));
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -65,7 +46,7 @@ describe('label type controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateLabelTypeDto, {
+        const dto = plainToInstance(LabelTypeDto, {
             name: labelTypes[0].name,
             length: 200,
             width: 400,
@@ -88,7 +69,7 @@ describe('label type controller', () => {
     });
 
     it('remove deletes a type then findOne fails', async () => {
-        const dto = plainToInstance(CreateLabelTypeDto, {
+        const dto = plainToInstance(LabelTypeDto, {
             name: `${P}-to-remove`,
             length: 120,
             width: 240,

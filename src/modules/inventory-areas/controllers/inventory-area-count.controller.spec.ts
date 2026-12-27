@@ -10,18 +10,16 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
+import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import { InventoryArea } from '../entities/inventory-area.entity';
 import { InventoryAreaTestUtil } from '../utils/inventory-area-test.util';
 import { getInventoryAreasTestingModule } from '../utils/inventory-areas-testing.module';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { InventoryAreaCountController } from './inventory-area-count.controller';
 
 const P = `t${Date.now()}`;
@@ -57,16 +55,6 @@ describe('inventory area count controller', () => {
         packageRepo = module.get(getRepositoryToken(InventoryItemPackage));
         itemRepo = module.get(getRepositoryToken(InventoryItem));
         sizeRepo = module.get(getRepositoryToken(InventoryItemSize));
-        const requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        const defaultLocation = await testingUtil.getDefaultLocation();
-        requestContext.setContext({
-            tenantId: defaultLocation.tenant.id,
-            isTenantAdmin: true,
-            locations: [],
-        });
 
         ({ areas } = await testingUtil.seedAreas(P));
         ({ categories, vendors, packages, items, sizes } =
@@ -91,11 +79,10 @@ describe('inventory area count controller', () => {
     });
 
     it('create throws ValidationException when nested item amount is invalid', async () => {
-        const dto = plainToInstance(CreateInventoryAreaCountDto, {
+        const dto = plainToInstance(InventoryAreaCountDto, {
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
-                plainToInstance(NestedCreateInventoryAreaItemDto, {
-                    createId: 'c1',
+                plainToInstance(InventoryAreaItemRowDto, {
                     countedInventoryItemId: items[0].id,
                     amount: 0,
                     countedItemSizeId: sizes[0].id,
@@ -112,7 +99,7 @@ describe('inventory area count controller', () => {
             expectValidationErrorSize(err.errors, 1);
             expectValidationErrorPayload(
                 err.errors,
-                [{ prop: 'countedInventoryItems', id: 'c1' }],
+                [{ prop: 'countedInventoryItems', index: 0 }],
                 createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                     'amount',
                 ]),
@@ -121,11 +108,10 @@ describe('inventory area count controller', () => {
     });
 
     it('remove deletes a count then findOne fails', async () => {
-        const createDto = plainToInstance(CreateInventoryAreaCountDto, {
+        const createDto = plainToInstance(InventoryAreaCountDto, {
             inventoryAreaId: areas[0].id,
             countedInventoryItems: [
-                plainToInstance(NestedCreateInventoryAreaItemDto, {
-                    createId: 'cRm',
+                plainToInstance(InventoryAreaItemRowDto, {
                     countedInventoryItemId: items[0].id,
                     amount: 1,
                     countedItemSizeId: sizes[0].id,

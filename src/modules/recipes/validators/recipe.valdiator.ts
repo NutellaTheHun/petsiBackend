@@ -1,36 +1,51 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
 import {
-    createValidationErrorPayload,
-    ValidationErrorMap,
-} from '../../../common/validation/validation-error';
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
+import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeIngredientRowDto } from '../dto/recipe-ingredient/recipe-ingredient-row.dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
-import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe, RecipeEntity } from '../entities/recipe.entity';
-import { RecipeIngredientValidatorIdentity } from './identities/recipe-ingredient.validator.identity.interface';
-import { RecipeValidatorIdentity } from './identities/recipe.validator.identity.interface';
-import { RecipeIngredientValidator } from './recipe-ingredient.validator';
+import {
+    recipeIngredientKey,
+    validateRecipeIngredientRow,
+} from '../utils/recipe-ingredient-row';
 
+/**
+ * Validates the full `RecipeDto` against the stored recipe (`ctx.stored`,
+ * loaded with its ingredients by `ServiceBase.update`; none on create).
+ *
+ * A recipe's name is unique across the table (`ALREADY_EXISTS`). Its
+ * category, sub-category and produced menu item must exist, and so must each
+ * ingredient's inventory item or sub-recipe (checked by the ingredient row
+ * validator): `REFERENCE_NOT_FOUND`. Recipes are global, so any recipe may
+ * use any inventory item or ingredient recipe.
+ *
+ * `ingredients` is the full set (see `RecipeIngredientRowDto`). Each row is
+ * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current ingredient of this recipe is `INVALID_REFERENCE`, a
+ * row's own field errors come from `validateRecipeIngredientRow`, and rows
+ * naming the same inventory item or sub-recipe are `DUPLICATE_ITEMS` with
+ * their `indexes`.
+ */
 @Injectable()
-export class RecipeValidator extends ValidatorBase<
-    RecipeEntity,
-    RecipeValidatorIdentity
-> {
+export class RecipeValidator extends ValidatorBase<RecipeEntity> {
     constructor(
         @InjectRepository(Recipe)
         private readonly repo: Repository<Recipe>,
         @InjectRepository(RecipeCategory)
         private readonly recipeCategoryRepo: Repository<RecipeCategory>,
 
-        private readonly ingredientValidator: RecipeIngredientValidator,
+        @InjectRepository(InventoryItem)
+        private readonly inventoryItemRepo: Repository<InventoryItem>,
 
         @InjectRepository(MenuItem)
         private readonly menuItemRepo: Repository<MenuItem>,
@@ -38,209 +53,150 @@ export class RecipeValidator extends ValidatorBase<
         @InjectRepository(RecipeSubCategory)
         private readonly recipeSubCategoryRepo: Repository<RecipeSubCategory>,
 
-        @InjectRepository(RecipeIngredient)
-        private readonly ingredientRepo: Repository<RecipeIngredient>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'Recipe', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: RecipeValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: RecipeDto,
+        ctx: ValidatorContext<Recipe>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
-        if (
-            identity.batchResultQuantity !== undefined &&
-            identity.batchResultQuantity !== null
-        ) {
-            this.helper.enforcePositive(
-                identity.batchResultQuantity,
-                'batchResultQuantity',
-                errorMap,
-            );
-        }
-
-        if (identity.categoryId !== undefined && identity.categoryId !== null) {
+        if (dto.categoryId != null) {
             await this.helper.enforceExists(
-                identity.categoryId,
+                dto.categoryId,
                 this.recipeCategoryRepo,
                 'category',
                 errorMap,
             );
         }
-
-        if (
-            identity.producedMenuItemId !== undefined &&
-            identity.producedMenuItemId !== null
-        ) {
+        if (dto.subCategoryId != null) {
             await this.helper.enforceExists(
-                identity.producedMenuItemId,
-                this.menuItemRepo,
-                'producedMenuItem',
-                errorMap,
-            );
-        }
-
-        if (identity.salesPrice !== undefined && identity.salesPrice !== null) {
-            this.helper.enforcePositive(
-                identity.salesPrice,
-                'salesPrice',
-                errorMap,
-            );
-        }
-
-        if (
-            identity.servingSizeQuantity !== undefined &&
-            identity.servingSizeQuantity !== null
-        ) {
-            this.helper.enforcePositive(
-                identity.servingSizeQuantity,
-                'servingSizeQuantity',
-                errorMap,
-            );
-        }
-        if (
-            identity.subCategoryId !== undefined &&
-            identity.subCategoryId !== null
-        ) {
-            await this.helper.enforceExists(
-                identity.subCategoryId,
+                dto.subCategoryId,
                 this.recipeSubCategoryRepo,
                 'subCategory',
                 errorMap,
             );
         }
 
-        if (identity.subCategoryId && !identity.categoryId) {
+        if (dto.producedMenuItemId != null) {
+            await this.helper.enforceExists(
+                dto.producedMenuItemId,
+                this.menuItemRepo,
+                'producedMenuItem',
+                errorMap,
+            );
+        }
+
+        if (dto.batchResultQuantity !== null) {
+            this.helper.enforcePositive(
+                dto.batchResultQuantity,
+                'batchResultQuantity',
+                errorMap,
+            );
+        }
+
+        if (dto.salesPrice !== null) {
+            this.helper.enforcePositive(dto.salesPrice, 'salesPrice', errorMap);
+        }
+
+        if (dto.servingSizeQuantity !== null) {
+            this.helper.enforcePositive(
+                dto.servingSizeQuantity,
+                'servingSizeQuantity',
+                errorMap,
+            );
+        }
+
+        if (dto.subCategoryId && !dto.categoryId) {
             errorMap.addError('INVALID_REFERENCE', undefined, ['subCategory'], {
-                value: identity.subCategoryId,
+                value: dto.subCategoryId,
             });
         }
 
-        if (identity.subCategoryId && identity.categoryId) {
+        if (dto.subCategoryId && dto.categoryId) {
             await this.helper.enforceValidSize(
-                identity.subCategoryId,
-                identity.categoryId,
+                dto.subCategoryId,
+                dto.categoryId,
                 this.recipeCategoryRepo,
                 'subCategories',
                 'subCategory',
+                'category',
                 errorMap,
             );
         }
 
-        if (identity.batchResultQuantity || identity.batchResultUnit) {
-            this.helper.enforceMutualRequired(
-                identity,
-                ['batchResultQuantity', 'batchResultUnit'],
-                errorMap,
-            );
-        }
-
-        if (identity.servingSizeQuantity || identity.servingSizeUnit) {
-            this.helper.enforceMutualRequired(
-                identity,
-                ['servingSizeQuantity', 'servingSizeUnit'],
-                errorMap,
-            );
-        }
-
-        if (identity.ingredients && identity.ingredients.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.ingredients,
-                id,
-                this.ingredientRepo,
-                'parentRecipe',
-                this.requestContextService.get<number>('tenantId'),
-                'ingredients',
-                errorMap,
-            );
-
-            this.helper.enforceNoDuplicateElements(
-                identity.ingredients,
-                (ingredient) => ({
-                    id: ingredient.id ?? ingredient.createId,
-                    identity: `${ingredient.ingredientInventoryItem}:${ingredient.ingredientRecipe}`,
-                }),
-                'ingredients',
-                errorMap,
-            );
-
-            for (const ingredient of identity.ingredients) {
-                // An ingredient cannot be added to itself
-                if (ingredient.ingredientRecipe === id) {
-                    const errorPayload = createValidationErrorPayload(
-                        'INCONSISTENT_STATE',
-                        undefined,
-                        ['ingredientRecipe'],
-                    );
-                    errorMap.addChild(
-                        'ingredients',
-                        new ValidationErrorMap(
-                            ingredient.id ?? ingredient.createId,
-                            [errorPayload],
-                        ),
-                    );
-                }
-
-                await this.ingredientValidator.validateNestedIdentity(
-                    'ingredients',
-                    ingredient,
-                    errorMap,
-                );
+        // each quantity/unit pair is all-or-nothing
+        for (const pair of [
+            ['batchResultQuantity', 'batchResultUnit'],
+            ['servingSizeQuantity', 'servingSizeUnit'],
+        ] as const) {
+            if ((dto[pair[0]] == null) !== (dto[pair[1]] == null)) {
+                errorMap.addError('CONFLICTING_VALUES', undefined, [...pair]);
             }
         }
+
+        await this.validateIngredients(dto.ingredients ?? [], stored, errorMap);
 
         return errorMap;
     }
 
-    public async resolveIdentity(
-        dto: CreateRecipeDto | UpdateRecipeDto,
-        _id: number | string,
-    ): Promise<RecipeValidatorIdentity> {
-        const ingredientIdentities: RecipeIngredientValidatorIdentity[] = [];
-        if (dto.ingredients && dto.ingredients.length) {
-            for (const ingredient of dto.ingredients) {
-                const ingredientId =
-                    ingredient instanceof NestedCreateRecipeIngredientDto
-                        ? ingredient.createId
-                        : ingredient.id;
-                ingredientIdentities.push(
-                    await this.ingredientValidator.resolveIdentity(
-                        ingredient,
-                        ingredientId,
-                    ),
+    /**
+     * @param rows the incoming ingredient rows, in the order received
+     * @param stored the stored recipe with its ingredients; `undefined` on create
+     */
+    private async validateIngredients(
+        rows: RecipeIngredientRowDto[],
+        stored: Recipe | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const currentIds = new Set(
+            (stored?.ingredients ?? []).map((i) => i.id),
+        );
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const owned = row.id != null && currentIds.has(row.id);
+            if (row.id != null && !owned) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    stored ? 'INVALID_REFERENCE' : 'INCONSISTENT_STATE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
                 );
+                errorMap.addChild('ingredients', rowErrors);
             }
+
+            await validateRecipeIngredientRow({
+                field: 'ingredients',
+                index,
+                row,
+                current: owned ? { id: row.id } : undefined,
+                recipeId: stored?.id,
+                inventoryItemRepo: this.inventoryItemRepo,
+                recipeRepo: this.repo,
+                errorMap,
+            });
         }
 
-        return {
-            name: dto.name,
-            producedMenuItemId: dto.producedMenuItemId,
-            batchResultQuantity: dto.batchResultQuantity,
-            batchResultUnit: dto.batchResultUnit,
-            servingSizeQuantity: dto.servingSizeQuantity,
-            servingSizeUnit: dto.servingSizeUnit,
-            salesPrice: dto.salesPrice,
-            isIngredient: dto.isIngredient,
-            categoryId: dto.categoryId,
-            subCategoryId: dto.subCategoryId,
-            ingredients: ingredientIdentities,
-        } as RecipeValidatorIdentity;
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            recipeIngredientKey,
+            'ingredients',
+            errorMap,
+        );
     }
 }

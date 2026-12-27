@@ -7,7 +7,7 @@ import {
     SQUARE_API_VERSION,
     selectSquareEnvironment,
 } from '../utils/square-config';
-import { SquareAppApi, SquareTenantApi } from './square-api';
+import { SquareAppApi, SquareSellerApi } from './square-api';
 import {
     SquareNotConnectedException,
     SquareReauthRequiredException,
@@ -15,7 +15,7 @@ import {
 
 /**
  * The only place Square clients are built, and the integration's only test
- * seam towards Square: testing modules override `createTenantClient` /
+ * seam towards Square: testing modules override `createSellerClient` /
  * `createAppClient` (see `FakeSquareClientFactory`), so the status check and
  * token decryption still run in specs.
  */
@@ -27,27 +27,27 @@ export class SquareClientFactory {
     ) {}
 
     /**
-     * A client for one tenant's connection. Refuses unless the connection is
-     * `connected`. Build one per tenant; never share it across tenants.
+     * A client for one seller's connection. Refuses unless the connection is
+     * `connected`. Build one per connection; never share it across connections.
      */
-    forConnection(connection: SquareConnection): SquareTenantApi {
+    forConnection(connection: SquareConnection): SquareSellerApi {
         if (connection.status === 'needs_reauth') {
             throw new SquareReauthRequiredException();
         }
         if (connection.status !== 'connected' || !connection.accessToken) {
             throw new SquareNotConnectedException();
         }
-        return this.createTenantClient(
+        return this.createSellerClient(
             this.tokenCrypto.decrypt(connection.accessToken),
         );
     }
 
-    /** A client with no tenant token, for the app's own OAuth calls. */
+    /** A client with no seller token, for the app's own OAuth calls. */
     forApp(): SquareAppApi {
         return this.createAppClient();
     }
 
-    protected createTenantClient(accessToken: string): SquareTenantApi {
+    protected createSellerClient(accessToken: string): SquareSellerApi {
         return this.newClient(accessToken);
     }
 

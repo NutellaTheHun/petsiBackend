@@ -5,7 +5,6 @@ import { LoggerModule } from 'nestjs-pino';
 import { randomBytes } from 'crypto';
 import { TypeORMPostgresTestingModule } from '../../../infrastructure/database/typeorm/configs/TypeORMPostgresTesting';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { LocationsModule } from '../../locations/locations.module';
 import { OrdersModule } from '../../orders/orders.module';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -58,7 +57,6 @@ export async function getSquareTestingModule(opts?: {
             TypeORMPostgresTestingModule([SquareConnection]),
             SquareModule,
             OrdersModule,
-            LocationsModule,
             RequestContextModule,
             CacheModule.register(),
             LoggerModule.forRoot({

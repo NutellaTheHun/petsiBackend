@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { MenuItemDynamicPropertyValue } from '../../menu-items/entities/menu-item-dynamic-property-value.entity';
 import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/create-dynamic-property-config.dto';
-import { UpdateDynamicPropertyConfigDto } from '../dto/dynamic-property-config/update-dynamic-property-config.dto';
+import { DynamicPropertyConfigDto } from '../dto/dynamic-property-config/dynamic-property-config.dto';
 import {
     DynamicPropertyConfig,
     DynamicPropertyConfigEntity,
@@ -15,7 +14,7 @@ import {
 import { DynamicPropertyConfigValidator } from '../validators/dynamic-property-config.validator';
 
 @Injectable()
-export class DynamicPropertyConfigService extends TenantScopedServiceBase<DynamicPropertyConfigEntity> {
+export class DynamicPropertyConfigService extends ServiceBase<DynamicPropertyConfigEntity> {
     constructor(
         @InjectRepository(DynamicPropertyConfig)
         repo: Repository<DynamicPropertyConfig>,
@@ -33,7 +32,7 @@ export class DynamicPropertyConfigService extends TenantScopedServiceBase<Dynami
     }
 
     protected async createEntity(
-        dto: CreateDynamicPropertyConfigDto,
+        dto: DynamicPropertyConfigDto,
         manager: EntityManager,
     ): Promise<DynamicPropertyConfig> {
         const holderCategory =
@@ -55,9 +54,8 @@ export class DynamicPropertyConfigService extends TenantScopedServiceBase<Dynami
             holderCategory: holderCategory ?? null,
             propertyName: dto.propertyName,
             valueType: dto.valueType,
-            valueEntityType: dto.valueEntityType ?? null,
+            valueEntityType: dto.valueEntityType,
             valueEntityCategory: valueEntityCategory ?? null,
-            tenantId: this.getTenantId(),
         });
 
         const saved = await manager.save(entity);
@@ -65,46 +63,29 @@ export class DynamicPropertyConfigService extends TenantScopedServiceBase<Dynami
         return saved;
     }
 
+    /** Applies the full DTO; `version` is the base's. */
     protected async updateEntity(
-        dto: UpdateDynamicPropertyConfigDto,
+        dto: DynamicPropertyConfigDto,
         manager: EntityManager,
         entity: DynamicPropertyConfig,
     ): Promise<void> {
-        if (dto.holderEntityType !== undefined) {
-            entity.holderEntityType = dto.holderEntityType;
-        }
-
-        if (dto.holderCategoryId !== undefined) {
-            entity.holderCategory =
-                dto.holderCategoryId != null
-                    ? await manager.findOne(MenuItemCategory, {
-                          where: { id: dto.holderCategoryId },
-                      })
-                    : null;
-        }
-
-        if (dto.propertyName !== undefined) {
-            entity.propertyName = dto.propertyName;
-        }
-
-        if (dto.valueType !== undefined) {
-            entity.valueType = dto.valueType;
-        }
-
-        if ('valueEntityType' in dto) {
-            entity.valueEntityType = dto.valueEntityType ?? null;
-        }
-
-        if (dto.valueEntityCategoryId !== undefined) {
-            entity.valueEntityCategory =
-                dto.valueEntityCategoryId != null
-                    ? await manager.findOne(MenuItemCategory, {
-                          where: { id: dto.valueEntityCategoryId },
-                      })
-                    : null;
-        }
-
-        await manager.save(entity);
+        entity.holderEntityType = dto.holderEntityType;
+        entity.holderCategory =
+            dto.holderCategoryId != null
+                ? await manager.findOne(MenuItemCategory, {
+                      where: { id: dto.holderCategoryId },
+                  })
+                : null;
+        entity.propertyName = dto.propertyName;
+        entity.valueType = dto.valueType;
+        entity.valueEntityType = dto.valueEntityType;
+        entity.valueEntityCategory =
+            dto.valueEntityCategoryId != null
+                ? await manager.findOne(MenuItemCategory, {
+                      where: { id: dto.valueEntityCategoryId },
+                  })
+                : null;
+        entity.fieldRenderType = deriveFieldRenderType(entity.valueType);
     }
 
     protected applySortBy(

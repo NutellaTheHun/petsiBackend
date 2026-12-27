@@ -1,14 +1,11 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Location } from '../locations/entities/location.entity';
 import { MenuItemSize } from '../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../menu-items/entities/menu-item.entity';
-import { LocationsModule } from '../locations/locations.module';
 import { OrderCategory } from '../orders/entities/order-category.entity';
 import { Order } from '../orders/entities/order.entity';
 import { OrdersModule } from '../orders/orders.module';
-import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { SquareClientFactory } from './client/square-client.factory';
 import { SquareCatalogController } from './controllers/square-catalog.controller';
@@ -32,7 +29,6 @@ import { SquareSizeAlias } from './entities/square-size-alias.entity';
 import { SquareUnresolvedLine } from './entities/square-unresolved-line.entity';
 import { SquareVariationLink } from './entities/square-variation-link.entity';
 import { SquareWebhookReceipt } from './entities/square-webhook-receipt.entity';
-import { TenantAdminGuard } from './guards/tenant-admin.guard';
 import { SquareCatalogDerivationService } from './services/square-catalog-derivation.service';
 import { SquareCatalogSyncService } from './services/square-catalog-sync.service';
 import { SquareCatalogMappingService } from './services/square-catalog-mapping.service';
@@ -55,6 +51,7 @@ import { SquareAttentionService } from './services/square-attention.service';
 import { SquareUnresolvedLineService } from './services/square-unresolved-line.service';
 import { SquareOrderDetachService } from './services/square-order-detach.service';
 import { SquareTestUtil } from './utils/square-test.util';
+import { SquareLocationLinkValidator } from './validators/square-location-link.validator';
 import { SquareModifierLinkValidator } from './validators/square-modifier-link.validator';
 import { SquareVariationLinkValidator } from './validators/square-variation-link.validator';
 
@@ -77,18 +74,12 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
             MenuItem,
             MenuItemSize,
             OrderCategory,
-            Location,
         ]),
         // No default secret: SquareOAuthStateService passes its own on each call
         JwtModule.register({}),
         RequestContextModule,
-        // LocationService, and the cache its controller reads (see
-        // SquareLocationLinkService.createLocationForCurrentTenant)
-        LocationsModule,
         // OrderService: ingest writes orders through it as a system writer
         OrdersModule,
-        // TenantFeatureService: the webhook checks the tenant's flag
-        FeatureFlagsModule,
     ],
     controllers: [
         SquareConnectionController,
@@ -119,6 +110,7 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareLineConversionService,
         SquareVariationLinkValidator,
         SquareModifierLinkValidator,
+        SquareLocationLinkValidator,
         SquareModifierPropagationService,
         SquareOrderIngestService,
         SquareOrderIssueService,
@@ -126,7 +118,6 @@ import { SquareVariationLinkValidator } from './validators/square-variation-link
         SquareUnresolvedLineService,
         SquareAttentionService,
         SquareOrderDetachService,
-        TenantAdminGuard,
         SquareTestUtil,
     ],
     exports: [

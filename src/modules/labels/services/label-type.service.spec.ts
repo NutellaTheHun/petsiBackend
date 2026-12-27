@@ -4,29 +4,20 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType } from '../entities/label-type.entity';
+import { labelTypeToDto } from '../utils/entity-transformers/label-type.dto.transformer';
 import { getLabelsTestingModule } from '../utils/label-testing.module';
 import { LabelTestingUtil } from '../utils/label-testing.util';
 import { LabelTypeService } from './label-type.service';
 
 class TestableLabelTypeService extends LabelTypeService {
     async createEntityForTest(
-        dto: CreateLabelTypeDto,
+        dto: LabelTypeDto,
         manager: EntityManager,
     ): Promise<LabelType> {
         return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateLabelTypeDto,
-        entity: LabelType,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
     }
 }
 
@@ -38,13 +29,7 @@ describe('Label type Service', () => {
     let testCtx: DatabaseTestContext;
     let dataSource: DataSource;
     let typeRepo: Repository<LabelType>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let labelTypes: LabelType[];
-    let otherTenantLabelType: LabelType;
 
     beforeAll(async () => {
         const module: TestingModule = await getLabelsTestingModule({
@@ -55,36 +40,11 @@ describe('Label type Service', () => {
         typeService = module.get<TestableLabelTypeService>(LabelTypeService);
         dataSource = module.get(DataSource);
         typeRepo = module.get(getRepositoryToken(LabelType));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ labelTypes } = await testingUtil.seedLabelTypes(P, tenant.id));
-        otherTenantLabelType = await typeRepo.save({
-            name: `${P}-other-tenant-type`,
-            length: 100,
-            width: 100,
-            tenantId: otherTenant.id,
-        } as LabelType);
+        ({ labelTypes } = await testingUtil.seedLabelTypes(P));
     });
 
     afterAll(async () => {
-        await typeRepo.delete([
-            ...labelTypes.map((t) => t.id),
-            otherTenantLabelType.id,
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await typeRepo.delete(labelTypes.map((t) => t.id));
     });
 
     beforeEach(() => {
@@ -99,7 +59,7 @@ describe('Label type Service', () => {
         let type: LabelType;
 
         it('should create type', async () => {
-            const dto = plainToInstance(CreateLabelTypeDto, {
+            const dto = plainToInstance(LabelTypeDto, {
                 name: `${P}-lifecycle-type`,
                 length: 500,
                 width: 300,
@@ -114,22 +74,35 @@ describe('Label type Service', () => {
             expect(type.width).toBe(dto.width);
         });
 
-        it('should update type', async () => {
-            const dto = plainToInstance(UpdateLabelTypeDto, {
-                name: `${P}-lifecycle-type-updated`,
-                length: 500,
-                width: 250,
-            });
-
-            await dataSource.transaction(async (manager) => {
-                await typeService.updateEntityForTest(dto, type, manager);
-            });
-
-            const reloaded = await typeRepo.findOneOrFail({
+        it('starts at version 1, and an update returns the next version', async () => {
+            const stored = await typeRepo.findOneOrFail({
                 where: { id: type.id },
             });
-            expect(reloaded.name).toBe(dto.name);
-            expect(reloaded.width).toBe(dto.width);
+            expect(stored.version).toBe(1);
+
+            const updated = await typeService.update(
+                type.id,
+                labelTypeToDto(stored, { width: 260 }),
+            );
+            expect(updated.version).toBe(2);
+            expect(updated.width).toBe(260);
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the row untouched', async () => {
+            const stored = await typeRepo.findOneOrFail({
+                where: { id: type.id },
+            });
+            await expect(
+                typeService.update(
+                    type.id,
+                    labelTypeToDto(stored, { width: 999, version: 1 }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await typeRepo.findOneOrFail({
+                where: { id: type.id },
+            });
+            expect(after.width).toBe(260);
+            expect(after.version).toBe(2);
         });
 
         it('should remove type', async () => {
@@ -141,7 +114,9 @@ describe('Label type Service', () => {
     });
 
     it('should find seeded type in findAll results', async () => {
-        const result = await typeService.findAll({ limit: 100 });
+        const result = await typeService.findAll({
+            limit: 100,
+        });
         const found = result.items.find((t) => t.id === labelTypes[0].id);
         expect(found).toBeDefined();
     });
@@ -152,7 +127,7 @@ describe('Label type Service', () => {
         );
     });
 
-    describe('change detector on update', () => {
+    describe('update', () => {
         let spy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -163,55 +138,17 @@ describe('Label type Service', () => {
             spy.mockRestore();
         });
 
-        it('skips updateEntity when DTO matches entity', async () => {
-            const type = await typeRepo.findOneOrFail({
-                where: { id: labelTypes[1].id },
-            });
-            const dto = plainToInstance(UpdateLabelTypeDto, {
-                name: type.name,
-                length: type.length,
-                width: type.width,
-            });
-            const result = await typeService.update(type.id, dto);
-            expect(result.name).toBe(type.name);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
         it('calls updateEntity when name changes', async () => {
             const type = await typeRepo.findOneOrFail({
                 where: { id: labelTypes[2].id },
             });
-            const dto = plainToInstance(UpdateLabelTypeDto, {
-                name: `${P}-type-renamed`,
-                length: type.length,
-                width: type.width,
-            });
+            const dto = labelTypeToDto(type, { name: `${P}-type-renamed` });
             await typeService.update(type.id, dto);
             expect(spy).toHaveBeenCalled();
             const row = await typeRepo.findOneOrFail({
                 where: { id: type.id },
             });
             expect(row.name).toBe(`${P}-type-renamed`);
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const created = await typeService.create(
-                plainToInstance(CreateLabelTypeDto, {
-                    name: `${P}-tenant-stamped`,
-                    length: 100,
-                    width: 100,
-                }),
-            );
-            expect(created.tenantId).toBe(tenant.id);
-            await typeRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                typeService.findOne(otherTenantLabelType.id),
-            ).rejects.toThrow(NotFoundException);
         });
     });
 });

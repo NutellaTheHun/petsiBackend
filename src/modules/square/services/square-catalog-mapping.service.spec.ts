@@ -1,18 +1,16 @@
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import { expectValidationErrorPayload } from '../../../common/validation/validation-error';
 import { ValidationErrorCode } from '../../../common/validation/validation-error-codes';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { SquareConnection } from '../entities/square-connection.entity';
+import { SquareTestUtil } from '../utils/square-test.util';
 import { SquareCategoryLink } from '../entities/square-category-link.entity';
 import { SquareItemHint } from '../entities/square-item-hint.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
@@ -100,7 +98,6 @@ describe('Square catalog mapping', () => {
     let syncService: SquareCatalogSyncService;
     let lineConversion: SquareLineConversionService;
     let derivation: SquareCatalogDerivationService;
-    let requestContext: TestRequestContextService;
     let categoryRepo: Repository<SquareCategoryLink>;
     let hintRepo: Repository<SquareItemHint>;
     let aliasRepo: Repository<SquareSizeAlias>;
@@ -108,18 +105,17 @@ describe('Square catalog mapping', () => {
     let modifierRepo: Repository<SquareModifierLink>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let tenantRepo: Repository<Tenant>;
+    let connectionRepo: Repository<SquareConnection>;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
+    let connection: SquareConnection;
+    let otherConnection: SquareConnection;
     let large: MenuItemSize;
     let small: MenuItemSize;
     let boxSize: MenuItemSize;
     let applePie: MenuItem;
     let cherryPie: MenuItem;
     let cookieBox: MenuItem;
-    let otherTenantItem: MenuItem;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
@@ -127,7 +123,6 @@ describe('Square catalog mapping', () => {
         syncService = module.get(SquareCatalogSyncService);
         lineConversion = module.get(SquareLineConversionService);
         derivation = module.get(SquareCatalogDerivationService);
-        requestContext = module.get(RequestContextService);
         categoryRepo = module.get(getRepositoryToken(SquareCategoryLink));
         hintRepo = module.get(getRepositoryToken(SquareItemHint));
         aliasRepo = module.get(getRepositoryToken(SquareSizeAlias));
@@ -135,63 +130,52 @@ describe('Square catalog mapping', () => {
         modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
+        connectionRepo = module.get(getRepositoryToken(SquareConnection));
 
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
-        otherTenant = await locationUtil.seedTenant(`${P}-other`);
+        const squareTestUtil = module.get(SquareTestUtil);
+        connection = await squareTestUtil.seedConnection(P);
+        otherConnection = await squareTestUtil.seedConnection(P);
         [large, small, boxSize] = await sizeRepo.save([
-            { tenantId: tenant.id, name: `${P} Large` },
-            { tenantId: tenant.id, name: `${P} Small` },
-            { tenantId: tenant.id, name: `${P} Box` },
+            { name: `${P} Large` },
+            { name: `${P} Small` },
+            { name: `${P} Box` },
         ]);
         [applePie, cherryPie, cookieBox] = await menuItemRepo.save([
             menuItemRepo.create({
-                tenantId: tenant.id,
                 name: `${P} Apple Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large, small],
             }),
             menuItemRepo.create({
-                tenantId: tenant.id,
                 name: `${P} Cherry Pie`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 sizes: [large],
             }),
             menuItemRepo.create({
-                tenantId: tenant.id,
                 name: `${P} Cookie Box`,
                 type: MENU_ITEM_TYPES.CONTAINER,
                 variableMaxAmount: 6,
                 sizes: [boxSize],
             }),
         ]);
-        otherTenantItem = await menuItemRepo.save(
-            menuItemRepo.create({
-                tenantId: otherTenant.id,
-                name: `${P} Other Pie`,
-                type: MENU_ITEM_TYPES.SINGLE,
-            }),
-        );
     });
 
     afterAll(async () => {
-        await menuItemRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: otherTenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
+        // Every Square row cascades with its connection
+        await connectionRepo.delete([connection.id, otherConnection.id]);
         await module.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
-        requestContext.setContext({ tenantId: tenant.id });
         testCtx.addCleanupFunction(async () => {
-            await modifierRepo.delete({ tenantId: tenant.id });
-            await variationRepo.delete({ tenantId: tenant.id });
-            await aliasRepo.delete({ tenantId: tenant.id });
-            await hintRepo.delete({ tenantId: tenant.id });
-            await categoryRepo.delete({ tenantId: tenant.id });
+            await modifierRepo.delete({ connectionId: connection.id });
+            await variationRepo.delete({ connectionId: connection.id });
+            await aliasRepo.delete({ connectionId: connection.id });
+            await hintRepo.delete({ connectionId: connection.id });
+            await categoryRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -202,7 +186,7 @@ describe('Square catalog mapping', () => {
 
     /** Apple Pie (Large, Small) in Pies; Cookie Box (Box) uncategorized. */
     async function seedCatalog(): Promise<void> {
-        await syncService.apply(tenant.id, {
+        await syncService.apply(connection.id, {
             categories: [category('cat-pies', `${P} Pies`)],
             items: [
                 item('pie', `${P} Apple Pie`, 'cat-pies'),
@@ -214,27 +198,27 @@ describe('Square catalog mapping', () => {
                 variation('box-6', 'box', `${P} Box`),
             ],
         });
-        await derivation.deriveForTenant(tenant.id);
+        await derivation.deriveForConnection(connection.id);
     }
 
     const findVariation = (id: string) =>
         variationRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareVariationId: `${P}-${id}`,
         });
     const findHint = (id: string) =>
         hintRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareItemId: `${P}-${id}`,
         });
     const findAlias = (name: string) =>
         aliasRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareVariationName: normalizeSquareName(name),
         });
     const findCategory = () =>
         categoryRepo.findOneByOrFail({
-            tenantId: tenant.id,
+            connectionId: connection.id,
             squareCategoryId: `${P}-cat-pies`,
         });
 
@@ -258,12 +242,14 @@ describe('Square catalog mapping', () => {
     describe('item hints', () => {
         it('re-derives the item’s derived links and leaves manual ones alone', async () => {
             await seedCatalog();
-            await mappingService.overrideVariationLinkForCurrentTenant(
+            await mappingService.overrideVariationLink(
+                connection.id,
                 (await findVariation('pie-small')).id,
                 { menuItemId: applePie.id, menuItemSizeId: small.id },
             );
 
-            const links = await mappingService.setItemHintForCurrentTenant(
+            const links = await mappingService.setItemHint(
+                connection.id,
                 (await findHint('pie')).id,
                 cherryPie.id,
             );
@@ -287,7 +273,7 @@ describe('Square catalog mapping', () => {
         it('unmaps derived links when cleared, and converts lines when set again', async () => {
             await seedCatalog();
             const hint = await findHint('pie');
-            await mappingService.setItemHintForCurrentTenant(hint.id, null);
+            await mappingService.setItemHint(connection.id, hint.id, null);
             expect(await findVariation('pie-large')).toMatchObject({
                 menuItemId: null,
                 menuItemSizeId: null,
@@ -297,7 +283,8 @@ describe('Square catalog mapping', () => {
                 lineConversion,
                 'convertForVariationLinks',
             );
-            await mappingService.setItemHintForCurrentTenant(
+            await mappingService.setItemHint(
+                connection.id,
                 hint.id,
                 applePie.id,
             );
@@ -306,17 +293,18 @@ describe('Square catalog mapping', () => {
                 (await findVariation('pie-small')).id,
             ];
             expect(convert).toHaveBeenCalledWith(
-                tenant.id,
+                connection.id,
                 expect.arrayContaining(ids),
             );
         });
 
-        it('rejects a menu item from another tenant', async () => {
+        it('rejects a menu item that does not exist', async () => {
             await seedCatalog();
             await expectValidationError(
-                mappingService.setItemHintForCurrentTenant(
+                mappingService.setItemHint(
+                    connection.id,
                     (await findHint('pie')).id,
-                    otherTenantItem.id,
+                    9_999_999,
                 ),
                 'REFERENCE_NOT_FOUND',
                 'menuItemId',
@@ -325,7 +313,7 @@ describe('Square catalog mapping', () => {
 
         it('404s for a hint that does not exist', async () => {
             await expect(
-                mappingService.setItemHintForCurrentTenant(9_999_999, null),
+                mappingService.setItemHint(connection.id, 9_999_999, null),
             ).rejects.toThrow(NotFoundException);
         });
     });
@@ -333,14 +321,16 @@ describe('Square catalog mapping', () => {
     describe('size aliases', () => {
         it('re-derives every derived link with that name and leaves manual ones alone', async () => {
             await seedCatalog();
-            await mappingService.overrideVariationLinkForCurrentTenant(
+            await mappingService.overrideVariationLink(
+                connection.id,
                 (await findVariation('pie-small')).id,
                 { enabled: false },
             );
             const alias = await findAlias(`${P} Small`);
 
             // Small → Large: still one of Apple Pie's sizes
-            const dto = await mappingService.setSizeAliasForCurrentTenant(
+            const dto = await mappingService.setSizeAlias(
+                connection.id,
                 alias.id,
                 large.id,
             );
@@ -354,7 +344,8 @@ describe('Square catalog mapping', () => {
                 mappingSource: 'manual',
             });
 
-            await mappingService.resetVariationLinkForCurrentTenant(
+            await mappingService.resetVariationLink(
+                connection.id,
                 (await findVariation('pie-small')).id,
             );
             expect(await findVariation('pie-small')).toMatchObject({
@@ -363,7 +354,7 @@ describe('Square catalog mapping', () => {
                 mappingSource: 'derived',
             });
 
-            await mappingService.setSizeAliasForCurrentTenant(alias.id, null);
+            await mappingService.setSizeAlias(connection.id, alias.id, null);
             expect(await findVariation('pie-small')).toMatchObject({
                 menuItemId: null,
                 menuItemSizeId: null,
@@ -373,7 +364,8 @@ describe('Square catalog mapping', () => {
         it('rejects an unknown size', async () => {
             await seedCatalog();
             await expectValidationError(
-                mappingService.setSizeAliasForCurrentTenant(
+                mappingService.setSizeAlias(
+                    connection.id,
                     (await findAlias(`${P} Large`)).id,
                     9_999_999,
                 ),
@@ -388,11 +380,11 @@ describe('Square catalog mapping', () => {
             await seedCatalog();
             const link = await findVariation('pie-large');
 
-            const dto =
-                await mappingService.overrideVariationLinkForCurrentTenant(
-                    link.id,
-                    { menuItemId: cherryPie.id, menuItemSizeId: large.id },
-                );
+            const dto = await mappingService.overrideVariationLink(
+                connection.id,
+                link.id,
+                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
+            );
             expect(dto).toMatchObject({
                 menuItemId: cherryPie.id,
                 menuItemSizeId: large.id,
@@ -402,15 +394,17 @@ describe('Square catalog mapping', () => {
             });
             expect(dto.reviewedAt).toBeInstanceOf(Date);
 
-            await mappingService.setItemHintForCurrentTenant(
+            await mappingService.setItemHint(
+                connection.id,
                 (await findHint('pie')).id,
                 null,
             );
-            await mappingService.setSizeAliasForCurrentTenant(
+            await mappingService.setSizeAlias(
+                connection.id,
                 (await findAlias(`${P} Large`)).id,
                 null,
             );
-            await syncService.apply(tenant.id, {
+            await syncService.apply(connection.id, {
                 categories: [],
                 items: [item('pie', `${P} Apple Pie Renamed`, 'cat-pies')],
                 variations: [variation('pie-large', 'pie', `${P} Large`)],
@@ -426,21 +420,20 @@ describe('Square catalog mapping', () => {
 
         it('reset re-derives the link and takes enabled from its category', async () => {
             await seedCatalog();
-            await mappingService.setCategoryEnabledForCurrentTenant(
+            await mappingService.setCategoryEnabled(
+                connection.id,
                 (await findCategory()).id,
                 false,
             );
             const link = await findVariation('pie-large');
-            await mappingService.overrideVariationLinkForCurrentTenant(
-                link.id,
-                {
-                    menuItemId: cherryPie.id,
-                    menuItemSizeId: large.id,
-                    enabled: true,
-                },
-            );
+            await mappingService.overrideVariationLink(connection.id, link.id, {
+                menuItemId: cherryPie.id,
+                menuItemSizeId: large.id,
+                enabled: true,
+            });
 
-            const dto = await mappingService.resetVariationLinkForCurrentTenant(
+            const dto = await mappingService.resetVariationLink(
+                connection.id,
                 link.id,
             );
             expect(dto).toMatchObject({
@@ -454,31 +447,31 @@ describe('Square catalog mapping', () => {
         it('converts lines when it maps an unmapped link', async () => {
             await seedCatalog();
             const hint = await findHint('pie');
-            await mappingService.setItemHintForCurrentTenant(hint.id, null);
+            await mappingService.setItemHint(connection.id, hint.id, null);
             const link = await findVariation('pie-large');
             const convert = jest.spyOn(
                 lineConversion,
                 'convertForVariationLinks',
             );
 
-            await mappingService.overrideVariationLinkForCurrentTenant(
-                link.id,
-                { menuItemId: cherryPie.id, menuItemSizeId: large.id },
-            );
-            expect(convert).toHaveBeenCalledWith(tenant.id, [link.id]);
+            await mappingService.overrideVariationLink(connection.id, link.id, {
+                menuItemId: cherryPie.id,
+                menuItemSizeId: large.id,
+            });
+            expect(convert).toHaveBeenCalledWith(connection.id, [link.id]);
         });
 
         it('accepts container_contents on a variable container', async () => {
             await seedCatalog();
-            const dto =
-                await mappingService.overrideVariationLinkForCurrentTenant(
-                    (await findVariation('box-6')).id,
-                    {
-                        menuItemId: cookieBox.id,
-                        menuItemSizeId: boxSize.id,
-                        modifierMode: 'container_contents',
-                    },
-                );
+            const dto = await mappingService.overrideVariationLink(
+                connection.id,
+                (await findVariation('box-6')).id,
+                {
+                    menuItemId: cookieBox.id,
+                    menuItemSizeId: boxSize.id,
+                    modifierMode: 'container_contents',
+                },
+            );
             expect(dto.modifierMode).toBe('container_contents');
         });
 
@@ -486,7 +479,7 @@ describe('Square catalog mapping', () => {
             await seedCatalog();
             const link = await findVariation('pie-large');
             await expectValidationError(
-                mappingService.overrideVariationLinkForCurrentTenant(link.id, {
+                mappingService.overrideVariationLink(connection.id, link.id, {
                     modifierMode: 'container_contents',
                 }),
                 'INCONSISTENT_STATE',
@@ -500,7 +493,8 @@ describe('Square catalog mapping', () => {
         it('rejects a size the chosen menu item is not offered in', async () => {
             await seedCatalog();
             await expectValidationError(
-                mappingService.overrideVariationLinkForCurrentTenant(
+                mappingService.overrideVariationLink(
+                    connection.id,
                     (await findVariation('pie-large')).id,
                     { menuItemId: cherryPie.id, menuItemSizeId: small.id },
                 ),
@@ -512,7 +506,8 @@ describe('Square catalog mapping', () => {
         it('rejects a menu item without a size', async () => {
             await seedCatalog();
             await expectValidationError(
-                mappingService.overrideVariationLinkForCurrentTenant(
+                mappingService.overrideVariationLink(
+                    connection.id,
                     (await findVariation('pie-large')).id,
                     { menuItemId: cherryPie.id, menuItemSizeId: null },
                 ),
@@ -521,26 +516,30 @@ describe('Square catalog mapping', () => {
             );
         });
 
-        it('rejects a menu item from another tenant', async () => {
+        it('rejects a menu item that does not exist', async () => {
             await seedCatalog();
             await expectValidationError(
-                mappingService.overrideVariationLinkForCurrentTenant(
+                mappingService.overrideVariationLink(
+                    connection.id,
                     (await findVariation('pie-large')).id,
-                    { menuItemId: otherTenantItem.id },
+                    { menuItemId: 9_999_999 },
                 ),
                 'REFERENCE_NOT_FOUND',
                 'menuItemId',
             );
         });
 
-        it('404s for a link in another tenant', async () => {
+        it('404s for a link under another connection', async () => {
             await seedCatalog();
             const link = await findVariation('pie-large');
-            requestContext.setContext({ tenantId: otherTenant.id });
             await expect(
-                mappingService.overrideVariationLinkForCurrentTenant(link.id, {
-                    enabled: false,
-                }),
+                mappingService.overrideVariationLink(
+                    otherConnection.id,
+                    link.id,
+                    {
+                        enabled: false,
+                    },
+                ),
             ).rejects.toThrow(NotFoundException);
         });
     });
@@ -548,13 +547,15 @@ describe('Square catalog mapping', () => {
     describe('category toggle', () => {
         it('disables its non-manual links, and new links in it start disabled', async () => {
             await seedCatalog();
-            await mappingService.overrideVariationLinkForCurrentTenant(
+            await mappingService.overrideVariationLink(
+                connection.id,
                 (await findVariation('pie-small')).id,
                 { enabled: true },
             );
             const pies = await findCategory();
 
-            const dto = await mappingService.setCategoryEnabledForCurrentTenant(
+            const dto = await mappingService.setCategoryEnabled(
+                connection.id,
                 pies.id,
                 false,
             );
@@ -564,14 +565,15 @@ describe('Square catalog mapping', () => {
             // Uncategorized
             expect((await findVariation('box-6')).enabled).toBe(true);
 
-            await syncService.apply(tenant.id, {
+            await syncService.apply(connection.id, {
                 categories: [],
                 items: [],
                 variations: [variation('pie-xl', 'pie', `${P} Extra Large`)],
             });
             expect((await findVariation('pie-xl')).enabled).toBe(false);
 
-            await mappingService.setCategoryEnabledForCurrentTenant(
+            await mappingService.setCategoryEnabled(
+                connection.id,
                 pies.id,
                 true,
             );
@@ -584,7 +586,7 @@ describe('Square catalog mapping', () => {
         it("marks the caller's links as reviewed", async () => {
             await seedCatalog();
             const link = await findVariation('pie-large');
-            await mappingService.markReviewedForCurrentTenant({
+            await mappingService.markReviewed(connection.id, {
                 variationLinkIds: [link.id],
             });
 
@@ -594,11 +596,10 @@ describe('Square catalog mapping', () => {
             expect((await findVariation('pie-small')).reviewedAt).toBeNull();
         });
 
-        it("ignores another tenant's links", async () => {
+        it("ignores another connection's links", async () => {
             await seedCatalog();
             const link = await findVariation('pie-large');
-            requestContext.setContext({ tenantId: otherTenant.id });
-            await mappingService.markReviewedForCurrentTenant({
+            await mappingService.markReviewed(otherConnection.id, {
                 variationLinkIds: [link.id],
             });
 
@@ -613,7 +614,7 @@ describe('Square catalog mapping', () => {
          */
         async function seedBoxes(): Promise<void> {
             const slots = ['slot-1', 'slot-2', 'slot-3'];
-            await syncService.apply(tenant.id, {
+            await syncService.apply(connection.id, {
                 categories: [category('cat-pies', `${P} Pies`)],
                 items: [
                     item('cbox', `${P} Box of 6 Cookies`, undefined, slots),
@@ -644,7 +645,7 @@ describe('Square catalog mapping', () => {
 
         const findModifier = (id: string) =>
             modifierRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareModifierId: `${P}-${id}`,
             });
         const mapping = (link: SquareModifierLink) => ({
@@ -666,11 +667,11 @@ describe('Square catalog mapping', () => {
             );
             const slot1 = await findModifier('slot-1-cc');
 
-            const dtos =
-                await mappingService.setModifierMappingForCurrentTenant(
-                    slot1.id,
-                    cherryLarge(),
-                );
+            const dtos = await mappingService.setModifierMapping(
+                connection.id,
+                slot1.id,
+                cherryLarge(),
+            );
 
             const slot2 = await findModifier('slot-2-cc');
             const slot3 = await findModifier('slot-3-cc');
@@ -702,7 +703,7 @@ describe('Square catalog mapping', () => {
                 menuItemId: null,
                 reviewedAt: null,
             });
-            expect(convert).toHaveBeenCalledWith(tenant.id, [
+            expect(convert).toHaveBeenCalledWith(connection.id, [
                 slot1.id,
                 slot2.id,
                 slot3.id,
@@ -712,13 +713,14 @@ describe('Square catalog mapping', () => {
         it('does not overwrite manual siblings', async () => {
             await seedBoxes();
             const slot2 = await findModifier('slot-2-cc');
-            await mappingService.setModifierMappingForCurrentTenant(slot2.id, {
+            await mappingService.setModifierMapping(connection.id, slot2.id, {
                 kind: 'item',
                 menuItemId: applePie.id,
                 menuItemSizeId: small.id,
             });
 
-            await mappingService.setModifierMappingForCurrentTenant(
+            await mappingService.setModifierMapping(
+                connection.id,
                 (await findModifier('slot-1-cc')).id,
                 cherryLarge(),
             );
@@ -736,7 +738,7 @@ describe('Square catalog mapping', () => {
         it('propagates ignore and clear, and ignored modifiers stay ignored across re-syncs', async () => {
             await seedBoxes();
             const slot1 = await findModifier('slot-1-sugar');
-            await mappingService.setModifierMappingForCurrentTenant(slot1.id, {
+            await mappingService.setModifierMapping(connection.id, slot1.id, {
                 kind: 'ignore',
             });
             for (const slot of ['slot-1', 'slot-2', 'slot-3']) {
@@ -748,7 +750,7 @@ describe('Square catalog mapping', () => {
             await seedBoxes();
             expect((await findModifier('slot-2-sugar')).kind).toBe('ignore');
 
-            await mappingService.setModifierMappingForCurrentTenant(slot1.id, {
+            await mappingService.setModifierMapping(connection.id, slot1.id, {
                 kind: 'item',
                 menuItemId: null,
             });
@@ -762,7 +764,8 @@ describe('Square catalog mapping', () => {
         it('rejects a container menu item', async () => {
             await seedBoxes();
             await expectValidationError(
-                mappingService.setModifierMappingForCurrentTenant(
+                mappingService.setModifierMapping(
+                    connection.id,
                     (await findModifier('slot-1-cc')).id,
                     {
                         kind: 'item',
@@ -779,7 +782,7 @@ describe('Square catalog mapping', () => {
             await seedBoxes();
             const link = await findModifier('slot-1-cc');
             await expectValidationError(
-                mappingService.setModifierMappingForCurrentTenant(link.id, {
+                mappingService.setModifierMapping(connection.id, link.id, {
                     kind: 'item',
                     menuItemId: cherryPie.id,
                     menuItemSizeId: small.id,
@@ -788,7 +791,7 @@ describe('Square catalog mapping', () => {
                 'menuItemSizeId',
             );
             await expectValidationError(
-                mappingService.setModifierMappingForCurrentTenant(link.id, {
+                mappingService.setModifierMapping(connection.id, link.id, {
                     kind: 'item',
                     menuItemId: cherryPie.id,
                 }),
@@ -798,12 +801,11 @@ describe('Square catalog mapping', () => {
             expect((await findModifier('slot-1-cc')).menuItemId).toBeNull();
         });
 
-        it('04s for a link in another tenant', async () => {
+        it('404s for a modifier link under another connection', async () => {
             await seedBoxes();
             const link = await findModifier('slot-1-cc');
-            requestContext.setContext({ tenantId: otherTenant.id });
             await expect(
-                mappingService.setModifierMappingForCurrentTenant(link.id, {
+                mappingService.setModifierMapping(otherConnection.id, link.id, {
                     kind: 'ignore',
                 }),
             ).rejects.toThrow(NotFoundException);
@@ -812,7 +814,8 @@ describe('Square catalog mapping', () => {
         it('disabling one makes it manual and leaves its siblings alone', async () => {
             await seedBoxes();
             const link = await findModifier('slot-1-cc');
-            const dto = await mappingService.setModifierEnabledForCurrentTenant(
+            const dto = await mappingService.setModifierEnabled(
+                connection.id,
                 link.id,
                 false,
             );
@@ -826,7 +829,8 @@ describe('Square catalog mapping', () => {
         it('a category toggle follows the items the list is attached to', async () => {
             await seedBoxes();
             const pies = await findCategory();
-            await mappingService.setCategoryEnabledForCurrentTenant(
+            await mappingService.setCategoryEnabled(
+                connection.id,
                 pies.id,
                 false,
             );
@@ -835,7 +839,7 @@ describe('Square catalog mapping', () => {
             expect((await findModifier('slot-1-cc')).enabled).toBe(true);
 
             // New modifiers on the muffin box start disabled
-            await syncService.apply(tenant.id, {
+            await syncService.apply(connection.id, {
                 categories: [],
                 items: [],
                 variations: [],
@@ -847,7 +851,8 @@ describe('Square catalog mapping', () => {
                 squareItemIds: [`${P}-mbox`],
             });
 
-            await mappingService.setCategoryEnabledForCurrentTenant(
+            await mappingService.setCategoryEnabled(
+                connection.id,
                 pies.id,
                 true,
             );
@@ -857,7 +862,7 @@ describe('Square catalog mapping', () => {
         it('marks modifier links as reviewed', async () => {
             await seedBoxes();
             const link = await findModifier('slot-1-cc');
-            await mappingService.markReviewedForCurrentTenant({
+            await mappingService.markReviewed(connection.id, {
                 modifierLinkIds: [link.id],
             });
             expect((await findModifier('slot-1-cc')).reviewedAt).toBeInstanceOf(
@@ -869,13 +874,14 @@ describe('Square catalog mapping', () => {
         describe('modifier_is_item on a variation', () => {
             it('is rejected when the item has no modifier lists', async () => {
                 await seedBoxes();
-                await syncService.apply(tenant.id, {
+                await syncService.apply(connection.id, {
                     categories: [],
                     items: [item('scone', `${P} Scone`)],
                     variations: [],
                 });
                 await expectValidationError(
-                    mappingService.overrideVariationLinkForCurrentTenant(
+                    mappingService.overrideVariationLink(
+                        connection.id,
                         (await findVariation('scone-reg')).id,
                         { modifierMode: 'modifier_is_item' },
                     ),
@@ -889,18 +895,18 @@ describe('Square catalog mapping', () => {
 
             it('is accepted when the item has a modifier list', async () => {
                 await seedBoxes();
-                await syncService.apply(tenant.id, {
+                await syncService.apply(connection.id, {
                     categories: [],
                     items: [item('scone', `${P} Scone`, undefined, ['glaze'])],
                     variations: [],
                     modifierLists: [modifierList('glaze', 'Glaze')],
                     modifiers: [modifier('glaze-lemon', 'glaze', 'Lemon')],
                 });
-                const dto =
-                    await mappingService.overrideVariationLinkForCurrentTenant(
-                        (await findVariation('scone-reg')).id,
-                        { modifierMode: 'modifier_is_item' },
-                    );
+                const dto = await mappingService.overrideVariationLink(
+                    connection.id,
+                    (await findVariation('scone-reg')).id,
+                    { modifierMode: 'modifier_is_item' },
+                );
                 expect(dto.modifierMode).toBe('modifier_is_item');
             });
         });
@@ -908,7 +914,7 @@ describe('Square catalog mapping', () => {
 
     describe('size-alias suggestions', () => {
         it('groups aliases that differ only in their "serves N" text', async () => {
-            await syncService.apply(tenant.id, {
+            await syncService.apply(connection.id, {
                 categories: [],
                 items: [item('cake', `${P} Cake`)],
                 variations: [
@@ -918,8 +924,9 @@ describe('Square catalog mapping', () => {
                 ],
             });
 
-            const suggestions =
-                await mappingService.findSizeAliasSuggestionsForCurrentTenant();
+            const suggestions = await mappingService.findSizeAliasSuggestions(
+                connection.id,
+            );
             expect(suggestions).toEqual([
                 {
                     baseName: normalizeSquareName(`${P} Large 10"`),

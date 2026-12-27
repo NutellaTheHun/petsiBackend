@@ -7,7 +7,6 @@ import {
 } from '../../../test/http-test-app';
 import { TestUser } from '../../../test/test-user-guard';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
 
 const P = `t${Date.now()}`;
 
@@ -27,32 +26,38 @@ interface DtoWarnPayload {
 describe('order DTO shape failures (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let locationId: number;
 
     const recipient = `${P}-recipient-Jane-Doe`;
     const badNumber = `${P}-not-a-number`;
 
-    const validItem = { createId: 'c1', menuItemId: 1, sizeId: 1, quantity: 2 };
+    const validItem = {
+        menuItemId: 1,
+        sizeId: 1,
+        quantity: 2,
+        containerOrderMenuItems: [],
+    };
+    /** A full order body; valid in shape (the ids needn't exist). */
     const baseBody = () => ({
         recipient,
         fulfillmentDate: new Date().toISOString(),
         fulfillmentType: 'pickup',
+        fulfillmentContactName: null,
+        deliveryAddress: null,
+        phoneNumber: null,
+        email: null,
+        note: null,
         isFrozen: false,
-        isWeekly: false,
+        status: 'ACTIVE',
         categoryId: 1,
-        locationId,
         orderedItems: [validItem],
+        recurrenceSchedule: null,
+        version: 1,
     });
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
-        const testingUtil = module.get(OrderTestingUtil);
-        const tenantId = await testingUtil.getDefaultTenantId();
-        locationId = await testingUtil.getDefaultLocationId();
         const currentUser: TestUser = {
-            tenantId,
-            isTenantAdmin: false,
-            locations: [{ locationId, roles: ['staff'] }],
+            roles: [],
         };
 
         ({ app, logger } = await createHttpTestApp(module, {
@@ -122,7 +127,7 @@ describe('order DTO shape failures (HTTP)', () => {
 
         expectInvalidRequest(res);
         expectFields(res, 'categoryId');
-        expectSingleDtoWarning('CreateOrderDto', ['categoryId']);
+        expectSingleDtoWarning('OrderDto', ['categoryId']);
     });
 
     it('lists an unknown property', async () => {
@@ -132,7 +137,7 @@ describe('order DTO shape failures (HTTP)', () => {
 
         expectInvalidRequest(res);
         expectFields(res, 'unknownProp');
-        expectSingleDtoWarning('CreateOrderDto', ['unknownProp']);
+        expectSingleDtoWarning('OrderDto', ['unknownProp']);
     });
 
     it('reports a nested array item field with an index segment', async () => {
@@ -142,13 +147,13 @@ describe('order DTO shape failures (HTTP)', () => {
                 ...baseBody(),
                 orderedItems: [
                     validItem,
-                    { ...validItem, createId: 'c2', quantity: badNumber },
+                    { ...validItem, quantity: badNumber },
                 ],
             });
 
         expectInvalidRequest(res);
         expectFields(res, 'orderedItems.1.quantity');
-        expectSingleDtoWarning('CreateOrderDto', ['orderedItems.1.quantity']);
+        expectSingleDtoWarning('OrderDto', ['orderedItems.1.quantity']);
     });
 
     it('de-duplicates a path that fails several constraints', async () => {
@@ -162,35 +167,142 @@ describe('order DTO shape failures (HTTP)', () => {
         expect(constraints.length).toBeGreaterThan(1);
     });
 
-    it('rejects a nested create item with neither id nor createId as a shape failure', async () => {
-        const { createId: _omit, ...noIdentity } = validItem;
+    it('rejects an item row missing a required field as a shape failure', async () => {
+        const { sizeId: _omit, ...noSize } = validItem;
         const res = await request(app.getHttpServer())
             .post('/orders')
-            .send({ ...baseBody(), orderedItems: [noIdentity] });
+            .send({ ...baseBody(), orderedItems: [validItem, noSize] });
 
         expectInvalidRequest(res);
-        expectFields(res, 'orderedItems.0.createId');
-        expectSingleDtoWarning('CreateOrderDto', ['orderedItems.0.createId']);
+        expectFields(res, 'orderedItems.1.sizeId');
+        expectSingleDtoWarning('OrderDto', ['orderedItems.1.sizeId']);
     });
 
-    it('rejects a nested update item with neither id nor createId as a shape failure, not 500', async () => {
-        const { createId: _omit, ...noIdentity } = validItem;
+    it('rejects a contained item row missing a required field as a shape failure, not 500', async () => {
         const res = await request(app.getHttpServer())
             .put('/orders/9999999')
-            .send({ ...baseBody(), orderedItems: [noIdentity] });
+            .send({
+                ...baseBody(),
+                orderedItems: [
+                    {
+                        ...validItem,
+                        id: 1,
+                        containerOrderMenuItems: [
+                            { containedMenuItemId: 1, containedItemSizeId: 1 },
+                        ],
+                    },
+                ],
+            });
 
         expectInvalidRequest(res);
-        expectFields(res, 'orderedItems.0.id');
-        expectSingleDtoWarning('UpdateOrderDto', ['orderedItems.0.id']);
+        expectFields(res, 'orderedItems.0.containerOrderMenuItems.0.quantity');
+        expectSingleDtoWarning('OrderDto', [
+            'orderedItems.0.containerOrderMenuItems.0.quantity',
+        ]);
     });
 
     it('rejects a nested update item with id 0 as a shape failure, not 500', async () => {
-        const { createId: _omit, ...noIdentity } = validItem;
         const res = await request(app.getHttpServer())
             .put('/orders/9999999')
-            .send({ ...baseBody(), orderedItems: [{ ...noIdentity, id: 0 }] });
+            .send({ ...baseBody(), orderedItems: [{ ...validItem, id: 0 }] });
 
         expectInvalidRequest(res);
         expectFields(res, 'orderedItems.0.id');
+    });
+
+    describe('full-entity contract: every field is required', () => {
+        const without = (field: string) => {
+            const body: Record<string, unknown> = baseBody();
+            delete body[field];
+            return body;
+        };
+
+        it.each([
+            ['a required field', 'recipient'],
+            ['a nullable field', 'note'],
+            ['the status', 'status'],
+            ['the child array', 'orderedItems'],
+            ['the single nullable child', 'recurrenceSchedule'],
+        ])(
+            'rejects a PUT missing %s (%s) as INVALID_REQUEST',
+            async (_what, field) => {
+                const res = await request(app.getHttpServer())
+                    .put('/orders/9999999')
+                    .send(without(field));
+
+                expectInvalidRequest(res);
+                expectFields(res, field);
+            },
+        );
+
+        it('rejects a POST missing a nullable field as INVALID_REQUEST', async () => {
+            const res = await request(app.getHttpServer())
+                .post('/orders')
+                .send(without('deliveryAddress'));
+
+            expectInvalidRequest(res);
+            expectFields(res, 'deliveryAddress');
+        });
+
+        it('rejects a PUT without a version as INVALID_REQUEST', async () => {
+            const res = await request(app.getHttpServer())
+                .put('/orders/9999999')
+                .send(without('version'));
+
+            expectInvalidRequest(res);
+            expectFields(res, 'version');
+        });
+    });
+
+    describe('recurrence schedule (a single nullable child, no id)', () => {
+        const schedule = {
+            frequency: 'WEEKLY',
+            interval: 1,
+            daysOfWeek: [1],
+            startDate: new Date().toISOString(),
+            endDate: new Date(Date.now() + 86_400_000).toISOString(),
+            timezone: 'America/New_York',
+        };
+
+        it('accepts a swagger-shaped schedule with ISO date strings', async () => {
+            const res = await request(app.getHttpServer())
+                .post('/orders')
+                .send({
+                    ...baseBody(),
+                    categoryId: badNumber,
+                    recurrenceSchedule: schedule,
+                });
+
+            expectInvalidRequest(res);
+            // only the planted failure: nothing under recurrenceSchedule
+            expect((res.body as InvalidRequestBody).details.fields).toEqual([
+                'categoryId',
+            ]);
+        });
+
+        it('rejects a schedule missing a required field as a shape failure', async () => {
+            const { frequency: _omit, ...noFrequency } = schedule;
+            const res = await request(app.getHttpServer())
+                .put('/orders/9999999')
+                .send({ ...baseBody(), recurrenceSchedule: noFrequency });
+
+            expectInvalidRequest(res);
+            expectFields(res, 'recurrenceSchedule.frequency');
+            expectSingleDtoWarning('OrderDto', [
+                'recurrenceSchedule.frequency',
+            ]);
+        });
+
+        it('rejects an id on the schedule (it has none)', async () => {
+            const res = await request(app.getHttpServer())
+                .put('/orders/9999999')
+                .send({
+                    ...baseBody(),
+                    recurrenceSchedule: { ...schedule, id: 1 },
+                });
+
+            expectInvalidRequest(res);
+            expectFields(res, 'recurrenceSchedule.id');
+        });
     });
 });

@@ -9,7 +9,6 @@ import {
     setupApp,
     throttlerOptions,
 } from '../app.setup';
-import { FeatureGuard } from '../modules/feature-flags/guards/feature.guard';
 import { RequestContextService } from '../modules/request-context/RequestContextService';
 import { RoleGuard } from '../modules/roles/guards/role.guard';
 import { TestRequestContextService } from './mocks/test-request-context.service';
@@ -89,7 +88,6 @@ function testGlobalGuards(
     return {
         auth: new TestUserGuard(getUser, requestContext, reflector),
         role: new RoleGuard(reflector),
-        feature: new FeatureGuard(reflector),
         throttler: new ThrottlerGuard(
             throttlerOptions((key) => process.env[key]),
             throttlerStorage,

@@ -1,18 +1,10 @@
-import {
-    Body,
-    Controller,
-    HttpCode,
-    HttpStatus,
-    Post,
-    Req,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
     ApiOkResponse,
     ApiOperation,
     ApiTags,
     ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { AppRequest } from '../utils/jwt-payload';
 import { Public } from '../../../common/decorators/PublicLogin';
 import { AuthResponseDto } from '../dto/auth-response.dto';
 import { SignInDto } from '../dto/sign-in.dto';
@@ -34,18 +26,10 @@ export class AuthController {
     @HttpCode(HttpStatus.OK)
     @Post('login')
     @Public()
-    async signIn(
-        @Body() signInDto: SignInDto,
-        @Req() req: AppRequest,
-    ): Promise<AuthResponseDto> {
-        // Resolved by TenantResolutionMiddleware before this handler runs,
-        // for every route including this @Public() one.
-        const tenantId = req.tenant.id;
-
+    async signIn(@Body() signInDto: SignInDto): Promise<AuthResponseDto> {
         const result = await this.authService.signIn(
             signInDto.username,
             signInDto.password,
-            tenantId,
         );
 
         return result;

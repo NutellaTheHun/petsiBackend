@@ -19,7 +19,6 @@ import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
 import { OrderCategory } from '../entities/order-category.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
 
 const P = `t${Date.now()}`;
 
@@ -32,7 +31,6 @@ const P = `t${Date.now()}`;
 describe('order value rules vs DTO shape (HTTP)', () => {
     let app: INestApplication;
     let logger: RecordingLogger;
-    let locationId: number;
 
     let categoryRepo: Repository<OrderCategory>;
     let sizeRepo: Repository<MenuItemSize>;
@@ -45,47 +43,47 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         recipient: `${P}-recipient`,
         fulfillmentDate: new Date().toISOString(),
         fulfillmentType: 'pickup',
+        fulfillmentContactName: null,
+        deliveryAddress: null,
+        phoneNumber: null,
+        email: null,
+        note: null,
         isFrozen: false,
-        isWeekly: false,
+        status: 'ACTIVE',
         categoryId: category.id,
-        locationId,
         orderedItems: [
             {
-                createId: 'c1',
                 menuItemId: menuItem.id,
                 sizeId: size.id,
+                containerOrderMenuItems: [],
                 ...item,
             },
         ],
+        recurrenceSchedule: null,
         ...overrides,
     });
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
-        const testingUtil = module.get(OrderTestingUtil);
-        const tenantId = await testingUtil.getDefaultTenantId();
-        locationId = await testingUtil.getDefaultLocationId();
 
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
 
         category = await categoryRepo.save({
-            tenantId,
             name: `${P}-order-cat`,
         });
-        size = await sizeRepo.save({ tenantId, name: `${P}-size` });
+        size = await sizeRepo.save({
+            name: `${P}-size`,
+        });
         menuItem = await menuItemRepo.save({
-            tenantId,
             name: `${P}-single`,
             type: MENU_ITEM_TYPES.SINGLE,
             sizes: [size],
         });
 
         const currentUser: TestUser = {
-            tenantId,
-            isTenantAdmin: false,
-            locations: [{ locationId, roles: ['staff'] }],
+            roles: [],
         };
         ({ app, logger } = await createHttpTestApp(module, {
             user: () => currentUser,
@@ -121,7 +119,7 @@ describe('order value rules vs DTO shape (HTTP)', () => {
         expectValidationErrorSize(errors, 1);
         expectValidationErrorPayload(
             errors,
-            [{ prop: 'orderedItems', id: 'c1' }],
+            [{ prop: 'orderedItems', index: 0 }],
             createValidationErrorPayload('OUT_OF_RANGE', undefined, [
                 'quantity',
             ]),

@@ -17,10 +17,8 @@ import { SquareLocationImportService } from './square-location-import.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
 
 /**
- * Staff actions on order issues at one Petsi location: list, retry, dismiss.
- * `RoleGuard` authorizes the caller for the route's `locationId`; every
- * method then scopes to the caller's tenant and that location, so an issue
- * elsewhere is a 404. Issues are written only by `SquareOrderIngestService`.
+ * Staff actions on order issues: list, retry, dismiss. An unknown issue is a
+ * 404. Issues are written only by `SquareOrderIngestService`.
  */
 @Injectable()
 export class SquareOrderIssueService {
@@ -34,12 +32,11 @@ export class SquareOrderIssueService {
         private readonly requestContextService: RequestContextService,
     ) {}
 
-    async findAllForCurrentTenant(
-        locationId: number,
+    async findAll(
         status: SquareOrderIssueStatus,
     ): Promise<SquareOrderIssueDto[]> {
         const issues = await this.issueRepo.find({
-            where: { tenantId: this.getTenantId(), locationId, status },
+            where: { status },
             order: { lastAttemptAt: 'DESC', id: 'DESC' },
         });
         return issues.map(toDto);
@@ -51,11 +48,8 @@ export class SquareOrderIssueService {
      * Success resolves the issue; another rejection keeps it open with the
      * new attempt's detail. Only open, retryable issues can be retried.
      */
-    async retryForCurrentTenant(
-        locationId: number,
-        id: number,
-    ): Promise<SquareOrderIssueDto> {
-        const issue = await this.findIssueOrThrow(locationId, id);
+    async retry(id: number): Promise<SquareOrderIssueDto> {
+        const issue = await this.findIssueOrThrow(id);
         const errorMap = new ValidationErrorMap(issue.id);
         if (issue.status !== 'open') {
             errorMap.addError('INCONSISTENT_STATE', undefined, ['status']);
@@ -68,7 +62,7 @@ export class SquareOrderIssueService {
 
         // A rejected conversion of pending lines: nothing to fetch from Square
         if (issue.detail?.unresolvedLineIds && issue.orderId != null) {
-            await this.lineConversion.convertForOrders(issue.tenantId, [
+            await this.lineConversion.convertForOrders(issue.connectionId, [
                 issue.orderId,
             ]);
             return toDto(
@@ -77,9 +71,9 @@ export class SquareOrderIssueService {
         }
 
         const connection = await this.importService.requireConnection(
-            issue.tenantId,
+            issue.connectionId,
         );
-        const { order } = await this.connectionService.callTenant(
+        const { order } = await this.connectionService.callSeller(
             connection,
             (api) => api.orders.get({ orderId: issue.squareOrderId }),
         );
@@ -93,11 +87,8 @@ export class SquareOrderIssueService {
     }
 
     /** Staff have dealt with it outside Petsi. Dismissing twice is a no-op. */
-    async dismissForCurrentTenant(
-        locationId: number,
-        id: number,
-    ): Promise<SquareOrderIssueDto> {
-        const issue = await this.findIssueOrThrow(locationId, id);
+    async dismiss(id: number): Promise<SquareOrderIssueDto> {
+        const issue = await this.findIssueOrThrow(id);
         if (issue.status === 'resolved') {
             const errorMap = new ValidationErrorMap(issue.id);
             errorMap.addError('INCONSISTENT_STATE', undefined, ['status']);
@@ -107,26 +98,12 @@ export class SquareOrderIssueService {
         return toDto(await this.issueRepo.findOneByOrFail({ id: issue.id }));
     }
 
-    private async findIssueOrThrow(
-        locationId: number,
-        id: number,
-    ): Promise<SquareOrderIssue> {
-        const issue = await this.issueRepo.findOne({
-            where: { id, tenantId: this.getTenantId(), locationId },
-        });
+    private async findIssueOrThrow(id: number): Promise<SquareOrderIssue> {
+        const issue = await this.issueRepo.findOne({ where: { id } });
         if (!issue) {
             throw new NotFoundException();
         }
         return issue;
-    }
-
-    /** The caller's tenant, from the request context; never a client-supplied id. */
-    private getTenantId(): number {
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (tenantId == null) {
-            throw new NotFoundException();
-        }
-        return tenantId;
     }
 }
 
@@ -135,7 +112,6 @@ function toDto(issue: SquareOrderIssue): SquareOrderIssueDto {
         id: issue.id,
         squareOrderId: issue.squareOrderId,
         squareLocationId: issue.squareLocationId,
-        locationId: issue.locationId,
         orderId: issue.orderId,
         squareVersion: issue.squareVersion,
         reason: issue.reason,

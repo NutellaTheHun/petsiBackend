@@ -41,7 +41,7 @@ export class TestRequestContextService implements RequestContextService {
 
     /**
      * Convenience for a spec's beforeEach/beforeAll to seed context values
-     * (e.g. tenantId, isTenantAdmin, locations) without a request lifecycle.
+     * (e.g. userId, roles) without a request lifecycle.
      * Equivalent to `run(() => {}, context)`.
      */
     setContext(context: RequestContextValues): void {

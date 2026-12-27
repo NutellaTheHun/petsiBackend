@@ -1,21 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { NestedCreateInventoryItemSizeDto } from '../../inventory-items/dto/inventory-item-size/nested-create-inventory-item-size.dto';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
 import { InventoryItemSize } from '../../inventory-items/entities/inventory-item-size.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
 import { InventoryItemTestingUtil } from '../../inventory-items/utils/inventory-item-testing.util';
-import { Location } from '../../locations/entities/location.entity';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { InventoryAreaCountBuilder } from '../builders/inventory-area-count.builder';
-import { InventoryAreaItemBuilder } from '../builders/inventory-area-item.builder';
-import { InventoryAreaBuilder } from '../builders/inventory-area.builder';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
 import { InventoryAreaCount } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
@@ -31,69 +23,18 @@ export class InventoryAreaTestUtil {
     constructor(
         @InjectRepository(InventoryArea)
         private readonly areaRepo: Repository<InventoryArea>,
-        private readonly areaBuilder: InventoryAreaBuilder,
 
         @InjectRepository(InventoryAreaCount)
         private readonly areaCountRepo: Repository<InventoryAreaCount>,
-        private readonly areaCountBuilder: InventoryAreaCountBuilder,
 
         @InjectRepository(InventoryAreaItem)
         private readonly areaItemRepo: Repository<InventoryAreaItem>,
-        private readonly areaItemBuilder: InventoryAreaItemBuilder,
 
         @InjectRepository(InventoryItem)
         private readonly inventoryItemRepo: Repository<InventoryItem>,
 
         private readonly inventoryItemTestUtil: InventoryItemTestingUtil,
-
-        @InjectRepository(Location)
-        private readonly locationRepo: Repository<Location>,
-        @InjectRepository(Tenant)
-        private readonly tenantRepo: Repository<Tenant>,
     ) {}
-
-    /**
-     * InventoryArea now requires tenantId/locationId (NOT NULL). Most
-     * inventory-areas fixtures don't care about tenant/location scoping
-     * themselves — they only need valid ids to satisfy the columns — so this
-     * lazily provisions (or reuses, by fixed subdomain, across the whole test
-     * run) one shared fixture Tenant+Location rather than requiring every
-     * seed method's callers to plumb ids through. Tests that actually
-     * exercise tenant/location scoping (inventory-area.*.spec.ts) seed and
-     * pass their own explicit tenant/location.
-     */
-    private static readonly DEFAULT_TENANT_SUBDOMAIN =
-        'inventory-area-test-util-fixture-tenant';
-    private defaultLocation?: Location;
-    public async getDefaultLocation(): Promise<Location> {
-        if (!this.defaultLocation) {
-            let tenant = await this.tenantRepo.findOne({
-                where: {
-                    subdomain: InventoryAreaTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                },
-            });
-            if (!tenant) {
-                tenant = await this.tenantRepo.save({
-                    name: 'Inventory Area Test Util Fixture Tenant',
-                    subdomain: InventoryAreaTestUtil.DEFAULT_TENANT_SUBDOMAIN,
-                });
-            }
-
-            let location = await this.locationRepo.findOne({
-                where: { tenant: { id: tenant.id }, name: 'fixture-location' },
-                relations: ['tenant'],
-            });
-            if (!location) {
-                location = await this.locationRepo.save({
-                    tenant,
-                    name: 'fixture-location',
-                });
-                location.tenant = tenant;
-            }
-            this.defaultLocation = location;
-        }
-        return this.defaultLocation;
-    }
 
     /**
      * Dependencies initialized: None
@@ -104,17 +45,9 @@ export class InventoryAreaTestUtil {
     ): Promise<InventoryArea[]> {
         const results: InventoryArea[] = [];
         const names = getAreaNames();
-        const location = await this.getDefaultLocation();
 
         for (const name of names) {
-            results.push(
-                await this.areaBuilder
-                    .reset()
-                    .areaName(name)
-                    .tenantId(location.tenant.id)
-                    .locationId(location.id)
-                    .build(),
-            );
+            results.push(this.areaRepo.create({ name }));
         }
         return results;
     }
@@ -132,13 +65,10 @@ export class InventoryAreaTestUtil {
         const buildForArea = async (
             name: string,
         ): Promise<InventoryAreaCount> => {
-            const area = await this.areaRepo.findOneOrFail({ where: { name } });
-            return this.areaCountBuilder
-                .reset()
-                .inventoryAreaById(area.id)
-                .tenantId(area.tenantId)
-                .locationId(area.locationId)
-                .build();
+            const area = await this.areaRepo.findOneOrFail({
+                where: { name },
+            });
+            return this.areaCountRepo.create({ inventoryArea: area });
         };
 
         return [
@@ -184,15 +114,12 @@ export class InventoryAreaTestUtil {
             }
             const sizeA = itemA.sizes[0];
             results.push(
-                await this.areaItemBuilder
-                    .reset()
-                    .parentInventoryCountById(counts[i].id)
-                    .countedItemById(itemA.id)
-                    .countedItemSizeById(sizeA.id)
-                    .amount(1)
-                    .tenantId(counts[i].tenantId)
-                    .locationId(counts[i].locationId)
-                    .build(),
+                this.areaItemRepo.create({
+                    parentInventoryCount: counts[i],
+                    countedInventoryItem: itemA,
+                    countedItemSize: sizeA,
+                    amount: 1,
+                }),
             );
 
             const itemB = items[itemPtr++ % items.length];
@@ -201,15 +128,12 @@ export class InventoryAreaTestUtil {
             }
             const sizeB = itemB.sizes[0];
             results.push(
-                await this.areaItemBuilder
-                    .reset()
-                    .parentInventoryCountById(counts[i].id)
-                    .countedItemById(itemB.id)
-                    .countedItemSizeById(sizeB.id)
-                    .amount(1)
-                    .tenantId(counts[i].tenantId)
-                    .locationId(counts[i].locationId)
-                    .build(),
+                this.areaItemRepo.create({
+                    parentInventoryCount: counts[i],
+                    countedInventoryItem: itemB,
+                    countedItemSize: sizeB,
+                    amount: 1,
+                }),
             );
         }
         return results;
@@ -235,7 +159,11 @@ export class InventoryAreaTestUtil {
 
         const areas = await this.getTestInventoryAreaEntities(testContext);
         for (const area of areas) {
-            if (await this.areaRepo.findOne({ where: { name: area.name } })) {
+            if (
+                await this.areaRepo.findOne({
+                    where: { name: area.name },
+                })
+            ) {
                 continue;
             }
             await this.areaRepo.save(area);
@@ -280,13 +208,16 @@ export class InventoryAreaTestUtil {
         }
         this.initItems = true;
 
+        // Resolving the entities initializes (and registers cleanup for) the
+        // inventory items and sizes first, so this cleanup is registered after
+        // them and runs before them (LIFO): count rows restrict size deletes.
+        const entities =
+            await this.getTestInventoryAreaItemCountEntities(testContext);
         testContext.addCleanupFunction(() =>
             this.cleanupInventoryAreaItemCountTestDatabase(),
         );
 
-        await this.areaItemRepo.insert(
-            await this.getTestInventoryAreaItemCountEntities(testContext),
-        );
+        await this.areaItemRepo.insert(entities);
     }
 
     /**
@@ -313,78 +244,21 @@ export class InventoryAreaTestUtil {
         await this.areaItemRepo.deleteAll();
     }
 
-    public createNestedInventoryAreaItemDtos(
-        itemConfigs: {
-            itemId: number;
-            itemSizeId?: number;
-            sizeDto?: NestedCreateInventoryItemSizeDto;
-        }[],
-    ) {
-        let unitAmount = 1;
-        let createId = 0;
-        const results: NestedCreateInventoryAreaItemDto[] = [];
-
-        for (const item of itemConfigs) {
-            if (item.sizeDto) {
-                results.push(
-                    plainToInstance(NestedCreateInventoryAreaItemDto, {
-                        createId: `c${createId++}`,
-                        amount: unitAmount++,
-                        countedInventoryItemId: item.itemId,
-                        //countedItemSizeId: item.itemSizeId,
-                        countedItemSize: item.sizeDto,
-                    }),
-                );
-            } else {
-                results.push(
-                    plainToInstance(NestedCreateInventoryAreaItemDto, {
-                        createId: `c${createId++}`,
-                        amount: unitAmount++,
-                        countedInventoryItemId: item.itemId,
-                        countedItemSizeId: item.itemSizeId,
-                        //countedItemSize: item.sizeDto
-                    }),
-                );
-            }
-        }
-        return results;
-    }
-
     // ─── Atomic-prefix seed methods ─────────────────────────────────────────────
     // These do not register cleanup — callers are responsible for deleting by ID.
 
-    /**
-     * `tenantId`/`locationId` default to a shared fixture Location (see
-     * `getDefaultLocation`) — pass them explicitly when the test actually
-     * exercises tenant/location scoping.
-     */
     public async seedAreas(
         P: string = '',
-        tenantId?: number,
-        locationId?: number,
     ): Promise<{ areas: InventoryArea[] }> {
-        let effectiveTenantId = tenantId;
-        let effectiveLocationId = locationId;
-        if (
-            effectiveTenantId === undefined ||
-            effectiveLocationId === undefined
-        ) {
-            const location = await this.getDefaultLocation();
-            effectiveTenantId ??= location.tenant.id;
-            effectiveLocationId ??= location.id;
-        }
-
         const names = getAreaNames();
         const areas: InventoryArea[] = [];
         for (const name of names) {
             const areaName = P ? `${P}-${name}` : name;
-            const entity = await this.areaBuilder
-                .reset()
-                .areaName(areaName)
-                .tenantId(effectiveTenantId)
-                .locationId(effectiveLocationId)
-                .build();
-            areas.push(await this.areaRepo.save(entity));
+            areas.push(
+                await this.areaRepo.save(
+                    this.areaRepo.create({ name: areaName }),
+                ),
+            );
         }
         return { areas };
     }
@@ -406,27 +280,21 @@ export class InventoryAreaTestUtil {
      * areas order: [A, B, C, D].
      * counts order: 1 for A, 1 for B, 2 for C, 3 for D (7 total).
      */
-    public async seedCounts(
-        P: string = '',
-        tenantId?: number,
-        locationId?: number,
-    ): Promise<{
+    public async seedCounts(P: string = ''): Promise<{
         areas: InventoryArea[];
         counts: InventoryAreaCount[];
     }> {
-        const { areas } = await this.seedAreas(P, tenantId, locationId);
+        const { areas } = await this.seedAreas(P);
         const countsPerArea = [1, 1, 2, 3];
 
         const counts: InventoryAreaCount[] = [];
         for (let i = 0; i < areas.length; i++) {
             for (let c = 0; c < countsPerArea[i]; c++) {
-                const entity = await this.areaCountBuilder
-                    .reset()
-                    .inventoryAreaById(areas[i].id)
-                    .tenantId(areas[i].tenantId)
-                    .locationId(areas[i].locationId)
-                    .build();
-                counts.push(await this.areaCountRepo.save(entity));
+                counts.push(
+                    await this.areaCountRepo.save(
+                        this.areaCountRepo.create({ inventoryArea: areas[i] }),
+                    ),
+                );
             }
         }
         return { areas, counts };
@@ -455,16 +323,16 @@ export class InventoryAreaTestUtil {
         for (const count of counts) {
             for (let j = 0; j < 2; j++) {
                 const idx = itemPtr++ % items.length;
-                const entity = await this.areaItemBuilder
-                    .reset()
-                    .parentInventoryCountById(count.id)
-                    .countedItemById(items[idx].id)
-                    .countedItemSizeById(sizes[idx * 2].id)
-                    .amount(1)
-                    .tenantId(count.tenantId)
-                    .locationId(count.locationId)
-                    .build();
-                areaItems.push(await this.areaItemRepo.save(entity));
+                areaItems.push(
+                    await this.areaItemRepo.save(
+                        this.areaItemRepo.create({
+                            parentInventoryCount: count,
+                            countedInventoryItem: items[idx],
+                            countedItemSize: sizes[idx * 2],
+                            amount: 1,
+                        }),
+                    ),
+                );
             }
         }
 

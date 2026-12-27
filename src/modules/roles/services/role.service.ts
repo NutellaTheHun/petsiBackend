@@ -1,47 +1,41 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRoleDto } from '../dto/create-role.dto';
-import { UpdateRoleDto } from '../dto/update-role.dto';
+import { RoleDto } from '../dto/role.dto';
 import { Role, RoleEntity } from '../entities/role.entity';
-import { RoleChangeDetector } from '../utils/change-detectors/role.change-detector';
 import { RoleValidator } from '../validators/role.validator';
 
 @Injectable()
-export class RoleService extends TenantScopedServiceBase<RoleEntity> {
+export class RoleService extends ServiceBase<RoleEntity> {
     constructor(
         @InjectRepository(Role)
         repo: Repository<Role>,
         requestContextService: RequestContextService,
         validator: RoleValidator,
-        private readonly roleChangeDetector: RoleChangeDetector,
     ) {
         super(repo, 'RoleService', requestContextService, validator);
     }
 
     protected async createEntity(
-        dto: CreateRoleDto,
+        dto: RoleDto,
         manager: EntityManager,
     ): Promise<Role> {
         const result = manager.create(Role, {
-            tenantId: this.getTenantId(),
             name: dto.name,
         });
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateRoleDto,
-        manager: EntityManager,
+    /** Applies the full DTO; `version` is the base's. */
+    protected updateEntity(
+        dto: RoleDto,
+        _manager: EntityManager,
         entity: Role,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        return Promise.resolve();
     }
 
     protected applySortBy(
@@ -52,11 +46,5 @@ export class RoleService extends TenantScopedServiceBase<RoleEntity> {
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<Role, UpdateRoleDto>
-        | undefined {
-        return this.roleChangeDetector;
     }
 }

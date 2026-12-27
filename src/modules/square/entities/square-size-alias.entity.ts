@@ -8,21 +8,26 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
+import { SquareConnection } from './square-connection.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 
 /**
- * Tenant-wide: the Petsi size a Square variation name means. One row per
+ * Per connection: the Petsi size a Square variation name means. One row per
  * distinct `normalizeSquareName(variation name)`; `menuItemSizeId` is
- * auto-matched on insert only and is otherwise the tenant's choice.
+ * auto-matched on insert only and is otherwise the user's choice.
  */
 @Entity()
-@Unique(['tenantId', 'squareVariationName'])
+@Unique(['connectionId', 'squareVariationName'])
 export class SquareSizeAlias {
     @PrimaryGeneratedColumn()
     id: number;
 
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     /** Stored normalized (`normalizeSquareName`). */
     @Column()

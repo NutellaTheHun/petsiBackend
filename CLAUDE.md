@@ -13,8 +13,10 @@ npm run test:watch    # unit tests in watch mode
 npm run test:e2e      # e2e tests (test/jest-e2e.json)
 npm run seedTestDb    # seed the test PostgreSQL database
 npm run clearTestDb   # wipe the test PostgreSQL database
-npm run generate:types  # generate OpenAPI types into ../petsi-frontend/src/api-types.ts
+npm run bootstrapAdmin -- --username <u> [--password <p>]  # create a user with admin, or add admin to one (idempotent)
 ```
+
+Outside `NODE_ENV=production`, booting the app rewrites `swagger.json` from the live document.
 
 `npm run lint` rewrites files repo-wide. The repo is lint-clean (0 errors), so keep it that way: fix new errors with real types rather than `eslint-disable` or `as any`.
 
@@ -37,17 +39,33 @@ NestJS + TypeORM + PostgreSQL backend for a restaurant/food-ordering app.
 - `src/modules/<domain>/` — one NestJS module per domain (orders, menu-items, recipes, etc.)
 - `src/modules/revision-history/` — generic change-history table used across domains
 
+### Business model
+
+The app runs **one business at one store**, both implicit: there is no `Business` or `Location` entity and no `businessId` or `locationId` column anywhere (the only location ids are Square's own, on Square entities). There is no tenancy and no owner.
+
+- **Catalog data is global.** Menu items and their categories and sizes, recipes and their categories and sub-categories, inventory items and their categories, vendors, packages and sizes, templates, labels and label types, and order categories. Names are unique across each table (`@Unique(['name'])` plus a table-wide `enforceUnique`, `ALREADY_EXISTS` on `name`). Any row may reference any other row; a reference only has to exist (`REFERENCE_NOT_FOUND`).
+- **Operational data is global too** (orders, recurring schedules, inventory areas and counts). It sits on the plain `ServiceBase` / `ReadServiceBase`, unscoped; there is no location-scoped service layer.
+- **Also global:** users, roles, dynamic-property configs and report definitions. Settings are one fixed row per registered key, created at boot. Every role reads them and admins edit values (`src/modules/settings/CLAUDE.md`). Every report run reads all data. Management reports are for managers and admins, staff reports for every role (`src/modules/reports/CLAUDE.md`).
+- **Square has one connection.** Each Square location link is either `enabled` (its orders import) or not. A link with `pickupHandling: 'deliver_to_spot'` (Chill on Park, a third-party Square location on Petsi's account) turns pickup orders into delivery orders (`src/modules/square/CLAUDE.md`).
+- There are no feature flags. Roles alone gate routes, and `admin` is the top role.
+
+Service-base patterns: `src/common/base/CLAUDE.md`. Validator helpers: `src/common/validation/CLAUDE.md`.
+
 ### Base class hierarchy and lifecycle hooks
 
 See `src/common/base/CLAUDE.md`.
 
-### Change detection + revision history
+### Parent → child writes
 
-Every domain entity's `ServiceBase` can wire up a `ChangeDetectorBase` to diff an incoming update DTO against the current entity; when a detector is present, `update` short-circuits to a no-op if nothing changed, and only the changed-field patch reaches `updateEntity`. Domains that track history persist a versioned snapshot + change log from that diff via `RevisionHistoryService`. Revision-history internals and pruning-cron details: see `src/modules/revision-history/CLAUDE.md`.
+Every `POST` and `PUT` takes the full editable entity: one DTO per entity serves both, every field is required (a missing one is a 400 `INVALID_REQUEST`), and a nullable field takes `null` to clear (`@RequiredNullable()`). The one exception is the user password, write-only on update. A parent writes its children through its own request. Every child array is required and is the full set: rows without `id` are created, rows with `id` are updated, and missing children are deleted (`[]` deletes all). A single nullable child (an order's `recurrenceSchedule`) is required too, and `null` removes it. Each child has one full row DTO, and child endpoints are read-only. Every root entity with a `PUT` carries a `version`: the `PUT` sends the one last read, and a stale one is a 409 `VERSION_CONFLICT`. Build requests (in internal writers and specs) through the entity's `<entity>ToDto` function. See `src/common/base/CLAUDE.md` → "Parent → child write contract" and "Optimistic versioning".
+
+### Revision history
+
+`ServiceBase.update` always loads, applies and saves, and every update bumps `version`. There is no change detection and no "nothing changed" short-circuit. Revision-tracked domains (orders, menu items) diff a before-snapshot against an in-transaction reload (`diffSnapshots`) and write a revision only when the diff isn't empty. `version` is never part of a snapshot, so **an echoed PUT bumps the version but writes no revision**. Revision-history internals and pruning-cron details: see `src/modules/revision-history/CLAUDE.md`.
 
 ### Validation layers
 
-DTO decorators check only presence, type, dropdown membership and id format, and a failure there is a 400 `INVALID_REQUEST` (a frontend bug, logged). Rules about user-entered values belong in the domain validator and come back as a 400 `VALIDATION_ERROR` tree. See `src/common/validation/CLAUDE.md` → "Division between DTO and business validator" before adding a check.
+DTO decorators check only presence, type, dropdown membership and id format, and a failure there is a 400 `INVALID_REQUEST` (a frontend bug, logged). Since every field is required, a missing field or child array is one of these. Rules about user-entered values belong in the domain validator and come back as a 400 `VALIDATION_ERROR` tree. A validator gets the full request plus the stored entity (`ctx.stored`, none on create), so cross-field rules see the whole entity and an immutable field (a setting's `name`, a dynamic-property config's holder fields) passes when echoed and is `IMMUTABLE_FIELD` when changed. See `src/common/validation/CLAUDE.md` → "Division between DTO and business validator" before adding a check.
 
 ### Database configuration
 
@@ -135,9 +153,9 @@ For assertions on status, body, headers or logged output, build the app with `cr
 
 - `APP_CREATE_OPTIONS`: the Nest create options (`rawBody: true`, so `req.rawBody` holds the exact request bytes; `bufferLogs`). `main.ts` passes the same object to `NestFactory.create`.
 - `setupApp`: pipe, filter, request-id middleware. The harness injects a `RecordingLogger` into the exception filter (`logger.logs`).
-- `GLOBAL_GUARDS`: the global guards in run order (auth, role, feature, throttler). `AppModule` registers them as `APP_GUARD`s through `globalGuardProviders()`. The harness applies a test instance for each key. `AuthGuard` is replaced by `TestUserGuard`, which uses `opts.user` (`() => TestUser`, read per request) instead of a JWT. The other guards are the real ones. Adding a guard to `GLOBAL_GUARDS` won't compile until the harness covers it.
+- `GLOBAL_GUARDS`: the global guards in run order (auth, role, throttler). `AppModule` registers them as `APP_GUARD`s through `globalGuardProviders()`. The harness applies a test instance for each key. `AuthGuard` is replaced by `TestUserGuard`, which uses `opts.user` (`() => TestUser`, read per request) instead of a JWT. The other guards are the real ones. Adding a guard to `GLOBAL_GUARDS` won't compile until the harness covers it.
 
-The guards run by default. `opts.user` omitted means unauthenticated (401 except on `@Public()` routes). A `TestUser` without `features` gets every registered feature. `opts.guards: false` opts out of all guards, for specs that aren't about access control. `opts.beforeInit` runs just before `app.init()`.
+The guards run by default. `opts.user` omitted means unauthenticated (401 except on `@Public()` routes). `TestUser` is `{ roles, userId? }`: `userId` becomes the caller's request-context `userId` and the request's `sub`. Set it in specs where a rule depends on who the caller is, like admin self-protection. `opts.guards: false` opts out of all guards, for specs that aren't about access control. `opts.beforeInit` runs just before `app.init()`.
 
 #### What to test and what to skip
 
@@ -145,9 +163,12 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Business rule validation (validator specs) — existence checks, value constraints, duplicate name rules
 - Create / update / delete entity lifecycle through the service
 - Search and filter logic in `findAll` — assert your created entity appears in results, assert it's excluded when filtered out
-- Change detector short-circuit — assert `updateEntity` is not called when DTO matches entity (use `jest.spyOn`, lives in service spec)
+- Echo-PUT revision rule (revision-tracked domains) — an update that echoes the stored entity writes no revision; a real change writes one whose change log carries the changed paths and added/removed/updated counts for a changed child array
+- Parent → child full-set sync through the parent — rows created, updated by id and deleted when left out; `[]` clears them; row errors land at the right index (a missing array is a DTO-layer 400, one HTTP spec per contract rule, not per entity)
+- Versioning — create returns version 1; an update with the current version returns the next; a stale version throws `VersionConflictException` and leaves the row untouched; a write outside `update` that touches the root or its children bumps it
 - Validation exception propagation — one test per controller verifying the validator is wired correctly end-to-end
 - `findOne` throws `NotFoundException` for a non-existent ID — one per service spec, use sentinel `9_999_999`
+- Admin self-protection — one validator spec for removing your own `admin` role (`CONFLICTING_VALUES` on `roleIds`) and one HTTP spec for deleting yourself (400)
 
 **Never write:**
 - `it('should be defined')` — if DI fails every other test fails with a clearer error
@@ -155,16 +176,14 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - `findAll` sortBy tests — sorting is configured in `ServiceBase`, not domain code; not worth testing per entity
 - Controller tests that duplicate what the service spec already covers (findAll, findOne happy path, sortBy)
 
-#### Change detector specs
-`ChangeDetectorBase` subclasses are already pure unit tests — plain object construction, no DB, no module bootstrap. Keep them exactly as they are. Do not add seeding or async DB calls to these files.
-
 ### Auth and roles
 
-- Global guards (`AuthGuard` (JWT), `RoleGuard`, `FeatureGuard`, `ThrottlerGuard`) are listed once in `GLOBAL_GUARDS` (`src/app.setup.ts`) and registered as `APP_GUARD`s in `AppModule`.
-- Use `@PublicLogin()` on routes that should skip JWT verification.
+- Global guards (`AuthGuard` (JWT), `RoleGuard`, `ThrottlerGuard`) are listed once in `GLOBAL_GUARDS` (`src/app.setup.ts`) and registered as `APP_GUARD`s in `AppModule`.
+- Use `@Public()` (`src/common/decorators/PublicLogin.ts`) on routes that should skip JWT verification.
 - Use `@Roles(...roles)` on routes/controllers that require specific roles.
-- `@Roles(ROLE_ADMIN)` passes an admin at *any* location. For tenant-admin-only routes use `@UseGuards(TenantAdminGuard)` (`src/modules/square/guards/tenant-admin.guard.ts`, checks `isTenantAdmin === true`). Move it to `src/common/` if a second module needs it.
+- There is no owner flag. A user holds a flat role set (`User.roles`, written as `roleIds` on the user's own `POST`/`PUT`); the JWT carries it as `roles: string[]` and `RoleGuard` admits a caller holding any one required role. `admin` is the top role: user writes, settings `PUT`, and the Square connection and location-link routes are `@Roles(ROLE_ADMIN)`. There is no `OwnerGuard` and no per-location role.
+- An admin can't remove their own `admin` role (`VALIDATION_ERROR`, `CONFLICTING_VALUES` on `roleIds`) or delete their own account (400 `VALIDATION_ERROR`), so there is always an admin. Writers with no `userId` in the request context (CLI, seed) are exempt. The first admin comes from `npm run bootstrapAdmin` (`src/modules/users/CLAUDE.md`).
 
 ### Caching
 
-`ControllerBase` caches `findAll` and `findOne` results for 60 s using in-memory `CacheModule`. All `findAll` cache keys for a service prefix are tracked so they can be bulk-invalidated when create/update/remove runs. Cache lives in the container process; there is no shared external cache.
+`ReadControllerBase` caches `findAll` and `findOne` results for 60 s using in-memory `CacheModule`, in the cache of the service's own module (`ReadServiceBase.cacheManager`, property-injected; `CacheModule.register()` is per module). Every stored key is tracked: `findAll` keys per service prefix and invalidation scope, `findOne` keys per entity id (every caller-scope variant). Keys carry no business or location part: every service uses the base's constant cache scope, so all callers share one entry per set of `findAll` options. **Invalidation lives in the service write path, not the controller:** after commit, `ServiceBase.create`/`update`/`remove` call `invalidateCache(ids)`, which drops the written entity's `findOne` keys and all of the service's `findAll` keys. So any write through the service (a route, Square ingest, a cron, another module) leaves no stale entry. A write outside `create`/`update`/`remove` (the order and menu item reverts, the recurrence cron, a count creating inventory item sizes) goes through the owning service's `bumpVersion`, which invalidates after commit, or calls its `incrementVersion` in-transaction and then its `invalidateCache` after the commit. A cross-module write goes through the owning module's service. Controllers never invalidate. Cache lives in the container process; there is no shared external cache.

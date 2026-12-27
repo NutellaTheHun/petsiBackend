@@ -7,20 +7,18 @@ describe('TestRequestContextService', () => {
         service = new TestRequestContextService();
     });
 
-    it('sets and reads back userId/roles via run', () => {
-        service.run(() => {}, { userId: 1, roles: ['admin'] });
+    it('sets and reads back userId via run', () => {
+        service.run(() => {}, { userId: 1 });
         expect(service.get<number>('userId')).toEqual(1);
-        expect(service.get<string[]>('roles')).toEqual(['admin']);
     });
 
-    it('sets and reads back tenantId, isTenantAdmin, and locations via setContext', () => {
-        const locations = [{ locationId: 2, roles: ['manager'] }];
+    it('sets and reads back userId and roles via setContext', () => {
+        const roles = ['manager'];
 
-        service.setContext({ tenantId: 5, isTenantAdmin: true, locations });
+        service.setContext({ userId: 7, roles });
 
-        expect(service.get<number>('tenantId')).toEqual(5);
-        expect(service.get<boolean>('isTenantAdmin')).toEqual(true);
-        expect(service.get<typeof locations>('locations')).toEqual(locations);
+        expect(service.get<number>('userId')).toEqual(7);
+        expect(service.get<string[]>('roles')).toEqual(roles);
     });
 
     it('getRequestId falls back to a stable test id when unset', () => {

@@ -1,7 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsArray } from 'class-validator';
 import {
-    Column,
     CreateDateColumn,
     Entity,
     ManyToOne,
@@ -11,15 +10,14 @@ import {
 import { EntityBase } from '../../../common/base/entity.base';
 import { inventoryAreaItemExample } from '../../../common/swagger/examples/inventory-areas/inventory-area-item.example';
 import { inventoryAreaExample } from '../../../common/swagger/examples/inventory-areas/inventory-area.example';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
 import { InventoryAreaItem } from './inventory-area-item.entity';
 import { InventoryArea } from './inventory-area.entity';
 
 export type InventoryAreaCountEntity = EntityBase<
     InventoryAreaCount,
-    CreateInventoryAreaCountDto,
-    UpdateInventoryAreaCountDto
+    InventoryAreaCountDto
 >;
 
 /**
@@ -35,30 +33,6 @@ export class InventoryAreaCount {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this count belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join —
-     * mirrors {@link InventoryArea.tenantId}, always copied from the
-     * referenced InventoryArea, never re-derived independently.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this count belongs to. Denormalized scalar column, same
-     * reasoning as tenantId.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
 
     /**
      * The date the {@link InventoryAreaCount} occurs (automatically handled by the database)
@@ -80,7 +54,7 @@ export class InventoryAreaCount {
     })
     @ManyToOne(() => InventoryArea, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        orphanedRowAction: 'disable',
     })
     inventoryArea: InventoryArea;
 
@@ -97,4 +71,8 @@ export class InventoryAreaCount {
     })
     @IsArray()
     countedInventoryItems: InventoryAreaItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

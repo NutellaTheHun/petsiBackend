@@ -1,122 +1,129 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { NestedCreateTemplateMenuItemDto } from '../dto/template-menu-item/nested-create-template-menu-item.dto';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
-import { UpdateTemplateDto } from '../dto/template/update-template.dto';
+import { TemplateMenuItemRowDto } from '../dto/template-menu-item/template-menu-item-row.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { TemplateMenuItem } from '../entities/template-menu-item.entity';
 import { Template, TemplateEntity } from '../entities/template.entity';
-import { TemplateMenuItemValidatorIdentity } from './identities/template-menu-item.validator.identities.interface';
-import { TemplateValidatorIdentity } from './identities/template.validator.identities.interface';
-import { TemplateMenuItemValidator } from './template-menu-item.validator';
+import {
+    templateMenuItemDisplayNameKey,
+    templateMenuItemMenuItemKey,
+    templateMenuItemPositionKey,
+    validateTemplateMenuItemRow,
+} from '../utils/template-menu-item-row';
 
+/**
+ * Validates the full `TemplateDto` against the stored template
+ * (`ctx.stored`, loaded with its template items by `ServiceBase.update`;
+ * none on create).
+ *
+ * Templates are global: the name is unique across the table
+ * (`ALREADY_EXISTS` on `name`), and rows may reference any menu item.
+ *
+ * `templateMenuItems` is the full set (see `TemplateMenuItemRowDto`). Each row
+ * is reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current item of this template is `INVALID_REFERENCE`, a row's
+ * own field errors come from `validateTemplateMenuItemRow`, and rows sharing a
+ * menu item, a position or a display name are `DUPLICATE_ITEMS` with their
+ * `indexes`.
+ */
 @Injectable()
-export class TemplateValidator extends ValidatorBase<
-    TemplateEntity,
-    TemplateValidatorIdentity
-> {
+export class TemplateValidator extends ValidatorBase<TemplateEntity> {
     constructor(
         @InjectRepository(Template)
         private readonly repo: Repository<Template>,
-        private readonly templateItemValidator: TemplateMenuItemValidator,
         @InjectRepository(TemplateMenuItem)
         private readonly templateItemRepo: Repository<TemplateMenuItem>,
+        @InjectRepository(MenuItem)
+        private readonly menuItemRepo: Repository<MenuItem>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'Template', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: TemplateValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: TemplateDto,
+        ctx: ValidatorContext<Template>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
-        if (identity.templateMenuItems && identity.templateMenuItems.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.templateMenuItems,
-                id,
-                this.templateItemRepo,
-                'parentTemplate',
-                this.requestContextService.get<number>('tenantId'),
-                'templateMenuItems',
-                errorMap,
-            );
-
-            // enforce no duplicate menuItem
-            this.helper.enforceNoDuplicateElements(
-                identity.templateMenuItems,
-                (tmi) => ({
-                    id: tmi.id ?? tmi.createId,
-                    identity: `${tmi.menuItemId}`,
-                }),
-                'templateMenuItems',
-                errorMap,
-            );
-
-            // enforce no duplicate tablePosIndex
-            this.helper.enforceNoDuplicateElements(
-                identity.templateMenuItems,
-                (tmi) => ({
-                    id: tmi.id ?? tmi.createId,
-                    identity: `${tmi.tablePosIndex}`,
-                }),
-                'templateMenuItems',
-                errorMap,
-            );
-
-            for (const tmi of identity.templateMenuItems) {
-                await this.templateItemValidator.validateNestedIdentity(
-                    'templateMenuItems',
-                    tmi,
-                    errorMap,
-                );
-            }
-        }
+        await this.validateTemplateMenuItems(
+            dto.templateMenuItems ?? [],
+            stored,
+            errorMap,
+        );
 
         return errorMap;
     }
 
-    public async resolveIdentity(
-        dto: CreateTemplateDto | UpdateTemplateDto,
-        _id: number | string,
-    ): Promise<TemplateValidatorIdentity> {
-        const templateMenuItems: TemplateMenuItemValidatorIdentity[] = [];
-        if (dto.templateMenuItems && dto.templateMenuItems.length) {
-            for (const tmi of dto.templateMenuItems) {
-                const itemId =
-                    tmi instanceof NestedCreateTemplateMenuItemDto
-                        ? tmi.createId
-                        : tmi.id;
-                templateMenuItems.push(
-                    await this.templateItemValidator.resolveIdentity(
-                        tmi,
-                        itemId,
-                    ),
+    /**
+     * @param rows the incoming template item rows, in the order received
+     * @param stored the stored template with its items; `undefined` on create
+     */
+    private async validateTemplateMenuItems(
+        rows: TemplateMenuItemRowDto[],
+        stored: Template | undefined,
+        errorMap: ValidationErrorMap,
+    ): Promise<void> {
+        const currentIds = new Set(
+            (stored?.templateMenuItems ?? []).map((t) => t.id),
+        );
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const ownedId =
+                row.id != null && currentIds.has(row.id) ? row.id : undefined;
+            if (row.id != null && ownedId === undefined) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    stored ? 'INVALID_REFERENCE' : 'INCONSISTENT_STATE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
                 );
+                errorMap.addChild('templateMenuItems', rowErrors);
             }
+
+            await validateTemplateMenuItemRow({
+                field: 'templateMenuItems',
+                index,
+                row,
+                current: ownedId !== undefined ? { id: ownedId } : undefined,
+                templateId: stored?.id,
+                templateItemRepo: this.templateItemRepo,
+                menuItemRepo: this.menuItemRepo,
+                errorMap,
+            });
         }
 
-        return {
-            name: dto.name,
-            templateMenuItems: templateMenuItems,
-        };
+        for (const key of [
+            templateMenuItemMenuItemKey,
+            templateMenuItemPositionKey,
+            templateMenuItemDisplayNameKey,
+        ]) {
+            this.helper.enforceNoDuplicateRows(
+                rows,
+                key,
+                'templateMenuItems',
+                errorMap,
+            );
+        }
     }
 }

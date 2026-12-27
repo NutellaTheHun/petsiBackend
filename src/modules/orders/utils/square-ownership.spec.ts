@@ -1,13 +1,12 @@
 import { plainToInstance } from 'class-transformer';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
-import { orderToUpdateDto } from './entity-transformers/order.dto.transformer';
-import { orderMenuItemToNestedUpdateDto } from './entity-transformers/order-menu-item.dto.transformer';
+import { orderToDto } from './entity-transformers/order.dto.transformer';
+import { orderMenuItemToRowDto } from './entity-transformers/order-menu-item.dto.transformer';
 import { squareOwnershipViolations } from './square-ownership';
 
 const SQUARE_BOX = 10;
@@ -52,8 +51,10 @@ const order = (): Order =>
         email: 'jane@example.com',
         note: null,
         isFrozen: false,
-        locationId: 1,
+        status: 'ACTIVE',
         category: null,
+        recurrenceSchedule: null,
+        version: 3,
         orderedItems: [
             item(SQUARE_BOX, 100, 1, [
                 containerItem(1000, 200, 4),
@@ -66,10 +67,11 @@ const order = (): Order =>
 
 const squareLineIds = new Set([SQUARE_BOX, SQUARE_PIE]);
 
+/** The full DTO echoing `order()`, with `plain` on top. */
 const updateDto = (plain: Record<string, unknown>) =>
-    plainToInstance(UpdateOrderDto, plain);
+    orderToDto(order(), plain);
 
-/** The order's items as nested update DTOs, with `pick` applied per id. */
+/** The order's items as full rows, with `pick` applied per id (`null` drops one). */
 const itemsDto = (
     current: Order,
     pick: Record<number, Record<string, unknown> | null> = {},
@@ -78,7 +80,7 @@ const itemsDto = (
         if (pick[existing.id] === null) return [];
         return [
             {
-                ...orderMenuItemToNestedUpdateDto(existing),
+                ...orderMenuItemToRowDto(existing),
                 ...pick[existing.id],
             },
         ];
@@ -93,7 +95,7 @@ describe('squareOwnershipViolations', () => {
             squareOwnershipViolations(
                 current,
                 squareLineIds,
-                orderToUpdateDto(current),
+                orderToDto(current),
             ),
         ).toEqual(none);
     });
@@ -109,11 +111,11 @@ describe('squareOwnershipViolations', () => {
                 ...itemsDto(current, {
                     [STAFF_SCONE]: { quantity: 9 },
                 }),
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'staff',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: 103,
                     sizeId: 1,
                     quantity: 1,
+                    containerOrderMenuItems: [],
                 }),
             ],
         });
@@ -152,6 +154,23 @@ describe('squareOwnershipViolations', () => {
                 'deliveryAddress',
             ],
         });
+    });
+
+    it('compares contents by value: a Square box sent with `[]` contents is a change', () => {
+        const current = order();
+        expect(
+            squareOwnershipViolations(
+                current,
+                squareLineIds,
+                updateDto({
+                    orderedItems: itemsDto(current, {
+                        [SQUARE_BOX]: { containerOrderMenuItems: [] },
+                    }),
+                }),
+            ).changedLines,
+        ).toEqual([
+            { id: SQUARE_BOX, index: 0, fields: ['containerOrderMenuItems'] },
+        ]);
     });
 
     it('treats an equal date string as unchanged', () => {
@@ -194,8 +213,17 @@ describe('squareOwnershipViolations', () => {
         expect(squareOwnershipViolations(current, squareLineIds, dto)).toEqual({
             ...none,
             changedLines: [
-                { id: SQUARE_BOX, fields: ['containerOrderMenuItems'] },
-                { id: SQUARE_PIE, fields: ['menuItemId', 'quantity'] },
+                // the box is row 0, the pie row 1
+                {
+                    id: SQUARE_BOX,
+                    index: 0,
+                    fields: ['containerOrderMenuItems'],
+                },
+                {
+                    id: SQUARE_PIE,
+                    index: 1,
+                    fields: ['menuItemId', 'quantity'],
+                },
             ],
         });
     });
@@ -207,15 +235,11 @@ describe('squareOwnershipViolations', () => {
             orderedItems: itemsDto(current, {
                 [SQUARE_BOX]: {
                     containerOrderMenuItems: [
-                        ...orderMenuItemToNestedUpdateDto(box)
-                            .containerOrderMenuItems!,
+                        ...orderMenuItemToRowDto(box).containerOrderMenuItems,
                         {
-                            createId: 'c1',
                             containedMenuItemId: 202,
                             containedItemSizeId: 1,
                             quantity: 1,
-                            parentMenuItemIdCtx: 100,
-                            parentMenuItemSizeIdCtx: 1,
                         },
                     ],
                 },
@@ -223,6 +247,8 @@ describe('squareOwnershipViolations', () => {
         });
         expect(
             squareOwnershipViolations(current, squareLineIds, dto).changedLines,
-        ).toEqual([{ id: SQUARE_BOX, fields: ['containerOrderMenuItems'] }]);
+        ).toEqual([
+            { id: SQUARE_BOX, index: 0, fields: ['containerOrderMenuItems'] },
+        ]);
     });
 });

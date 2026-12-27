@@ -1,123 +1,116 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeCategoryDto } from '../dto/recipe-category/create-recipe-category.dto';
-import { UpdateRecipeCategoryDto } from '../dto/recipe-category/update-recipe-category.dto';
-import { NestedCreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-create-recipe-sub-category.dto';
+import { RecipeCategoryDto } from '../dto/recipe-category/recipe-category.dto';
+import { RecipeSubCategoryRowDto } from '../dto/recipe-sub-category/recipe-sub-category-row.dto';
 import {
     RecipeCategory,
     RecipeCategoryEntity,
 } from '../entities/recipe-category.entity';
-import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
-import { RecipeCategoryValidatorIdentity } from './identities/recipe-category.validator.identity.interface';
-import { RecipeSubCategoryValidatorIdentity } from './identities/recipe-sub-category.validator.identity.interface';
-import { RecipeSubCategoryValidator } from './recipe-sub-category.validator';
+import {
+    recipeSubCategoryKey,
+    validateRecipeSubCategoryRow,
+} from '../utils/recipe-sub-category-row';
+
+/**
+ * Validates the full `RecipeCategoryDto` against the stored category
+ * (`ctx.stored`, loaded with its sub-categories by `ServiceBase.update`;
+ * none on create).
+ *
+ * A recipe category's name is unique across the table (`ALREADY_EXISTS`).
+ *
+ * `subCategories` is the full set (see `RecipeSubCategoryRowDto`). Each row is
+ * reported at its index: an `id` on create is `INCONSISTENT_STATE`, an `id`
+ * that isn't a current sub-category of this category is `INVALID_REFERENCE`,
+ * a row's own field errors come from `validateRecipeSubCategoryRow`, and rows
+ * with the same name are `DUPLICATE_ITEMS` with their `indexes`.
+ */
 @Injectable()
-export class RecipeCategoryValidator extends ValidatorBase<
-    RecipeCategoryEntity,
-    RecipeCategoryValidatorIdentity
-> {
+export class RecipeCategoryValidator extends ValidatorBase<RecipeCategoryEntity> {
     constructor(
         @InjectRepository(RecipeCategory)
         private readonly repo: Repository<RecipeCategory>,
-
-        private readonly subCategoryValidator: RecipeSubCategoryValidator,
-
-        @InjectRepository(RecipeSubCategory)
-        private readonly subCategoryRepo: Repository<RecipeSubCategory>,
         requestContextService: RequestContextService,
     ) {
         super(repo, 'RecipeCategory', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: RecipeCategoryValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: RecipeCategoryDto,
+        ctx: ValidatorContext<RecipeCategory>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
-        if (identity.subCategories && identity.subCategories.length) {
-            await this.helper.enforceNestedOwnership(
-                identity.subCategories,
-                id,
-                this.subCategoryRepo,
-                'parentCategory',
-                this.requestContextService.get<number>('tenantId'),
-                'subCategories',
-                errorMap,
-            );
-
-            this.helper.enforceNoDuplicateElements(
-                identity.subCategories,
-                (item) => ({
-                    id: item.id ?? item.createId,
-                    identity: item.name ?? '',
-                }),
-                'subCategories',
-                errorMap,
-            );
-
-            for (const subCategory of identity.subCategories) {
-                await this.subCategoryValidator.validateNestedIdentity(
-                    'subCategories',
-                    subCategory,
-                    errorMap,
-                );
-            }
-        }
+        this.validateSubCategories(
+            dto.subCategories ?? [],
+            dto.name,
+            stored,
+            errorMap,
+        );
 
         return errorMap;
     }
 
-    public async resolveIdentity(
-        dto: CreateRecipeCategoryDto | UpdateRecipeCategoryDto,
-        id: number | string,
-    ): Promise<RecipeCategoryValidatorIdentity> {
-        const subCategories: RecipeSubCategoryValidatorIdentity[] = [];
-        if (dto.subCategories && dto.subCategories.length) {
-            for (const subCategory of dto.subCategories) {
-                const subCategoryId =
-                    subCategory instanceof NestedCreateRecipeSubCategoryDto
-                        ? subCategory.createId
-                        : subCategory.id;
-                const resolved =
-                    await this.subCategoryValidator.resolveIdentity(
-                        subCategory,
-                        subCategoryId,
-                    );
-                if (
-                    dto instanceof UpdateRecipeCategoryDto &&
-                    subCategory instanceof NestedCreateRecipeSubCategoryDto
-                ) {
-                    subCategories.push({
-                        ...resolved,
-                        parentCategoryId: id as number,
-                    });
-                    continue;
-                }
-                subCategories.push(resolved);
+    /**
+     * @param rows the incoming sub-category rows, in the order received
+     * @param categoryName the category's name after the write
+     * @param stored the stored category with its sub-categories; `undefined` on create
+     */
+    private validateSubCategories(
+        rows: RecipeSubCategoryRowDto[],
+        categoryName: string,
+        stored: RecipeCategory | undefined,
+        errorMap: ValidationErrorMap,
+    ): void {
+        const currentIds = new Set(
+            (stored?.subCategories ?? []).map((s) => s.id),
+        );
+
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of rows.entries()) {
+            const owned = row.id != null && currentIds.has(row.id);
+            if (row.id != null && !owned) {
+                const rowErrors = ValidationErrorMap.forRow(index, row.id);
+                rowErrors.addError(
+                    stored ? 'INVALID_REFERENCE' : 'INCONSISTENT_STATE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
+                );
+                errorMap.addChild('subCategories', rowErrors);
             }
+
+            validateRecipeSubCategoryRow({
+                field: 'subCategories',
+                index,
+                row,
+                current: owned ? { id: row.id } : undefined,
+                categoryName,
+                errorMap,
+            });
         }
-        return {
-            name: dto.name,
-            subCategories: subCategories,
-        };
+
+        this.helper.enforceNoDuplicateRows(
+            rows,
+            recipeSubCategoryKey,
+            'subCategories',
+            errorMap,
+        );
     }
 }

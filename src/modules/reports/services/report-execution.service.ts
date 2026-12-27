@@ -5,14 +5,13 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { AppHttpException } from '../../../common/exceptions/app-http-exception';
 import { OrderContainerItem } from '../../orders/entities/order-container-item.entity';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import {
     ColumnDefDto,
     ReportResultDto,
@@ -26,6 +25,7 @@ import {
 } from '../entities/report-definition.entity';
 import { FIELD_REGISTRY } from '../registries';
 import { FieldRegistryEntry } from '../registries/field-registry.types';
+import { canSeeManagementReports } from '../utils/report-visibility';
 
 type ReportRow = Record<string, unknown>;
 
@@ -53,19 +53,16 @@ export class ReportExecutionService {
         const definition = await this.definitionRepo.findOne({
             where: { id: definitionId },
         });
-        // A lookup for an id belonging to a different tenant behaves like the
-        // id doesn't exist at all — never confirm another tenant's data exists.
-        const tenantId = this.requestContextService.get<number>('tenantId');
-        if (!definition || definition.tenantId !== tenantId) {
+        if (!definition) {
             throw new NotFoundException(
                 `ReportDefinition #${definitionId} not found`,
             );
         }
 
-        const roles = this.requestContextService.get<string[]>('roles') ?? [];
-        const canSeeMgmt =
-            roles.includes(ROLE_MANAGER) || roles.includes(ROLE_ADMIN);
-        if (definition.visibility === 'management' && !canSeeMgmt) {
+        if (
+            definition.visibility === 'management' &&
+            !canSeeManagementReports(this.requestContextService)
+        ) {
             throw new ForbiddenException('Access denied to management report');
         }
 
@@ -95,6 +92,24 @@ export class ReportExecutionService {
             params: runtimeParams,
             sections,
         };
+    }
+
+    /**
+     * The one row-scoping step shared by table and metric sections: drops
+     * frozen and cancelled orders from `orders` sections. Every run reads
+     * all other rows.
+     */
+    protected applyRowScope(
+        qb: SelectQueryBuilder<object>,
+        entity: string,
+        alias: string,
+    ): void {
+        if (entity === 'orders') {
+            qb.andWhere(`${alias}.isFrozen = :isFrozen`, { isFrozen: false });
+            qb.andWhere(`${alias}.status = :orderStatus`, {
+                orderStatus: ORDER_STATUSES.ACTIVE,
+            });
+        }
     }
 
     protected processTextSection(
@@ -184,14 +199,7 @@ export class ReportExecutionService {
             qb.addSelect(`${entityConfig.alias}.id`, '__parentId');
         }
 
-        if (section.entity === 'orders') {
-            qb.andWhere(`${entityConfig.alias}.isFrozen = :isFrozen`, {
-                isFrozen: false,
-            });
-            qb.andWhere(`${entityConfig.alias}.status = :orderStatus`, {
-                orderStatus: ORDER_STATUSES.ACTIVE,
-            });
-        }
+        this.applyRowScope(qb, section.entity, entityConfig.alias);
 
         for (let i = 0; i < (section.filters ?? []).length; i++) {
             const filter = section.filters[i];
@@ -381,14 +389,7 @@ export class ReportExecutionService {
             );
         }
 
-        if (section.entity === 'orders') {
-            qb.andWhere(`${entityConfig.alias}.isFrozen = :isFrozen`, {
-                isFrozen: false,
-            });
-            qb.andWhere(`${entityConfig.alias}.status = :orderStatus`, {
-                orderStatus: ORDER_STATUSES.ACTIVE,
-            });
-        }
+        this.applyRowScope(qb, section.entity, entityConfig.alias);
 
         for (let i = 0; i < (section.filters ?? []).length; i++) {
             const filter = section.filters[i];

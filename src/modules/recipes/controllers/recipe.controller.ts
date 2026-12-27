@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,19 +30,15 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { Recipe, RecipeEntity } from '../entities/recipe.entity';
 import { RecipeService } from '../services/recipe.service';
 
 @ApiTags('Recipe')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.RECIPE_MANAGEMENT)
 @Controller('recipes')
 @ApiExtraModels(Recipe)
 export class RecipeController extends ControllerBase<RecipeEntity> {
@@ -68,8 +65,8 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
         type: Recipe,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateRecipeDto })
-    async create(@Body() dto: CreateRecipeDto): Promise<Recipe> {
+    @ApiBody({ type: RecipeDto })
+    async create(@Body() dto: RecipeDto): Promise<Recipe> {
         return super.create(dto);
     }
 
@@ -78,10 +75,14 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
     @ApiOkResponse({ description: 'Recipe successfully updated', type: Recipe })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Recipe to update not found.' })
-    @ApiBody({ type: UpdateRecipeDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: RecipeDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateRecipeDto,
+        @Body() dto: RecipeDto,
     ): Promise<Recipe> {
         return super.update(id, dto);
     }
@@ -152,6 +153,8 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
@@ -159,9 +162,9 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
         @Query('search') search?: string,
         @Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<Recipe>> {
         return super.findAll(
             rawRelations,
@@ -171,9 +174,6 @@ export class RecipeController extends ControllerBase<RecipeEntity> {
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

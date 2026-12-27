@@ -2,7 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
-import { Repository } from 'typeorm';
+import { Repository, Like } from 'typeorm';
 import {
     createValidationErrorPayload,
     expectValidationErrorPayload,
@@ -10,8 +10,6 @@ import {
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
 import { MENU_ITEM_TYPES } from '../../menu-items/utils/menu-item-type';
@@ -20,15 +18,19 @@ import { OrderCategory } from '../../orders/entities/order-category.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderService } from '../../orders/services/order.service';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
-import { OrderMenuItemService } from '../../orders/services/order-menu-item.service';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
-import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
-import { orderToUpdateDto } from '../../orders/utils/entity-transformers/order.dto.transformer';
-import { NestedCreateOrderMenuItemDto } from '../../orders/dto/order-menu-item/nested-create-order-menu-item.dto';
+import { OrderDto } from '../../orders/dto/order/order.dto';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import {
+    ORDER_DTO_RELATIONS,
+    orderToDto,
+} from '../../orders/utils/entity-transformers/order.dto.transformer';
+import { newOrderDto } from '../../orders/utils/order-testing.util';
+import { OrderMenuItemRowDto } from '../../orders/dto/order-menu-item/order-menu-item-row.dto';
+import { RecurringOrderScheduleDto } from '../../orders/dto/recurring-order-schedule/recurring-order-schedule.dto';
+import { OCCURRENCE_TYPES } from '../../orders/utils/occurence-types';
 import { plainToInstance } from 'class-transformer';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistoryService } from '../../revision-history/revision-history.service';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { SquareLocationLink } from '../entities/square-location-link.entity';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
@@ -36,16 +38,21 @@ import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
 import { SquareUnresolvedLine } from '../entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../entities/square-variation-link.entity';
-import { SquareTestUtil } from '../utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../utils/square-test.util';
 import { getSquareTestingModule } from '../utils/square-testing.module';
 import { SquareOrderDetachService } from './square-order-detach.service';
 import { SquareOrderIngestService } from './square-order-ingest.service';
+import { SquareOrderIssueService } from './square-order-issue.service';
+import { SquareClientFactory } from '../client/square-client.factory';
+import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 
 const P = `t${Date.now()}`;
 
 const SQ_LOCATION = `${P}-sq-loc`;
 const SQ_LOCATION_DISABLED = `${P}-sq-loc-disabled`;
-const SQ_LOCATION_UNMAPPED = `${P}-sq-loc-unmapped`;
 const VAR_PIE = `${P}-var-pie`;
 const VAR_CHERRY = `${P}-var-cherry`;
 const VAR_UNMAPPED = `${P}-var-unmapped`;
@@ -97,7 +104,6 @@ describe('SquareOrderIngestService', () => {
     let module: TestingModule;
     let ingestService: SquareOrderIngestService;
     let orderService: OrderService;
-    let orderMenuItemService: OrderMenuItemService;
     let detachService: SquareOrderDetachService;
     let orderController: OrderController;
     let requestContext: TestRequestContextService;
@@ -111,47 +117,69 @@ describe('SquareOrderIngestService', () => {
     let categoryRepo: Repository<OrderCategory>;
     let menuItemRepo: Repository<MenuItem>;
     let sizeRepo: Repository<MenuItemSize>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
     let testCtx: DatabaseTestContext;
 
-    let tenant: Tenant;
-    let location: Location;
     let squareCategory: OrderCategory;
     let otherCategory: OrderCategory;
     let connection: SquareConnection;
+    let mainLink: SquareLocationLink;
     let large: MenuItemSize;
     let applePie: MenuItem;
     let cherryPie: MenuItem;
     let scone: MenuItem;
 
-    /** Staff and controller calls run as a tenant admin. */
+    /** Staff and controller calls run in a request context. */
     const asStaff = <T>(fn: () => Promise<T>) =>
-        requestContext.runWithContext(
-            { tenantId: tenant.id, isTenantAdmin: true },
-            fn,
-        );
+        requestContext.runWithContext({}, fn);
 
     const loadOrder = (id: number) =>
         orderRepo.findOneOrFail({
             where: { id },
-            relations: [
-                'category',
-                'orderedItems',
-                'orderedItems.menuItem',
-                'orderedItems.size',
-                'orderedItems.containerOrderMenuItems',
-            ],
+            relations: ORDER_DTO_RELATIONS,
         });
+
+    /**
+     * The full DTO echoing `order`, with `merge` on top. Rows in
+     * `merge.orderedItems` are added before the stored items echoed; a row
+     * without contained items gets `[]`.
+     */
+    const withAddedItems = (
+        order: Order,
+        merge: Omit<Partial<OrderDto>, 'orderedItems'> & {
+            orderedItems?: Partial<OrderMenuItemRowDto>[];
+        } = {},
+    ): OrderDto => {
+        const { orderedItems, ...rest } = merge;
+        return orderToDto(
+            order,
+            orderedItems
+                ? {
+                      ...rest,
+                      orderedItems: [
+                          ...orderedItems.map((row) =>
+                              plainToInstance(OrderMenuItemRowDto, {
+                                  ...row,
+                                  containerOrderMenuItems:
+                                      row.containerOrderMenuItems ?? [],
+                              }),
+                          ),
+                          ...order.orderedItems.map((item) =>
+                              orderMenuItemToRowDto(item),
+                          ),
+                      ],
+                  }
+                : rest,
+        );
+    };
 
     const linkFor = (squareOrderId: string) =>
         orderLinkRepo.findOne({
-            where: { tenantId: tenant.id, squareOrderId },
+            where: { connectionId: connection.id, squareOrderId },
         });
 
     const linesFor = (squareOrderId: string) =>
         unresolvedRepo.find({
-            where: { tenantId: tenant.id, squareOrderId },
+            where: { connectionId: connection.id, squareOrderId },
             order: { squareLineUid: 'ASC' },
         });
 
@@ -167,7 +195,6 @@ describe('SquareOrderIngestService', () => {
         module = await getSquareTestingModule();
         ingestService = module.get(SquareOrderIngestService);
         orderService = module.get(OrderService);
-        orderMenuItemService = module.get(OrderMenuItemService);
         detachService = module.get(SquareOrderDetachService);
         orderController = module.get(OrderController);
         requestContext = module.get(RequestContextService);
@@ -181,26 +208,16 @@ describe('SquareOrderIngestService', () => {
         categoryRepo = module.get(getRepositoryToken(OrderCategory));
         menuItemRepo = module.get(getRepositoryToken(MenuItem));
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
         [squareCategory, otherCategory] = await categoryRepo.save([
-            { tenantId: tenant.id, name: `${P} Square` },
-            { tenantId: tenant.id, name: `${P} Catering` },
+            { name: `${P} Square` },
+            { name: `${P} Catering` },
         ]);
         large = await sizeRepo.save({
-            tenantId: tenant.id,
             name: `${P} Large`,
         });
         [applePie, cherryPie, scone] = await menuItemRepo.save(
             [`${P} Apple Pie`, `${P} Cherry Pie`, `${P} Scone`].map((name) =>
                 menuItemRepo.create({
-                    tenantId: tenant.id,
                     name,
                     type: MENU_ITEM_TYPES.SINGLE,
                     sizes: [large],
@@ -208,33 +225,22 @@ describe('SquareOrderIngestService', () => {
             ),
         );
 
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, tenant.id, {
-                defaultOrderCategoryId: squareCategory.id,
-            });
-        await locationLinkRepo.save([
+        connection = await module.get(SquareTestUtil).seedConnection(P, {
+            defaultOrderCategoryId: squareCategory.id,
+        });
+        [mainLink] = await locationLinkRepo.save([
             {
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareLocationId: SQ_LOCATION,
                 squareName: `${P} Main`,
                 timezone: 'America/New_York',
                 enabled: true,
-                locationId: location.id,
             },
             {
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareLocationId: SQ_LOCATION_DISABLED,
                 squareName: `${P} Disabled`,
                 enabled: false,
-                locationId: location.id,
-            },
-            {
-                tenantId: tenant.id,
-                squareLocationId: SQ_LOCATION_UNMAPPED,
-                squareName: `${P} Unmapped`,
-                enabled: true,
-                locationId: null,
             },
         ]);
         const variation = (
@@ -242,7 +248,7 @@ describe('SquareOrderIngestService', () => {
             mapping: Partial<SquareVariationLink>,
         ) =>
             variationRepo.create({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareVariationId,
                 squareItemId: `${squareVariationId}-item`,
                 squareItemName: squareVariationId,
@@ -259,31 +265,23 @@ describe('SquareOrderIngestService', () => {
     });
 
     afterAll(async () => {
-        await variationRepo.delete({ tenantId: tenant.id });
-        await locationLinkRepo.delete({ tenantId: tenant.id });
-        await connectionRepo.delete({ tenantId: tenant.id });
-        await menuItemRepo.delete({ tenantId: tenant.id });
-        await sizeRepo.delete({ tenantId: tenant.id });
-        await categoryRepo.delete({ tenantId: tenant.id });
-        await locationRepo.delete({ id: location.id });
-        await tenantRepo.delete(tenant.id);
+        // Every Square row cascades with its connection
+        await connectionRepo.delete(connection.id);
+        await menuItemRepo.delete({ name: Like(`${P}%`) });
+        await sizeRepo.delete({ name: Like(`${P}%`) });
+        await categoryRepo.delete({ name: Like(`${P}%`) });
         await module.close();
     });
 
     beforeEach(() => {
         testCtx = new DatabaseTestContext();
         // Ingest runs without a request context (webhooks, import)
-        requestContext.setContext({
-            tenantId: undefined,
-            isTenantAdmin: undefined,
-            userId: undefined,
-            locations: undefined,
-        });
+        requestContext.setContext({ userId: undefined });
         testCtx.addCleanupFunction(async () => {
-            await issueRepo.delete({ tenantId: tenant.id });
-            await unresolvedRepo.delete({ tenantId: tenant.id });
-            await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await issueRepo.delete({ connectionId: connection.id });
+            await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
+            await orderLinkRepo.delete({ connectionId: connection.id });
         });
     });
 
@@ -308,9 +306,6 @@ describe('SquareOrderIngestService', () => {
                 expect(result.outcome).toBe('skipped');
                 expect(await linkFor(order.id!)).toBeNull();
                 expect(await linesFor(order.id!)).toEqual([]);
-                expect(
-                    await orderRepo.count({ where: { tenantId: tenant.id } }),
-                ).toBe(0);
             },
         );
 
@@ -353,8 +348,6 @@ describe('SquareOrderIngestService', () => {
 
             const petsiOrder = await loadOrder(result.orderId);
             expect(petsiOrder).toMatchObject({
-                tenantId: tenant.id,
-                locationId: location.id,
                 recipient: 'Jane Doe',
                 phoneNumber: '555-0100',
                 email: 'jane@example.com',
@@ -379,7 +372,9 @@ describe('SquareOrderIngestService', () => {
                 )!.id;
             expect(link).toMatchObject({
                 orderId: petsiOrder.id,
-                squareLocationId: SQ_LOCATION,
+                locationLinkId: mainLink.id,
+                convertedFromPickup: false,
+                destinationAddress: null,
                 squareVersion: '1',
                 lineMap: {
                     'l-pie': [idOf(applePie.id)],
@@ -443,7 +438,6 @@ describe('SquareOrderIngestService', () => {
                     note: 'blue',
                     status: 'pending',
                     orderId: result.orderId,
-                    locationId: location.id,
                 },
                 {
                     squareLineUid: 'l-new',
@@ -482,6 +476,82 @@ describe('SquareOrderIngestService', () => {
 
             expect((await loadOrder(result.orderId)).category).toBeNull();
         });
+
+        it("keeps two connections' orders apart for the same Square order, location and variation ids", async () => {
+            const otherSize = await sizeRepo.save({
+                name: `${P} Other Large`,
+            });
+            const otherPie = await menuItemRepo.save(
+                menuItemRepo.create({
+                    name: `${P} Other Apple Pie`,
+                    type: MENU_ITEM_TYPES.SINGLE,
+                    sizes: [otherSize],
+                }),
+            );
+            const otherConnection = await module
+                .get(SquareTestUtil)
+                .seedConnection(P);
+            // LIFO: orders, connection (cascades its Square rows), catalog
+            testCtx.addCleanupFunction(async () => {
+                await menuItemRepo.delete(otherPie.id);
+                await sizeRepo.delete(otherSize.id);
+            });
+            testCtx.addCleanupFunction(async () => {
+                await connectionRepo.delete(otherConnection.id);
+            });
+            testCtx.addCleanupFunction(async () => {
+                await deleteConnectionOrders(
+                    orderRepo.manager,
+                    otherConnection.id,
+                );
+            });
+            await locationLinkRepo.save({
+                connectionId: otherConnection.id,
+                squareLocationId: SQ_LOCATION,
+                squareName: `${P} Other Main`,
+                enabled: true,
+            });
+            await variationRepo.save(
+                variationRepo.create({
+                    connectionId: otherConnection.id,
+                    squareVariationId: VAR_PIE,
+                    squareItemId: `${VAR_PIE}-item`,
+                    squareItemName: VAR_PIE,
+                    squareVariationName: 'Large',
+                    menuItemId: otherPie.id,
+                    menuItemSizeId: otherSize.id,
+                }),
+            );
+
+            const order = squareOrder({});
+            const first = await ingestService.ingest(connection, order);
+            const second = await ingestService.ingest(otherConnection, order);
+            if (first.outcome !== 'created') throw new Error(first.outcome);
+            if (second.outcome !== 'created') throw new Error(second.outcome);
+
+            expect(second.orderId).not.toBe(first.orderId);
+            const firstOrder = await loadOrder(first.orderId);
+            const secondOrder = await loadOrder(second.orderId);
+            expect(items(firstOrder)).toEqual([
+                { menuItemId: applePie.id, quantity: 2 },
+            ]);
+            expect(items(secondOrder)).toEqual([
+                { menuItemId: otherPie.id, quantity: 2 },
+            ]);
+            const links = await orderLinkRepo.find({
+                where: { squareOrderId: order.id! },
+                order: { id: 'ASC' },
+            });
+            expect(
+                links.map((l) => ({
+                    connectionId: l.connectionId,
+                    orderId: l.orderId,
+                })),
+            ).toEqual([
+                { connectionId: connection.id, orderId: first.orderId },
+                { connectionId: otherConnection.id, orderId: second.orderId },
+            ]);
+        });
     });
 
     describe('order lifecycle across Square updates', () => {
@@ -494,10 +564,10 @@ describe('SquareOrderIngestService', () => {
         });
 
         afterAll(async () => {
-            await issueRepo.delete({ tenantId: tenant.id });
-            await unresolvedRepo.delete({ tenantId: tenant.id });
-            await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await issueRepo.delete({ connectionId: connection.id });
+            await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
+            await orderLinkRepo.delete({ connectionId: connection.id });
         });
 
         it('imports version 1', async () => {
@@ -522,11 +592,10 @@ describe('SquareOrderIngestService', () => {
                 const order = await loadOrder(orderId);
                 await orderService.update(
                     orderId,
-                    orderToUpdateDto(order, {
+                    withAddedItems(order, {
                         categoryId: otherCategory.id,
                         orderedItems: [
-                            plainToInstance(NestedCreateOrderMenuItemDto, {
-                                createId: 'staff',
+                            plainToInstance(OrderMenuItemRowDto, {
                                 menuItemId: scone.id,
                                 sizeId: large.id,
                                 quantity: 4,
@@ -607,7 +676,10 @@ describe('SquareOrderIngestService', () => {
 
         it('resolves a pending line once its variation is placed', async () => {
             await variationRepo.update(
-                { tenantId: tenant.id, squareVariationId: VAR_UNMAPPED },
+                {
+                    connectionId: connection.id,
+                    squareVariationId: VAR_UNMAPPED,
+                },
                 { menuItemId: cherryPie.id, menuItemSizeId: large.id },
             );
             try {
@@ -624,7 +696,10 @@ describe('SquareOrderIngestService', () => {
                 );
             } finally {
                 await variationRepo.update(
-                    { tenantId: tenant.id, squareVariationId: VAR_UNMAPPED },
+                    {
+                        connectionId: connection.id,
+                        squareVariationId: VAR_UNMAPPED,
+                    },
                     { menuItemId: null, menuItemSizeId: null },
                 );
             }
@@ -653,10 +728,23 @@ describe('SquareOrderIngestService', () => {
         });
 
         afterAll(async () => {
-            await unresolvedRepo.delete({ tenantId: tenant.id });
-            await orderLinkRepo.delete({ tenantId: tenant.id });
-            await orderRepo.delete({ tenantId: tenant.id });
+            await unresolvedRepo.delete({ connectionId: connection.id });
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
+            await orderLinkRepo.delete({ connectionId: connection.id });
         });
+
+        /** A weekly schedule starting tomorrow. */
+        const weeklySchedule = () => {
+            const startDate = new Date();
+            startDate.setDate(startDate.getDate() + 1);
+            startDate.setHours(12, 0, 0, 0);
+            return plainToInstance(RecurringOrderScheduleDto, {
+                frequency: 'WEEKLY',
+                interval: 1,
+                daysOfWeek: [startDate.getDay()],
+                startDate,
+            });
+        };
 
         const pieItemOf = (order: Order) =>
             order.orderedItems.find(
@@ -664,7 +752,7 @@ describe('SquareOrderIngestService', () => {
             )!;
 
         /** The staff update's validation error tree. */
-        const rejectedUpdate = async (dto: UpdateOrderDto) => {
+        const rejectedUpdate = async (dto: OrderDto) => {
             const err: unknown = await asStaff(() =>
                 orderService.update(orderId, dto),
             ).catch((e: unknown) => e);
@@ -691,10 +779,13 @@ describe('SquareOrderIngestService', () => {
         it('rejects staff edits to Square-owned fields and lines', async () => {
             const before = await loadOrder(orderId);
             const pie = pieItemOf(before);
+            const staffLine = before.orderedItems.find(
+                (item) => item.id !== pie.id,
+            );
 
             expectValidationErrorPayload(
                 await rejectedUpdate(
-                    orderToUpdateDto(before, {
+                    withAddedItems(before, {
                         recipient: 'Someone Else',
                         phoneNumber: '555-9999',
                     }),
@@ -706,9 +797,7 @@ describe('SquareOrderIngestService', () => {
                 ]),
             );
             expectValidationErrorPayload(
-                await rejectedUpdate(
-                    plainToInstance(UpdateOrderDto, { orderedItems: [] }),
-                ),
+                await rejectedUpdate(orderToDto(before, { orderedItems: [] })),
                 [],
                 createValidationErrorPayload(
                     'IMMUTABLE_FIELD',
@@ -718,23 +807,23 @@ describe('SquareOrderIngestService', () => {
             );
             expectValidationErrorPayload(
                 await rejectedUpdate(
-                    plainToInstance(UpdateOrderDto, {
+                    orderToDto(before, {
                         orderedItems: [
-                            orderMenuItemToNestedUpdateDto(pie, {
+                            orderMenuItemToRowDto(pie, {
                                 quantity: 7,
                             }),
+                            ...(staffLine
+                                ? [orderMenuItemToRowDto(staffLine)]
+                                : []),
                         ],
                     }),
                 ),
-                [{ prop: 'orderedItems', id: pie.id }],
+                [{ prop: 'orderedItems', index: 0 }],
                 createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
                     'quantity',
                 ]),
             );
-            // Nor through the line route or a revert
-            await expect(
-                asStaff(() => orderMenuItemService.remove(pie.id)),
-            ).rejects.toBeInstanceOf(ValidationException);
+            // Nor through a revert (items have no write routes of their own)
             await expect(
                 asStaff(() => orderService.revertToRevision(orderId, 1)),
             ).rejects.toBeInstanceOf(ValidationException);
@@ -744,17 +833,24 @@ describe('SquareOrderIngestService', () => {
             expect(items(after)).toEqual(items(before));
         });
 
+        it('accepts an echo of the Square-owned fields and lines', async () => {
+            const before = await loadOrder(orderId);
+            const result = await asStaff(() =>
+                orderService.update(orderId, orderToDto(before)),
+            );
+            expect(result.version).toBe(before.version + 1);
+        });
+
         it('accepts Petsi-owned edits: category, freeze, note and a staff line', async () => {
             await asStaff(async () => {
                 await orderService.update(
                     orderId,
-                    orderToUpdateDto(await loadOrder(orderId), {
+                    withAddedItems(await loadOrder(orderId), {
                         categoryId: otherCategory.id,
                         isFrozen: true,
                         note: 'internal note',
                         orderedItems: [
-                            plainToInstance(NestedCreateOrderMenuItemDto, {
-                                createId: 'staff',
+                            plainToInstance(OrderMenuItemRowDto, {
                                 menuItemId: scone.id,
                                 sizeId: large.id,
                                 quantity: 4,
@@ -764,7 +860,7 @@ describe('SquareOrderIngestService', () => {
                 );
                 await orderService.update(
                     orderId,
-                    orderToUpdateDto(await loadOrder(orderId), {
+                    withAddedItems(await loadOrder(orderId), {
                         isFrozen: false,
                     }),
                 );
@@ -808,19 +904,34 @@ describe('SquareOrderIngestService', () => {
             expect(order.note).toBe('internal note');
         });
 
-        it('404s a detach from another location', async () => {
-            await expect(
-                asStaff(() =>
-                    detachService.detachForCurrentTenant(9_999_999, orderId),
+        it('rejects a recurrence schedule on a linked order', async () => {
+            const before = await loadOrder(orderId);
+            expectValidationErrorPayload(
+                await rejectedUpdate(
+                    orderToDto(before, {
+                        recurrenceSchedule: weeklySchedule(),
+                    }),
                 ),
+                [],
+                createValidationErrorPayload('INCONSISTENT_STATE', undefined, [
+                    'recurrenceSchedule',
+                ]),
+            );
+            const after = await loadOrder(orderId);
+            expect(after.recurrenceSchedule).toBeNull();
+            expect(after.occurrenceType).toBeNull();
+            expect(after.version).toBe(before.version);
+        });
+
+        it('404s a detach of an unknown order', async () => {
+            await expect(
+                asStaff(() => detachService.detach(9_999_999)),
             ).rejects.toBeInstanceOf(NotFoundException);
             expect((await linkFor(squareOrderId))?.status).toBe('linked');
         });
 
         it('detach dismisses pending lines and unlocks the order', async () => {
-            await asStaff(() =>
-                detachService.detachForCurrentTenant(location.id, orderId),
-            );
+            await asStaff(() => detachService.detach(orderId));
 
             const link = await linkFor(squareOrderId);
             expect(link?.status).toBe('detached');
@@ -832,19 +943,30 @@ describe('SquareOrderIngestService', () => {
                 ]),
             ).toEqual([['l-new', 'dismissed']]);
 
+            // Still shown as from Square, but unlocked
+            expect(
+                await asStaff(() =>
+                    orderController.findOneOrderResponse(orderId),
+                ),
+            ).toMatchObject({
+                squareLinked: false,
+                squareSource: {
+                    squareLocationName: `${P} Main`,
+                    convertedFromPickup: false,
+                },
+            });
+
             // Square-owned fields and lines are now editable
             const before = await loadOrder(orderId);
             const pie = pieItemOf(before);
             await asStaff(() =>
                 orderService.update(
                     orderId,
-                    plainToInstance(UpdateOrderDto, {
+                    orderToDto(before, {
                         recipient: 'Phone Change',
                         orderedItems: before.orderedItems
                             .filter((item) => item.id !== pie.id)
-                            .map((item) =>
-                                orderMenuItemToNestedUpdateDto(item),
-                            ),
+                            .map((item) => orderMenuItemToRowDto(item)),
                     }),
                 ),
             );
@@ -883,10 +1005,25 @@ describe('SquareOrderIngestService', () => {
         });
 
         it('detaching again is a no-op', async () => {
-            await asStaff(() =>
-                detachService.detachForCurrentTenant(location.id, orderId),
-            );
+            await asStaff(() => detachService.detach(orderId));
             expect((await linkFor(squareOrderId))?.status).toBe('detached');
+        });
+
+        it('accepts a recurrence schedule on a detached order', async () => {
+            const schedule = weeklySchedule();
+            await asStaff(async () =>
+                orderService.update(
+                    orderId,
+                    orderToDto(await loadOrder(orderId), {
+                        recurrenceSchedule: schedule,
+                    }),
+                ),
+            );
+            const order = await loadOrder(orderId);
+            expect(order.occurrenceType).toBe(OCCURRENCE_TYPES.TEMPLATE);
+            expect(order.recurrenceDate?.getTime()).toBe(
+                schedule.startDate.getTime(),
+            );
         });
     });
 
@@ -950,7 +1087,6 @@ describe('SquareOrderIngestService', () => {
             menuItemRepo.save(
                 names.map((name) =>
                     menuItemRepo.create({
-                        tenantId: tenant.id,
                         name: `${P} ${name}`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         sizes: [each],
@@ -963,7 +1099,6 @@ describe('SquareOrderIngestService', () => {
             entries: [MenuItem, number][],
         ) =>
             entries.map(([item, quantity]) => ({
-                tenantId: tenant.id,
                 parentItemSize: parentSize,
                 containedMenuItem: item,
                 containedItemSize: each,
@@ -974,7 +1109,6 @@ describe('SquareOrderIngestService', () => {
             modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
             [each, boxSize, platterSize] = await sizeRepo.save(
                 ['Each', 'Box', 'Platter'].map((name) => ({
-                    tenantId: tenant.id,
                     name: `${P} ${name}`,
                 })),
             );
@@ -985,7 +1119,6 @@ describe('SquareOrderIngestService', () => {
             ]);
             [boxOf6, platter] = await menuItemRepo.save([
                 menuItemRepo.create({
-                    tenantId: tenant.id,
                     name: `${P} Box of 6 Cookies`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     variableMaxAmount: 6,
@@ -996,7 +1129,6 @@ describe('SquareOrderIngestService', () => {
                     ]),
                 }),
                 menuItemRepo.create({
-                    tenantId: tenant.id,
                     name: `${P} Pastry Platter`,
                     type: MENU_ITEM_TYPES.CONTAINER,
                     variableMaxAmount: null,
@@ -1029,7 +1161,7 @@ describe('SquareOrderIngestService', () => {
                     },
                 ].map((mapping) =>
                     variationRepo.create({
-                        tenantId: tenant.id,
+                        connectionId: connection.id,
                         squareItemId: `${mapping.squareVariationId}-item`,
                         squareItemName: mapping.squareVariationId,
                         squareVariationName: '',
@@ -1043,7 +1175,7 @@ describe('SquareOrderIngestService', () => {
                 mapping: Partial<SquareModifierLink>,
             ) =>
                 modifierRepo.create({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareModifierId,
                     squareModifierListId: `${squareModifierId}-list`,
                     squareModifierListName: 'Flavor',
@@ -1069,7 +1201,7 @@ describe('SquareOrderIngestService', () => {
         });
 
         afterAll(async () => {
-            await modifierRepo.delete({ tenantId: tenant.id });
+            await modifierRepo.delete({ connectionId: connection.id });
         });
 
         it('imports a valid box as one container item with merged counts', async () => {
@@ -1281,6 +1413,10 @@ describe('SquareOrderIngestService', () => {
             );
             expect(response).toMatchObject({
                 squareLinked: true,
+                squareSource: {
+                    squareLocationName: `${P} Main`,
+                    convertedFromPickup: false,
+                },
                 hasUnresolvedSquareLines: true,
                 unresolvedSquareLines: [
                     {
@@ -1308,20 +1444,22 @@ describe('SquareOrderIngestService', () => {
                 list.items.find((item) => item.id === result.orderId),
             ).toMatchObject({
                 squareLinked: true,
+                squareSource: { squareLocationName: `${P} Main` },
                 hasUnresolvedSquareLines: true,
             });
         });
 
-        it('are false and empty for an order not from Square', async () => {
+        it('are false, empty and without a source for an order not from Square', async () => {
             const created = await asStaff(() =>
-                orderService.create({
-                    recipient: `${P} walk-in`,
-                    fulfillmentDate: new Date('2026-11-05T15:00:00Z'),
-                    fulfillmentType: 'pickup',
-                    categoryId: otherCategory.id,
-                    locationId: location.id,
-                    orderedItems: [],
-                }),
+                orderService.create(
+                    newOrderDto({
+                        recipient: `${P} walk-in`,
+                        fulfillmentDate: new Date('2026-11-05T15:00:00Z'),
+                        fulfillmentType: 'pickup',
+                        categoryId: otherCategory.id,
+                        orderedItems: [],
+                    }),
+                ),
             );
 
             const response = await asStaff(() =>
@@ -1329,6 +1467,7 @@ describe('SquareOrderIngestService', () => {
             );
             expect(response).toMatchObject({
                 squareLinked: false,
+                squareSource: null,
                 hasUnresolvedSquareLines: false,
                 unresolvedSquareLines: [],
             });
@@ -1357,7 +1496,7 @@ describe('SquareOrderIngestService', () => {
 
         const issueFor = (squareOrderId: string) =>
             issueRepo.findOne({
-                where: { tenantId: tenant.id, squareOrderId },
+                where: { connectionId: connection.id, squareOrderId },
             });
 
         it('records a rejected order as an open issue with no order', async () => {
@@ -1374,7 +1513,6 @@ describe('SquareOrderIngestService', () => {
                 status: 'open',
                 reason: 'validation_failed',
                 squareLocationId: SQ_LOCATION,
-                locationId: location.id,
                 orderId: null,
                 squareVersion: '1',
                 detail: {
@@ -1394,20 +1532,16 @@ describe('SquareOrderIngestService', () => {
                 expect(detail).not.toContain(leaked);
             }
             expect(await linkFor(order.id!)).toBeNull();
-            expect(
-                await orderRepo.count({ where: { tenantId: tenant.id } }),
-            ).toBe(0);
         });
 
         it('records an OrderService rejection the same way', async () => {
             // A mapping the order validator rejects: a size the item lacks
             const small = await sizeRepo.save({
-                tenantId: tenant.id,
                 name: `${P} Small`,
             });
             const badSize = await variationRepo.save(
                 variationRepo.create({
-                    tenantId: tenant.id,
+                    connectionId: connection.id,
                     squareVariationId: `${P}-var-bad-size`,
                     squareItemId: `${P}-var-bad-size-item`,
                     squareItemName: 'Apple Pie',
@@ -1475,7 +1609,6 @@ describe('SquareOrderIngestService', () => {
             expect(await issueFor(order.id!)).toMatchObject({
                 status: 'open',
                 orderId: created.orderId,
-                locationId: location.id,
                 squareVersion: '2',
             });
             const saved = await loadOrder(created.orderId);
@@ -1487,45 +1620,11 @@ describe('SquareOrderIngestService', () => {
             expect((await linkFor(order.id!))?.squareVersion).toBe('1');
         });
 
-        it('records an in-scope order at an unmapped location as location_unmapped', async () => {
-            const order = squareOrder({ locationId: SQ_LOCATION_UNMAPPED });
-
-            const result = await ingestService.ingest(connection, order);
-
-            expect(result).toMatchObject({
-                outcome: 'rejected',
-                reason: 'location_unmapped',
-            });
-            expect(await issueFor(order.id!)).toMatchObject({
-                status: 'open',
-                reason: 'location_unmapped',
-                squareLocationId: SQ_LOCATION_UNMAPPED,
-                locationId: null,
-                detail: null,
-            });
-            expect(await linkFor(order.id!)).toBeNull();
-            expect(
-                await orderRepo.count({ where: { tenantId: tenant.id } }),
-            ).toBe(0);
-        });
-
-        it('skips an out-of-scope order at an unmapped location without an issue', async () => {
-            const order = squareOrder({
-                locationId: SQ_LOCATION_UNMAPPED,
-                fulfillments: [{ type: 'IN_STORE' }],
-            });
-
-            const result = await ingestService.ingest(connection, order);
-
-            expect(result.outcome).toBe('skipped');
-            expect(await issueFor(order.id!)).toBeNull();
-        });
-
         it('keeps a dismissed issue dismissed when the order is rejected again', async () => {
             const order = squareOrder({ fulfillments: [noName()] });
             await ingestService.ingest(connection, order);
             await issueRepo.update(
-                { tenantId: tenant.id, squareOrderId: order.id! },
+                { connectionId: connection.id, squareOrderId: order.id! },
                 { status: 'dismissed' },
             );
 
@@ -1538,10 +1637,183 @@ describe('SquareOrderIngestService', () => {
         });
     });
 
+    describe('version retry', () => {
+        /** Imports a two-pie order at version 1. */
+        const importPies = async () => {
+            const order = squareOrder({
+                version: 1,
+                lineItems: [line('l-pie', VAR_PIE, '2')],
+            });
+            const result = await ingestService.ingest(connection, order);
+            if (result.outcome !== 'created') throw new Error(result.outcome);
+            return { order, orderId: result.orderId };
+        };
+
+        /** A staff member adding one `menuItem`, as its own full PUT. */
+        const staffAdds = async (
+            update: OrderService['update'],
+            orderId: number,
+            menuItem: MenuItem,
+        ) => {
+            const stored = await loadOrder(orderId);
+            await update(
+                orderId,
+                withAddedItems(stored, {
+                    orderedItems: [
+                        {
+                            menuItemId: menuItem.id,
+                            sizeId: large.id,
+                            quantity: 1,
+                        },
+                    ],
+                }),
+            );
+        };
+
+        /**
+         * The next `OrderService.update` calls (one per item) first let a
+         * staff write adding that item land, so the call's loaded version is
+         * stale.
+         */
+        const staffWritesBeforeNextUpdates = (
+            orderId: number,
+            added: MenuItem[],
+        ) => {
+            // captured before spying, so staff writes bypass the spy
+            const original = orderService.update.bind(
+                orderService,
+            ) as OrderService['update'];
+            const spy = jest.spyOn(orderService, 'update');
+            for (const menuItem of added) {
+                spy.mockImplementationOnce(async (id, dto) => {
+                    await staffAdds(original, orderId, menuItem);
+                    return original(id, dto);
+                });
+            }
+            return spy;
+        };
+
+        it('updates with the loaded version and bumps it', async () => {
+            const { order, orderId } = await importPies();
+            expect((await loadOrder(orderId)).version).toBe(1);
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                version: 2,
+                lineItems: [line('l-pie', VAR_PIE, '3')],
+            });
+
+            expect(result).toEqual({ outcome: 'updated', orderId });
+            const after = await loadOrder(orderId);
+            expect(after.version).toBe(2);
+            expect(items(after)).toEqual([
+                { menuItemId: applePie.id, quantity: 3 },
+            ]);
+        });
+
+        it('cancels with the loaded version and bumps it', async () => {
+            const { order, orderId } = await importPies();
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                state: 'CANCELED',
+                version: 2,
+            });
+
+            expect(result).toEqual({ outcome: 'cancelled', orderId });
+            const after = await loadOrder(orderId);
+            expect(after.status).toBe(ORDER_STATUSES.CANCELLED);
+            expect(after.version).toBe(2);
+        });
+
+        it('retries once after a staff write between load and update, keeping the staff item', async () => {
+            const { order, orderId } = await importPies();
+            const spy = staffWritesBeforeNextUpdates(orderId, [scone]);
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                version: 2,
+                lineItems: [line('l-pie', VAR_PIE, '5')],
+            });
+
+            expect(result).toEqual({ outcome: 'updated', orderId });
+            expect(spy).toHaveBeenCalledTimes(2);
+            const after = await loadOrder(orderId);
+            expect(items(after)).toEqual(
+                [
+                    { menuItemId: applePie.id, quantity: 5 },
+                    { menuItemId: scone.id, quantity: 1 },
+                ].sort((a, b) => a.menuItemId - b.menuItemId),
+            );
+            // import 1, staff 2, ingest retry 3
+            expect(after.version).toBe(3);
+            const link = await linkFor(order.id!);
+            expect(link?.squareVersion).toBe('2');
+            const pieItem = after.orderedItems.find(
+                (item) => item.menuItem.id === applePie.id,
+            )!;
+            expect(link?.lineMap).toEqual({ 'l-pie': [pieItem.id] });
+        });
+
+        it('retries a cancel after a staff write in between', async () => {
+            const { order, orderId } = await importPies();
+            staffWritesBeforeNextUpdates(orderId, [scone]);
+
+            const result = await ingestService.ingest(connection, {
+                ...order,
+                state: 'CANCELED',
+                version: 2,
+            });
+
+            expect(result).toEqual({ outcome: 'cancelled', orderId });
+            const after = await loadOrder(orderId);
+            expect(after.status).toBe(ORDER_STATUSES.CANCELLED);
+            expect(items(after)).toHaveLength(2);
+        });
+
+        it('leaves the order to a later ingest when the retry conflicts too', async () => {
+            const { order, orderId } = await importPies();
+            staffWritesBeforeNextUpdates(orderId, [scone, cherryPie]);
+            const v2 = {
+                ...order,
+                version: 2,
+                lineItems: [line('l-pie', VAR_PIE, '5')],
+            };
+
+            await expect(ingestService.ingest(connection, v2)).resolves.toEqual(
+                { outcome: 'conflict' },
+            );
+
+            // Only the two staff writes landed; Square's change didn't
+            const after = await loadOrder(orderId);
+            expect(after.version).toBe(3);
+            expect(items(after)).toEqual(
+                [
+                    { menuItemId: applePie.id, quantity: 2 },
+                    { menuItemId: cherryPie.id, quantity: 1 },
+                    { menuItemId: scone.id, quantity: 1 },
+                ].sort((a, b) => a.menuItemId - b.menuItemId),
+            );
+            // The link keeps version 1, so redelivery or re-sync applies v2
+            expect((await linkFor(order.id!))?.squareVersion).toBe('1');
+
+            jest.restoreAllMocks();
+            expect(await ingestService.ingest(connection, v2)).toEqual({
+                outcome: 'updated',
+                orderId,
+            });
+            expect(
+                items(await loadOrder(orderId)).find(
+                    (i) => i.menuItemId === applePie.id,
+                ),
+            ).toEqual({ menuItemId: applePie.id, quantity: 5 });
+        });
+    });
+
     describe('cancellation and refunds', () => {
         const issueFor = (squareOrderId: string) =>
             issueRepo.findOne({
-                where: { tenantId: tenant.id, squareOrderId },
+                where: { connectionId: connection.id, squareOrderId },
             });
 
         /** Imports a pie line and a pending unmapped line. */
@@ -1625,9 +1897,7 @@ describe('SquareOrderIngestService', () => {
 
         it('records a cancel of a detached order as an issue and leaves the order active', async () => {
             const { order, orderId } = await importOrder();
-            await asStaff(() =>
-                detachService.detachForCurrentTenant(location.id, orderId),
-            );
+            await asStaff(() => detachService.detach(orderId));
             const updateSpy = jest.spyOn(orderService, 'update');
 
             const result = await ingestService.ingest(connection, {
@@ -1648,12 +1918,11 @@ describe('SquareOrderIngestService', () => {
                 reason: 'cancelled_while_detached',
                 status: 'open',
                 orderId,
-                locationId: location.id,
             });
 
             // Dismissed by staff: a redelivered cancel doesn't reopen it
             await issueRepo.update(
-                { tenantId: tenant.id, squareOrderId: order.id! },
+                { connectionId: connection.id, squareOrderId: order.id! },
                 { status: 'dismissed' },
             );
             expect(
@@ -1709,7 +1978,6 @@ describe('SquareOrderIngestService', () => {
                 reason: 'refund_received',
                 status: 'open',
                 orderId,
-                locationId: location.id,
                 squareVersion: '2',
                 detail: {
                     refund: {
@@ -1738,7 +2006,7 @@ describe('SquareOrderIngestService', () => {
             });
         });
 
-        it('changes nothing on a fulfillment progress change alone', async () => {
+        it('changes no content on a fulfillment progress change alone', async () => {
             const { order, orderId } = await importOrder();
             const before = await loadOrder(orderId);
             const appendRevision = jest.spyOn(
@@ -1757,7 +2025,8 @@ describe('SquareOrderIngestService', () => {
             expect(appendRevision).not.toHaveBeenCalled();
             const after = await loadOrder(orderId);
             expect(after.status).toBe(ORDER_STATUSES.ACTIVE);
-            expect(after.updatedAt).toEqual(before.updatedAt);
+            // the update is an echo: it bumps the version but writes no revision
+            expect(after.version).toBe(before.version + 1);
             expect(items(after)).toEqual(items(before));
             expect((await linesFor(order.id!)).map((l) => l.status)).toEqual([
                 'pending',
@@ -1788,6 +2057,320 @@ describe('SquareOrderIngestService', () => {
             expect(result).toEqual({ outcome: 'skipped', reason: 'cancelled' });
             expect((await issueFor(rejected.id!))?.status).toBe('resolved');
             expect(await linkFor(rejected.id!)).toBeNull();
+        });
+    });
+
+    describe('pickup to delivery conversion', () => {
+        const SQ_SPOT = `${P}-sq-spot`;
+        const SPOT_ADDRESS = '1 Park Ave, Springfield, 01101';
+        const OVERRIDE = 'Back door, 1 Park Ave';
+        let spotLink: SquareLocationLink;
+
+        /** Sets the spot link's rule (straight to the row, like a later edit). */
+        const setRule = async (rule: Partial<SquareLocationLink>) => {
+            await locationLinkRepo.update({ id: spotLink.id }, rule);
+        };
+
+        const customerPickup = (pickupAt = '2026-11-04T16:00:00Z') => ({
+            ...pickup(pickupAt),
+            pickupDetails: {
+                ...pickup(pickupAt).pickupDetails,
+                recipient: {
+                    ...pickup(pickupAt).pickupDetails!.recipient,
+                    address: { addressLine1: '99 Customer Rd' },
+                },
+            },
+        });
+
+        const customerDelivery = (): Square.Fulfillment => ({
+            type: 'DELIVERY',
+            deliveryDetails: {
+                deliverAt: '2026-11-04T17:00:00Z',
+                recipient: {
+                    displayName: 'Jane Doe',
+                    phoneNumber: '555-0100',
+                    address: {
+                        addressLine1: '12 Main St',
+                        locality: 'Springfield',
+                    },
+                },
+            },
+        });
+
+        const spotOrder = (overrides: Partial<Square.Order> = {}) =>
+            squareOrder({
+                locationId: SQ_SPOT,
+                fulfillments: [customerPickup()],
+                ...overrides,
+            });
+
+        const created = async (order: Square.Order) => {
+            const result = await ingestService.ingest(connection, order);
+            if (result.outcome !== 'created') throw new Error(result.outcome);
+            return loadOrder(result.orderId);
+        };
+
+        beforeAll(async () => {
+            // Cascades with the connection in the outer afterAll
+            spotLink = await locationLinkRepo.save({
+                connectionId: connection.id,
+                squareLocationId: SQ_SPOT,
+                squareName: `${P} Chill on Park`,
+                timezone: 'America/New_York',
+                squareAddress: SPOT_ADDRESS,
+                enabled: true,
+            });
+        });
+
+        afterEach(() => {
+            module.get<FakeSquareClientFactory>(SquareClientFactory).reset();
+        });
+
+        beforeEach(async () => {
+            await setRule({
+                pickupHandling: 'deliver_to_spot',
+                deliveryAddressOverride: null,
+                squareAddress: SPOT_ADDRESS,
+            });
+        });
+
+        it('imports a pickup as a delivery to the override, due at pickup time, for the customer', async () => {
+            await setRule({ deliveryAddressOverride: OVERRIDE });
+            const order = spotOrder();
+
+            const petsiOrder = await created(order);
+
+            expect(petsiOrder).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: OVERRIDE,
+                recipient: 'Jane Doe',
+                phoneNumber: '555-0100',
+                email: 'jane@example.com',
+            });
+            expect(petsiOrder.fulfillmentDate.toISOString()).toBe(
+                '2026-11-04T16:00:00.000Z',
+            );
+            expect(await linkFor(order.id!)).toMatchObject({
+                locationLinkId: spotLink.id,
+                convertedFromPickup: true,
+                destinationAddress: OVERRIDE,
+            });
+        });
+
+        it('delivers to the synced Square address without an override', async () => {
+            const order = spotOrder();
+
+            const petsiOrder = await created(order);
+
+            expect(petsiOrder.deliveryAddress).toBe(SPOT_ADDRESS);
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: SPOT_ADDRESS,
+            });
+        });
+
+        it("keeps a delivery a delivery to the customer's address", async () => {
+            const order = spotOrder({ fulfillments: [customerDelivery()] });
+
+            const petsiOrder = await created(order);
+
+            expect(petsiOrder).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: '12 Main St, Springfield',
+            });
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: false,
+                destinationAddress: null,
+            });
+        });
+
+        it('keeps a pickup at an as_is link a pickup', async () => {
+            await setRule({ pickupHandling: 'as_is' });
+            const order = spotOrder();
+
+            const petsiOrder = await created(order);
+
+            // Unchanged import: the pickup recipient's own address
+            expect(petsiOrder).toMatchObject({
+                fulfillmentType: 'pickup',
+                deliveryAddress: '99 Customer Rd',
+            });
+            expect((await linkFor(order.id!))?.convertedFromPickup).toBe(false);
+        });
+
+        it('keeps the imported type and address when the rule or override changes', async () => {
+            const converted = spotOrder({ version: 1 });
+            const asIs = spotOrder({ version: 1 });
+            const first = await created(converted);
+            await setRule({ pickupHandling: 'as_is' });
+            const second = await created(asIs);
+
+            // Now the rule flips both ways and the override changes
+            await setRule({
+                pickupHandling: 'as_is',
+                deliveryAddressOverride: OVERRIDE,
+            });
+            const convertedResult = await ingestService.ingest(connection, {
+                ...converted,
+                version: 2,
+                fulfillments: [customerPickup('2026-11-05T16:00:00Z')],
+            });
+            await setRule({ pickupHandling: 'deliver_to_spot' });
+            const asIsResult = await ingestService.ingest(connection, {
+                ...asIs,
+                version: 2,
+                fulfillments: [customerPickup('2026-11-05T16:00:00Z')],
+            });
+
+            expect(convertedResult.outcome).toBe('updated');
+            expect(asIsResult.outcome).toBe('updated');
+            const firstAfter = await loadOrder(first.id);
+            expect(firstAfter).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: SPOT_ADDRESS,
+            });
+            // Time and contact still sync
+            expect(firstAfter.fulfillmentDate.toISOString()).toBe(
+                '2026-11-05T16:00:00.000Z',
+            );
+            expect(await loadOrder(second.id)).toMatchObject({
+                fulfillmentType: 'pickup',
+                deliveryAddress: '99 Customer Rd',
+            });
+            expect(await linkFor(converted.id!)).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: SPOT_ADDRESS,
+            });
+            expect(await linkFor(asIs.id!)).toMatchObject({
+                convertedFromPickup: false,
+                destinationAddress: null,
+            });
+        });
+
+        it('recomputes when Square switches between PICKUP and DELIVERY', async () => {
+            const order = spotOrder({ version: 1 });
+            const petsiOrder = await created(order);
+
+            await ingestService.ingest(connection, {
+                ...order,
+                version: 2,
+                fulfillments: [customerDelivery()],
+            });
+            expect(await loadOrder(petsiOrder.id)).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: '12 Main St, Springfield',
+            });
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: false,
+                destinationAddress: null,
+            });
+
+            // Back to a pickup: the link's current rule and override apply
+            await setRule({ deliveryAddressOverride: OVERRIDE });
+            await ingestService.ingest(connection, {
+                ...order,
+                version: 3,
+                fulfillments: [customerPickup()],
+            });
+            expect(await loadOrder(petsiOrder.id)).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: OVERRIDE,
+            });
+            expect(await linkFor(order.id!)).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: OVERRIDE,
+            });
+        });
+
+        it('shows a converted order as from the Square location, frozen against later rule changes', async () => {
+            const petsiOrder = await created(spotOrder());
+            const source = () =>
+                asStaff(() =>
+                    orderController.findOneOrderResponse(petsiOrder.id),
+                ).then((response) => response.squareSource);
+
+            expect(await source()).toEqual({
+                squareLocationName: `${P} Chill on Park`,
+                convertedFromPickup: true,
+            });
+
+            await setRule({ pickupHandling: 'as_is' });
+            expect(await source()).toEqual({
+                squareLocationName: `${P} Chill on Park`,
+                convertedFromPickup: true,
+            });
+        });
+
+        it("rejects staff edits to a converted order's type and address", async () => {
+            const petsiOrder = await created(spotOrder());
+
+            const err: unknown = await asStaff(() =>
+                orderService.update(
+                    petsiOrder.id,
+                    withAddedItems(petsiOrder, {
+                        fulfillmentType: 'pickup',
+                        deliveryAddress: 'Elsewhere',
+                    }),
+                ),
+            ).catch((e: unknown) => e);
+
+            expect(err).toBeInstanceOf(ValidationException);
+            expectValidationErrorPayload(
+                (err as ValidationException).errors,
+                [],
+                createValidationErrorPayload('IMMUTABLE_FIELD', undefined, [
+                    'fulfillmentType',
+                    'deliveryAddress',
+                ]),
+            );
+            // Echoing the stored converted values is fine
+            await asStaff(() =>
+                orderService.update(
+                    petsiOrder.id,
+                    withAddedItems(petsiOrder, {}),
+                ),
+            );
+        });
+
+        it('records delivery_address_missing with no order, and a retry after an address is set imports it', async () => {
+            await setRule({ squareAddress: null });
+            const order = spotOrder();
+
+            const result = await ingestService.ingest(connection, order);
+
+            expect(result).toMatchObject({
+                outcome: 'rejected',
+                reason: 'delivery_address_missing',
+            });
+            expect(await linkFor(order.id!)).toBeNull();
+            const issue = await issueRepo.findOneOrFail({
+                where: { connectionId: connection.id, squareOrderId: order.id },
+            });
+            expect(issue).toMatchObject({
+                reason: 'delivery_address_missing',
+                status: 'open',
+                orderId: null,
+                squareLocationId: SQ_SPOT,
+            });
+
+            await setRule({ deliveryAddressOverride: OVERRIDE });
+            module.get<FakeSquareClientFactory>(
+                SquareClientFactory,
+            ).sellerApi.orders.get = () => Promise.resolve({ order });
+            const retried = await asStaff(() =>
+                module.get(SquareOrderIssueService).retry(issue.id),
+            );
+
+            expect(retried.status).toBe('resolved');
+            const link = await linkFor(order.id!);
+            expect(link).toMatchObject({
+                convertedFromPickup: true,
+                destinationAddress: OVERRIDE,
+            });
+            expect(await loadOrder(link!.orderId!)).toMatchObject({
+                fulfillmentType: 'delivery',
+                deliveryAddress: OVERRIDE,
+            });
         });
     });
 

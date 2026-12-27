@@ -12,9 +12,13 @@ import { Request } from 'express';
 import { LoggerModule } from 'nestjs-pino';
 import * as request from 'supertest';
 import { Public } from '../common/decorators/PublicLogin';
-import { RequiresFeature } from '../common/decorators/RequiresFeature';
-import { Feature } from '../modules/feature-flags/utils/feature.registry';
+import { Roles } from '../common/decorators/PublicRole';
 import { RequestContextService } from '../modules/request-context/RequestContextService';
+import {
+    ROLE_ADMIN,
+    ROLE_MANAGER,
+    ROLE_STAFF,
+} from '../modules/roles/utils/constants';
 import { createHttpTestApp } from './http-test-app';
 import { TestRequestContextService } from './mocks/test-request-context.service';
 import { TestUser } from './test-user-guard';
@@ -23,8 +27,6 @@ import { TestUser } from './test-user-guard';
  * The harness itself: production create options (raw body) and the production
  * global-guard list, without a database.
  */
-const FEATURE: Feature = 'ORDER_MANAGEMENT';
-
 @Controller('harness-probe')
 class ProbeController {
     @Public()
@@ -42,9 +44,9 @@ class ProbeController {
         return { ok: true };
     }
 
-    @RequiresFeature(FEATURE)
-    @Get('featured')
-    featured() {
+    @Roles(ROLE_MANAGER, ROLE_ADMIN)
+    @Get('manager-or-admin')
+    managerOrAdmin() {
         return { ok: true };
     }
 }
@@ -110,27 +112,34 @@ describe('createHttpTestApp', () => {
                 .expect(401);
         });
 
-        it('runs FeatureGuard: denied without the feature, allowed with it', async () => {
-            currentUser = {
-                tenantId: 1,
-                isTenantAdmin: true,
-                locations: [],
-                features: [],
-            };
+        it('passes a non-public route with a user (200)', async () => {
+            currentUser = { roles: [] };
             await request(app.getHttpServer())
-                .get('/harness-probe/featured')
-                .expect(403);
-
-            currentUser = { ...currentUser, features: [FEATURE] };
-            await request(app.getHttpServer())
-                .get('/harness-probe/featured')
+                .get('/harness-probe/authed')
                 .expect(200);
+        });
 
-            // Omitted features default to every registered feature
-            currentUser = { tenantId: 1, isTenantAdmin: true, locations: [] };
-            await request(app.getHttpServer())
-                .get('/harness-probe/featured')
-                .expect(200);
+        describe('a route requiring several roles (flat roles claim)', () => {
+            it.each([
+                [[ROLE_MANAGER]],
+                [[ROLE_ADMIN]],
+                [[ROLE_STAFF, ROLE_ADMIN]],
+            ])('admits a caller holding %j', async (roles: string[]) => {
+                currentUser = { roles };
+                await request(app.getHttpServer())
+                    .get('/harness-probe/manager-or-admin')
+                    .expect(200);
+            });
+
+            it.each([[[]], [[ROLE_STAFF]]])(
+                'rejects a caller holding %j (403)',
+                async (roles: string[]) => {
+                    currentUser = { roles };
+                    await request(app.getHttpServer())
+                        .get('/harness-probe/manager-or-admin')
+                        .expect(403);
+                },
+            );
         });
     });
 
@@ -150,9 +159,6 @@ describe('createHttpTestApp', () => {
         it('runs no global guards', async () => {
             await request(app.getHttpServer())
                 .get('/harness-probe/authed')
-                .expect(200);
-            await request(app.getHttpServer())
-                .get('/harness-probe/featured')
                 .expect(200);
         });
     });

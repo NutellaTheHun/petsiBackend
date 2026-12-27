@@ -12,7 +12,7 @@ import * as request from 'supertest';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { RoleGuard } from '../../roles/guards/role.guard';
-import { CreateReportDefinitionDto } from '../dto/create-report-definition.dto';
+import { ReportDefinitionDto } from '../dto/report-definition.dto';
 import { ReportSchemaService } from '../services/report-schema.service';
 import { ReportDefinitionController } from './report-definition.controller';
 import { ReportDefinitionService } from '../services/report-definition.service';
@@ -107,9 +107,7 @@ describe('ReportDefinitionController (role enforcement)', () => {
         return jwtService.sign(
             {
                 sub: 1,
-                tenantId: 1,
-                isTenantAdmin: false,
-                locations: [{ locationId: 1, roles }],
+                roles,
             },
             { secret: TEST_JWT_SECRET },
         );
@@ -121,9 +119,12 @@ describe('ReportDefinitionController (role enforcement)', () => {
             name: 'test',
             visibility: 'management',
         });
-        const dto: CreateReportDefinitionDto = {
+        const dto: ReportDefinitionDto = {
             name: 'Test',
             visibility: 'management',
+            showHeader: true,
+            params: [],
+            sections: [],
         };
         await request(app.getHttpServer())
             .post('/reports/definitions')
@@ -156,9 +157,12 @@ describe('ReportDefinitionController (role enforcement)', () => {
             params: [],
             sections: [],
         });
-        const dto: CreateReportDefinitionDto = {
+        const dto: ReportDefinitionDto = {
             name: 'Manager Report',
             visibility: 'management',
+            showHeader: true,
+            params: [],
+            sections: [],
         };
         await request(app.getHttpServer())
             .post('/reports/definitions')

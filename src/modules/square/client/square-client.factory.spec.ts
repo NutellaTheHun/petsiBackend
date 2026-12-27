@@ -2,8 +2,6 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { SquareConnection } from '../entities/square-connection.entity';
 import { FakeSquareClientFactory } from '../utils/fake-square-client.factory';
 import { getSquareTestingModule } from '../utils/square-testing.module';
@@ -20,22 +18,17 @@ describe('SquareClientFactory (faked at client construction)', () => {
     let module: TestingModule;
     let factory: FakeSquareClientFactory;
     let connectionRepo: Repository<SquareConnection>;
-    let tenantRepo: Repository<Tenant>;
     let squareTestUtil: SquareTestUtil;
-    let tenant: Tenant;
     let testCtx: DatabaseTestContext;
 
     beforeAll(async () => {
         module = await getSquareTestingModule();
         factory = module.get(SquareClientFactory);
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
         squareTestUtil = module.get(SquareTestUtil);
-        tenant = await module.get(LocationTestUtil).seedTenant(P);
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
         await module.close();
     });
 
@@ -49,11 +42,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
     });
 
     async function seed(overrides: Partial<SquareConnection> = {}) {
-        const connection = await squareTestUtil.seedConnection(
-            P,
-            tenant.id,
-            overrides,
-        );
+        const connection = await squareTestUtil.seedConnection(P, overrides);
         testCtx.addCleanupFunction(async () => {
             await connectionRepo.delete(connection.id);
         });
@@ -64,7 +53,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         expect(factory).toBeInstanceOf(FakeSquareClientFactory);
     });
 
-    it('stores tokens encrypted and decrypts them to build the tenant client', async () => {
+    it('stores tokens encrypted and decrypts them to build the connection client', async () => {
         const seeded = await seed();
         const stored = await connectionRepo.findOneByOrFail({ id: seeded.id });
 
@@ -72,7 +61,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         expect(stored.accessToken).not.toContain(`${P}-access-token`);
         expect(stored.refreshToken).not.toContain(`${P}-refresh-token`);
 
-        factory.tenantApi.merchants.get = () =>
+        factory.sellerApi.merchants.get = () =>
             Promise.resolve({
                 merchant: {
                     id: stored.merchantId,
@@ -84,7 +73,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         const res = await api.merchants.get({ merchantId: 'me' });
 
         expect(res.merchant?.businessName).toBe('Fixture');
-        expect(factory.tenantAccessTokens).toEqual([`${P}-access-token`]);
+        expect(factory.sellerAccessTokens).toEqual([`${P}-access-token`]);
     });
 
     it('refuses a connection that needs re-authorization', async () => {
@@ -103,7 +92,7 @@ describe('SquareClientFactory (faked at client construction)', () => {
         expect(() => factory.forConnection(connection)).toThrow(
             SquareNotConnectedException,
         );
-        expect(factory.tenantAccessTokens).toEqual([]);
+        expect(factory.sellerAccessTokens).toEqual([]);
     });
 
     it('rejects unstubbed calls instead of reaching Square', async () => {

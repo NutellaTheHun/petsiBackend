@@ -1,24 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { menuItemSizeExample } from '../../../common/swagger/examples/menu-items/menu-item-size.example';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { orderMenuItemExample } from '../../../common/swagger/examples/orders/order-menu-item.example';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
-import { NestedCreateOrderContainerItemDto } from '../dto/order-container-item/nested-create-order-container-item.dto';
-import { NestedUpdateOrderContainerItemDto } from '../dto/order-container-item/nested-update-order-container-item.dto';
-import { UpdateOrderContainerItemDto } from '../dto/order-container-item/update-order-container-item.dto';
 import { OrderMenuItem } from './order-menu-item.entity';
 
-export type OrderContainerItemEntity = NestedEntityBase<
-    OrderContainerItem,
-    CreateOrderContainerItemDto,
-    UpdateOrderContainerItemDto,
-    NestedCreateOrderContainerItemDto,
-    NestedUpdateOrderContainerItemDto
->;
+/** Read-only: contained items are written only through their order's `orderedItems` rows. */
+export type OrderContainerItemEntity = EntityBase<OrderContainerItem, never>;
 
 /**
  * When a {@link OrderMenuItem} is representing a {@link MenuItem} that is a container of other {@link MenuItem}, the contained items
@@ -32,29 +23,6 @@ export class OrderContainerItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this contained item belongs to. Denormalized scalar column,
-     * always copied from the parent {@link Order} (via {@link OrderMenuItem}),
-     * never re-derived independently.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this contained item belongs to. Denormalized scalar
-     * column, same reasoning as tenantId.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Location this entity belongs to',
-    })
-    @Column()
-    locationId: number;
 
     /**
      * The {@link MenuItem} within the {@link parentOrderMenuItem} that is being ordered.
@@ -111,7 +79,8 @@ export class OrderContainerItem {
         (parent) => parent.containerOrderMenuItems,
         {
             onDelete: 'CASCADE',
-            orphanedRowAction: 'delete',
+            // removed contained items are deleted by id in `syncChildren` only
+            orphanedRowAction: 'disable',
         },
     )
     parentOrderMenuItem: OrderMenuItem;

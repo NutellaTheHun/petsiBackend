@@ -6,68 +6,87 @@ import {
     ValidationErrorResponse,
 } from '../validation/validation-error';
 import { EntityBase } from './entity.base';
-import { ValidatorIdentityBaseInterface } from './validator-identity.base.interface';
 
+/**
+ * What a validator checks a request against. `ServiceBase.update` loads the
+ * stored entity (with its update relations) before validating and passes it
+ * in as `stored`; on create there is none. A validator's `loadContext` hook
+ * extends this with lookups the stored tree doesn't cover.
+ */
+export interface ValidatorContext<TStored> {
+    /** The stored entity on update; `undefined` on create. */
+    readonly stored?: TStored;
+}
+
+/**
+ * Business-rule validation of a create/update request: the full DTO plus a
+ * context holding the stored entity (none on create). A subclass overrides
+ * `validateRequest(dto, ctx)`, and optionally `loadContext` for extra
+ * lookups (`C` then extends `ValidatorContext`).
+ */
 export abstract class ValidatorBase<
-    T extends EntityBase<any, any, any>,
-    I extends ValidatorIdentityBaseInterface,
+    T extends EntityBase<any, any>,
+    C extends ValidatorContext<T['__Entity']> = ValidatorContext<T['__Entity']>,
 > {
-    protected helper: ValidatorHelper<T['__Entity'], I>;
+    protected helper: ValidatorHelper<T['__Entity']>;
 
     constructor(
-        private readonly entityRepo: Repository<T['__Entity']>,
+        protected readonly entityRepo: Repository<T['__Entity']>,
         private readonly validationPrefix: string,
         protected readonly requestContextService: RequestContextService,
     ) {
-        this.helper = new ValidatorHelper<T['__Entity'], I>();
+        this.helper = new ValidatorHelper<T['__Entity']>();
     }
 
     public async validateDto(
-        dto: T['__CDto'] | T['__UDto'],
+        dto: T['__Dto'],
         id: number | string,
+        stored?: T['__Entity'],
     ): Promise<ValidationErrorResponse | null> {
-        const result = await this.validate(dto, id);
+        const result = await this.validate(dto, id, stored);
         return result ? this.getValidateResponse(result) : null;
     }
 
     /**
      * Same as `validateDto`, but returns the error map itself (with log-only context)
      * so `ServiceBase` can hand it to `ValidationException`. Null when there are no errors.
+     *
+     * @param _id the entity id on update, `'root'` on create (the error map's
+     *   root id comes from `stored`)
+     * @param stored the stored entity on update, already loaded by the caller
      */
     public async validate(
-        dto: T['__CDto'] | T['__UDto'],
-        id: number | string,
+        dto: T['__Dto'],
+        _id: number | string,
+        stored?: T['__Entity'],
     ): Promise<ValidationErrorMap | null> {
-        const resolvedIdentity = await this.resolveIdentity(dto, id);
-
-        const result = await this.validateIdentity(resolvedIdentity, id);
+        const ctx = await this.loadContext(dto, { stored });
+        const result = await this.validateRequest(dto, ctx);
         return result.isEmpty() ? null : result;
     }
 
-    protected abstract validateIdentity(
-        identity: I,
-        id?: number | string,
-    ): Promise<ValidationErrorMap>;
-
-    public async validateNestedIdentity(
-        field: string,
-        nestedIdentity: I,
-        rootErrorMap: ValidationErrorMap /*id: number | string*/,
-    ): Promise<void> {
-        const id = nestedIdentity.id ?? nestedIdentity.createId;
-        if (!id) {
-            throw new Error('Nested identity id is required');
-        }
-        const valErrs = await this.validateIdentity(nestedIdentity, id);
-        if (!valErrs.isEmpty()) {
-            rootErrorMap.addChild(field, valErrs);
-        }
+    /**
+     * Optional hook: extend the base context (`stored`) with lookups the
+     * stored tree doesn't cover, such as Square link and line ids, in-use
+     * counts or an inventory area. The default returns the
+     * base context unchanged, so a validator that adds nothing needs no
+     * override (and `C` stays `ValidatorContext`).
+     */
+    protected async loadContext(
+        _dto: T['__Dto'],
+        base: ValidatorContext<T['__Entity']>,
+    ): Promise<C> {
+        return base as C;
     }
 
-    public abstract resolveIdentity(
-        dto: T['__CDto'] | T['__UDto'],
-        id: number | string,
-    ): Promise<I>;
+    /**
+     * The business rules. The error map's root id is
+     * `ctx.stored?.id ?? 'root'`.
+     */
+    protected abstract validateRequest(
+        dto: T['__Dto'],
+        ctx: C,
+    ): Promise<ValidationErrorMap>;
 
     protected getValidateResponse(
         result: ValidationErrorMap,

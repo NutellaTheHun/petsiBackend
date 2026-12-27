@@ -9,10 +9,7 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
+import { InventoryItemCategoryDto } from '../dto/inventory-item-category/inventory-item-category.dto';
 import { InventoryItemCategory } from '../entities/inventory-item-category.entity';
 import { getInventoryItemTestingModule } from '../utils/inventory-item-testing-module';
 import { InventoryItemTestingUtil } from '../utils/inventory-item-testing.util';
@@ -25,10 +22,6 @@ describe('Inventory Item Category Controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: InventoryItemCategoryController;
     let categoryRepo: Repository<InventoryItemCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let categories: InventoryItemCategory[];
 
     beforeAll(async () => {
@@ -40,23 +33,12 @@ describe('Inventory Item Category Controller', () => {
             InventoryItemCategoryController,
         );
         categoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
 
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
+        ({ categories } = await testingUtil.seedCategories(P));
     });
 
     afterAll(async () => {
         await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -68,7 +50,7 @@ describe('Inventory Item Category Controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateInventoryItemCategoryDto, {
+        const dto = plainToInstance(InventoryItemCategoryDto, {
             name: categories[0].name,
         });
         try {
@@ -89,7 +71,7 @@ describe('Inventory Item Category Controller', () => {
 
     it('remove deletes created category then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateInventoryItemCategoryDto, {
+            plainToInstance(InventoryItemCategoryDto, {
                 name: `${P}-to-remove`,
             }),
         );

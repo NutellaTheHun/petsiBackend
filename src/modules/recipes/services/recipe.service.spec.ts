@@ -4,34 +4,30 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { InventoryItemCategory } from '../../inventory-items/entities/inventory-item-category.entity';
 import { InventoryItemVendor } from '../../inventory-items/entities/inventory-item-vendor.entity';
 import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { NestedCreateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-create-recipe-ingredient.dto';
-import { NestedUpdateRecipeIngredientDto } from '../dto/recipe-ingredient/nested-update-recipe-ingedient.dto';
-import { CreateRecipeDto } from '../dto/recipe/create-recipe.dto';
-import { UpdateRecipeDto } from '../dto/recipe/update-recipe-dto';
+import { RecipeIngredientRowDto } from '../dto/recipe-ingredient/recipe-ingredient-row.dto';
+import { RecipeDto } from '../dto/recipe/recipe.dto';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
 import { Recipe } from '../entities/recipe.entity';
-import { recipeToUpdateDto } from '../utils/entity-transformers/recipe.dto.transformer';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
+import { recipeToDto } from '../utils/entity-transformers/recipe.dto.transformer';
 import { RecipeTestUtil } from '../utils/recipe-test.util';
 import { getRecipeTestingModule } from '../utils/recipes-testing.module';
 import { RecipeService } from './recipe.service';
 
 class TestableRecipeService extends RecipeService {
     async createEntityForTest(
-        dto: CreateRecipeDto,
+        dto: RecipeDto,
         manager: EntityManager,
     ): Promise<Recipe> {
         return this.createEntity(dto, manager);
     }
     async updateEntityForTest(
-        dto: UpdateRecipeDto,
+        dto: RecipeDto,
         entity: Recipe,
         manager: EntityManager,
     ): Promise<void> {
@@ -54,8 +50,6 @@ describe('recipe service', () => {
     let invCategoryRepo: Repository<InventoryItemCategory>;
     let invVendorRepo: Repository<InventoryItemVendor>;
     let invItemRepo: Repository<InventoryItem>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
 
     let categories: RecipeCategory[];
     let subCategories: RecipeSubCategory[];
@@ -64,8 +58,6 @@ describe('recipe service', () => {
     let invVendors: InventoryItemVendor[];
     let invItems: InventoryItem[];
     let ingredients: RecipeIngredient[];
-    let otherTenant: Tenant;
-    let otherTenantRecipe: Recipe;
 
     beforeAll(async () => {
         const module: TestingModule = await getRecipeTestingModule({
@@ -82,13 +74,6 @@ describe('recipe service', () => {
         invCategoryRepo = module.get(getRepositoryToken(InventoryItemCategory));
         invVendorRepo = module.get(getRepositoryToken(InventoryItemVendor));
         invItemRepo = module.get(getRepositoryToken(InventoryItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        const tenantId = await testingUtil.getDefaultTenantId();
-        requestContext.setContext({ tenantId });
 
         ({
             categories,
@@ -99,30 +84,16 @@ describe('recipe service', () => {
             invItems,
             ingredients,
         } = await testingUtil.seedIngredients(P));
-
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        otherTenantRecipe = await recipeRepo.save({
-            name: `${P}-other-tenant-recipe`,
-            tenantId: otherTenant.id,
-            isIngredient: false,
-        } as Recipe);
     });
 
     afterAll(async () => {
         await ingredientRepo.delete(ingredients.map((i) => i.id));
-        await recipeRepo.delete([
-            ...recipes.map((r) => r.id),
-            otherTenantRecipe.id,
-        ]);
+        await recipeRepo.delete(recipes.map((r) => r.id));
         await subCategoryRepo.delete(subCategories.map((s) => s.id));
         await categoryRepo.delete(categories.map((c) => c.id));
         await invItemRepo.delete(invItems.map((i) => i.id));
         await invVendorRepo.delete(invVendors.map((v) => v.id));
         await invCategoryRepo.delete(invCategories.map((c) => c.id));
-        await tenantRepo.delete(otherTenant.id);
     });
 
     beforeEach(() => {
@@ -133,117 +104,233 @@ describe('recipe service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('recipe lifecycle', () => {
-        let recipe: Recipe;
-
-        it('should create recipe with NestedCreateRecipeIngredientDtos', async () => {
-            const dto = plainToInstance(CreateRecipeDto, {
-                name: `${P}-lifecycle-recipe`,
-                isIngredient: false,
-                batchResultUnit: 'oz',
-                servingSizeUnit: 'lb',
-                ingredients: [
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: 'i1',
-                        ingredientInventoryItemId: invItems[0].id,
-                        quantity: 1,
-                        unit: 'oz',
-                    }),
-                ],
-            });
-
-            await dataSource.transaction(async (manager) => {
-                recipe = await recipeService.createEntityForTest(dto, manager);
-            });
-            expect(recipe.id).toBeDefined();
-            expect(recipe.name).toEqual(dto.name);
-            expect(recipe.ingredients?.length).toBe(1);
+    /** A recipe's ingredients, by id, with their sources. */
+    const ingredientsOf = (recipeId: number) =>
+        ingredientRepo.find({
+            where: { parentRecipe: { id: recipeId } },
+            relations: ['ingredientInventoryItem', 'ingredientRecipe'],
+            order: { id: 'ASC' },
         });
 
-        it('should update recipe with NestedUpdateRecipeIngredientDto and NestedCreateRecipeIngredientDto', async () => {
-            const loaded = await recipeRepo.findOneOrFail({
-                where: { id: recipe.id },
-                relations: ['ingredients', 'category', 'subCategory'],
-            });
+    /** Relations `recipeToDto` reads, as `ServiceBase.update` loads them. */
+    const DTO_RELATIONS = [
+        'producedMenuItem',
+        'category',
+        'subCategory',
+        'ingredients',
+        'ingredients.ingredientInventoryItem',
+        'ingredients.ingredientRecipe',
+    ];
 
-            const dto = recipeToUpdateDto(loaded, {
-                ingredients: [
-                    plainToInstance(NestedCreateRecipeIngredientDto, {
-                        createId: 'c2',
-                        ingredientInventoryItemId: invItems[1].id,
-                        quantity: 2,
-                        unit: 'oz',
-                    }),
-                ],
-            });
+    /** The stored recipe as its full DTO (current version), with `merge` applied. */
+    const dtoOf = async (recipeId: number, merge: Partial<RecipeDto> = {}) =>
+        recipeToDto(
+            await recipeRepo.findOneOrFail({
+                where: { id: recipeId },
+                relations: DTO_RELATIONS,
+            }),
+            merge,
+        );
 
-            const ingredList = [...(dto.ingredients ?? [])];
-            const ingredToUpdate =
-                ingredList.pop() as NestedUpdateRecipeIngredientDto;
-            const newQuantity = 101;
-            ingredList.push(
-                plainToInstance(NestedUpdateRecipeIngredientDto, {
-                    id: ingredToUpdate.id,
-                    ingredientInventoryItemId:
-                        ingredToUpdate.ingredientInventoryItemId ?? undefined,
-                    ingredientRecipeId:
-                        ingredToUpdate.ingredientRecipeId ?? undefined,
-                    quantity: newQuantity,
-                    unit: ingredToUpdate.unit ?? 'oz',
+    /** A full create DTO, every nullable field null. */
+    const newRecipe = (fields: Partial<RecipeDto>) =>
+        plainToInstance(RecipeDto, {
+            producedMenuItemId: null,
+            batchResultQuantity: null,
+            batchResultUnit: null,
+            servingSizeQuantity: null,
+            servingSizeUnit: null,
+            salesPrice: null,
+            isIngredient: false,
+            categoryId: null,
+            subCategoryId: null,
+            ingredients: [],
+            ...fields,
+        });
+
+    const row = (fields: Record<string, unknown>) =>
+        plainToInstance(RecipeIngredientRowDto, { unit: 'oz', ...fields });
+
+    describe('recipe lifecycle (ingredients are a full set)', () => {
+        let recipe: Recipe;
+        /** Ingredient ids as created, in the create request's order. */
+        let createdIds: number[];
+
+        it('creates the recipe with its ingredients, returned in incoming order', async () => {
+            recipe = await recipeService.create(
+                newRecipe({
+                    name: `${P}-lifecycle-recipe`,
+                    ingredients: [
+                        row({
+                            ingredientInventoryItemId: invItems[2].id,
+                            quantity: 3,
+                        }),
+                        row({ ingredientRecipeId: recipes[1].id, quantity: 1 }),
+                        row({
+                            ingredientInventoryItemId: invItems[0].id,
+                            quantity: 2,
+                            unit: 'lb',
+                        }),
+                    ],
                 }),
             );
-            const dtoWithIngredients = plainToInstance(UpdateRecipeDto, {
-                ...dto,
-                ingredients: ingredList,
-            });
+            expect(recipe.id).toBeDefined();
+            expect(recipe.version).toBe(1);
+            expect(recipe.ingredients.map((i) => Number(i.quantity))).toEqual([
+                3, 1, 2,
+            ]);
+            createdIds = recipe.ingredients.map((i) => i.id);
 
-            await dataSource.transaction(async (manager) => {
-                await recipeService.updateEntityForTest(
-                    dtoWithIngredients,
-                    recipe,
-                    manager,
-                );
-            });
+            const stored = await ingredientsOf(recipe.id);
+            expect(stored.map((i) => i.id).sort()).toEqual(
+                [...createdIds].sort(),
+            );
+        });
+
+        it('updates kept ingredients by id, creates new rows and deletes the ingredients left out', async () => {
+            const [first, second, third] = createdIds;
+            const updated = await recipeService.update(
+                recipe.id,
+                await dtoOf(recipe.id, {
+                    ingredients: [
+                        // the sub-recipe row switches to an inventory item
+                        row({
+                            id: second,
+                            ingredientInventoryItemId: invItems[1].id,
+                            quantity: 7,
+                            unit: 'kg',
+                        }),
+                        row({
+                            ingredientInventoryItemId: invItems[3].id,
+                            quantity: 4,
+                        }),
+                        row({
+                            id: first,
+                            ingredientInventoryItemId: invItems[2].id,
+                            quantity: 3,
+                        }),
+                    ],
+                }),
+            );
+            // an ingredients-only change bumps the root's version
+            expect(updated.version).toBe(2);
+
+            const stored = await ingredientsOf(recipe.id);
+            expect(stored).toHaveLength(3);
+            expect(
+                await ingredientRepo.findOne({ where: { id: third } }),
+            ).toBeNull();
+
+            const switched = stored.find((i) => i.id === second);
+            expect(switched?.ingredientInventoryItem?.id).toBe(invItems[1].id);
+            expect(switched?.ingredientRecipe).toBeNull();
+            expect(Number(switched?.quantity)).toBe(7);
+            expect(switched?.unit).toBe('kg');
+
+            const unchanged = stored.find((i) => i.id === first);
+            expect(Number(unchanged?.quantity)).toBe(3);
+
+            const added = stored.find((i) => i.id !== first && i.id !== second);
+            expect(added?.ingredientInventoryItem?.id).toBe(invItems[3].id);
+        });
+
+        it('applies every top-level field, clearing nullable ones on `null`, and bumps the version', async () => {
+            const before = await ingredientsOf(recipe.id);
+            const set = await recipeService.update(
+                recipe.id,
+                await dtoOf(recipe.id, {
+                    name: `${P}-lifecycle-recipe-renamed`,
+                    batchResultQuantity: 2,
+                    batchResultUnit: 'lb',
+                    salesPrice: 4.5,
+                    categoryId: categories[0].id,
+                    subCategoryId: subCategories[0].id,
+                }),
+            );
+            expect(set.version).toBe(3);
+
+            const cleared = await recipeService.update(
+                recipe.id,
+                await dtoOf(recipe.id, {
+                    batchResultQuantity: null,
+                    batchResultUnit: null,
+                    salesPrice: null,
+                    categoryId: null,
+                    subCategoryId: null,
+                }),
+            );
+            expect(cleared.version).toBe(4);
 
             const reloaded = await recipeRepo.findOneOrFail({
                 where: { id: recipe.id },
-                relations: ['ingredients'],
+                relations: ['category', 'subCategory'],
             });
-            const updated = reloaded.ingredients.find(
-                (i) => i.id === ingredToUpdate.id,
-            );
-            expect(Number(updated?.quantity)).toEqual(newQuantity);
+            expect(reloaded.name).toBe(`${P}-lifecycle-recipe-renamed`);
+            expect(reloaded.batchResultQuantity).toBeNull();
+            expect(reloaded.batchResultUnit).toBeNull();
+            expect(reloaded.salesPrice).toBeNull();
+            expect(reloaded.category).toBeNull();
+            expect(reloaded.subCategory).toBeNull();
+            // the echoed ingredients are untouched
+            expect(await ingredientsOf(recipe.id)).toEqual(before);
         });
 
-        it('removes recipe ingredients via authoritative parent update', async () => {
+        it('a stale version is VERSION_CONFLICT and leaves the recipe and its ingredients untouched', async () => {
+            const before = await ingredientsOf(recipe.id);
+            await expect(
+                recipeService.update(
+                    recipe.id,
+                    await dtoOf(recipe.id, {
+                        name: `${P}-stale`,
+                        ingredients: [],
+                        version: 3,
+                    }),
+                ),
+            ).rejects.toThrow(VersionConflictException);
+            const after = await recipeRepo.findOneOrFail({
+                where: { id: recipe.id },
+            });
+            expect(after.name).toBe(`${P}-lifecycle-recipe-renamed`);
+            expect(after.version).toBe(4);
+            expect(await ingredientsOf(recipe.id)).toEqual(before);
+        });
+
+        it('keeps the incoming order on the entity it updates', async () => {
             const loaded = await recipeRepo.findOneOrFail({
                 where: { id: recipe.id },
-                relations: ['ingredients'],
+                relations: DTO_RELATIONS,
             });
-
-            const dto = plainToInstance(UpdateRecipeDto, {
-                name: loaded.name,
-                isIngredient: loaded.isIngredient,
-                ingredients: [],
-            });
-
+            const reversed = [
+                ...(recipeToDto(loaded).ingredients ?? []),
+            ].reverse();
             await dataSource.transaction(async (manager) => {
-                await recipeService.updateEntityForTest(dto, loaded, manager);
+                await recipeService.updateEntityForTest(
+                    recipeToDto(loaded, { ingredients: reversed }),
+                    loaded,
+                    manager,
+                );
+                await manager.save(loaded);
             });
-
-            const reloaded = await recipeRepo.findOneOrFail({
-                where: { id: recipe.id },
-                relations: ['ingredients'],
-            });
-            expect(reloaded.ingredients.length).toEqual(0);
-
-            const rows = await ingredientRepo.find({
-                where: { parentRecipe: { id: recipe.id } },
-            });
-            expect(rows.length).toEqual(0);
+            expect(loaded.ingredients.map((i) => i.id)).toEqual(
+                reversed.map((r) => r.id),
+            );
+            expect(await ingredientsOf(recipe.id)).toHaveLength(
+                reversed.length,
+            );
         });
 
-        it('should remove recipe', async () => {
+        it('deletes every ingredient on `ingredients: []`', async () => {
+            await recipeService.update(
+                recipe.id,
+                await dtoOf(recipe.id, { ingredients: [] }),
+            );
+            expect(await ingredientsOf(recipe.id)).toHaveLength(0);
+            expect(
+                await recipeRepo.findOne({ where: { id: recipe.id } }),
+            ).not.toBeNull();
+        });
+
+        it('removes the recipe', async () => {
             await recipeService.remove(recipe.id);
             await expect(recipeService.findOne(recipe.id)).rejects.toThrow(
                 NotFoundException,
@@ -327,77 +414,5 @@ describe('recipe service', () => {
         await expect(recipeService.findOne(9_999_999)).rejects.toThrow(
             NotFoundException,
         );
-    });
-
-    describe('change detector on update', () => {
-        let spy: jest.SpyInstance;
-
-        beforeEach(() => {
-            spy = jest.spyOn(RecipeService.prototype as any, 'updateEntity');
-        });
-
-        afterEach(() => {
-            spy.mockRestore();
-        });
-
-        it('skips updateEntity when DTO matches current state', async () => {
-            const loaded = await recipeRepo.findOneOrFail({
-                where: { id: recipes[2].id },
-                relations: [
-                    'ingredients',
-                    'ingredients.ingredientInventoryItem',
-                    'ingredients.ingredientRecipe',
-                    'category',
-                    'subCategory',
-                ],
-            });
-            const dto = recipeToUpdateDto(loaded);
-            const result = await recipeService.update(recipes[2].id, dto);
-            expect(result.id).toEqual(recipes[2].id);
-            expect(spy).not.toHaveBeenCalled();
-        });
-
-        it('calls updateEntity when name changes', async () => {
-            const loaded = await recipeRepo.findOneOrFail({
-                where: { id: recipes[2].id },
-                relations: [
-                    'ingredients',
-                    'ingredients.ingredientInventoryItem',
-                    'ingredients.ingredientRecipe',
-                    'category',
-                    'subCategory',
-                ],
-            });
-            const newName = `${P}-recipe-c-renamed`;
-            const dto = recipeToUpdateDto(loaded, { name: newName });
-            const result = await recipeService.update(recipes[2].id, dto);
-            expect(result.name).toEqual(newName);
-            expect(spy).toHaveBeenCalled();
-        });
-    });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const dto = plainToInstance(CreateRecipeDto, {
-                name: `${P}-tenant-stamped-recipe`,
-                isIngredient: false,
-            });
-
-            let created!: Recipe;
-            await dataSource.transaction(async (manager) => {
-                created = await recipeService.createEntityForTest(dto, manager);
-            });
-
-            expect(created.tenantId).toBe(
-                await testingUtil.getDefaultTenantId(),
-            );
-            await recipeRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(
-                recipeService.findOne(otherTenantRecipe.id),
-            ).rejects.toThrow(NotFoundException);
-        });
     });
 });

@@ -7,15 +7,14 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
-import { CreateInventoryItemCategoryDto } from '../dto/inventory-item-category/create-inventory-item-category.dto';
-import { UpdateInventoryItemCategoryDto } from '../dto/inventory-item-category/update-inventory-item-category.dto';
+import { InventoryItemCategoryDto } from '../dto/inventory-item-category/inventory-item-category.dto';
 import { InventoryItem } from './inventory-item.entity';
 
 export type InventoryItemCategoryEntity = EntityBase<
     InventoryItemCategory,
-    CreateInventoryItemCategoryDto,
-    UpdateInventoryItemCategoryDto
+    InventoryItemCategoryDto
 >;
 
 /**
@@ -23,7 +22,7 @@ export type InventoryItemCategoryEntity = EntityBase<
  * - Example: "paper goods", "frozen", "cleaning", "produce"
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class InventoryItemCategory {
     @ApiProperty({
         example: 1,
@@ -31,17 +30,6 @@ export class InventoryItemCategory {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this category belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ example: 'Produce', description: 'Name of the category' })
     @Column()
@@ -60,4 +48,8 @@ export class InventoryItemCategory {
     })
     @OneToMany(() => InventoryItem, (item) => item.category)
     inventoryItems: InventoryItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

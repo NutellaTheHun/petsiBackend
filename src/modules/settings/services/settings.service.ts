@@ -1,12 +1,15 @@
-import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import {
+    HttpStatus,
+    Injectable,
+    NotFoundException,
+    OnApplicationBootstrap,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, IsNull, Repository } from 'typeorm';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { EntityManager, Repository } from 'typeorm';
+import { ServiceBase } from '../../../common/base/service.base';
 import { AppHttpException } from '../../../common/exceptions/app-http-exception';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateSettingDto } from '../dto/create-setting.dto';
-import { EffectiveSettingDto } from '../dto/effective-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { SettingDto } from '../dto/setting.dto';
 import {
     Setting,
     SettingEntity,
@@ -15,34 +18,85 @@ import {
 import {
     getRegisteredValueType,
     isRegisteredSettingKey,
+    SETTING_DEFAULTS,
+    SETTING_KEY_REGISTRY,
+    SettingKey,
 } from '../utils/setting-key.registry';
 import {
     deserializeSettingValue,
     SettingValue,
     serializeSettingValue,
 } from '../utils/setting-value.util';
-import { SettingChangeDetector } from '../utils/change-detectors/setting.change-detector';
 import { SettingValidator } from '../validators/setting.validator';
 
+/**
+ * One fixed set of rows, one per key in `SETTING_KEY_REGISTRY`, created at
+ * bootstrap. Every role reads them, admins edit values (`PUT`), and no row is
+ * created or removed through the API.
+ */
 @Injectable()
-export class SettingsService extends LocationScopedServiceBase<SettingEntity> {
+export class SettingsService
+    extends ServiceBase<SettingEntity>
+    implements OnApplicationBootstrap
+{
     constructor(
         @InjectRepository(Setting) repo: Repository<Setting>,
         requestContextService: RequestContextService,
         validator: SettingValidator,
-        private readonly settingChangeDetector: SettingChangeDetector,
     ) {
         super(repo, 'SettingsService', requestContextService, validator);
     }
 
+    async onApplicationBootstrap(): Promise<void> {
+        await this.ensureGlobalDefaults();
+    }
+
+    /**
+     * Inserts the row (from `SETTING_DEFAULTS`) for every registered key that
+     * has none. Existing rows keep their value. Idempotent and safe under
+     * concurrent boots: the insert skips names the unique index already holds.
+     */
+    async ensureGlobalDefaults(): Promise<void> {
+        const existing = await this.entityRepo.find({
+            select: { id: true, name: true },
+        });
+        const present = new Set(existing.map((row) => row.name));
+        const missing = (Object.keys(SETTING_KEY_REGISTRY) as SettingKey[])
+            .filter((name) => !present.has(name))
+            .map((name) => {
+                const valueType = SETTING_KEY_REGISTRY[name];
+                return {
+                    name,
+                    valueType,
+                    value: serializeSettingValue(
+                        valueType,
+                        SETTING_DEFAULTS[name],
+                    ),
+                };
+            });
+        if (missing.length === 0) {
+            return;
+        }
+        await this.entityRepo
+            .createQueryBuilder()
+            .insert()
+            .into(Setting)
+            .values(missing)
+            .orIgnore()
+            .execute();
+    }
+
+    /**
+     * Rows come from `ensureGlobalDefaults`; there's no create route. Kept
+     * for the base's contract: the validator only lets a registered name
+     * with no row through.
+     */
     protected async createEntity(
-        dto: CreateSettingDto,
+        dto: SettingDto,
         manager: EntityManager,
     ): Promise<Setting> {
         const valueType = getRegisteredValueType(dto.name)!;
         const result = manager.create(Setting, {
-            tenantId: this.getTenantId(),
-            locationId: dto.locationId ?? null,
             name: dto.name,
             valueType,
             value: serializeSettingValue(valueType, dto.value),
@@ -50,123 +104,61 @@ export class SettingsService extends LocationScopedServiceBase<SettingEntity> {
         return await manager.save(result);
     }
 
-    protected async updateEntity(
-        dto: UpdateSettingDto,
-        manager: EntityManager,
+    /**
+     * Applies the full DTO. `name` never changes (the validator rejects a
+     * different value), and `version` is the base's.
+     */
+    protected updateEntity(
+        dto: SettingDto,
+        _manager: EntityManager,
         entity: Setting,
     ): Promise<void> {
-        if (dto.value !== undefined) {
-            entity.value = serializeSettingValue(entity.valueType, dto.value);
-        }
-        await manager.save(entity);
+        entity.value = serializeSettingValue(entity.valueType, dto.value);
+        return Promise.resolve();
     }
 
-    protected getChangeDetector() {
-        return this.settingChangeDetector;
+    /** Every registered key keeps its row, so none can be removed. */
+    async remove(id: number): Promise<boolean> {
+        const row = await this.findOne(id);
+        throw new AppHttpException(
+            `Setting "${row.name}" is required and can't be removed`,
+            HttpStatus.BAD_REQUEST,
+            'SETTING_REQUIRED',
+        );
     }
 
     /**
-     * Typed accessors — the only sanctioned way for other backend code to
-     * read a setting's value. They resolve the effective value (location
-     * override, falling back to the tenant default) for whatever
-     * `(tenantId, locationId)` the caller supplies, and are trusted internal
-     * calls: unlike `getEffectiveSettings`, they do not re-check the
-     * *current request's* location authorization, since callers may resolve
-     * settings for a locationId that isn't the acting user's own (e.g. an
-     * order's location during background processing).
+     * Typed accessors: the only sanctioned way for other backend code to
+     * read a setting's value.
      */
-    async getString(name: string, locationId?: number): Promise<string> {
+    async getString(name: string): Promise<string> {
         return (await this.getTypedValue(
             name,
             SettingValueType.String,
-            locationId,
         )) as string;
     }
 
-    async getNumber(name: string, locationId?: number): Promise<number> {
+    async getNumber(name: string): Promise<number> {
         return (await this.getTypedValue(
             name,
             SettingValueType.Number,
-            locationId,
         )) as number;
     }
 
-    async getBoolean(name: string, locationId?: number): Promise<boolean> {
+    async getBoolean(name: string): Promise<boolean> {
         return (await this.getTypedValue(
             name,
             SettingValueType.Boolean,
-            locationId,
         )) as boolean;
     }
 
-    async getJson<T = any>(name: string, locationId?: number): Promise<T> {
-        return (await this.getTypedValue(
-            name,
-            SettingValueType.Json,
-            locationId,
-        )) as T;
-    }
-
-    /**
-     * Full effective settings list (tenant defaults, with any location
-     * override applied on top) for one HTTP call — powers the frontend
-     * "current settings" fetch and the tenant-admin audit view. Unlike the
-     * typed accessors, this resolves against the *caller's* authorization:
-     * a non-tenant-admin caller may only request their own assigned
-     * locations.
-     */
-    async getEffectiveSettings(
-        locationId?: number,
-    ): Promise<EffectiveSettingDto[]> {
-        if (locationId != null) {
-            this.assertLocationAuthorized(locationId);
-        }
-
-        const tenantId = this.getTenantId();
-        const defaults = await this.entityRepo.find({
-            where: { tenantId, locationId: IsNull() },
-        });
-        const overrides =
-            locationId != null
-                ? await this.entityRepo.find({
-                      where: { tenantId, locationId },
-                  })
-                : [];
-
-        const overrideByName = new Map(overrides.map((o) => [o.name, o]));
-
-        const merged: EffectiveSettingDto[] = defaults.map((def) => {
-            const override = overrideByName.get(def.name);
-            const source = override ?? def;
-            return {
-                name: source.name,
-                valueType: source.valueType,
-                value: deserializeSettingValue(source.valueType, source.value),
-                isOverridden: !!override,
-            };
-        });
-
-        for (const override of overrides) {
-            if (!defaults.some((def) => def.name === override.name)) {
-                merged.push({
-                    name: override.name,
-                    valueType: override.valueType,
-                    value: deserializeSettingValue(
-                        override.valueType,
-                        override.value,
-                    ),
-                    isOverridden: true,
-                });
-            }
-        }
-
-        return merged;
+    async getJson<T = unknown>(name: string): Promise<T> {
+        return (await this.getTypedValue(name, SettingValueType.Json)) as T;
     }
 
     private async getTypedValue(
         name: string,
         expectedType: SettingValueType,
-        locationId?: number,
     ): Promise<SettingValue> {
         if (!isRegisteredSettingKey(name)) {
             throw new AppHttpException(
@@ -185,32 +177,10 @@ export class SettingsService extends LocationScopedServiceBase<SettingEntity> {
             );
         }
 
-        const row = await this.resolveEffectiveRow(name, locationId);
+        const row = await this.entityRepo.findOne({ where: { name } });
         if (!row) {
-            throw new NotFoundException(
-                `Setting "${name}" is not configured for this tenant`,
-            );
+            throw new NotFoundException(`Setting "${name}" is not configured`);
         }
         return deserializeSettingValue(row.valueType, row.value);
-    }
-
-    private async resolveEffectiveRow(
-        name: string,
-        locationId?: number,
-    ): Promise<Setting | null> {
-        const tenantId = this.getTenantId();
-
-        if (locationId != null) {
-            const override = await this.entityRepo.findOne({
-                where: { tenantId, locationId, name },
-            });
-            if (override) {
-                return override;
-            }
-        }
-
-        return this.entityRepo.findOne({
-            where: { tenantId, locationId: IsNull(), name },
-        });
     }
 }

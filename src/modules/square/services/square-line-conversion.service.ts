@@ -1,17 +1,18 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
 import { Square } from 'square';
 import { EntityManager, In, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { UpdateOrderDto } from '../../orders/dto/order/update-order.dto';
 import { OrderMenuItem } from '../../orders/entities/order-menu-item.entity';
 import { Order } from '../../orders/entities/order.entity';
 import { OrderWriteHooks } from '../../orders/services/order-write-hooks.service';
 import { OrderService } from '../../orders/services/order.service';
-import { orderMenuItemToNestedUpdateDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderMenuItemToRowDto } from '../../orders/utils/entity-transformers/order-menu-item.dto.transformer';
+import { orderToDto } from '../../orders/utils/entity-transformers/order.dto.transformer';
 import { ORDER_STATUSES } from '../../orders/utils/order-statuses';
 import { RequestContextService } from '../../request-context/RequestContextService';
+import { runAsSquareSystemWriter } from '../utils/square-system-writer-context';
 import { SquareModifierLink } from '../entities/square-modifier-link.entity';
 import { SquareOrderIssue } from '../entities/square-order-issue.entity';
 import { SquareOrderLink } from '../entities/square-order-link.entity';
@@ -33,6 +34,10 @@ import {
     SquareOrderIngestService,
     squareLineCreateDto,
 } from './square-order-ingest.service';
+
+type ConvertOrderOutcome =
+    | { kind: 'converted'; lineIds: number[] }
+    | { kind: 'failed' };
 
 export interface SquareConversionResult {
     /** Pending lines now placed on their orders (status `resolved`). */
@@ -82,19 +87,26 @@ export class SquareLineConversionService implements OnModuleInit {
 
     onModuleInit(): void {
         // Lines on a frozen order wait until it's unfrozen.
+        // Orders carry no connection; the order's pending lines do.
         this.orderWriteHooks.onUnfrozen(async (order) => {
-            await this.convertForOrders(order.tenantId, [order.id]);
+            const line = await this.unresolvedRepo.findOne({
+                where: { orderId: order.id, status: 'pending' },
+                select: { id: true, connectionId: true },
+            });
+            if (line) {
+                await this.convertForOrders(line.connectionId, [order.id]);
+            }
         });
     }
 
     /** Pending lines of these variation links. */
     async convertForVariationLinks(
-        tenantId: number,
+        connectionId: number,
         variationLinkIds: number[],
     ): Promise<SquareConversionResult> {
         const links = variationLinkIds.length
             ? await this.variationLinkRepo.find({
-                  where: { tenantId, id: In(variationLinkIds) },
+                  where: { connectionId, id: In(variationLinkIds) },
                   select: { id: true, squareVariationId: true },
               })
             : [];
@@ -102,10 +114,10 @@ export class SquareLineConversionService implements OnModuleInit {
             return emptyResult();
         }
         return this.convertRows(
-            tenantId,
+            connectionId,
             await this.unresolvedRepo.find({
                 where: {
-                    tenantId,
+                    connectionId,
                     status: 'pending',
                     squareVariationId: In(
                         links.map((l) => l.squareVariationId),
@@ -117,12 +129,12 @@ export class SquareLineConversionService implements OnModuleInit {
 
     /** Pending lines with one of these modifier links among their modifiers. */
     async convertForModifierLinks(
-        tenantId: number,
+        connectionId: number,
         modifierLinkIds: number[],
     ): Promise<SquareConversionResult> {
         const links = modifierLinkIds.length
             ? await this.modifierLinkRepo.find({
-                  where: { tenantId, id: In(modifierLinkIds) },
+                  where: { connectionId, id: In(modifierLinkIds) },
                   select: { id: true, squareModifierId: true },
               })
             : [];
@@ -131,7 +143,7 @@ export class SquareLineConversionService implements OnModuleInit {
         }
         const rows = await this.unresolvedRepo
             .createQueryBuilder('line')
-            .where('line.tenantId = :tenantId', { tenantId })
+            .where('line.connectionId = :connectionId', { connectionId })
             .andWhere("line.status = 'pending'")
             .andWhere(
                 `EXISTS (SELECT 1 FROM jsonb_array_elements("line"."squareModifiers") m
@@ -139,54 +151,58 @@ export class SquareLineConversionService implements OnModuleInit {
                 { modifierIds: links.map((l) => l.squareModifierId) },
             )
             .getMany();
-        return this.convertRows(tenantId, rows);
+        return this.convertRows(connectionId, rows);
     }
 
     /** Every pending line of these orders. */
     async convertForOrders(
-        tenantId: number,
+        connectionId: number,
         orderIds: number[],
     ): Promise<SquareConversionResult> {
         if (!orderIds.length) {
             return emptyResult();
         }
         return this.convertRows(
-            tenantId,
+            connectionId,
             await this.unresolvedRepo.find({
-                where: { tenantId, status: 'pending', orderId: In(orderIds) },
+                where: {
+                    connectionId,
+                    status: 'pending',
+                    orderId: In(orderIds),
+                },
             }),
         );
     }
 
     /** These lines, if still pending. */
     async convertLines(
-        tenantId: number,
+        connectionId: number,
         lineIds: number[],
     ): Promise<SquareConversionResult> {
         if (!lineIds.length) {
             return emptyResult();
         }
         return this.convertRows(
-            tenantId,
+            connectionId,
             await this.unresolvedRepo.find({
-                where: { tenantId, status: 'pending', id: In(lineIds) },
+                where: { connectionId, status: 'pending', id: In(lineIds) },
             }),
         );
     }
 
-    /** A disabled variation's pending lines are dismissed (tenant-wide). */
+    /** A disabled variation's pending lines are dismissed (connection-wide). */
     async dismissPendingForVariation(
-        tenantId: number,
+        connectionId: number,
         squareVariationId: string,
     ): Promise<void> {
         await this.unresolvedRepo.update(
-            { tenantId, squareVariationId, status: 'pending' },
+            { connectionId, squareVariationId, status: 'pending' },
             { status: 'dismissed' },
         );
     }
 
     private async convertRows(
-        tenantId: number,
+        connectionId: number,
         rows: SquareUnresolvedLine[],
     ): Promise<SquareConversionResult> {
         const byOrder = new Map<number, SquareUnresolvedLine[]>();
@@ -201,12 +217,16 @@ export class SquareLineConversionService implements OnModuleInit {
         const actorUserId = this.requestContext.get<number>('userId');
         const result = emptyResult();
         for (const orderId of [...byOrder.keys()].sort((a, b) => a - b)) {
-            const outcome = await this.convertOrder(
-                tenantId,
+            const outcome = await this.convertOrderWithRetry(
+                connectionId,
                 orderId,
                 byOrder.get(orderId)!,
                 actorUserId,
             );
+            if (outcome.kind === 'conflict') {
+                // Lines stay pending for the next conversion trigger
+                continue;
+            }
             if (outcome.kind === 'failed') {
                 result.failedOrderIds.push(orderId);
             } else {
@@ -216,18 +236,69 @@ export class SquareLineConversionService implements OnModuleInit {
         return result;
     }
 
-    private async convertOrder(
-        tenantId: number,
+    /**
+     * The order update sends the version loaded with the order. On
+     * `VERSION_CONFLICT` (someone wrote the order in between) the order and
+     * its still-pending lines are reloaded and converted once more; a second
+     * conflict leaves the lines pending, with no issue.
+     */
+    private async convertOrderWithRetry(
+        connectionId: number,
         orderId: number,
         rows: SquareUnresolvedLine[],
         actorUserId: number | undefined,
-    ): Promise<{ kind: 'converted'; lineIds: number[] } | { kind: 'failed' }> {
+    ): Promise<ConvertOrderOutcome | { kind: 'conflict' }> {
+        try {
+            return await this.convertOrder(
+                connectionId,
+                orderId,
+                rows,
+                actorUserId,
+            );
+        } catch (err) {
+            if (!(err instanceof VersionConflictException)) {
+                throw err;
+            }
+        }
+        const stillPending = await this.unresolvedRepo.find({
+            where: {
+                connectionId,
+                orderId,
+                status: 'pending',
+                id: In(rows.map((row) => row.id)),
+            },
+        });
+        try {
+            return await this.convertOrder(
+                connectionId,
+                orderId,
+                stillPending,
+                actorUserId,
+            );
+        } catch (err) {
+            if (!(err instanceof VersionConflictException)) {
+                throw err;
+            }
+            return { kind: 'conflict' };
+        }
+    }
+
+    private async convertOrder(
+        connectionId: number,
+        orderId: number,
+        rows: SquareUnresolvedLine[],
+        actorUserId: number | undefined,
+    ): Promise<ConvertOrderOutcome> {
+        if (!rows.length) {
+            return { kind: 'converted', lineIds: [] };
+        }
         const order = await this.orderRepo.findOne({
-            where: { id: orderId, tenantId },
+            where: { id: orderId },
             relations: ORDER_LINE_RELATIONS,
         });
         const link = await this.orderLinkRepo.findOne({
-            where: { tenantId, orderId, status: 'linked' },
+            where: { connectionId, orderId, status: 'linked' },
+            relations: { locationLink: true },
         });
         if (
             !order ||
@@ -238,7 +309,7 @@ export class SquareLineConversionService implements OnModuleInit {
             return { kind: 'converted', lineIds: [] };
         }
 
-        const input = await this.mappingInput(tenantId, rows);
+        const input = await this.mappingInput(connectionId, rows);
         const placed: {
             row: SquareUnresolvedLine;
             lines: PlannedSquareLine[];
@@ -284,29 +355,18 @@ export class SquareLineConversionService implements OnModuleInit {
         }
 
         const existingItems = order.orderedItems ?? [];
-        const dto = plainToInstance(UpdateOrderDto, {
+        const dto = orderToDto(order, {
             orderedItems: [
-                ...existingItems.map((item) =>
-                    orderMenuItemToNestedUpdateDto(item),
-                ),
+                // the full set: current items echoed unchanged
+                ...existingItems.map((item) => orderMenuItemToRowDto(item)),
                 ...placed.flatMap((p) => p.lines.map(squareLineCreateDto)),
             ],
         });
         const lineIds = placed.map((p) => p.row.id);
         try {
-            await this.requestContext.runWithContext(
-                {
-                    tenantId,
-                    // A system writer may write at any of the tenant's locations.
-                    isTenantAdmin: true,
-                    userId: actorUserId,
-                    locations: undefined,
-                    roles: undefined,
-                    revisionActorType:
-                        actorUserId == null ? 'square_webhook' : undefined,
-                    // May write the Square-owned fields and lines
-                    squareSystemWriter: true,
-                },
+            await runAsSquareSystemWriter(
+                this.requestContext,
+                { actorUserId },
                 () =>
                     this.orderWriteHooks.runWithInTransactionHook(
                         order.id,
@@ -378,7 +438,7 @@ export class SquareLineConversionService implements OnModuleInit {
         );
         const issue = await manager.findOne(SquareOrderIssue, {
             where: {
-                tenantId: link.tenantId,
+                connectionId: link.connectionId,
                 squareOrderId: link.squareOrderId,
             },
         });
@@ -404,7 +464,7 @@ export class SquareLineConversionService implements OnModuleInit {
     ): Promise<void> {
         const existing = await this.issueRepo.findOne({
             where: {
-                tenantId: link.tenantId,
+                connectionId: link.connectionId,
                 squareOrderId: link.squareOrderId,
             },
         });
@@ -417,13 +477,12 @@ export class SquareLineConversionService implements OnModuleInit {
         const issue =
             existing ??
             this.issueRepo.create({
-                tenantId: link.tenantId,
+                connectionId: link.connectionId,
                 squareOrderId: link.squareOrderId,
             });
         Object.assign(issue, {
-            squareLocationId: link.squareLocationId,
+            squareLocationId: link.locationLink!.squareLocationId,
             squareVersion: link.squareVersion,
-            locationId: order.locationId,
             orderId: order.id,
             reason: 'validation_failed',
             detail: {
@@ -438,7 +497,7 @@ export class SquareLineConversionService implements OnModuleInit {
 
     /** The current links (and container definitions) these lines need. */
     private async mappingInput(
-        tenantId: number,
+        connectionId: number,
         rows: SquareUnresolvedLine[],
     ): Promise<SquareLineMappingInput> {
         const variationIds = [
@@ -459,7 +518,10 @@ export class SquareLineConversionService implements OnModuleInit {
         const variations = new Map(
             (variationIds.length
                 ? await this.variationLinkRepo.find({
-                      where: { tenantId, squareVariationId: In(variationIds) },
+                      where: {
+                          connectionId,
+                          squareVariationId: In(variationIds),
+                      },
                   })
                 : []
             ).map((link) => [link.squareVariationId, link]),
@@ -467,7 +529,10 @@ export class SquareLineConversionService implements OnModuleInit {
         const modifiers = new Map(
             (modifierIds.length
                 ? await this.modifierLinkRepo.find({
-                      where: { tenantId, squareModifierId: In(modifierIds) },
+                      where: {
+                          connectionId,
+                          squareModifierId: In(modifierIds),
+                      },
                   })
                 : []
             ).map((link) => [link.squareModifierId, link]),
@@ -477,7 +542,7 @@ export class SquareLineConversionService implements OnModuleInit {
             variations,
             modifiers,
             adHocMappings,
-            containers: await this.ingest.loadContainers(tenantId, [
+            containers: await this.ingest.loadContainers([
                 ...mappedMenuItemIds(variations.values()),
                 ...mappedMenuItemIds(adHocMappings.values()),
             ]),

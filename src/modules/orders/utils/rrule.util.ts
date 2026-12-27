@@ -1,5 +1,4 @@
-import { CreateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/create-recurring-order-schedule.dto';
-import { UpdateRecurringOrderScheduleDto } from '../dto/recurring-order-schedule/update-recurring-order-schedule.dto';
+import { RecurringOrderScheduleDto } from '../dto/recurring-order-schedule/recurring-order-schedule.dto';
 
 /**
  * Parse a rrule string with the following format:
@@ -134,9 +133,7 @@ export function getDayOfWeekValue(daysOfWeek: number[]): string {
 /**
  * Build a rrule string from a DTO to be stored in a recurring order schedule entity.
  */
-export function buildRruleString(
-    dto: CreateRecurringOrderScheduleDto | UpdateRecurringOrderScheduleDto,
-): string {
+export function buildRruleString(dto: RecurringOrderScheduleDto): string {
     const parts: string[] = [];
     if (dto.frequency) {
         parts.push(`FREQ=${dto.frequency.toUpperCase()}`);

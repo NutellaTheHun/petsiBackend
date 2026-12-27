@@ -1,25 +1,16 @@
 import { plainToInstance } from 'class-transformer';
-import { NestedUpdateTemplateMenuItemDto } from '../../dto/template-menu-item/nested-update-template-menu-item.dto';
-import { UpdateTemplateMenuItemDto } from '../../dto/template-menu-item/update-template-menu-item.dto';
+import { TemplateMenuItemRowDto } from '../../dto/template-menu-item/template-menu-item-row.dto';
 import { TemplateMenuItem } from '../../entities/template-menu-item.entity';
 
-export function templateMenuItemToUpdateDto(
+/**
+ * A row echoing an existing template item (its `menuItem` must be loaded,
+ * or at least carry its id). `merge` replaces fields.
+ */
+export function templateMenuItemToRowDto(
     templateMenuItem: TemplateMenuItem,
-    merge: Partial<UpdateTemplateMenuItemDto> = {},
-): UpdateTemplateMenuItemDto {
-    return plainToInstance(UpdateTemplateMenuItemDto, {
-        displayName: templateMenuItem.displayName,
-        menuItemId: templateMenuItem.menuItem.id,
-        tablePosIndex: templateMenuItem.tablePosIndex,
-        ...merge,
-    });
-}
-
-export function templateMenuItemToNestedUpdateDto(
-    templateMenuItem: TemplateMenuItem,
-    merge: Partial<NestedUpdateTemplateMenuItemDto> = {},
-): NestedUpdateTemplateMenuItemDto {
-    return plainToInstance(NestedUpdateTemplateMenuItemDto, {
+    merge: Partial<TemplateMenuItemRowDto> = {},
+): TemplateMenuItemRowDto {
+    return plainToInstance(TemplateMenuItemRowDto, {
         id: templateMenuItem.id,
         displayName: templateMenuItem.displayName,
         menuItemId: templateMenuItem.menuItem.id,

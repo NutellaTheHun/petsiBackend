@@ -3,25 +3,23 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { VersionConflictException } from '../../../common/exceptions/version-conflict.exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import {
     DynamicPropertyConfig,
     HolderEntityType,
     ValueType,
 } from '../../dynamic-properties/entities/dynamic-property-config.entity';
-import { RequestContextService } from '../../request-context/RequestContextService';
 import { RevisionHistory } from '../../revision-history/entities/revision-history.entity';
 import { REVISION_ENTITY_TYPES } from '../../revision-history/constants/revision-entity-type';
-import { Tenant } from '../../tenants/entities/tenant.entity';
+import { persistedChangeLogToDto } from '../../revision-history/utils/change-log-builder';
+import { menuItemToDto } from '../utils/entity-transformers/menu-item.dto.transfomer';
 import {
-    MenuItemSnapshotV2,
-    MENU_ITEM_SNAPSHOT_V2_PAYLOAD_VERSION,
-} from '../utils/snapshots/menu-item-snapshot.v2';
-import { NestedCreateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-create-menu-item-container-item.dto';
-import { NestedUpdateMenuItemContainerItemDto } from '../dto/menu-item-container-item/nested-update-menu-item-container-item.dto';
-import { CreateMenuItemDto } from '../dto/menu-item/create-menu-item.dto';
-import { UpdateMenuItemDto } from '../dto/menu-item/update-menu-item.dto';
+    MenuItemSnapshotV3,
+    MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
+} from '../utils/snapshots/menu-item-snapshot.v3';
+import { MenuItemContainerItemRowDto } from '../dto/menu-item-container-item/menu-item-container-item-row.dto';
+import { MenuItemDto } from '../dto/menu-item/menu-item.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { MenuItemContainerItem } from '../entities/menu-item-container-item.entity';
 import { MenuItemDynamicPropertyValue } from '../entities/menu-item-dynamic-property-value.entity';
@@ -34,21 +32,36 @@ import { MenuItemService } from './menu-item.service';
 
 class TestableMenuItemService extends MenuItemService {
     async createEntityForTest(
-        dto: CreateMenuItemDto,
+        dto: MenuItemDto,
         manager: EntityManager,
     ): Promise<MenuItem> {
         return this.createEntity(dto, manager);
     }
-    async updateEntityForTest(
-        dto: UpdateMenuItemDto,
-        entity: MenuItem,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
 }
 
 const P = `t${Date.now()}`;
+
+/** A full create DTO: `fields` over empty arrays and `null` nullables. */
+const full = (fields: Record<string, unknown>) =>
+    plainToInstance(MenuItemDto, {
+        categoryId: null,
+        variableMaxAmount: null,
+        containerMenuItems: [],
+        dynamicProperties: [],
+        ...fields,
+    });
+
+/** Every relation `menuItemToDto` needs (what `update` loads). */
+const DTO_RELATIONS = [
+    'category',
+    'sizes',
+    'containerMenuItems',
+    'containerMenuItems.parentItemSize',
+    'containerMenuItems.containedMenuItem',
+    'containerMenuItems.containedItemSize',
+    'dynamicPropertyValues',
+    'dynamicPropertyValues.config',
+];
 
 describe('menu item service', () => {
     let testingUtil: MenuItemTestingUtil;
@@ -61,21 +74,13 @@ describe('menu item service', () => {
     let containerItemRepo: Repository<MenuItemContainerItem>;
     let valueRepo: Repository<MenuItemDynamicPropertyValue>;
     let configRepo: Repository<DynamicPropertyConfig>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
 
-    let tenant: Tenant;
-    let otherTenant: Tenant;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let singleItems: MenuItem[];
     let fixedContainerItems: MenuItem[];
     let varContainerItems: MenuItem[];
     let containerLines: MenuItemContainerItem[];
-    let otherTenantCategories: MenuItemCategory[];
-    let otherTenantSizes: MenuItemSize[];
-    let otherTenantItems: MenuItem[];
-    let otherTenantItem: MenuItem;
 
     beforeAll(async () => {
         const module: TestingModule = await getMenuItemTestingModule({
@@ -96,20 +101,6 @@ describe('menu item service', () => {
             getRepositoryToken(MenuItemDynamicPropertyValue),
         );
         configRepo = module.get(getRepositoryToken(DynamicPropertyConfig));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        otherTenant = await tenantRepo.save({
-            name: `${P}-other-tenant`,
-            subdomain: `${P}-other-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
 
         ({
             categories,
@@ -118,20 +109,7 @@ describe('menu item service', () => {
             fixedContainerItems,
             varContainerItems,
             containerLines,
-        } = await testingUtil.seedContainerLines(P, tenant.id));
-
-        const otherItemsSeed = await testingUtil.seedItems(
-            `${P}-other`,
-            otherTenant.id,
-        );
-        otherTenantCategories = otherItemsSeed.categories;
-        otherTenantSizes = otherItemsSeed.sizes;
-        otherTenantItems = [
-            ...otherItemsSeed.singleItems,
-            ...otherItemsSeed.fixedContainerItems,
-            ...otherItemsSeed.varContainerItems,
-        ];
-        otherTenantItem = otherItemsSeed.singleItems[0];
+        } = await testingUtil.seedContainerLines(P));
     });
 
     afterAll(async () => {
@@ -140,17 +118,9 @@ describe('menu item service', () => {
             ...fixedContainerItems.map((i) => i.id),
             ...varContainerItems.map((i) => i.id),
             ...singleItems.map((i) => i.id),
-            ...otherTenantItems.map((i) => i.id),
         ]);
-        await categoryRepo.delete([
-            ...categories.map((c) => c.id),
-            ...otherTenantCategories.map((c) => c.id),
-        ]);
-        await sizeRepo.delete([
-            ...sizes.map((s) => s.id),
-            ...otherTenantSizes.map((s) => s.id),
-        ]);
-        await tenantRepo.delete([tenant.id, otherTenant.id]);
+        await categoryRepo.delete(categories.map((c) => c.id));
+        await sizeRepo.delete(sizes.map((s) => s.id));
     });
 
     beforeEach(() => {
@@ -161,11 +131,18 @@ describe('menu item service', () => {
         await testCtx.executeCleanupFunctions();
     });
 
+    const loadItem = (id: number) =>
+        itemRepo.findOneOrFail({ where: { id }, relations: DTO_RELATIONS });
+
+    /** The stored item as its full DTO (current version), with `merge` applied. */
+    const fullDto = async (id: number, merge: Partial<MenuItemDto> = {}) =>
+        menuItemToDto(await loadItem(id), merge);
+
     describe('single item lifecycle', () => {
         let created: MenuItem;
 
         it('should create item of type single', async () => {
-            const dto = plainToInstance(CreateMenuItemDto, {
+            const dto = full({
                 name: `${P}-single-item`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -187,95 +164,206 @@ describe('menu item service', () => {
         });
     });
 
-    describe('container item lifecycle', () => {
-        let created: MenuItem;
-
-        afterAll(async () => {
-            if (created?.id) await itemRepo.delete(created.id);
+    /** A menu item's container lines, by id, with their references. */
+    const linesOf = (menuItemId: number) =>
+        containerItemRepo.find({
+            where: { parentMenuItem: { id: menuItemId } },
+            relations: [
+                'parentItemSize',
+                'containedMenuItem',
+                'containedItemSize',
+            ],
+            order: { id: 'ASC' },
         });
 
-        it('should create item of type container', async () => {
-            const containedItem = singleItems[0];
-            const dto = plainToInstance(CreateMenuItemDto, {
-                name: `${P}-container-item`,
-                type: MENU_ITEM_TYPES.CONTAINER,
-                categoryId: categories[0].id,
-                sizeIds: [sizes[2].id, sizes[3].id],
-                containerMenuItems: [
-                    plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                        createId: 'c1',
-                        containedMenuItemId: containedItem.id,
-                        containedItemSizeId: sizes[0].id,
-                        quantity: 4,
-                        parentItemSizeId: sizes[2].id,
-                    }),
-                ],
-            });
-            await dataSource.transaction(async (manager) => {
-                created = await service.createEntityForTest(dto, manager);
-            });
-            expect(created.id).toBeDefined();
-            expect(created.name).toBe(dto.name);
-            expect(created.type).toBe(MENU_ITEM_TYPES.CONTAINER);
-            expect(created.variableMaxAmount == null).toBe(true);
-            expect(created.containerMenuItems).not.toBeNull();
-            expect(created.containerMenuItems?.length).toBe(1);
-            expect(created.containerMenuItems?.[0].containedMenuItem.id).toBe(
-                containedItem.id,
+    const line = (fields: {
+        id?: number;
+        parentItemSizeId: number;
+        containedMenuItemId: number;
+        containedItemSizeId: number;
+        quantity: number;
+    }) => plainToInstance(MenuItemContainerItemRowDto, fields);
+
+    describe('container lifecycle (container lines are a full set)', () => {
+        let container: MenuItem;
+        /** Line ids as created, in the create request's order. */
+        let createdIds: number[];
+
+        it('creates the container with its lines, returned in incoming order', async () => {
+            container = await service.create(
+                full({
+                    name: `${P}-lifecycle-container`,
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    categoryId: categories[0].id,
+                    sizeIds: [sizes[2].id, sizes[3].id],
+                    containerMenuItems: [
+                        line({
+                            parentItemSizeId: sizes[3].id,
+                            containedMenuItemId: singleItems[1].id,
+                            containedItemSizeId: sizes[1].id,
+                            quantity: 3,
+                        }),
+                        line({
+                            parentItemSizeId: sizes[2].id,
+                            containedMenuItemId: singleItems[0].id,
+                            containedItemSizeId: sizes[0].id,
+                            quantity: 1,
+                        }),
+                        line({
+                            parentItemSizeId: sizes[2].id,
+                            containedMenuItemId: singleItems[1].id,
+                            containedItemSizeId: sizes[0].id,
+                            quantity: 2,
+                        }),
+                    ],
+                }),
+            );
+            expect(container.id).toBeDefined();
+            expect(container.version).toBe(1);
+            expect(
+                container.containerMenuItems?.map((l) => l.quantity),
+            ).toEqual([3, 1, 2]);
+            createdIds = (container.containerMenuItems ?? []).map((l) => l.id);
+
+            const stored = await linesOf(container.id);
+            expect(stored.map((l) => l.id).sort()).toEqual(
+                [...createdIds].sort(),
             );
         });
 
-        it('should update container item (add nested container line)', async () => {
-            const parent = await itemRepo.findOneOrFail({
-                where: { id: created.id },
-                relations: [
-                    'containerMenuItems',
-                    'sizes',
-                    'containerMenuItems.containedMenuItem',
-                    'containerMenuItems.containedItemSize',
-                    'category',
-                ],
-            });
-            if (!parent.containerMenuItems?.length || !parent.sizes?.length)
-                throw new Error(
-                    'container item or its containerMenuItems not found',
-                );
+        it('updates kept lines by id, creates new rows and deletes the ones left out (a lines-only change bumps the version)', async () => {
+            const [first, second, third] = createdIds;
+            const updatedItem = await service.update(
+                container.id,
+                await fullDto(container.id, {
+                    containerMenuItems: [
+                        line({
+                            id: second,
+                            parentItemSizeId: sizes[3].id,
+                            containedMenuItemId: singleItems[2].id,
+                            containedItemSizeId: sizes[1].id,
+                            quantity: 5,
+                        }),
+                        line({
+                            parentItemSizeId: sizes[2].id,
+                            containedMenuItemId: singleItems[3].id,
+                            containedItemSizeId: sizes[0].id,
+                            quantity: 4,
+                        }),
+                        line({
+                            id: first,
+                            parentItemSizeId: sizes[3].id,
+                            containedMenuItemId: singleItems[1].id,
+                            containedItemSizeId: sizes[1].id,
+                            quantity: 3,
+                        }),
+                    ],
+                }),
+            );
+            expect(updatedItem.version).toBe(2);
 
-            const existingLine = parent.containerMenuItems[0];
-            const newContained = singleItems[1];
-            const dto = plainToInstance(UpdateMenuItemDto, {
-                name: parent.name,
-                type: parent.type,
-                categoryId: parent.category?.id ?? null,
-                variableMaxAmount: parent.variableMaxAmount ?? null,
-                sizeIds: parent.sizes.map((s) => s.id),
-                containerMenuItems: [
-                    plainToInstance(NestedUpdateMenuItemContainerItemDto, {
-                        id: existingLine.id,
-                        containedMenuItemId: existingLine.containedMenuItem.id,
-                        containedItemSizeId: existingLine.containedItemSize.id,
-                        quantity: existingLine.quantity,
-                    }),
-                    plainToInstance(NestedCreateMenuItemContainerItemDto, {
-                        createId: 'new-line',
-                        containedMenuItemId: newContained.id,
-                        containedItemSizeId: sizes[0].id,
-                        quantity: 3,
-                        parentItemSizeId: parent.sizes[0].id,
-                    }),
-                ],
-            });
-
-            await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, parent, manager);
-            });
-
-            const updated = await itemRepo.findOneOrFail({
-                where: { id: created.id },
-                relations: ['containerMenuItems'],
-            });
-            expect(updated.containerMenuItems!.length).toBe(2);
+            const stored = await linesOf(container.id);
+            expect(stored).toHaveLength(3);
+            const byId = new Map(stored.map((l) => [l.id, l]));
+            const updated = byId.get(second);
+            expect(updated?.quantity).toBe(5);
+            expect(updated?.parentItemSize.id).toBe(sizes[3].id);
+            expect(updated?.containedMenuItem.id).toBe(singleItems[2].id);
+            expect(updated?.containedItemSize.id).toBe(sizes[1].id);
+            expect(byId.get(first)?.quantity).toBe(3);
+            expect(byId.has(third)).toBe(false);
+            expect(
+                await containerItemRepo.findOne({ where: { id: third } }),
+            ).toBeNull();
+            const added = stored.find((l) => !createdIds.includes(l.id));
+            expect(added?.containedMenuItem.id).toBe(singleItems[3].id);
         });
+
+        it('applies every top-level field, keeps echoed lines, and returns the next version', async () => {
+            const before = await linesOf(container.id);
+            const updated = await service.update(
+                container.id,
+                await fullDto(container.id, {
+                    name: `${P}-lifecycle-container-renamed`,
+                    categoryId: null,
+                }),
+            );
+            expect(updated.version).toBe(3);
+            const reloaded = await loadItem(container.id);
+            expect(reloaded.name).toBe(`${P}-lifecycle-container-renamed`);
+            expect(reloaded.category).toBeNull();
+            expect(reloaded.version).toBe(3);
+            expect(await linesOf(container.id)).toEqual(before);
+        });
+
+        it('a stale version is VERSION_CONFLICT and leaves the item and its lines untouched', async () => {
+            const stale = await fullDto(container.id, {
+                name: `${P}-lifecycle-container-stale`,
+                containerMenuItems: [],
+                version: 2,
+            });
+            const beforeItem = await loadItem(container.id);
+            const beforeLines = await linesOf(container.id);
+
+            await expect(service.update(container.id, stale)).rejects.toThrow(
+                VersionConflictException,
+            );
+
+            const after = await loadItem(container.id);
+            expect(after.version).toBe(beforeItem.version);
+            expect(after.name).toBe(beforeItem.name);
+            expect(await linesOf(container.id)).toEqual(beforeLines);
+        });
+
+        it('deletes every line for []', async () => {
+            const updated = await service.update(
+                container.id,
+                await fullDto(container.id, { containerMenuItems: [] }),
+            );
+            expect(updated.version).toBe(4);
+            expect(await linesOf(container.id)).toHaveLength(0);
+        });
+
+        it('should remove the container', async () => {
+            await service.remove(container.id);
+            await expect(service.findOne(container.id)).rejects.toThrow(
+                NotFoundException,
+            );
+        });
+    });
+
+    it('turning a container single deletes its lines', async () => {
+        const created = await service.create(
+            full({
+                name: `${P}-becomes-single`,
+                type: MENU_ITEM_TYPES.CONTAINER,
+                categoryId: categories[0].id,
+                sizeIds: [sizes[2].id],
+                containerMenuItems: [
+                    line({
+                        parentItemSizeId: sizes[2].id,
+                        containedMenuItemId: singleItems[0].id,
+                        containedItemSizeId: sizes[0].id,
+                        quantity: 1,
+                    }),
+                ],
+            }),
+        );
+        testCtx.addCleanupFunction(async () => {
+            await itemRepo.delete(created.id);
+        });
+
+        await service.update(
+            created.id,
+            await fullDto(created.id, {
+                type: MENU_ITEM_TYPES.SINGLE,
+                containerMenuItems: [],
+            }),
+        );
+        const reloaded = await loadItem(created.id);
+        expect(reloaded.type).toBe(MENU_ITEM_TYPES.SINGLE);
+        expect(reloaded.variableMaxAmount).toBeNull();
+        expect(await linesOf(created.id)).toHaveLength(0);
     });
 
     it('should find seeded item in findAll results', async () => {
@@ -350,7 +438,6 @@ describe('menu item service', () => {
                     holderEntityType: HolderEntityType.MenuItem,
                     propertyName: `${P}-service-spec-filepath`,
                     valueType: ValueType.Filepath,
-                    tenantId: tenant.id,
                 }),
             );
             testEntityRefConfig = await configRepo.save(
@@ -359,7 +446,6 @@ describe('menu item service', () => {
                     propertyName: `${P}-service-spec-entity-ref`,
                     valueType: ValueType.EntityReference,
                     valueEntityType: 'menuItem',
-                    tenantId: tenant.id,
                 }),
             );
         });
@@ -374,7 +460,7 @@ describe('menu item service', () => {
         });
 
         it('should persist value rows when creating MenuItem with dynamicProperties', async () => {
-            const dto = plainToInstance(CreateMenuItemDto, {
+            const dto = full({
                 name: `${P}-dp-create-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -402,54 +488,43 @@ describe('menu item service', () => {
             expect(row!.valueText).toBe('/images/test.jpg');
         });
 
-        it('should upsert value row when updating with a new value', async () => {
-            const full = await itemRepo.findOneOrFail({
-                where: { id: dpTestItemId },
-                relations: ['category', 'sizes', 'containerMenuItems'],
-            });
-
-            const dto = plainToInstance(UpdateMenuItemDto, {
-                name: full.name,
-                categoryId: full.category?.id ?? null,
-                dynamicProperties: [
-                    {
-                        configId: testFilepathConfig.id,
-                        value: '/images/updated.jpg',
+        it('should upsert value row (keeping its id) when updating with a new value', async () => {
+            const valueRow = () =>
+                valueRepo.findOne({
+                    where: {
+                        menuItem: { id: dpTestItemId },
+                        config: { id: testFilepathConfig.id },
                     },
-                ],
-            });
+                });
+            const before = await valueRow();
 
-            await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, full, manager);
-            });
+            await service.update(
+                dpTestItemId,
+                await fullDto(dpTestItemId, {
+                    dynamicProperties: [
+                        {
+                            configId: testFilepathConfig.id,
+                            value: '/images/updated.jpg',
+                        },
+                    ],
+                }),
+            );
 
-            const row = await valueRepo.findOne({
-                where: {
-                    menuItem: { id: dpTestItemId },
-                    config: { id: testFilepathConfig.id },
-                },
-            });
+            const row = await valueRow();
             expect(row).not.toBeNull();
+            expect(row!.id).toBe(before!.id);
             expect(row!.valueText).toBe('/images/updated.jpg');
         });
 
         it('should delete value row when updating with value: null', async () => {
-            const full = await itemRepo.findOneOrFail({
-                where: { id: dpTestItemId },
-                relations: ['category', 'sizes', 'containerMenuItems'],
-            });
-
-            const dto = plainToInstance(UpdateMenuItemDto, {
-                name: full.name,
-                categoryId: full.category?.id ?? null,
-                dynamicProperties: [
-                    { configId: testFilepathConfig.id, value: null },
-                ],
-            });
-
-            await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(dto, full, manager);
-            });
+            await service.update(
+                dpTestItemId,
+                await fullDto(dpTestItemId, {
+                    dynamicProperties: [
+                        { configId: testFilepathConfig.id, value: null },
+                    ],
+                }),
+            );
 
             const row = await valueRepo.findOne({
                 where: {
@@ -460,8 +535,8 @@ describe('menu item service', () => {
             expect(row).toBeNull();
         });
 
-        it('should leave existing value row unchanged when config is omitted from update', async () => {
-            const dto = plainToInstance(CreateMenuItemDto, {
+        it('deletes a value row whose config is left out (the array is the full set)', async () => {
+            const dto = full({
                 name: `${P}-dp-omit-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -469,7 +544,7 @@ describe('menu item service', () => {
                 dynamicProperties: [
                     {
                         configId: testFilepathConfig.id,
-                        value: '/keep/this.jpg',
+                        value: '/drop/this.jpg',
                     },
                 ],
             });
@@ -479,19 +554,10 @@ describe('menu item service', () => {
                 dpOmitTestItemId = result.id;
             });
 
-            const full = await itemRepo.findOneOrFail({
-                where: { id: dpOmitTestItemId },
-                relations: ['category', 'sizes', 'containerMenuItems'],
-            });
-
-            const updateDto = plainToInstance(UpdateMenuItemDto, {
-                name: full.name,
-                categoryId: full.category?.id ?? null,
-            });
-
-            await dataSource.transaction(async (manager) => {
-                await service.updateEntityForTest(updateDto, full, manager);
-            });
+            await service.update(
+                dpOmitTestItemId,
+                await fullDto(dpOmitTestItemId, { dynamicProperties: [] }),
+            );
 
             const row = await valueRepo.findOne({
                 where: {
@@ -499,15 +565,14 @@ describe('menu item service', () => {
                     config: { id: testFilepathConfig.id },
                 },
             });
-            expect(row).not.toBeNull();
-            expect(row!.valueText).toBe('/keep/this.jpg');
+            expect(row).toBeNull();
         });
 
         it('should SET NULL on valueEntity when the referenced MenuItem is deleted', async () => {
             let refItemId!: number;
             await dataSource.transaction(async (manager) => {
                 const ref = await service.createEntityForTest(
-                    plainToInstance(CreateMenuItemDto, {
+                    full({
                         name: `${P}-ref-item-set-null`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         categoryId: categories[0].id,
@@ -521,7 +586,7 @@ describe('menu item service', () => {
             let holderItemId!: number;
             await dataSource.transaction(async (manager) => {
                 const holder = await service.createEntityForTest(
-                    plainToInstance(CreateMenuItemDto, {
+                    full({
                         name: `${P}-holder-item-set-null`,
                         type: MENU_ITEM_TYPES.SINGLE,
                         categoryId: categories[0].id,
@@ -564,26 +629,6 @@ describe('menu item service', () => {
             expect(row!.valueEntity).toBeNull();
         });
     });
-
-    describe('tenant scoping', () => {
-        it('create stamps the caller tenant, not client input', async () => {
-            const dto = plainToInstance(CreateMenuItemDto, {
-                name: `${P}-tenant-stamped`,
-                type: MENU_ITEM_TYPES.SINGLE,
-                categoryId: categories[0].id,
-                sizeIds: [sizes[0].id],
-            });
-            const created = await service.create(dto);
-            expect(created.tenantId).toBe(tenant.id);
-            await itemRepo.delete(created.id);
-        });
-
-        it('findOne throws NotFoundException for an id belonging to a different tenant', async () => {
-            await expect(service.findOne(otherTenantItem.id)).rejects.toThrow(
-                NotFoundException,
-            );
-        });
-    });
 });
 
 describe('menu item service – revision history snapshots', () => {
@@ -594,12 +639,12 @@ describe('menu item service – revision history snapshots', () => {
     let configRepo: Repository<DynamicPropertyConfig>;
     let revisionRepo: Repository<RevisionHistory>;
     let itemRepo: Repository<MenuItem>;
-    let tenantRepo: Repository<Tenant>;
 
-    let tenant: Tenant;
     let categories: MenuItemCategory[];
     let sizes: MenuItemSize[];
     let seedItemIds: number[];
+    let singleItems: MenuItem[];
+    let containerItemRepo: Repository<MenuItemContainerItem>;
 
     const PR = `${P}r`;
 
@@ -614,20 +659,13 @@ describe('menu item service – revision history snapshots', () => {
         sizeRepo = module.get(getRepositoryToken(MenuItemSize));
         configRepo = module.get(getRepositoryToken(DynamicPropertyConfig));
         revisionRepo = module.get(getRepositoryToken(RevisionHistory));
-        itemRepo = module.get(getRepositoryToken(MenuItem));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        const requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
+        containerItemRepo = module.get(
+            getRepositoryToken(MenuItemContainerItem),
         );
+        itemRepo = module.get(getRepositoryToken(MenuItem));
 
-        tenant = await tenantRepo.save({
-            name: `${PR}-tenant`,
-            subdomain: `${PR}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        const seedResult = await testingUtil.seedItems(PR, tenant.id);
-        ({ categories, sizes } = seedResult);
+        const seedResult = await testingUtil.seedItems(PR);
+        ({ categories, sizes, singleItems } = seedResult);
         // seedItems also creates single/container MenuItem rows as a side
         // effect (needed as category/size dependents); this describe block
         // only reads categories/sizes but still owns cleaning those up so
@@ -644,7 +682,6 @@ describe('menu item service – revision history snapshots', () => {
         await itemRepo.delete(seedItemIds);
         await categoryRepo.delete(categories.map((c) => c.id));
         await sizeRepo.delete(sizes.map((s) => s.id));
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -655,7 +692,7 @@ describe('menu item service – revision history snapshots', () => {
         await testCtx.executeCleanupFunctions();
     });
 
-    describe('v2 snapshot with dynamicProperties', () => {
+    describe('v3 snapshot with dynamicProperties', () => {
         let testConfig: DynamicPropertyConfig;
         let createdItem: MenuItem;
 
@@ -665,7 +702,6 @@ describe('menu item service – revision history snapshots', () => {
                     holderEntityType: HolderEntityType.MenuItem,
                     propertyName: `${PR}-rev-spec-filepath`,
                     valueType: ValueType.Filepath,
-                    tenantId: tenant.id,
                 }),
             );
         });
@@ -675,8 +711,8 @@ describe('menu item service – revision history snapshots', () => {
             await configRepo.delete(testConfig.id);
         });
 
-        it('should store a v2 snapshot with dynamicProperties on create', async () => {
-            const dto = plainToInstance(CreateMenuItemDto, {
+        it('should store a v3 snapshot with dynamicProperties on create', async () => {
+            const dto = full({
                 name: `${PR}-rev-create-test`,
                 type: MENU_ITEM_TYPES.SINGLE,
                 categoryId: categories[0].id,
@@ -697,9 +733,9 @@ describe('menu item service – revision history snapshots', () => {
             });
 
             expect(revision).not.toBeNull();
-            const snap = revision!.payload as unknown as MenuItemSnapshotV2;
+            const snap = revision!.payload as unknown as MenuItemSnapshotV3;
             expect(snap.payloadVersion).toBe(
-                MENU_ITEM_SNAPSHOT_V2_PAYLOAD_VERSION,
+                MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
             );
             expect(Array.isArray(snap.dynamicProperties)).toBe(true);
             expect(snap.dynamicProperties).toHaveLength(1);
@@ -710,14 +746,13 @@ describe('menu item service – revision history snapshots', () => {
             expect(snap.dynamicProperties[0].valueEntityId).toBeNull();
         });
 
-        it('should store a v2 snapshot with updated dynamicProperties on update', async () => {
+        it('should store a v3 snapshot with updated dynamicProperties on update', async () => {
             const item = await itemRepo.findOneOrFail({
                 where: { id: createdItem.id },
-                relations: ['category', 'sizes'],
+                relations: DTO_RELATIONS,
             });
 
-            const dto = plainToInstance(UpdateMenuItemDto, {
-                name: item.name,
+            const dto = menuItemToDto(item, {
                 dynamicProperties: [
                     {
                         configId: testConfig.id,
@@ -737,9 +772,9 @@ describe('menu item service – revision history snapshots', () => {
             });
 
             expect(revision).not.toBeNull();
-            const snap = revision!.payload as unknown as MenuItemSnapshotV2;
+            const snap = revision!.payload as unknown as MenuItemSnapshotV3;
             expect(snap.payloadVersion).toBe(
-                MENU_ITEM_SNAPSHOT_V2_PAYLOAD_VERSION,
+                MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
             );
             expect(snap.dynamicProperties[0].valueText).toBe(
                 '/images/updated-snap.jpg',
@@ -748,7 +783,7 @@ describe('menu item service – revision history snapshots', () => {
     });
 
     it('should store dynamicProperties: [] for an item with no dynamic property values', async () => {
-        const dto = plainToInstance(CreateMenuItemDto, {
+        const dto = full({
             name: `${PR}-rev-no-props-test`,
             type: MENU_ITEM_TYPES.SINGLE,
             categoryId: categories[0].id,
@@ -769,8 +804,203 @@ describe('menu item service – revision history snapshots', () => {
         });
 
         expect(revision).not.toBeNull();
-        const snap = revision!.payload as unknown as MenuItemSnapshotV2;
-        expect(snap.payloadVersion).toBe(MENU_ITEM_SNAPSHOT_V2_PAYLOAD_VERSION);
+        const snap = revision!.payload as unknown as MenuItemSnapshotV3;
+        expect(snap.payloadVersion).toBe(MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION);
         expect(snap.dynamicProperties).toEqual([]);
+    });
+
+    describe('revisions from snapshot diffs', () => {
+        let container: MenuItem;
+
+        const revisionsOf = (id: number) =>
+            revisionRepo.find({
+                where: {
+                    entityType: REVISION_ENTITY_TYPES.MENU_ITEM,
+                    entityId: id,
+                },
+                order: { revisionNumber: 'ASC' },
+            });
+
+        const linesOf = (id: number) =>
+            containerItemRepo.find({
+                where: { parentMenuItem: { id } },
+                relations: [
+                    'parentItemSize',
+                    'containedMenuItem',
+                    'containedItemSize',
+                ],
+                order: { id: 'ASC' },
+            });
+
+        const row = (fields: Partial<MenuItemContainerItemRowDto>) =>
+            plainToInstance(MenuItemContainerItemRowDto, fields);
+
+        /** An update echoing the stored container, lines included. */
+        async function echo(): Promise<MenuItemDto> {
+            const stored = await itemRepo.findOneOrFail({
+                where: { id: container.id },
+                relations: DTO_RELATIONS,
+            });
+            return menuItemToDto(stored);
+        }
+
+        beforeAll(async () => {
+            container = await itemService.create(
+                full({
+                    name: `${PR}-rev-container`,
+                    type: MENU_ITEM_TYPES.CONTAINER,
+                    categoryId: categories[0].id,
+                    sizeIds: [sizes[2].id, sizes[3].id],
+                    containerMenuItems: [
+                        row({
+                            parentItemSizeId: sizes[2].id,
+                            containedMenuItemId: singleItems[0].id,
+                            containedItemSizeId: sizes[0].id,
+                            quantity: 1,
+                        }),
+                        row({
+                            parentItemSizeId: sizes[2].id,
+                            containedMenuItemId: singleItems[1].id,
+                            containedItemSizeId: sizes[0].id,
+                            quantity: 2,
+                        }),
+                        row({
+                            parentItemSizeId: sizes[3].id,
+                            containedMenuItemId: singleItems[2].id,
+                            containedItemSizeId: sizes[1].id,
+                            quantity: 3,
+                        }),
+                    ],
+                }),
+            );
+        });
+
+        afterAll(async () => {
+            await revisionRepo.delete({
+                entityType: REVISION_ENTITY_TYPES.MENU_ITEM,
+                entityId: container.id,
+            });
+            await itemRepo.delete(container.id);
+        });
+
+        it('an echoed update bumps the version and writes no revision', async () => {
+            expect(await revisionsOf(container.id)).toHaveLength(1);
+            const updated = await itemService.update(
+                container.id,
+                await echo(),
+            );
+            expect(updated.version).toBe(2);
+            expect(await revisionsOf(container.id)).toHaveLength(1);
+        });
+
+        it('a real change writes one revision whose change log counts the changed lines', async () => {
+            const dto = await echo();
+            const [kept, changed] = dto.containerMenuItems;
+            await itemService.update(
+                container.id,
+                plainToInstance(MenuItemDto, {
+                    ...dto,
+                    name: `${PR}-rev-container-v2`,
+                    // first kept as is, second's quantity changed, third
+                    // removed, one new line
+                    containerMenuItems: [
+                        kept,
+                        { ...changed, quantity: 7 },
+                        row({
+                            parentItemSizeId: sizes[3].id,
+                            containedMenuItemId: singleItems[3].id,
+                            containedItemSizeId: sizes[1].id,
+                            quantity: 4,
+                        }),
+                    ],
+                }),
+            );
+
+            const revisions = await revisionsOf(container.id);
+            expect(revisions).toHaveLength(2);
+            const changeLog = persistedChangeLogToDto(revisions[1].changeLog);
+            expect(changeLog.kind).toBe('updated');
+            expect(changeLog.snapshotVersion).toBe(
+                MENU_ITEM_SNAPSHOT_V3_PAYLOAD_VERSION,
+            );
+            expect(changeLog.changes).toEqual(
+                expect.arrayContaining([
+                    {
+                        op: 'scalar',
+                        path: 'name',
+                        from: `${PR}-rev-container`,
+                        to: `${PR}-rev-container-v2`,
+                    },
+                    {
+                        op: 'aggregate',
+                        path: 'containerItems',
+                        added: 1,
+                        removed: 1,
+                        updated: 1,
+                        modified: true,
+                    },
+                ]),
+            );
+            expect(changeLog.changes).toHaveLength(2);
+            const snap = revisions[1].payload as unknown as MenuItemSnapshotV3;
+            expect(snap.containerItems.map((l) => l.quantity).sort()).toEqual([
+                1, 4, 7,
+            ]);
+        });
+
+        it('reverting to the create snapshot restores the original lines and bumps the version', async () => {
+            const preRevert = await echo();
+            expect(preRevert.version).toBe(3);
+
+            const reverted = await itemService.revertToRevision(
+                container.id,
+                1,
+            );
+            expect(reverted.version).toBe(4);
+
+            const reloaded = await itemRepo.findOneOrFail({
+                where: { id: container.id },
+            });
+            expect(reloaded.name).toBe(`${PR}-rev-container`);
+            expect(reloaded.version).toBe(4);
+            const lines = await linesOf(container.id);
+            expect(
+                lines
+                    .map((l) => [
+                        l.parentItemSize.id,
+                        l.containedMenuItem.id,
+                        l.containedItemSize.id,
+                        l.quantity,
+                    ])
+                    .sort(),
+            ).toEqual(
+                [
+                    [sizes[2].id, singleItems[0].id, sizes[0].id, 1],
+                    [sizes[2].id, singleItems[1].id, sizes[0].id, 2],
+                    [sizes[3].id, singleItems[2].id, sizes[1].id, 3],
+                ].sort(),
+            );
+
+            const revisions = await revisionsOf(container.id);
+            expect(revisions).toHaveLength(3);
+            expect(persistedChangeLogToDto(revisions[2].changeLog).kind).toBe(
+                'reverted',
+            );
+
+            // a PUT carrying the pre-revert version is stale. (The body is
+            // the current echo: revert rebuilt the lines with new ids, so the
+            // pre-revert body's line ids would fail validation first.)
+            const stale = plainToInstance(MenuItemDto, {
+                ...(await echo()),
+                version: preRevert.version,
+            });
+            await expect(
+                itemService.update(container.id, stale),
+            ).rejects.toThrow(VersionConflictException);
+            expect(
+                (await itemRepo.findOneOrFail({ where: { id: container.id } }))
+                    .version,
+            ).toBe(4);
+        });
     });
 });

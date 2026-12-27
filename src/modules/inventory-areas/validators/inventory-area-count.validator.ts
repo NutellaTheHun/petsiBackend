@@ -1,107 +1,179 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorIdentityBaseInterface } from '../../../common/base/validator-identity.base.interface';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
+import { ValidatorHelper } from '../../../common/validation/validatator-helper';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
+import { InventoryItemPackage } from '../../inventory-items/entities/inventory-item-package.entity';
+import { InventoryItem } from '../../inventory-items/entities/inventory-item.entity';
+import { validateInventoryItemSizeFields } from '../../inventory-items/utils/inventory-item-size-row';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaCountDto } from '../dto/inventory-area-count/create-inventory-area-count.dto';
-import { UpdateInventoryAreaCountDto } from '../dto/inventory-area-count/update-inventory-area-count.dto';
-import { NestedCreateInventoryAreaItemDto } from '../dto/inventory-area-item/nested-create-inventory-area-item.dto';
+import { InventoryAreaCountDto } from '../dto/inventory-area-count/inventory-area-count.dto';
+import { InventoryAreaItemRowDto } from '../dto/inventory-area-item/inventory-area-item-row.dto';
 import {
     InventoryAreaCount,
     InventoryAreaCountEntity,
 } from '../entities/inventory-area-count.entity';
 import { InventoryAreaItem } from '../entities/inventory-area-item.entity';
 import { InventoryArea } from '../entities/inventory-area.entity';
-import { InventoryAreaCountValidatorIdentity } from './identities/inventory-area-count.validator.identity.interface';
-import { InventoryAreaItemValidatorIdentity } from './identities/inventory-area-item.validator.identity.interface';
-import { InventoryAreaItemValidator } from './inventory-area-item.validator';
 
+/** Checks on a count row's own fields (typed on the count item). */
+const rowHelper = new ValidatorHelper<InventoryAreaItem>();
+
+/** The stored count plus the lookups its tree doesn't cover. */
+interface InventoryAreaCountContext extends ValidatorContext<InventoryAreaCount> {
+    /** The DTO's area (`id`); `null` when it doesn't exist. */
+    readonly area: Pick<InventoryArea, 'id'> | null;
+}
+
+/**
+ * Validates the full `InventoryAreaCountDto` against the stored count
+ * (`ctx.stored`, loaded with its area and count items by
+ * `ServiceBase.update`; none on create).
+ *
+ * Its `inventoryAreaId` must be an existing area (`REFERENCE_NOT_FOUND` on
+ * `inventoryArea`); on update it may move to another area.
+ *
+ * `countedInventoryItems` is the full set (see `InventoryAreaItemRowDto`).
+ * Each row is reported at its index:
+ * - an `id` on create is `INCONSISTENT_STATE`, an `id` that isn't a current
+ *   count item of this count is `INVALID_REFERENCE`;
+ * - both or neither of `countedItemSizeId`/`newItemSize` is
+ *   `INCONSISTENT_STATE`;
+ * - the counted item must exist (`REFERENCE_NOT_FOUND`), a
+ *   `countedItemSizeId` must be one of that item's sizes, and `amount` must
+ *   be positive;
+ * - a `newItemSize` follows the inventory item's size rules
+ *   (`validateInventoryItemSizeFields`), reported under the row's `newItemSize` entry.
+ */
 @Injectable()
 export class InventoryAreaCountValidator extends ValidatorBase<
     InventoryAreaCountEntity,
-    InventoryAreaCountValidatorIdentity
+    InventoryAreaCountContext
 > {
     constructor(
         @InjectRepository(InventoryAreaCount)
-        private readonly repo: Repository<InventoryAreaCount>,
+        repo: Repository<InventoryAreaCount>,
         requestContextService: RequestContextService,
 
         @InjectRepository(InventoryArea)
         private readonly inventoryAreaRepo: Repository<InventoryArea>,
 
-        @InjectRepository(InventoryAreaItem)
-        private readonly areaItemRepo: Repository<InventoryAreaItem>,
+        @InjectRepository(InventoryItem)
+        private readonly inventoryItemRepo: Repository<InventoryItem>,
 
-        @Inject(forwardRef(() => InventoryAreaItemValidator))
-        private readonly areaItemValidator: InventoryAreaItemValidator,
+        @InjectRepository(InventoryItemPackage)
+        private readonly packageRepo: Repository<InventoryItemPackage>,
     ) {
         super(repo, 'InventoryAreaCount', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: InventoryAreaCountValidatorIdentity,
-        id: number | string,
+    /** Adds the DTO's area. */
+    protected async loadContext(
+        dto: InventoryAreaCountDto,
+        base: ValidatorContext<InventoryAreaCount>,
+    ): Promise<InventoryAreaCountContext> {
+        const area = await this.inventoryAreaRepo.findOne({
+            where: { id: dto.inventoryAreaId },
+            select: { id: true },
+            loadEagerRelations: false,
+        });
+        return { ...base, area };
+    }
+
+    protected async validateRequest(
+        dto: InventoryAreaCountDto,
+        ctx: InventoryAreaCountContext,
     ): Promise<ValidationErrorMap> {
+        const { stored, area } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.inventoryAreaId !== undefined) {
-            // enforce exists
-            await this.helper.enforceExists(
-                identity.inventoryAreaId,
-                this.inventoryAreaRepo,
-                'inventoryArea',
-                errorMap,
+        if (!area) {
+            errorMap.addError(
+                'REFERENCE_NOT_FOUND',
+                undefined,
+                ['inventoryArea'],
+                { value: dto.inventoryAreaId },
             );
         }
 
-        if (
-            identity.countedInventoryItems &&
-            identity.countedInventoryItems.length > 0
-        ) {
-            await this.helper.enforceNestedOwnership(
-                identity.countedInventoryItems,
-                id,
-                this.areaItemRepo,
-                'parentInventoryCount',
-                this.requestContextService.get<number>('tenantId'),
-                'countedInventoryItems',
-                errorMap,
+        const isCreate = !stored;
+        const currentIds = new Set(
+            (stored?.countedInventoryItems ?? []).map((i) => i.id),
+        );
+        // walk the rows in the order received: errors are keyed by index
+        for (const [index, row] of (
+            dto.countedInventoryItems ?? []
+        ).entries()) {
+            const rowErrors = ValidationErrorMap.forRow(
+                index,
+                row.id ?? undefined,
             );
-
-            for (const item of identity.countedInventoryItems) {
-                await this.areaItemValidator.validateNestedIdentity(
-                    'countedInventoryItems',
-                    item,
-                    errorMap,
+            if (row.id != null && !currentIds.has(row.id)) {
+                rowErrors.addError(
+                    isCreate ? 'INCONSISTENT_STATE' : 'INVALID_REFERENCE',
+                    undefined,
+                    ['id'],
+                    { value: row.id },
                 );
+            }
+            await this.validateRow(row, rowErrors);
+            if (!rowErrors.isEmpty()) {
+                errorMap.addChild('countedInventoryItems', rowErrors);
             }
         }
 
         return errorMap;
     }
 
-    public async resolveIdentity(
-        dto: UpdateInventoryAreaCountDto | CreateInventoryAreaCountDto,
-        _id: number,
-    ): Promise<ValidatorIdentityBaseInterface> {
-        const countedItemIdentities: InventoryAreaItemValidatorIdentity[] = [];
-        if (dto.countedInventoryItems && dto.countedInventoryItems.length > 0) {
-            for (const item of dto.countedInventoryItems) {
-                const itemId =
-                    item instanceof NestedCreateInventoryAreaItemDto
-                        ? item.createId
-                        : item.id;
-                countedItemIdentities.push(
-                    await this.areaItemValidator.resolveIdentity(item, itemId),
-                );
+    private async validateRow(
+        row: InventoryAreaItemRowDto,
+        rowErrors: ValidationErrorMap,
+    ): Promise<void> {
+        const hasSizeId = row.countedItemSizeId != null;
+        const hasNewSize = row.newItemSize != null;
+        if (hasSizeId === hasNewSize) {
+            rowErrors.addError('INCONSISTENT_STATE', undefined, [
+                'countedItemSizeId',
+                'newItemSize',
+            ]);
+        }
+
+        await rowHelper.enforceExists(
+            row.countedInventoryItemId,
+            this.inventoryItemRepo,
+            'countedInventoryItem',
+            rowErrors,
+        );
+
+        if (hasSizeId) {
+            await rowHelper.enforceValidSize(
+                row.countedItemSizeId,
+                row.countedInventoryItemId,
+                this.inventoryItemRepo,
+                'sizes',
+                'countedItemSize',
+                'countedInventoryItem',
+                rowErrors,
+            );
+        }
+
+        if (row.newItemSize) {
+            const sizeErrors = new ValidationErrorMap();
+            await validateInventoryItemSizeFields({
+                row: row.newItemSize,
+                packageRepo: this.packageRepo,
+                errors: sizeErrors,
+            });
+            if (!sizeErrors.isEmpty()) {
+                rowErrors.addChild('newItemSize', sizeErrors);
             }
         }
 
-        return {
-            inventoryAreaId: dto.inventoryAreaId,
-            countedInventoryItems: countedItemIdentities,
-        } as InventoryAreaCountValidatorIdentity;
+        rowHelper.enforcePositive(row.amount, 'amount', rowErrors);
     }
 }

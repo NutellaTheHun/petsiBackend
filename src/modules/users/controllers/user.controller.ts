@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
+    ApiConflictResponse,
     ApiBearerAuth,
     ApiBody,
     ApiCreatedResponse,
@@ -35,7 +36,7 @@ import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
 import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { CreateUserDto } from '../dto/create-user.dto';
-import { UpdateUserDto } from '../dto/update-user.dto';
+import { UserDto } from '../dto/user.dto';
 import { User, UserEntity } from '../entities/user.entities';
 import { UserService } from '../services/user.service';
 
@@ -78,10 +79,14 @@ export class UserController extends ControllerBase<UserEntity> {
     @ApiOkResponse({ description: 'User successfully updated', type: User })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'User to update not found.' })
-    @ApiBody({ type: UpdateUserDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: UserDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateUserDto,
+        @Body() dto: UserDto,
     ): Promise<User> {
         return super.update(id, dto);
     }
@@ -141,6 +146,8 @@ export class UserController extends ControllerBase<UserEntity> {
         description: 'Search by username (case-insensitive partial match)',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
@@ -148,9 +155,9 @@ export class UserController extends ControllerBase<UserEntity> {
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
         @Query('search') search?: string,
         @Query('filters') filters?: string | string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<User>> {
         const filterArray = filters
             ? Array.isArray(filters)
@@ -165,9 +172,6 @@ export class UserController extends ControllerBase<UserEntity> {
             sortOrder,
             search,
             filterArray,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

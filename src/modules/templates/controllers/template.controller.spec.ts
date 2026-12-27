@@ -10,10 +10,7 @@ import {
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateTemplateDto } from '../dto/template/create-template.dto';
+import { TemplateDto } from '../dto/template/template.dto';
 import { Template } from '../entities/template.entity';
 import { getTemplateTestingModule } from '../utils/template-testing.module';
 import { TemplateTestingUtil } from '../utils/template-testing.util';
@@ -26,10 +23,6 @@ describe('template controller', () => {
     let testCtx: DatabaseTestContext;
     let controller: TemplateController;
     let templateRepo: Repository<Template>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
     let templates: Template[];
 
     beforeAll(async () => {
@@ -37,23 +30,11 @@ describe('template controller', () => {
         testingUtil = module.get<TemplateTestingUtil>(TemplateTestingUtil);
         controller = module.get<TemplateController>(TemplateController);
         templateRepo = module.get(getRepositoryToken(Template));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ templates } = await testingUtil.seedTemplates(P, tenant.id));
+        ({ templates } = await testingUtil.seedTemplates(P));
     });
 
     afterAll(async () => {
         await templateRepo.delete(templates.map((t) => t.id));
-        await tenantRepo.delete(tenant.id);
     });
 
     beforeEach(() => {
@@ -65,8 +46,9 @@ describe('template controller', () => {
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             name: templates[0].name,
+            templateMenuItems: [],
         });
         try {
             await controller.create(dto);
@@ -86,8 +68,9 @@ describe('template controller', () => {
     });
 
     it('remove deletes a template then findOne fails', async () => {
-        const dto = plainToInstance(CreateTemplateDto, {
+        const dto = plainToInstance(TemplateDto, {
             name: `${P}-to-remove`,
+            templateMenuItems: [],
         });
         const created = await controller.create(dto);
         await controller.remove(created.id);

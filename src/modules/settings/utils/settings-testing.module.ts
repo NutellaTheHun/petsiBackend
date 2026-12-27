@@ -5,30 +5,22 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { TypeORMPostgresTestingModule } from '../../../infrastructure/database/typeorm/configs/TypeORMPostgresTesting';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationsModule } from '../../locations/locations.module';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { SettingsController } from '../controllers/settings.controller';
 import { Setting } from '../entities/setting.entity';
 import { SettingsModule } from '../settings.module';
 import { SettingsService } from '../services/settings.service';
-import { SettingChangeDetector } from './change-detectors/setting.change-detector';
 
 export async function getSettingsTestingModule(opts?: {
     settingsServiceClass?: new (...args: any[]) => SettingsService;
-    settingChangeDetectorClass?: new (...args: any[]) => SettingChangeDetector;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
             ConfigModule.forRoot({ isGlobal: true }),
-            TypeORMPostgresTestingModule([Setting, Tenant, Location]),
-            TypeOrmModule.forFeature([Setting, Tenant, Location]),
+            TypeORMPostgresTestingModule([Setting]),
+            TypeOrmModule.forFeature([Setting]),
             SettingsModule,
-            TenantsModule,
-            LocationsModule,
             RequestContextModule,
             CacheModule.register(),
             LoggerModule.forRoot({
@@ -45,7 +37,5 @@ export async function getSettingsTestingModule(opts?: {
         .useClass(TestRequestContextService)
         .overrideProvider(SettingsService)
         .useClass(opts?.settingsServiceClass || SettingsService)
-        .overrideProvider(SettingChangeDetector)
-        .useClass(opts?.settingChangeDetectorClass || SettingChangeDetector)
         .compile();
 }

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { rrulestr } from 'rrule';
@@ -7,6 +8,7 @@ import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { OCCURRENCE_STATES, OCCURRENCE_TYPES } from '../utils/occurence-types';
+import { OrderService } from './order.service';
 
 /** Days ahead to materialize generated occurrence orders. */
 const RECURRENCE_HORIZON_DAYS = 45;
@@ -21,7 +23,7 @@ const TEMPLATE_ORDER_RELATIONS = [
 /**
  * Handles the generation and regeneration of recurring Order entities with its recurrence order schedule entity.
  * Orders that occur on a repeated basis are called a template order, hold a recurringOrderSchedule entity called recurrenceSchedule, and are of occurenceType TEMPLATE, and a null occurrenceState.
- * Orders that are generated from a template order are called occurences, hold a recurrenceDate property, are of occurenceType OCCURRENCE, and can be occurenceState GENERATED, MODIFIED, or CANCELLED, and a templateOrderId which represents the template order that generated the occurence.
+ * Orders that are generated from a template order are called occurences, hold a recurrenceDate property, are of occurenceType OCCURRENCE, and can be occurenceState GENERATED or MODIFIED, and a templateOrderId which represents the template order that generated the occurence.
  * This service is responsible for generating and regenerating occurences from a template order.
  * For now, the horizon date should be 45 days from the current date.
  */
@@ -30,6 +32,7 @@ export class OrderRecurrenceService {
     constructor(
         @InjectRepository(Order)
         private readonly orderRepo: Repository<Order>,
+        private readonly moduleRef: ModuleRef,
     ) {}
 
     /**
@@ -54,6 +57,9 @@ export class OrderRecurrenceService {
             await this.handleTemplateFulfillmentDate(full);
             await this.ensureGeneratedOrders(full, horizon);
         }
+        // new occurrences are written straight to the repository: drop the
+        // cached order lists so they show up
+        await this.orderService().invalidateCache();
     }
 
     /**
@@ -171,12 +177,6 @@ export class OrderRecurrenceService {
             occurrenceState: OCCURRENCE_STATES.GENERATED,
             templateOrderId: templateOrder.id,
             recurrenceSchedule: null,
-            // Denormalized tenantId/locationId are always copied from the
-            // template order being cloned, never independently re-derived
-            // (this runs outside any request context, e.g. from the hourly
-            // cron — there is no caller tenant/location to read).
-            tenantId: templateOrder.tenantId,
-            locationId: templateOrder.locationId,
         });
 
         clone.orderedItems = (templateOrder.orderedItems ?? []).map((omi) =>
@@ -184,8 +184,6 @@ export class OrderRecurrenceService {
                 menuItem: { id: omi.menuItem.id },
                 size: omi.size ? { id: omi.size.id } : null,
                 quantity: omi.quantity,
-                tenantId: templateOrder.tenantId,
-                locationId: templateOrder.locationId,
                 containerOrderMenuItems: (
                     omi.containerOrderMenuItems ?? []
                 ).map((c) =>
@@ -193,8 +191,6 @@ export class OrderRecurrenceService {
                         containedMenuItem: { id: c.containedMenuItem.id },
                         containedItemSize: { id: c.containedItemSize.id },
                         quantity: c.quantity,
-                        tenantId: templateOrder.tenantId,
-                        locationId: templateOrder.locationId,
                     }),
                 ),
             }),
@@ -267,8 +263,26 @@ export class OrderRecurrenceService {
             templateOrder.recurrenceSchedule.rrule,
             today,
         );
+        // A write outside `update`: bump the version (and drop the cached
+        // reads) through the order service, so a client holding the old
+        // version gets a conflict instead of overwriting the new date.
+        await this.orderService().bumpVersion(
+            [templateOrder.id],
+            async (manager) => {
+                await manager.update(Order, templateOrder.id, {
+                    fulfillmentDate: next,
+                });
+            },
+        );
         templateOrder.fulfillmentDate = next;
-        await this.orderRepo.save(templateOrder);
+    }
+
+    /**
+     * Resolved per call: `OrderService` depends on this service, so it can't
+     * be a constructor dependency.
+     */
+    private orderService(): OrderService {
+        return this.moduleRef.get(OrderService, { strict: false });
     }
 
     private async loadTemplateWithRelations(

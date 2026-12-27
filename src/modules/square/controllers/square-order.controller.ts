@@ -14,24 +14,18 @@ import {
     ApiOperation,
     ApiTags,
 } from '@nestjs/swagger';
-import { LocationScope } from '../../../common/decorators/LocationScope';
 import { Roles } from '../../../common/decorators/PublicRole';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { ROLE_ADMIN, ROLE_MANAGER } from '../../roles/utils/constants';
 import { SquareOrderDetachService } from '../services/square-order-detach.service';
 
-/** Actions on imported orders, by an admin or manager at the order's location. */
+/** Actions on imported orders, by an admin or manager. */
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
 @Roles(ROLE_ADMIN, ROLE_MANAGER)
-@LocationScope('params', 'locationId')
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not an admin or manager at the location',
+    description: 'Caller is not an admin or manager',
 })
-@Controller('square/locations/:locationId/orders')
+@Controller('square/orders')
 export class SquareOrderController {
     constructor(private readonly detachService: SquareOrderDetachService) {}
 
@@ -45,13 +39,11 @@ export class SquareOrderController {
         description: 'Detached (or already detached)',
     })
     @ApiNotFoundResponse({
-        description:
-            'No order imported from Square with this id at this location',
+        description: 'No order imported from Square with this id',
     })
     async detach(
-        @Param('locationId', ParseIntPipe) locationId: number,
         @Param('orderId', ParseIntPipe) orderId: number,
     ): Promise<void> {
-        await this.detachService.detachForCurrentTenant(locationId, orderId);
+        await this.detachService.detach(orderId);
     }
 }

@@ -8,14 +8,10 @@ import {
     UpdateDateColumn,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { CreateSettingDto } from '../dto/create-setting.dto';
-import { UpdateSettingDto } from '../dto/update-setting.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { SettingDto } from '../dto/setting.dto';
 
-export type SettingEntity = EntityBase<
-    Setting,
-    CreateSettingDto,
-    UpdateSettingDto
->;
+export type SettingEntity = EntityBase<Setting, SettingDto>;
 
 export enum SettingValueType {
     String = 'string',
@@ -25,23 +21,13 @@ export enum SettingValueType {
 }
 
 /**
- * A single named configuration value for a Tenant, optionally overridden at
- * one of its Locations. `locationId: null` is the tenant-wide default row;
- * a non-null `locationId` is a location-specific override of that same
- * `name`. Because Postgres treats every NULL as distinct, a plain composite
- * unique constraint on (tenantId, locationId, name) would let duplicate
- * tenant-default rows through — two partial unique indexes are used instead,
- * one scoped to the NULL-location case and one to the non-NULL case.
+ * One named configuration value. The rows are a fixed set: one per key in
+ * `SETTING_KEY_REGISTRY`, created at bootstrap by
+ * `SettingsService.ensureGlobalDefaults`. Admins edit values; the API never
+ * creates or removes a row.
  */
 @Entity()
-@Index('UQ_setting_tenant_default_name', ['tenantId', 'name'], {
-    unique: true,
-    where: '"locationId" IS NULL',
-})
-@Index('UQ_setting_tenant_location_name', ['tenantId', 'locationId', 'name'], {
-    unique: true,
-    where: '"locationId" IS NOT NULL',
-})
+@Index('UQ_setting_name', ['name'], { unique: true })
 export class Setting {
     @ApiProperty({
         example: 1,
@@ -51,32 +37,7 @@ export class Setting {
     id: number;
 
     /**
-     * The Tenant this setting belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
-    /**
-     * The Location this setting overrides for. `null` means this row is the
-     * tenant-wide default for `name`.
-     */
-    @ApiProperty({
-        example: 1,
-        description:
-            'The Location this setting overrides, or null for the tenant-wide default',
-        nullable: true,
-    })
-    @Column({ type: 'int', nullable: true })
-    locationId: number | null;
-
-    /**
-     * The setting key, validated at write time against the backend
-     * `SettingKey` registry.
+     * The setting key, one of `SETTING_KEY_REGISTRY`. Never changes.
      */
     @ApiProperty({ example: 'taxRate', description: 'The setting key' })
     @Column()
@@ -108,4 +69,8 @@ export class Setting {
     @ApiProperty()
     @UpdateDateColumn()
     updatedAt: Date;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

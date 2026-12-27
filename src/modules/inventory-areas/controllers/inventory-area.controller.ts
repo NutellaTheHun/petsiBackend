@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,14 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { LocationScope } from '../../../common/decorators/LocationScope';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import {
     InventoryArea,
     InventoryAreaEntity,
@@ -45,7 +42,6 @@ import { InventoryAreaService } from '../services/inventory-area.service';
 
 @ApiTags('Inventory Area')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-areas')
 @ApiExtraModels(InventoryArea)
 export class InventoryAreaController extends ControllerBase<InventoryAreaEntity> {
@@ -66,15 +62,14 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
 
     @Post()
     @HttpCode(HttpStatus.CREATED)
-    @LocationScope('body', 'locationId')
     @ApiOperation({ summary: 'Creates a Inventory Area' })
     @ApiCreatedResponse({
         description: 'Inventory Area successfully created',
         type: InventoryArea,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryAreaDto })
-    async create(@Body() dto: CreateInventoryAreaDto): Promise<InventoryArea> {
+    @ApiBody({ type: InventoryAreaDto })
+    async create(@Body() dto: InventoryAreaDto): Promise<InventoryArea> {
         return super.create(dto);
     }
 
@@ -86,10 +81,14 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Inventory Area to update not found.' })
-    @ApiBody({ type: UpdateInventoryAreaDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryAreaDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryAreaDto,
+        @Body() dto: InventoryAreaDto,
     ): Promise<InventoryArea> {
         return super.update(id, dto);
     }
@@ -145,29 +144,20 @@ export class InventoryAreaController extends ControllerBase<InventoryAreaEntity>
         description: 'Sort order: ASC or DESC',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
         @Query('sortBy') sortBy?: string,
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
-        //@Query('search') search?: string,
-        //@Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _search?: string,
+        _filters?: string[],
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<InventoryArea>> {
-        return super.findAll(
-            rawRelations,
-            limit,
-            cursor,
-            sortBy,
-            sortOrder,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-        );
+        return super.findAll(rawRelations, limit, cursor, sortBy, sortOrder);
     }
 
     @Get(':id')

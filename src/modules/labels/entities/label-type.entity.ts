@@ -1,20 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 
-export type LabelTypeEntity = EntityBase<
-    LabelType,
-    CreateLabelTypeDto,
-    UpdateLabelTypeDto
->;
+export type LabelTypeEntity = EntityBase<LabelType, LabelTypeDto>;
 /**
  * Specifies the size of a {@link Label} with a name.
  * - Example: a 4"x2" label for wholesale, or a 2"x1" cutie label, or a 4"x6" pot pie sticker.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class LabelType {
     @ApiProperty({
         description: 'The unique identifier of the entity',
@@ -22,17 +18,6 @@ export class LabelType {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this label type belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ description: 'Name of the label type', example: '4x2' })
     @Column()
@@ -59,4 +44,8 @@ export class LabelType {
     })
     @Column()
     width: number;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

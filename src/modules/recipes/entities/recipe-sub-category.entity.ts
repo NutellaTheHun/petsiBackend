@@ -6,23 +6,14 @@ import {
     OneToMany,
     PrimaryGeneratedColumn,
 } from 'typeorm';
-import { NestedEntityBase } from '../../../common/base/entity.base';
+import { EntityBase } from '../../../common/base/entity.base';
 import { recipeCategoryExample } from '../../../common/swagger/examples/recipes/recipe-category.example';
 import { recipeExample } from '../../../common/swagger/examples/recipes/recipe.example';
-import { CreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/create-recipe-sub-category.dto';
-import { NestedCreateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-create-recipe-sub-category.dto';
-import { NestedUpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/nested-update-recipe-sub-category.dto';
-import { UpdateRecipeSubCategoryDto } from '../dto/recipe-sub-category/update-recipe-sub-category.dto';
 import { RecipeCategory } from './recipe-category.entity';
 import { Recipe } from './recipe.entity';
 
-export type RecipeSubCategoryEntity = NestedEntityBase<
-    RecipeSubCategory,
-    CreateRecipeSubCategoryDto,
-    UpdateRecipeSubCategoryDto,
-    NestedCreateRecipeSubCategoryDto,
-    NestedUpdateRecipeSubCategoryDto
->;
+/** Read-only: sub-categories are written only through their category's `subCategories` array. */
+export type RecipeSubCategoryEntity = EntityBase<RecipeSubCategory, never>;
 
 /**
  * A category within a {@link RecipeCategory}
@@ -38,18 +29,6 @@ export class RecipeSubCategory {
     @PrimaryGeneratedColumn()
     id: number;
 
-    /**
-     * The Tenant this sub-category belongs to. Denormalized scalar column
-     * (not a relation) so ServiceBase-level tenant filtering never needs a
-     * join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
-
     @ApiProperty({
         example: 'Savory Pie',
         description: 'Name of the subcategory',
@@ -58,7 +37,8 @@ export class RecipeSubCategory {
     name: string;
 
     /**
-     * Recipes belonging to the sub-category.
+     * Recipes belonging to the sub-category. Deleting the sub-category leaves
+     * them in place with no sub-category (`SET NULL` on the recipe side).
      */
     @ApiProperty({
         example: [recipeExample(new Set<string>(), true)],
@@ -81,7 +61,8 @@ export class RecipeSubCategory {
     })
     @ManyToOne(() => RecipeCategory, {
         onDelete: 'CASCADE',
-        orphanedRowAction: 'delete',
+        // removed sub-categories are deleted by id in `syncChildren` only
+        orphanedRowAction: 'disable',
     })
     parentCategory: RecipeCategory;
 }

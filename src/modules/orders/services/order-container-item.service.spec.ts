@@ -1,8 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
 import { RequestContextService } from '../../request-context/RequestContextService';
@@ -10,41 +9,19 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateOrderContainerItemDto } from '../dto/order-container-item/create-order-container-item.dto';
-import { UpdateOrderContainerItemDto } from '../dto/order-container-item/update-order-container-item.dto';
 import { OrderCategory } from '../entities/order-category.entity';
-import { OrderContainerItem } from '../entities/order-container-item.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
-import { orderContainerItemToUpdateDto } from '../utils/entity-transformers/order-container-item.dto.transformer';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
 import { OrderTestingUtil } from '../utils/order-testing.util';
 import { OrderContainerItemService } from './order-container-item.service';
 
-class TestableOrderContainerItemService extends OrderContainerItemService {
-    async createEntityForTest(
-        dto: CreateOrderContainerItemDto,
-        manager: EntityManager,
-    ): Promise<OrderContainerItem> {
-        return this.createEntity(dto, manager);
-    }
-    async updateEntityForTest(
-        dto: UpdateOrderContainerItemDto,
-        entity: OrderContainerItem,
-        manager: EntityManager,
-    ): Promise<void> {
-        return this.updateEntity(dto, manager, entity);
-    }
-}
-
 const P = `t${Date.now()}`;
 
 describe('order container item service', () => {
-    let service: TestableOrderContainerItemService;
+    let service: OrderContainerItemService;
     let testingUtil: OrderTestingUtil;
     let testCtx: DatabaseTestContext;
-    let dataSource: DataSource;
-    let orderContainerItemRepo: Repository<OrderContainerItem>;
     let orderMenuItemRepo: Repository<OrderMenuItem>;
     let orderRepo: Repository<Order>;
     let categoryRepo: Repository<OrderCategory>;
@@ -64,31 +41,21 @@ describe('order container item service', () => {
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
     let requestContext: TestRequestContextService;
-    let fixtureTenantId: number;
-    let fixtureLocationId: number;
 
     const setAdminContext = () =>
         requestContext.setContext({
-            tenantId: fixtureTenantId,
-            isTenantAdmin: true,
-            locations: [],
+            roles: [],
         });
 
     beforeAll(async () => {
-        const module: TestingModule = await getOrdersTestingModule({
-            orderContainerItemServiceClass: TestableOrderContainerItemService,
-        });
+        const module: TestingModule = await getOrdersTestingModule();
         testingUtil = module.get<OrderTestingUtil>(OrderTestingUtil);
-        dataSource = module.get(DataSource);
         requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
 
-        service = module.get<TestableOrderContainerItemService>(
+        service = module.get<OrderContainerItemService>(
             OrderContainerItemService,
-        );
-        orderContainerItemRepo = module.get(
-            getRepositoryToken(OrderContainerItem),
         );
         orderMenuItemRepo = module.get(getRepositoryToken(OrderMenuItem));
         orderRepo = module.get(getRepositoryToken(Order));
@@ -99,9 +66,6 @@ describe('order container item service', () => {
         );
         menuItemCategoryRepo = module.get(getRepositoryToken(MenuItemCategory));
         menuItemSizeRepo = module.get(getRepositoryToken(MenuItemSize));
-
-        fixtureTenantId = await testingUtil.getDefaultTenantId();
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         setAdminContext();
 
         ({
@@ -139,47 +103,6 @@ describe('order container item service', () => {
 
     afterEach(async () => {
         await testCtx.executeCleanupFunctions();
-    });
-
-    // test createEntity()
-    it('should create container item', async () => {
-        const parent = containerOrderMenuItems[0];
-        const existingLine = parent.containerOrderMenuItems![0];
-
-        const dto = plainToInstance(CreateOrderContainerItemDto, {
-            parentOrderMenuItemId: parent.id,
-            containedMenuItemId: existingLine.containedMenuItem.id,
-            containedItemSizeId: existingLine.containedItemSize.id,
-            quantity: 99,
-            tenantId: parent.tenantId,
-            locationId: parent.locationId,
-        });
-
-        await dataSource.transaction(async (manager) => {
-            const result = await service.createEntityForTest(dto, manager);
-            expect(result).not.toBeNull();
-            expect(result?.id).toBeDefined();
-            expect(result.quantity).toEqual(dto.quantity);
-            testCtx.addCleanupFunction(async () => {
-                await orderContainerItemRepo.delete(result.id);
-            });
-        });
-    });
-
-    // test updateEntity()
-    it('should update container item', async () => {
-        const toUpdate = containerOrderMenuItems[0].containerOrderMenuItems![0];
-
-        const dto = orderContainerItemToUpdateDto(toUpdate, { quantity: 5 });
-
-        await dataSource.transaction(async (manager) => {
-            await service.updateEntityForTest(dto, toUpdate, manager);
-        });
-
-        const result = await orderContainerItemRepo.findOneOrFail({
-            where: { id: toUpdate.id },
-        });
-        expect(result.quantity).toEqual(dto.quantity);
     });
 
     // test findAll()
@@ -222,73 +145,5 @@ describe('order container item service', () => {
         expect(serviceResult?.items.length).toEqual(
             parent.containerOrderMenuItems!.length,
         );
-    });
-
-    describe('container item lifecycle', () => {
-        let item: OrderContainerItem;
-
-        it('should create', async () => {
-            const parent = containerOrderMenuItems[1];
-            const existingLine = parent.containerOrderMenuItems![0];
-            const dto = plainToInstance(CreateOrderContainerItemDto, {
-                parentOrderMenuItemId: parent.id,
-                containedMenuItemId: existingLine.containedMenuItem.id,
-                containedItemSizeId: existingLine.containedItemSize.id,
-                quantity: 7,
-                tenantId: parent.tenantId,
-                locationId: parent.locationId,
-            });
-            await dataSource.transaction(async (manager) => {
-                item = await service.createEntityForTest(dto, manager);
-            });
-            expect(item.id).toBeDefined();
-        });
-
-        it('should remove', async () => {
-            const deleteResult = await service.remove(item.id);
-            expect(deleteResult).toBe(true);
-            await expect(service.findOne(item.id)).rejects.toThrow(
-                NotFoundException,
-            );
-        });
-    });
-
-    describe('tenant/location scoping (inherited from LocationScopedServiceBase)', () => {
-        it('findOne throws NotFoundException for an item belonging to a different tenant', async () => {
-            const parent = containerOrderMenuItems[0];
-            const existingLine = parent.containerOrderMenuItems![0];
-            const otherItem = await orderContainerItemRepo.save({
-                parentOrderMenuItem: parent,
-                containedMenuItem: existingLine.containedMenuItem,
-                containedItemSize: existingLine.containedItemSize,
-                quantity: 1,
-                tenantId: fixtureTenantId + 999_999,
-                locationId: fixtureLocationId,
-            } as OrderContainerItem);
-
-            await expect(service.findOne(otherItem.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            await orderContainerItemRepo.delete(otherItem.id);
-        });
-
-        it("findOne rejects a non-admin caller not assigned to the item's location, isTenantAdmin bypasses that check", async () => {
-            const target =
-                containerOrderMenuItems[0].containerOrderMenuItems![0];
-
-            requestContext.setContext({
-                tenantId: fixtureTenantId,
-                isTenantAdmin: false,
-                locations: [],
-            });
-            await expect(service.findOne(target.id)).rejects.toThrow(
-                NotFoundException,
-            );
-
-            setAdminContext();
-            const result = await service.findOne(target.id);
-            expect(result.id).toBe(target.id);
-        });
     });
 });

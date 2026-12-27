@@ -1,54 +1,25 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaItemDto } from '../dto/inventory-area-item/create-inventory-area-item.dto';
-import { UpdateInventoryAreaItemDto } from '../dto/inventory-area-item/update-inventory-area-item.dto';
 import {
     InventoryAreaItem,
     InventoryAreaItemEntity,
 } from '../entities/inventory-area-item.entity';
-import { InventoryAreaItemComposer } from '../utils/composers/inventory-area-item.composer';
-import { InventoryAreaItemChangeDetector } from '../utils/change-detectors/inventory-area-item.change-detector';
-import { InventoryAreaItemValidator } from '../validators/inventory-area-item.validator';
 
+/**
+ * Read-only: count items are written only through their count
+ * (`InventoryAreaCountService`, `countedInventoryItems` array).
+ */
 @Injectable()
-export class InventoryAreaItemService extends LocationScopedServiceBase<InventoryAreaItemEntity> {
+export class InventoryAreaItemService extends ReadServiceBase<InventoryAreaItemEntity> {
     constructor(
         @InjectRepository(InventoryAreaItem)
         repo: Repository<InventoryAreaItem>,
         requestContextService: RequestContextService,
-        @Inject(forwardRef(() => InventoryAreaItemValidator))
-        validator: InventoryAreaItemValidator,
-
-        private readonly areaItemComposer: InventoryAreaItemComposer,
-        private readonly areaItemChangeDetector: InventoryAreaItemChangeDetector,
     ) {
-        super(
-            repo,
-            'InventoryAreaItemService',
-            requestContextService,
-            validator,
-        );
-    }
-
-    protected async createEntity(
-        dto: CreateInventoryAreaItemDto,
-        manager: EntityManager,
-    ): Promise<InventoryAreaItem> {
-        return await manager.save(
-            await this.areaItemComposer.composeCreate(dto, manager),
-        );
-    }
-    protected async updateEntity(
-        dto: UpdateInventoryAreaItemDto,
-        manager: EntityManager,
-        entity: InventoryAreaItem,
-    ): Promise<void> {
-        await this.areaItemComposer.composeUpdate(dto, manager, entity);
-        await manager.save(entity);
+        super(repo, 'InventoryAreaItemService', requestContextService);
     }
 
     protected applySortBy(
@@ -94,11 +65,5 @@ export class InventoryAreaItemService extends LocationScopedServiceBase<Inventor
                 },
             );
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<InventoryAreaItem, UpdateInventoryAreaItemDto>
-        | undefined {
-        return this.areaItemChangeDetector;
     }
 }

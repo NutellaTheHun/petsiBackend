@@ -5,37 +5,37 @@ import {
     Get,
     HttpCode,
     HttpStatus,
+    Param,
+    ParseIntPipe,
     Patch,
     Post,
-    UseGuards,
 } from '@nestjs/common';
 import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiConflictResponse,
     ApiForbiddenResponse,
+    ApiNoContentResponse,
+    ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
     ApiTags,
 } from '@nestjs/swagger';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { SquareAuthorizeUrlDto } from '../dto/square-authorize-url.dto';
-import { SquareConnectionStatusDto } from '../dto/square-connection-status.dto';
+import { SquareConnectionDto } from '../dto/square-connection.dto';
 import { UpdateSquareDefaultCategoryDto } from '../dto/update-square-default-category.dto';
-import { TenantAdminGuard } from '../guards/tenant-admin.guard';
+import { Roles } from '../../../common/decorators/PublicRole';
+import { ROLE_ADMIN } from '../../roles/utils/constants';
 import { SquareConnectionService } from '../services/square-connection.service';
 import { SquareOAuthService } from '../services/square-oauth.service';
 
 @ApiTags('Square')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.SQUARE_INTEGRATION)
-@UseGuards(TenantAdminGuard)
+@Roles(ROLE_ADMIN)
 @ApiForbiddenResponse({
-    description:
-        'Tenant lacks SQUARE_INTEGRATION, or caller is not a tenant admin',
+    description: 'Caller is not an admin',
 })
-@Controller('square/connection')
+@Controller('square/connections')
 export class SquareConnectionController {
     constructor(
         private readonly connectionService: SquareConnectionService,
@@ -45,52 +45,75 @@ export class SquareConnectionController {
     @Get()
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
-        summary:
-            "Returns the tenant's Square connection status (tenant admins)",
+        summary: 'Lists the Square connection, zero or one (admins)',
     })
-    @ApiOkResponse({ type: SquareConnectionStatusDto })
-    async getStatus(): Promise<SquareConnectionStatusDto> {
-        return this.connectionService.getStatusForCurrentTenant();
+    @ApiOkResponse({ type: SquareConnectionDto, isArray: true })
+    async list(): Promise<SquareConnectionDto[]> {
+        return this.connectionService.list();
     }
 
     @Post('authorize')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Starts connecting Square: returns the Square authorize URL to navigate to (tenant admins)',
+            'Starts connecting the Square account: returns the Square authorize URL to navigate to (admins)',
     })
     @ApiOkResponse({ type: SquareAuthorizeUrlDto })
+    @ApiConflictResponse({
+        description:
+            'SQUARE_ALREADY_CONNECTED: the connection is connected (a needs_reauth or disconnected one can be reconnected)',
+    })
     async authorize(): Promise<SquareAuthorizeUrlDto> {
-        return this.oauthService.startForCurrentTenant();
+        return this.oauthService.start();
     }
 
-    @Delete()
+    @Delete(':id')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Disconnects Square: revokes access and keeps all mappings for a later reconnect (tenant admins)',
+            'Disconnects the Square connection: revokes access and keeps all its mappings for a later reconnect (admins)',
     })
-    @ApiOkResponse({ type: SquareConnectionStatusDto })
-    @ApiConflictResponse({ description: 'SQUARE_NOT_CONNECTED' })
-    async disconnect(): Promise<SquareConnectionStatusDto> {
-        return this.connectionService.disconnectForCurrentTenant();
+    @ApiOkResponse({ type: SquareConnectionDto })
+    @ApiNotFoundResponse({ description: 'No connection with this id' })
+    async disconnect(
+        @Param('id', ParseIntPipe) id: number,
+    ): Promise<SquareConnectionDto> {
+        return this.connectionService.disconnect(id);
     }
 
-    @Patch('default-category')
+    @Post(':id/remove')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({
+        summary:
+            'Removes a disconnected Square connection and all its mappings, so a different Square account can be connected (admins)',
+    })
+    @ApiNoContentResponse({ description: 'Connection removed' })
+    @ApiConflictResponse({
+        description:
+            'SQUARE_CONNECTION_NOT_DISCONNECTED: disconnect first; SQUARE_CONNECTION_HAS_ORDERS: an imported order still exists',
+    })
+    @ApiNotFoundResponse({ description: 'No connection with this id' })
+    async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+        await this.connectionService.remove(id);
+    }
+
+    @Patch(':id/default-category')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
         summary:
-            'Sets or clears the order category stamped on imported orders (tenant admins)',
+            "Sets or clears the order category stamped on this connection's imported orders (admins)",
     })
-    @ApiOkResponse({ type: SquareConnectionStatusDto })
+    @ApiOkResponse({ type: SquareConnectionDto })
     @ApiBadRequestResponse({
         description: 'VALIDATION_ERROR: the category does not exist',
     })
-    @ApiConflictResponse({ description: 'SQUARE_NOT_CONNECTED' })
+    @ApiNotFoundResponse({ description: 'No connection with this id' })
     async setDefaultCategory(
+        @Param('id', ParseIntPipe) id: number,
         @Body() dto: UpdateSquareDefaultCategoryDto,
-    ): Promise<SquareConnectionStatusDto> {
-        return this.connectionService.setDefaultOrderCategoryForCurrentTenant(
+    ): Promise<SquareConnectionDto> {
+        return this.connectionService.setDefaultOrderCategory(
+            id,
             dto.orderCategoryId,
         );
     }

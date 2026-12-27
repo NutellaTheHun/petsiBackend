@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,13 +30,10 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import {
     InventoryItem,
     InventoryItemEntity,
@@ -44,7 +42,6 @@ import { InventoryItemService } from '../services/inventory-item.service';
 
 @ApiTags('Inventory Item')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.INVENTORY_MANAGEMENT)
 @Controller('inventory-items')
 @ApiExtraModels(InventoryItem)
 export class InventoryItemController extends ControllerBase<InventoryItemEntity> {
@@ -71,8 +68,8 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
         type: InventoryItem,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateInventoryItemDto })
-    async create(@Body() dto: CreateInventoryItemDto): Promise<InventoryItem> {
+    @ApiBody({ type: InventoryItemDto })
+    async create(@Body() dto: InventoryItemDto): Promise<InventoryItem> {
         return super.create(dto);
     }
 
@@ -84,10 +81,14 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Inventory Item to update not found.' })
-    @ApiBody({ type: UpdateInventoryItemDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: InventoryItemDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateInventoryItemDto,
+        @Body() dto: InventoryItemDto,
     ): Promise<InventoryItem> {
         return super.update(id, dto);
     }
@@ -160,6 +161,8 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
         description: 'search by inventory item name',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
@@ -167,9 +170,9 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
         @Query('search') search?: string,
         @Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<InventoryItem>> {
         return super.findAll(
             rawRelations,
@@ -179,9 +182,6 @@ export class InventoryItemController extends ControllerBase<InventoryItemEntity>
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

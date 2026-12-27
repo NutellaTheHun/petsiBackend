@@ -17,7 +17,7 @@ export function stripServesText(name: string): string {
 /**
  * Groups names that are equal once the "serves N" text is removed, keeping
  * only groups of two or more names that contained some. Never applied
- * automatically: the tenant decides whether a group is one size.
+ * automatically: a manager decides whether a group is one size.
  */
 export function groupByServesText<T>(
     rows: T[],

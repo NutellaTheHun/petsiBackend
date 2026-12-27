@@ -1,19 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ValidatorBase } from '../../../common/base/validator.base';
+import {
+    ValidatorBase,
+    ValidatorContext,
+} from '../../../common/base/validator.base';
 import { ValidationErrorMap } from '../../../common/validation/validation-error';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLabelTypeDto } from '../dto/label-type/create-label-type.dto';
-import { UpdateLabelTypeDto } from '../dto/label-type/update-label-type.dto';
+import { LabelTypeDto } from '../dto/label-type/label-type.dto';
 import { LabelType, LabelTypeEntity } from '../entities/label-type.entity';
-import { LabelTypeValidatorIdentity } from './identities/label-type.validator.identity.interface';
 
+/**
+ * Validates the full `LabelTypeDto` against the stored label type
+ * (`ctx.stored`; none on create).
+ *
+ * A label type's name is unique across the table (`ALREADY_EXISTS`), and
+ * its `length` and `width` are positive (`OUT_OF_RANGE`).
+ */
 @Injectable()
-export class LabelTypeValidator extends ValidatorBase<
-    LabelTypeEntity,
-    LabelTypeValidatorIdentity
-> {
+export class LabelTypeValidator extends ValidatorBase<LabelTypeEntity> {
     constructor(
         @InjectRepository(LabelType)
         private readonly repo: Repository<LabelType>,
@@ -22,43 +27,24 @@ export class LabelTypeValidator extends ValidatorBase<
         super(repo, 'LabelType', requestContextService);
     }
 
-    protected async validateIdentity(
-        identity: LabelTypeValidatorIdentity,
-        id: number | string,
+    protected async validateRequest(
+        dto: LabelTypeDto,
+        ctx: ValidatorContext<LabelType>,
     ): Promise<ValidationErrorMap> {
+        const { stored } = ctx;
+        const id = stored?.id ?? 'root';
         const errorMap = new ValidationErrorMap(id);
 
-        if (identity.name) {
-            await this.helper.enforceUnique(
-                identity.name,
-                this.repo,
-                'name',
-                errorMap,
-                id,
-                {
-                    tenantId:
-                        this.requestContextService.get<number>('tenantId'),
-                },
-            );
-        }
+        await this.helper.enforceUnique(
+            dto.name,
+            this.repo,
+            'name',
+            errorMap,
+            id,
+        );
 
-        if (identity.length !== undefined) {
-            this.helper.enforcePositive(identity.length, 'length', errorMap);
-        }
-        if (identity.width !== undefined) {
-            this.helper.enforcePositive(identity.width, 'width', errorMap);
-        }
+        this.helper.enforcePositive(dto.length, 'length', errorMap);
+        this.helper.enforcePositive(dto.width, 'width', errorMap);
         return errorMap;
-    }
-
-    public async resolveIdentity(
-        dto: CreateLabelTypeDto | UpdateLabelTypeDto,
-        _id: number | string,
-    ): Promise<LabelTypeValidatorIdentity> {
-        return {
-            name: dto.name,
-            length: dto.length,
-            width: dto.width,
-        };
     }
 }

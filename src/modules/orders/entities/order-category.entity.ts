@@ -7,22 +7,18 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { orderExample } from '../../../common/swagger/examples/orders/order.example';
-import { CreateOrderCategoryDto } from '../dto/order-category/create-order-category.dto';
-import { UpdateOrderCategoryDto } from '../dto/order-category/update-order-category.dto';
+import { OrderCategoryDto } from '../dto/order-category/order-category.dto';
 import { Order } from './order.entity';
 
-export type OrderCategoryEntity = EntityBase<
-    OrderCategory,
-    CreateOrderCategoryDto,
-    UpdateOrderCategoryDto
->;
+export type OrderCategoryEntity = EntityBase<OrderCategory, OrderCategoryDto>;
 
 /**
  * A category of {@link Order} for filtering/organization such as: "square", "wholesale", "retail", "farmers market", "special", ect.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class OrderCategory {
     @ApiProperty({
         example: 1,
@@ -30,17 +26,6 @@ export class OrderCategory {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this category belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ example: 'wholesale', description: 'Name of the category.' })
     @Column()
@@ -57,4 +42,8 @@ export class OrderCategory {
     })
     @OneToMany(() => Order, (order) => order.category)
     orders: Order[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

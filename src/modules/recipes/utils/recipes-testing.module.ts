@@ -9,7 +9,6 @@ import { InventoryItemsModule } from '../../inventory-items/inventory-items.modu
 import { MenuItemsModule } from '../../menu-items/menu-items.module';
 import { RequestContextModule } from '../../request-context/request-context.module';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { TenantsModule } from '../../tenants/tenants.module';
 import { RecipeCategory } from '../entities/recipe-category.entity';
 import { RecipeIngredient } from '../entities/recipe-ingredient.entity';
 import { RecipeSubCategory } from '../entities/recipe-sub-category.entity';
@@ -19,10 +18,6 @@ import { RecipeCategoryService } from '../services/recipe-category.service';
 import { RecipeIngredientService } from '../services/recipe-ingredient.service';
 import { RecipeSubCategoryService } from '../services/recipe-sub-category.service';
 import { RecipeService } from '../services/recipe.service';
-import { RecipeCategoryChangeDetector } from './change-detectors/recipe-category.change-detector';
-import { RecipeIngredientChangeDetector } from './change-detectors/recipe-ingredient.change-detector';
-import { RecipeSubCategoryChangeDetector } from './change-detectors/recipe-sub-category.change-detector';
-import { RecipeChangeDetector } from './change-detectors/recipe.change-detector';
 
 export async function getRecipeTestingModule(opts?: {
     recipeServiceClass?: new (...args: any[]) => RecipeService;
@@ -33,16 +28,6 @@ export async function getRecipeTestingModule(opts?: {
     recipeSubCategoryServiceClass?: new (
         ...args: any[]
     ) => RecipeSubCategoryService;
-    recipeChangeDetectorClass?: new (...args: any[]) => RecipeChangeDetector;
-    recipeIngredientChangeDetectorClass?: new (
-        ...args: any[]
-    ) => RecipeIngredientChangeDetector;
-    recipeCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => RecipeCategoryChangeDetector;
-    recipeSubCategoryChangeDetectorClass?: new (
-        ...args: any[]
-    ) => RecipeSubCategoryChangeDetector;
 }): Promise<TestingModule> {
     return await Test.createTestingModule({
         imports: [
@@ -62,7 +47,6 @@ export async function getRecipeTestingModule(opts?: {
             RecipesModule,
             InventoryItemsModule,
             MenuItemsModule,
-            TenantsModule,
             CacheModule.register(),
             LoggerModule.forRoot({
                 pinoHttp: {
@@ -86,23 +70,6 @@ export async function getRecipeTestingModule(opts?: {
         .overrideProvider(RecipeSubCategoryService)
         .useClass(
             opts?.recipeSubCategoryServiceClass || RecipeSubCategoryService,
-        )
-        .overrideProvider(RecipeChangeDetector)
-        .useClass(opts?.recipeChangeDetectorClass || RecipeChangeDetector)
-        .overrideProvider(RecipeIngredientChangeDetector)
-        .useClass(
-            opts?.recipeIngredientChangeDetectorClass ||
-                RecipeIngredientChangeDetector,
-        )
-        .overrideProvider(RecipeCategoryChangeDetector)
-        .useClass(
-            opts?.recipeCategoryChangeDetectorClass ||
-                RecipeCategoryChangeDetector,
-        )
-        .overrideProvider(RecipeSubCategoryChangeDetector)
-        .useClass(
-            opts?.recipeSubCategoryChangeDetectorClass ||
-                RecipeSubCategoryChangeDetector,
         )
         .compile();
 }

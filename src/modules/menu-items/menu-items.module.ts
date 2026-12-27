@@ -9,11 +9,6 @@ import { Order } from '../orders/entities/order.entity';
 import { RecurringOrderSchedule } from '../orders/entities/recurring-order-schedule.entity';
 import { RequestContextModule } from '../request-context/request-context.module';
 import { RevisionHistoryModule } from '../revision-history/revision-history.module';
-import { TenantsModule } from '../tenants/tenants.module';
-import { MenuItemCategoryBuilder } from './builders/menu-item-category.builder';
-import { MenuItemContainerItemBuilder } from './builders/menu-item-container-item.builder';
-import { MenuItemSizeBuilder } from './builders/menu-item-size.builder';
-import { MenuItemBuilder } from './builders/menu-item.builder';
 import { MenuItemCategoryController } from './controllers/menu-item-category.controller';
 import { MenuItemContainerItemController } from './controllers/menu-item-container-item.controller';
 import { MenuItemSizeController } from './controllers/menu-item-size.controller';
@@ -27,15 +22,7 @@ import { MenuItemCategoryService } from './services/menu-item-category.service';
 import { MenuItemContainerItemService } from './services/menu-item-container-item.service';
 import { MenuItemSizeService } from './services/menu-item-size.service';
 import { MenuItemService } from './services/menu-item.service';
-import { MenuItemCategoryChangeDetector } from './utils/change-detectors/menu-item-category.change-detector';
-import { MenuItemContainerItemChangeDetector } from './utils/change-detectors/menu-item-container-item.change-detector';
-import { MenuItemSizeChangeDetector } from './utils/change-detectors/menu-item-size.change-detector';
-import { MenuItemChangeDetector } from './utils/change-detectors/menu-item.change-detector';
-import { MenuItemContainerItemComposer } from './utils/composers/menu-item-container-item.composer';
 import { MenuItemTestingUtil } from './utils/menu-item-testing.util';
-import { MenuItemCategoryValidator } from './validators/menu-item-category.validator';
-import { MenuItemContainerItemValidator } from './validators/menu-item-container-item.validator';
-import { MenuItemSizeValidator } from './validators/menu-item-size.validator';
 import { MenuItemValidator } from './validators/menu-item.validator';
 
 @Module({
@@ -56,7 +43,6 @@ import { MenuItemValidator } from './validators/menu-item.validator';
         RequestContextModule,
         RevisionHistoryModule,
         DynamicPropertiesModule,
-        TenantsModule,
     ],
 
     controllers: [
@@ -71,22 +57,7 @@ import { MenuItemValidator } from './validators/menu-item.validator';
         MenuItemSizeService,
         MenuItemService,
         MenuItemContainerItemService,
-
-        MenuItemCategoryBuilder,
-        MenuItemSizeBuilder,
-        MenuItemBuilder,
-        MenuItemContainerItemBuilder,
-
-        MenuItemCategoryValidator,
-        MenuItemContainerItemValidator,
-        MenuItemSizeValidator,
         MenuItemValidator,
-
-        MenuItemContainerItemComposer,
-        MenuItemCategoryChangeDetector,
-        MenuItemSizeChangeDetector,
-        MenuItemContainerItemChangeDetector,
-        MenuItemChangeDetector,
 
         MenuItemTestingUtil,
     ],

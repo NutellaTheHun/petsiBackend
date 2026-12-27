@@ -3,15 +3,15 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '../../../common/decorators/PublicLogin';
 import { SquareOAuthService } from '../services/square-oauth.service';
 
-/** Also excluded from `TenantResolutionMiddleware` (see `AppModule`). */
+/** Also excluded from the subdomain-resolution middleware (see `AppModule`). */
 export const SQUARE_OAUTH_CALLBACK_PATH = 'square/oauth/callback';
 
 /**
  * Square's OAuth redirect target (`SQUARE_OAUTH_REDIRECT_URL`). A browser
- * redirect with no Bearer token, so it's `@Public()` and has no feature check:
- * the signed, single-use `state` is the only link to a tenant. Always answers
- * with a redirect to the frontend settings page carrying `?square=<outcome>`.
- * Not part of the frontend API, so excluded from Swagger.
+ * redirect with no Bearer token, so it's `@Public()`: the signed, single-use
+ * `state` is the only link to a business. Always answers with a redirect to the
+ * frontend settings page carrying `?square=<outcome>`. Not part of the
+ * frontend API, so excluded from Swagger.
  */
 @ApiExcludeController()
 @Public()

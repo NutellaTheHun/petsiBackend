@@ -1,55 +1,25 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { TenantScopedServiceBase } from '../../../common/base/tenant-scoped-service.base';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ReadServiceBase } from '../../../common/base/read-service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryItemSizeDto } from '../dto/inventory-item-size/create-inventory-item-size.dto';
-import { UpdateInventoryItemSizeDto } from '../dto/inventory-item-size/update-inventory-item-size.dto';
 import {
     InventoryItemSize,
     InventoryItemSizeEntity,
 } from '../entities/inventory-item-size.entity';
-import { InventoryItemSizeComposer } from '../utils/composers/inventory-item-size.composer';
-import { InventoryItemSizeChangeDetector } from '../utils/change-detectors/inventory-item-size.change-detector';
-import { InventoryItemSizeValidator } from '../validators/inventory-item-size.validator';
 
+/**
+ * Read-only: sizes are written only through their inventory item
+ * (`InventoryItemService`, `sizes` array).
+ */
 @Injectable()
-export class InventoryItemSizeService extends TenantScopedServiceBase<InventoryItemSizeEntity> {
+export class InventoryItemSizeService extends ReadServiceBase<InventoryItemSizeEntity> {
     constructor(
         @InjectRepository(InventoryItemSize)
         repo: Repository<InventoryItemSize>,
         requestContextService: RequestContextService,
-        @Inject(forwardRef(() => InventoryItemSizeValidator))
-        validator: InventoryItemSizeValidator,
-
-        private readonly itemSizeComposer: InventoryItemSizeComposer,
-        private readonly itemSizeChangeDetector: InventoryItemSizeChangeDetector,
     ) {
-        super(
-            repo,
-            'InventoryItemSizeService',
-            requestContextService,
-            validator,
-        );
-    }
-
-    protected async createEntity(
-        dto: CreateInventoryItemSizeDto,
-        manager: EntityManager,
-    ): Promise<InventoryItemSize> {
-        return await manager.save(
-            await this.itemSizeComposer.composeCreate(dto, manager),
-        );
-    }
-
-    protected async updateEntity(
-        dto: UpdateInventoryItemSizeDto,
-        manager: EntityManager,
-        entity: InventoryItemSize,
-    ): Promise<void> {
-        await this.itemSizeComposer.composeUpdate(dto, manager, entity);
-        await manager.save(entity);
+        super(repo, 'InventoryItemSizeService', requestContextService);
     }
 
     protected applySortBy(
@@ -60,11 +30,5 @@ export class InventoryItemSizeService extends TenantScopedServiceBase<InventoryI
         if (sortBy === 'cost') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<InventoryItemSize, UpdateInventoryItemSizeDto>
-        | undefined {
-        return this.itemSizeChangeDetector;
     }
 }

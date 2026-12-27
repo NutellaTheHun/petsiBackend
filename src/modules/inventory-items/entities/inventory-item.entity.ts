@@ -8,26 +8,22 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { inventoryItemCategoryExample } from '../../../common/swagger/examples/inventory-items/inventory-item-category.example';
 import { inventoryItemSizeExample } from '../../../common/swagger/examples/inventory-items/inventory-item-size.example';
 import { inventoryItemVendorExample } from '../../../common/swagger/examples/inventory-items/inventory-item-vendor.example';
-import { CreateInventoryItemDto } from '../dto/inventory-item/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../dto/inventory-item/update-inventory-item.dto';
+import { InventoryItemDto } from '../dto/inventory-item/inventory-item.dto';
 import { InventoryItemCategory } from './inventory-item-category.entity';
 import { InventoryItemSize } from './inventory-item-size.entity';
 import { InventoryItemVendor } from './inventory-item-vendor.entity';
 
-export type InventoryItemEntity = EntityBase<
-    InventoryItem,
-    CreateInventoryItemDto,
-    UpdateInventoryItemDto
->;
+export type InventoryItemEntity = EntityBase<InventoryItem, InventoryItemDto>;
 
 /**
  * An element of the inventory catalog, referenced via {@link InventoryAreaItem} for inventory counts, and {@link RecipeIngredient} for recipes.
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class InventoryItem {
     @ApiProperty({
         example: 1,
@@ -35,17 +31,6 @@ export class InventoryItem {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this item belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ example: '', description: '' })
     @Column()
@@ -105,4 +90,11 @@ export class InventoryItem {
         cascade: true,
     })
     sizes: InventoryItemSize[];
+
+    /**
+     * Optimistic version (`ServiceBase` compare-and-set). Also bumped when an
+     * inventory count creates a size of this item.
+     */
+    @EntityVersionColumn()
+    version: number;
 }

@@ -7,20 +7,24 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { labelTypeExample } from '../../../common/swagger/examples/labels/label-type.example';
 import { menuItemExample } from '../../../common/swagger/examples/menu-items/menu-item.example';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { CreateLabelDto } from '../dto/label/create-label.dto';
-import { UpdateLabelDto } from '../dto/label/update-label.dto';
+import { LabelDto } from '../dto/label/label.dto';
 import { LabelType } from './label-type.entity';
 
-export type LabelEntity = EntityBase<Label, CreateLabelDto, UpdateLabelDto>;
+export type LabelEntity = EntityBase<Label, LabelDto>;
 
 /**
  * References a {@link menuItem} with a {@link LabelType} and a url to the label image for printing.
+ *
+ * A label has no business column of its own: it takes its menu item's
+ * business, and its label type must be in that same business (enforced by
+ * `LabelValidator`).
  */
 @Entity()
-@Unique(['tenantId', 'menuItem', 'imageUrl', 'labelType'])
+@Unique(['menuItem', 'imageUrl', 'labelType'])
 export class Label {
     @ApiProperty({
         example: 1,
@@ -28,17 +32,6 @@ export class Label {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this label belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     /**
      * Url of image stored in 3rd party source
@@ -75,4 +68,8 @@ export class Label {
     })
     @ManyToOne(() => LabelType, { onDelete: 'SET NULL' })
     labelType: LabelType;
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }

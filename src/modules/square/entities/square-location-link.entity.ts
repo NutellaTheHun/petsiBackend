@@ -8,23 +8,35 @@ import {
     Unique,
     UpdateDateColumn,
 } from 'typeorm';
-import { Location } from '../../locations/entities/location.entity';
+import { SquareConnection } from './square-connection.entity';
 
 /**
- * One row per Square location the tenant's seller has. The location sync
- * writes the Square-side fields (`squareName`, `squareStatus`, `timezone`);
- * `enabled` and `locationId` are the tenant's choices and a sync never
- * overwrites them. Several links may map to the same Petsi location.
+ * What ingest does with a Square PICKUP at this location: `as_is` imports it
+ * as a pickup; `deliver_to_spot` turns it into a Petsi delivery to the
+ * link's destination (`deliveryAddressOverride ?? squareAddress`).
+ */
+export const SQUARE_PICKUP_HANDLINGS = ['as_is', 'deliver_to_spot'] as const;
+
+export type SquarePickupHandling = (typeof SQUARE_PICKUP_HANDLINGS)[number];
+
+/**
+ * One row per Square location the connection's seller has. The location sync
+ * writes the Square-side fields (`squareName`, `squareStatus`, `timezone`,
+ * `squareAddress`); `enabled`, `pickupHandling` and `deliveryAddressOverride`
+ * are the user's choices and a sync never overwrites them.
  */
 @Entity()
-@Unique(['tenantId', 'squareLocationId'])
+@Unique(['connectionId', 'squareLocationId'])
 export class SquareLocationLink {
     @PrimaryGeneratedColumn()
     id: number;
 
-    /** Denormalized scalar column (not a relation), like `SquareConnection`. */
     @Column()
-    tenantId: number;
+    connectionId: number;
+
+    @ManyToOne(() => SquareConnection, { nullable: false, onDelete: 'CASCADE' })
+    @JoinColumn({ name: 'connectionId' })
+    connection?: SquareConnection;
 
     @Column()
     squareLocationId: string;
@@ -40,16 +52,25 @@ export class SquareLocationLink {
     @Column({ type: 'varchar', nullable: true })
     timezone: string | null;
 
-    /** Only enabled, mapped links feed orders into Petsi. */
+    /** The Square location's address, joined like an order's (`joinAddress`). */
+    @Column({ type: 'varchar', nullable: true })
+    squareAddress: string | null;
+
+    @Column({
+        type: 'enum',
+        enum: SQUARE_PICKUP_HANDLINGS,
+        enumName: 'square_pickup_handling',
+        default: 'as_is',
+    })
+    pickupHandling: SquarePickupHandling;
+
+    /** Replaces `squareAddress` as the `deliver_to_spot` destination. */
+    @Column({ type: 'text', nullable: true })
+    deliveryAddressOverride: string | null;
+
+    /** Only enabled links feed orders into Petsi. */
     @Column({ default: false })
     enabled: boolean;
-
-    @Column({ type: 'int', nullable: true })
-    locationId: number | null;
-
-    @ManyToOne(() => Location, { nullable: true, onDelete: 'SET NULL' })
-    @JoinColumn({ name: 'locationId' })
-    location?: Location | null;
 
     @CreateDateColumn()
     createdAt: Date;

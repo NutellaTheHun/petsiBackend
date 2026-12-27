@@ -8,11 +8,7 @@ import {
     expectValidationErrorPayload,
 } from '../../../common/validation/validation-error';
 import { ValidationException } from '../../../common/validation/validation-exception';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
-import { TestRequestContextService } from '../../../test/mocks/test-request-context.service';
-import { RequestContextService } from '../../request-context/RequestContextService';
-import { Tenant } from '../../tenants/entities/tenant.entity';
-import { CreateMenuItemCategoryDto } from '../dto/menu-item-category/create-menu-item-category.dto';
+import { MenuItemCategoryDto } from '../dto/menu-item-category/menu-item-category.dto';
 import { MenuItemCategory } from '../entities/menu-item-category.entity';
 import { getMenuItemTestingModule } from '../utils/menu-item-testing.module';
 import { MenuItemTestingUtil } from '../utils/menu-item-testing.util';
@@ -22,13 +18,8 @@ const P = `t${Date.now()}`;
 
 describe('menu item category controller', () => {
     let testingUtil: MenuItemTestingUtil;
-    let testCtx: DatabaseTestContext;
     let controller: MenuItemCategoryController;
-    let categoryRepo: Repository<MenuItemCategory>;
-    let tenantRepo: Repository<Tenant>;
-    let requestContext: TestRequestContextService;
-
-    let tenant: Tenant;
+    let repo: Repository<MenuItemCategory>;
     let categories: MenuItemCategory[];
 
     beforeAll(async () => {
@@ -37,36 +28,16 @@ describe('menu item category controller', () => {
         controller = module.get<MenuItemCategoryController>(
             MenuItemCategoryController,
         );
-        categoryRepo = module.get(getRepositoryToken(MenuItemCategory));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-        requestContext = module.get<TestRequestContextService>(
-            RequestContextService,
-        );
-
-        tenant = await tenantRepo.save({
-            name: `${P}-tenant`,
-            subdomain: `${P}-subdomain`,
-        });
-        requestContext.setContext({ tenantId: tenant.id });
-
-        ({ categories } = await testingUtil.seedCategories(P, tenant.id));
+        repo = module.get(getRepositoryToken(MenuItemCategory));
+        ({ categories } = await testingUtil.seedCategories(P));
     });
 
     afterAll(async () => {
-        await categoryRepo.delete(categories.map((c) => c.id));
-        await tenantRepo.delete(tenant.id);
-    });
-
-    beforeEach(() => {
-        testCtx = new DatabaseTestContext();
-    });
-
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
+        await repo.delete(categories.map((row) => row.id));
     });
 
     it('create throws ValidationException when name already exists', async () => {
-        const dto = plainToInstance(CreateMenuItemCategoryDto, {
+        const dto = plainToInstance(MenuItemCategoryDto, {
             name: categories[0].name,
         });
         try {
@@ -87,7 +58,7 @@ describe('menu item category controller', () => {
 
     it('remove deletes created category then findOne fails', async () => {
         const created = await controller.create(
-            plainToInstance(CreateMenuItemCategoryDto, {
+            plainToInstance(MenuItemCategoryDto, {
                 name: `${P}-to-remove`,
             }),
         );

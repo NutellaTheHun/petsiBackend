@@ -16,14 +16,12 @@ import { MenuItemCategory } from '../../menu-items/entities/menu-item-category.e
 import { MenuItemContainerItem } from '../../menu-items/entities/menu-item-container-item.entity';
 import { MenuItemSize } from '../../menu-items/entities/menu-item-size.entity';
 import { MenuItem } from '../../menu-items/entities/menu-item.entity';
-import { NestedCreateOrderMenuItemDto } from '../dto/order-menu-item/nested-create-order-menu-item.dto';
-import { CreateOrderDto } from '../dto/order/create-order.dto';
-import { UpdateOrderDto } from '../dto/order/update-order.dto';
+import { OrderMenuItemRowDto } from '../dto/order-menu-item/order-menu-item-row.dto';
 import { OrderCategory } from '../entities/order-category.entity';
 import { OrderMenuItem } from '../entities/order-menu-item.entity';
 import { Order } from '../entities/order.entity';
 import { getOrdersTestingModule } from '../utils/order-testing.module';
-import { OrderTestingUtil } from '../utils/order-testing.util';
+import { newOrderDto, OrderTestingUtil } from '../utils/order-testing.util';
 import { OrderController } from './order.controller';
 
 const P = `t${Date.now()}`;
@@ -49,7 +47,6 @@ describe('order controller', () => {
     let orderMenuItems: OrderMenuItem[];
     let menuItemCategories: MenuItemCategory[];
     let menuItemSizes: MenuItemSize[];
-    let fixtureLocationId: number;
 
     beforeAll(async () => {
         const module: TestingModule = await getOrdersTestingModule();
@@ -68,13 +65,8 @@ describe('order controller', () => {
         const requestContext = module.get<TestRequestContextService>(
             RequestContextService,
         );
-
-        const fixtureTenantId = await testingUtil.getDefaultTenantId();
-        fixtureLocationId = await testingUtil.getDefaultLocationId();
         requestContext.setContext({
-            tenantId: fixtureTenantId,
-            isTenantAdmin: true,
-            locations: [],
+            roles: [],
         });
 
         ({
@@ -116,16 +108,14 @@ describe('order controller', () => {
         const category = categories[0];
         const singleMenuItem = singleItems[0];
 
-        const dto = plainToInstance(CreateOrderDto, {
+        const dto = newOrderDto({
             recipient: `${P}-delivery-no-phone`,
             fulfillmentDate: new Date(),
             fulfillmentType: 'delivery',
             deliveryAddress: '123 main st',
             categoryId: category.id,
-            locationId: fixtureLocationId,
             orderedItems: [
-                plainToInstance(NestedCreateOrderMenuItemDto, {
-                    createId: 'c1',
+                plainToInstance(OrderMenuItemRowDto, {
                     menuItemId: singleMenuItem.id,
                     sizeId: singleMenuItem.sizes[0].id,
                     quantity: 2,
@@ -150,8 +140,11 @@ describe('order controller', () => {
     });
 
     it('updateOrderResponse throws NotFoundException for a missing order', async () => {
-        const dto = plainToInstance(UpdateOrderDto, {
+        const dto = newOrderDto({
             recipient: 'DoesNotMatter',
+            fulfillmentDate: new Date(),
+            fulfillmentType: 'pickup',
+            version: 1,
         });
         await expect(
             controller.updateOrderResponse(9_999_999, dto),
@@ -163,15 +156,13 @@ describe('order controller', () => {
         const menuItem = singleItems[0];
 
         const created = await controller.createOrderResponse(
-            plainToInstance(CreateOrderDto, {
+            newOrderDto({
                 recipient: `${P}-controller-remove`,
                 fulfillmentDate: new Date('2026-03-01'),
                 fulfillmentType: 'pickup',
                 categoryId: category.id,
-                locationId: fixtureLocationId,
                 orderedItems: [
-                    plainToInstance(NestedCreateOrderMenuItemDto, {
-                        createId: 'rm1',
+                    plainToInstance(OrderMenuItemRowDto, {
                         menuItemId: menuItem.id,
                         sizeId: menuItem.sizes[0].id,
                         quantity: 1,

@@ -34,7 +34,10 @@ export class SquareModifierPropagationService {
         const mapping = toMapping(source);
         const changedIds = (
             await this.modifierRepo.find({
-                where: { tenantId: source.tenantId, mappingSource: 'derived' },
+                where: {
+                    connectionId: source.connectionId,
+                    mappingSource: 'derived',
+                },
             })
         )
             .filter(
@@ -57,8 +60,8 @@ export class SquareModifierPropagationService {
      * sibling takes that sibling's mapping (a `manual` one first). Sources
      * are the links mapped before this call, so it never chains across items.
      */
-    async fillUnmappedFromSiblings(tenantId: number): Promise<void> {
-        const links = await this.modifierRepo.find({ where: { tenantId } });
+    async fillUnmappedFromSiblings(connectionId: number): Promise<void> {
+        const links = await this.modifierRepo.find({ where: { connectionId } });
         for (const link of links) {
             if (
                 link.mappingSource === 'manual' ||

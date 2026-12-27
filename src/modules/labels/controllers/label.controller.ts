@@ -17,6 +17,7 @@ import {
     ApiBadRequestResponse,
     ApiBearerAuth,
     ApiBody,
+    ApiConflictResponse,
     ApiCreatedResponse,
     ApiExtraModels,
     ApiNoContentResponse,
@@ -29,19 +30,15 @@ import {
 } from '@nestjs/swagger';
 import { Cache } from 'cache-manager';
 import { ControllerBase } from '../../../common/base/controller.base';
-import { RequiresFeature } from '../../../common/decorators/RequiresFeature';
-import { FEATURE_REGISTRY } from '../../feature-flags/utils/feature.registry';
 import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { PinoLogger } from 'nestjs-pino';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateLabelDto } from '../dto/label/create-label.dto';
-import { UpdateLabelDto } from '../dto/label/update-label.dto';
+import { LabelDto } from '../dto/label/label.dto';
 import { Label, LabelEntity } from '../entities/label.entity';
 import { LabelService } from '../services/label.service';
 
 @ApiTags('Label')
 @ApiBearerAuth('access-token')
-@RequiresFeature(FEATURE_REGISTRY.LABEL_PRINTING)
 @Controller('labels')
 @ApiExtraModels(Label)
 export class LabelController extends ControllerBase<LabelEntity> {
@@ -68,8 +65,8 @@ export class LabelController extends ControllerBase<LabelEntity> {
         type: Label,
     })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
-    @ApiBody({ type: CreateLabelDto })
-    async create(@Body() dto: CreateLabelDto): Promise<Label> {
+    @ApiBody({ type: LabelDto })
+    async create(@Body() dto: LabelDto): Promise<Label> {
         return super.create(dto);
     }
 
@@ -78,10 +75,14 @@ export class LabelController extends ControllerBase<LabelEntity> {
     @ApiOkResponse({ description: 'Label successfully updated', type: Label })
     @ApiBadRequestResponse({ description: 'Bad request (validation error)' })
     @ApiNotFoundResponse({ description: 'Label to update not found.' })
-    @ApiBody({ type: UpdateLabelDto })
+    @ApiConflictResponse({
+        description:
+            'VERSION_CONFLICT: the sent version is stale; reload and reapply',
+    })
+    @ApiBody({ type: LabelDto })
     async update(
         @Param('id', ParseIntPipe) id: number,
-        @Body() dto: UpdateLabelDto,
+        @Body() dto: LabelDto,
     ): Promise<Label> {
         return super.update(id, dto);
     }
@@ -149,6 +150,8 @@ export class LabelController extends ControllerBase<LabelEntity> {
         description: 'search by MenuItem name',
     })
     async findAll(
+        // Undecorated `_` params are positional placeholders for
+        // ControllerBase.findAll; Nest passes them undefined.
         @Query('relations') rawRelations?: string | string[],
         @Query('limit') limit?: number,
         @Query('offset') cursor?: string,
@@ -156,9 +159,9 @@ export class LabelController extends ControllerBase<LabelEntity> {
         @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
         @Query('search') search?: string,
         @Query('filters') filters?: string[],
-        //@Query('dateBy') dateBy?: string,
-        //@Query('startDate') startDate?: string,  // ISO format string
-        //@Query('endDate') endDate?: string, // ISO format string
+        _dateBy?: string,
+        _startDate?: string,
+        _endDate?: string,
     ): Promise<PaginatedResult<Label>> {
         return super.findAll(
             rawRelations,
@@ -168,9 +171,6 @@ export class LabelController extends ControllerBase<LabelEntity> {
             sortOrder,
             search,
             filters,
-            undefined,
-            undefined,
-            undefined,
         );
     }
 

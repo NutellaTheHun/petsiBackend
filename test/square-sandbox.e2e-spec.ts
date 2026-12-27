@@ -2,19 +2,11 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Square } from 'square';
 import { Repository } from 'typeorm';
-import { Location } from '../src/modules/locations/entities/location.entity';
-import { LocationTestUtil } from '../src/modules/locations/utils/location-test.util';
 import { Order } from '../src/modules/orders/entities/order.entity';
-import { Tenant } from '../src/modules/tenants/entities/tenant.entity';
 import { SquareClientFactory } from '../src/modules/square/client/square-client.factory';
-import { SquareCategoryLink } from '../src/modules/square/entities/square-category-link.entity';
 import { SquareConnection } from '../src/modules/square/entities/square-connection.entity';
-import { SquareItemHint } from '../src/modules/square/entities/square-item-hint.entity';
 import { SquareLocationLink } from '../src/modules/square/entities/square-location-link.entity';
-import { SquareModifierLink } from '../src/modules/square/entities/square-modifier-link.entity';
-import { SquareOrderIssue } from '../src/modules/square/entities/square-order-issue.entity';
 import { SquareOrderLink } from '../src/modules/square/entities/square-order-link.entity';
-import { SquareUnresolvedLine } from '../src/modules/square/entities/square-unresolved-line.entity';
 import { SquareVariationLink } from '../src/modules/square/entities/square-variation-link.entity';
 import { SquareCatalogSyncService } from '../src/modules/square/services/square-catalog-sync.service';
 import { SquareConnectionService } from '../src/modules/square/services/square-connection.service';
@@ -22,7 +14,10 @@ import { SquareLocationImportService } from '../src/modules/square/services/squa
 import { SquareLocationSyncService } from '../src/modules/square/services/square-location-sync.service';
 import { SquareOrderIngestService } from '../src/modules/square/services/square-order-ingest.service';
 import { SquareTokenCryptoService } from '../src/modules/square/services/square-token-crypto.service';
-import { SquareTestUtil } from '../src/modules/square/utils/square-test.util';
+import {
+    deleteConnectionOrders,
+    SquareTestUtil,
+} from '../src/modules/square/utils/square-test.util';
 import { getSquareTestingModule } from '../src/modules/square/utils/square-testing.module';
 
 /**
@@ -74,19 +69,10 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
 
     let connectionRepo: Repository<SquareConnection>;
     let locationLinkRepo: Repository<SquareLocationLink>;
-    let categoryRepo: Repository<SquareCategoryLink>;
-    let itemHintRepo: Repository<SquareItemHint>;
     let variationRepo: Repository<SquareVariationLink>;
-    let modifierRepo: Repository<SquareModifierLink>;
     let orderLinkRepo: Repository<SquareOrderLink>;
-    let issueRepo: Repository<SquareOrderIssue>;
-    let unresolvedRepo: Repository<SquareUnresolvedLine>;
     let orderRepo: Repository<Order>;
-    let locationRepo: Repository<Location>;
-    let tenantRepo: Repository<Tenant>;
 
-    let tenant: Tenant;
-    let location: Location;
     let connection: SquareConnection;
 
     beforeAll(async () => {
@@ -103,49 +89,23 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
 
         connectionRepo = module.get(getRepositoryToken(SquareConnection));
         locationLinkRepo = module.get(getRepositoryToken(SquareLocationLink));
-        categoryRepo = module.get(getRepositoryToken(SquareCategoryLink));
-        itemHintRepo = module.get(getRepositoryToken(SquareItemHint));
         variationRepo = module.get(getRepositoryToken(SquareVariationLink));
-        modifierRepo = module.get(getRepositoryToken(SquareModifierLink));
         orderLinkRepo = module.get(getRepositoryToken(SquareOrderLink));
-        issueRepo = module.get(getRepositoryToken(SquareOrderIssue));
-        unresolvedRepo = module.get(getRepositoryToken(SquareUnresolvedLine));
         orderRepo = module.get(getRepositoryToken(Order));
-        locationRepo = module.get(getRepositoryToken(Location));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
-
-        const locationUtil = module.get(LocationTestUtil);
-        tenant = await locationUtil.seedTenant(P);
-        ({
-            locations: [location],
-        } = await locationUtil.seedLocations(P, tenant, 1));
 
         // The merchant id is a placeholder: it's unique, the real one may
-        // already be connected to a dev tenant, and calls only use the token
-        connection = await module
-            .get(SquareTestUtil)
-            .seedConnection(P, tenant.id, {
-                accessToken: module
-                    .get(SquareTokenCryptoService)
-                    .encrypt(TOKEN!),
-            });
+        // already be connected in the dev database, and calls only use the
+        // token
+        connection = await module.get(SquareTestUtil).seedConnection(P, {
+            accessToken: module.get(SquareTokenCryptoService).encrypt(TOKEN!),
+        });
     });
 
     afterAll(async () => {
-        if (tenant) {
-            const tenantId = tenant.id;
-            await unresolvedRepo.delete({ tenantId });
-            await issueRepo.delete({ tenantId });
-            await orderLinkRepo.delete({ tenantId });
-            await orderRepo.delete({ tenantId });
-            await modifierRepo.delete({ tenantId });
-            await variationRepo.delete({ tenantId });
-            await itemHintRepo.delete({ tenantId });
-            await categoryRepo.delete({ tenantId });
-            await locationLinkRepo.delete({ tenantId });
-            await connectionRepo.delete({ tenantId });
-            await locationRepo.delete({ id: location.id });
-            await tenantRepo.delete(tenantId);
+        if (connection) {
+            await deleteConnectionOrders(orderRepo.manager, connection.id);
+            // Every Square row cascades with its connection
+            await connectionRepo.delete(connection.id);
         }
         await module?.close();
     });
@@ -155,7 +115,7 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
         let squareOrder: Square.Order;
 
         it('reaches Square with the connection', async () => {
-            const { merchant } = await connectionService.callTenant(
+            const { merchant } = await connectionService.callSeller(
                 connection,
                 (api) => api.merchants.get({ merchantId: 'me' }),
             );
@@ -166,7 +126,7 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
             await locationSync.sync(connection);
 
             const links = await locationLinkRepo.find({
-                where: { tenantId: tenant.id },
+                where: { connectionId: connection.id },
             });
             expect(links.length).toBeGreaterThan(0);
             expect(links.every((l) => !l.enabled)).toBe(true);
@@ -183,7 +143,9 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
             await catalogSync.fullSync(connection);
 
             expect(
-                await variationRepo.count({ where: { tenantId: tenant.id } }),
+                await variationRepo.count({
+                    where: { connectionId: connection.id },
+                }),
             ).toBeGreaterThan(0);
             const reloaded = await connectionRepo.findOneByOrFail({
                 id: connection.id,
@@ -194,14 +156,14 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
 
         it('finds a real pickup or delivery order', async () => {
             if (ORDER_ID) {
-                const { order } = await connectionService.callTenant(
+                const { order } = await connectionService.callSeller(
                     connection,
                     (api) => api.orders.get({ orderId: ORDER_ID }),
                 );
                 expect(order).toBeDefined();
                 squareOrder = order!;
             } else {
-                const { orders } = await connectionService.callTenant(
+                const { orders } = await connectionService.callSeller(
                     connection,
                     (api) =>
                         api.orders.search({
@@ -238,16 +200,13 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
         });
 
         it('ingests the order into a Petsi order', async () => {
-            await locationLinkRepo.update(link.id, {
-                locationId: location.id,
-                enabled: true,
-            });
+            await locationLinkRepo.update(link.id, { enabled: true });
 
             const result = await ingest.ingest(connection, squareOrder);
 
             expect(result.outcome).toBe('created');
             const orderLink = await orderLinkRepo.findOneByOrFail({
-                tenantId: tenant.id,
+                connectionId: connection.id,
                 squareOrderId: squareOrder.id!,
             });
             expect(orderLink.squareVersion).toBe(
@@ -256,7 +215,6 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
             const order = await orderRepo.findOneByOrFail({
                 id: orderLink.orderId!,
             });
-            expect(order.locationId).toBe(location.id);
             const fulfillment = importableFulfillment(squareOrder)!;
             const recipient = (
                 fulfillment.pickupDetails ?? fulfillment.deliveryDetails
@@ -284,7 +242,7 @@ describeSandbox('Square Sandbox (opt-in e2e)', () => {
             expect(
                 await orderLinkRepo.count({
                     where: {
-                        tenantId: tenant.id,
+                        connectionId: connection.id,
                         squareOrderId: squareOrder.id!,
                     },
                 }),

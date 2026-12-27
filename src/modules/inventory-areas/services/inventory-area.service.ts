@@ -1,51 +1,44 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
-import { ChangeDetectorBase } from '../../../common/base/change-detector.base';
-import { LocationScopedServiceBase } from '../../../common/base/location-scoped-service.base';
+import { ServiceBase } from '../../../common/base/service.base';
 import { RequestContextService } from '../../request-context/RequestContextService';
-import { CreateInventoryAreaDto } from '../dto/inventory-area/create-inventory-area.dto';
-import { UpdateInventoryAreaDto } from '../dto/inventory-area/update-inventory-area.dto';
+import { InventoryAreaDto } from '../dto/inventory-area/inventory-area.dto';
 import {
     InventoryArea,
     InventoryAreaEntity,
 } from '../entities/inventory-area.entity';
-import { InventoryAreaChangeDetector } from '../utils/change-detectors/inventory-area.change-detector';
 import { InventoryAreaValidator } from '../validators/inventory-area.validator';
 
 @Injectable()
-export class InventoryAreaService extends LocationScopedServiceBase<InventoryAreaEntity> {
+export class InventoryAreaService extends ServiceBase<InventoryAreaEntity> {
     constructor(
         @InjectRepository(InventoryArea)
         repo: Repository<InventoryArea>,
 
         requestContextService: RequestContextService,
         validator: InventoryAreaValidator,
-        private readonly inventoryAreaChangeDetector: InventoryAreaChangeDetector,
     ) {
         super(repo, 'InventoryAreaService', requestContextService, validator);
     }
 
     protected async createEntity(
-        dto: CreateInventoryAreaDto,
+        dto: InventoryAreaDto,
         manager: EntityManager,
     ): Promise<InventoryArea> {
         const result = manager.create(InventoryArea, {
             name: dto.name,
-            tenantId: this.getTenantId(),
-            locationId: dto.locationId,
         });
         return await manager.save(result);
     }
-    protected async updateEntity(
-        dto: UpdateInventoryAreaDto,
-        manager: EntityManager,
+    /** Applies the full DTO. `version` is the base's. */
+    protected updateEntity(
+        dto: InventoryAreaDto,
+        _manager: EntityManager,
         entity: InventoryArea,
     ): Promise<void> {
-        if (dto.name !== undefined) {
-            entity.name = dto.name;
-        }
-        await manager.save(entity);
+        entity.name = dto.name;
+        return Promise.resolve();
     }
 
     protected applySortBy(
@@ -56,11 +49,5 @@ export class InventoryAreaService extends LocationScopedServiceBase<InventoryAre
         if (sortBy === 'name') {
             query.orderBy(`entity.${sortBy}`, sortOrder);
         }
-    }
-
-    protected getChangeDetector():
-        | ChangeDetectorBase<InventoryArea, UpdateInventoryAreaDto>
-        | undefined {
-        return this.inventoryAreaChangeDetector;
     }
 }

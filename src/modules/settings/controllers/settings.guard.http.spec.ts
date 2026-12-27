@@ -3,120 +3,123 @@ import { TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
 import { Repository } from 'typeorm';
+import { PaginatedResult } from '../../../common/dto/paginated-result';
 import { createHttpTestApp } from '../../../test/http-test-app';
-import { DatabaseTestContext } from '../../../test/DatabaseTestContext';
 import { TestUser } from '../../../test/test-user-guard';
-import { Location } from '../../locations/entities/location.entity';
-import { LocationTestUtil } from '../../locations/utils/location-test.util';
-import { Tenant } from '../../tenants/entities/tenant.entity';
 import { Setting } from '../entities/setting.entity';
+import { settingToDto } from '../utils/entity-transformers/setting.dto.transformer';
+import { SETTING_KEY_REGISTRY } from '../utils/setting-key.registry';
+import { SettingTestUtil } from '../utils/setting-test.util';
 import { getSettingsTestingModule } from '../utils/settings-testing.module';
 
 const P = `t${Date.now()}`;
 
-describe('settings controller (role guard enforcement)', () => {
+describe('settings controller (role gating and routes)', () => {
     let app: INestApplication;
     let settingRepo: Repository<Setting>;
-    let tenantRepo: Repository<Tenant>;
-    let testCtx: DatabaseTestContext;
-
-    let tenant: Tenant;
-    let locationA: Location;
-    let locationB: Location;
+    let testingUtil: SettingTestUtil;
     let currentUser: TestUser;
+    let prefix: Setting;
 
-    const managerAtLocationA = (): TestUser => ({
-        tenantId: tenant.id,
-        isTenantAdmin: false,
-        locations: [{ locationId: locationA.id, roles: ['manager'] }],
-    });
-
-    const tenantAdmin = (): TestUser => ({
-        tenantId: tenant.id,
-        isTenantAdmin: true,
-        locations: [],
+    const withRole = (role: string): TestUser => ({
+        roles: [role],
     });
 
     beforeAll(async () => {
         const module: TestingModule = await getSettingsTestingModule();
         settingRepo = module.get(getRepositoryToken(Setting));
-        tenantRepo = module.get(getRepositoryToken(Tenant));
+        testingUtil = module.get(SettingTestUtil);
 
-        ({
-            tenant,
-            locations: [locationA, locationB],
-        } = await module.get(LocationTestUtil).seedLocations(P, undefined, 2));
-
+        // app.init() runs SettingsService.onApplicationBootstrap, which
+        // creates any missing registry row.
         ({ app } = await createHttpTestApp(module, {
             user: () => currentUser,
         }));
+        prefix = await testingUtil.getByName('orderNumberPrefix');
     });
 
     afterAll(async () => {
-        await tenantRepo.delete(tenant.id);
+        await settingRepo.update(prefix.id, { value: prefix.value });
         await app.close();
     });
 
     beforeEach(() => {
-        testCtx = new DatabaseTestContext();
-        currentUser = managerAtLocationA();
+        currentUser = withRole('staff');
     });
 
-    afterEach(async () => {
-        await testCtx.executeCleanupFunctions();
+    describe('GET /settings', () => {
+        it('succeeds for staff and lists every registered key', async () => {
+            const res = await request(app.getHttpServer()).get('/settings');
+            expect(res.status).toBe(200);
+            const names = (res.body as PaginatedResult<Setting>).items.map(
+                (s) => s.name,
+            );
+            expect(names).toEqual(
+                expect.arrayContaining(Object.keys(SETTING_KEY_REGISTRY)),
+            );
+        });
+
+        it('GET /settings/:id succeeds for staff', async () => {
+            const res = await request(app.getHttpServer()).get(
+                `/settings/${prefix.id}`,
+            );
+            expect(res.status).toBe(200);
+            expect((res.body as Setting).name).toBe('orderNumberPrefix');
+        });
     });
 
-    async function postSetting(body: Record<string, unknown>) {
-        const res = await request(app.getHttpServer())
-            .post('/settings')
-            .send(body);
-        if (res.status === 201) {
-            testCtx.addCleanupFunction(async () => {
-                await settingRepo.delete((res.body as Setting).id);
-            });
-        }
-        return res;
-    }
-
-    describe('POST /settings', () => {
-        it('rejects a non-admin manager writing a tenant default (no locationId) with 403', async () => {
-            const res = await postSetting({
-                name: 'orderNumberPrefix',
-                value: 'ORD-',
-            });
+    describe('PUT /settings/:id', () => {
+        it('is a 403 for a manager and leaves the value untouched', async () => {
+            currentUser = withRole('manager');
+            const row = await testingUtil.getByName('orderNumberPrefix');
+            const res = await request(app.getHttpServer())
+                .put(`/settings/${row.id}`)
+                .send(settingToDto(row, { value: `${P}-M-` }));
             expect(res.status).toBe(403);
+            const reloaded = await settingRepo.findOneByOrFail({ id: row.id });
+            expect(reloaded.value).toBe(row.value);
+        });
+
+        it('succeeds for an admin', async () => {
+            currentUser = withRole('admin');
+            const row = await testingUtil.getByName('orderNumberPrefix');
+            const res = await request(app.getHttpServer())
+                .put(`/settings/${row.id}`)
+                .send(settingToDto(row, { value: `${P}-A-` }));
+            expect(res.status).toBe(200);
+            expect((res.body as Setting).version).toBe(row.version + 1);
+            const reloaded = await settingRepo.findOneByOrFail({ id: row.id });
+            expect(reloaded.value).toBe(`${P}-A-`);
+        });
+    });
+
+    describe('removed routes', () => {
+        beforeEach(() => {
+            currentUser = withRole('admin');
+        });
+
+        it('POST /settings is not routed', async () => {
+            const res = await request(app.getHttpServer())
+                .post('/settings')
+                .send({ name: 'taxRate', value: 0.1 });
+            expect(res.status).toBe(404);
+        });
+
+        it('DELETE /settings/:id is not routed', async () => {
+            const res = await request(app.getHttpServer()).delete(
+                `/settings/${prefix.id}`,
+            );
+            expect(res.status).toBe(404);
             expect(
-                await settingRepo.count({ where: { tenantId: tenant.id } }),
-            ).toBe(0);
+                await settingRepo.findOneBy({ id: prefix.id }),
+            ).not.toBeNull();
         });
 
-        it('lets a tenant admin write a tenant default', async () => {
-            currentUser = tenantAdmin();
-            const res = await postSetting({
-                name: 'orderNumberPrefix',
-                value: 'ORD-',
-            });
-            expect(res.status).toBe(201);
-            expect((res.body as Setting).locationId).toBeNull();
-        });
-
-        it('lets a manager write an override at their own location', async () => {
-            const res = await postSetting({
-                name: 'orderNumberPrefix',
-                locationId: locationA.id,
-                value: 'A-',
-            });
-            expect(res.status).toBe(201);
-            expect((res.body as Setting).locationId).toBe(locationA.id);
-        });
-
-        it('rejects a manager writing an override at a location they are not assigned to with 403', async () => {
-            const res = await postSetting({
-                name: 'orderNumberPrefix',
-                locationId: locationB.id,
-                value: 'B-',
-            });
-            expect(res.status).toBe(403);
+        it('GET /settings/effective is not routed (it falls to GET :id, whose id pipe rejects it)', async () => {
+            const res = await request(app.getHttpServer()).get(
+                '/settings/effective',
+            );
+            expect(res.status).toBe(400);
         });
     });
 });

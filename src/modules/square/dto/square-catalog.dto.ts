@@ -194,7 +194,7 @@ export class SquareCatalogItemDto {
     modifiers: SquareModifierLinkDto[];
 }
 
-/** The tenant's Square catalog and how it maps to Petsi. */
+/** A connection's Square catalog and how it maps to Petsi. */
 export class SquareCatalogDto {
     @ApiProperty({ type: [SquareCategoryLinkDto] })
     categories: SquareCategoryLinkDto[];

@@ -7,22 +7,21 @@ import {
     Unique,
 } from 'typeorm';
 import { EntityBase } from '../../../common/base/entity.base';
+import { EntityVersionColumn } from '../../../common/base/entity-version';
 import { inventoryItemExample } from '../../../common/swagger/examples/inventory-items/inventory-item.example';
-import { CreateInventoryItemVendorDto } from '../dto/inventory-item-vendor/create-inventory-item-vendor.dto';
-import { UpdateInventoryItemVendorDto } from '../dto/inventory-item-vendor/update-inventory-item-vendor.dto';
+import { InventoryItemVendorDto } from '../dto/inventory-item-vendor/inventory-item-vendor.dto';
 import { InventoryItem } from './inventory-item.entity';
 
 export type InventoryItemVendorEntity = EntityBase<
     InventoryItemVendor,
-    CreateInventoryItemVendorDto,
-    UpdateInventoryItemVendorDto
+    InventoryItemVendorDto
 >;
 
 /**
  * The vendor that provides an {@link InventoryItem}
  */
 @Entity()
-@Unique(['tenantId', 'name'])
+@Unique(['name'])
 export class InventoryItemVendor {
     @ApiProperty({
         example: 1,
@@ -30,17 +29,6 @@ export class InventoryItemVendor {
     })
     @PrimaryGeneratedColumn()
     id: number;
-
-    /**
-     * The Tenant this vendor belongs to. Denormalized scalar column (not a
-     * relation) so ServiceBase-level tenant filtering never needs a join.
-     */
-    @ApiProperty({
-        example: 1,
-        description: 'The Tenant this entity belongs to',
-    })
-    @Column()
-    tenantId: number;
 
     @ApiProperty({ example: 'Dollar Tree', description: 'Name of the vendor' })
     @Column()
@@ -57,4 +45,8 @@ export class InventoryItemVendor {
     })
     @OneToMany(() => InventoryItem, (item) => item.vendor)
     inventoryItems: InventoryItem[];
+
+    /** Optimistic version (`ServiceBase` compare-and-set). */
+    @EntityVersionColumn()
+    version: number;
 }
