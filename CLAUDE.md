@@ -41,15 +41,15 @@ NestJS + TypeORM + PostgreSQL backend for a restaurant/food-ordering app.
 
 ### Business model
 
-There is no tenancy. One business owner runs several **businesses** (`src/modules/businesses/`), each with one or more **locations**. A location's `businessId` is set on create and never changes.
+The app runs **one business at one store**, both implicit: there is no `Business` or `Location` entity and no `businessId` or `locationId` column anywhere (the only location ids are Square's own, on Square entities). There is no tenancy and no owner.
 
-- **Catalog data is partitioned by business.** Menu items and their categories and sizes, recipes and their categories and sub-categories, inventory items and their categories, vendors, packages and sizes, templates, label types and order categories each carry a non-null `businessId` (FK `RESTRICT`), unique on `(businessId, name)`. Nothing is shared. `businessId` is required on create and immutable (absent from update DTOs, `IMMUTABLE_FIELD` from the validator). Child rows (container items, labels, recipe ingredients, template items) have no business column and take their parent's business.
-- **Operational data is location-scoped** (orders, recurring schedules, inventory areas and counts) through `LocationScopedServiceBase`. Its business is its location's business.
-- **Visibility is a filter, integrity is enforced.** A row may only reference rows of the same business, checked by `ValidatorHelper.enforceSameBusiness` (`REFERENCE_NOT_FOUND`).
-- **Global:** users, roles, dynamic-property configs and report definitions. Settings are one fixed row per registered key, created at boot. Every role reads them and admins edit values (`src/modules/settings/CLAUDE.md`). Every report run reads all data. Management reports are for managers and admins, staff reports for every role (`src/modules/reports/CLAUDE.md`).
+- **Catalog data is global.** Menu items and their categories and sizes, recipes and their categories and sub-categories, inventory items and their categories, vendors, packages and sizes, templates, labels and label types, and order categories. Names are unique across each table (`@Unique(['name'])` plus a table-wide `enforceUnique`, `ALREADY_EXISTS` on `name`). Any row may reference any other row; a reference only has to exist (`REFERENCE_NOT_FOUND`).
+- **Operational data is global too** (orders, recurring schedules, inventory areas and counts). It sits on the plain `ServiceBase` / `ReadServiceBase`, unscoped; there is no location-scoped service layer.
+- **Also global:** users, roles, dynamic-property configs and report definitions. Settings are one fixed row per registered key, created at boot. Every role reads them and admins edit values (`src/modules/settings/CLAUDE.md`). Every report run reads all data. Management reports are for managers and admins, staff reports for every role (`src/modules/reports/CLAUDE.md`).
+- **Square has one connection.** Each Square location link is either `enabled` (its orders import) or not. A link with `pickupHandling: 'deliver_to_spot'` (Chill on Park, a third-party Square location on Petsi's account) turns pickup orders into delivery orders (`src/modules/square/CLAUDE.md`).
 - There are no feature flags. Roles alone gate routes, and `admin` is the top role.
 
-Patterns for partitioned and location-scoped services: `src/common/base/CLAUDE.md`. Same-business and immutability helpers: `src/common/validation/CLAUDE.md`.
+Service-base patterns: `src/common/base/CLAUDE.md`. Validator helpers: `src/common/validation/CLAUDE.md`.
 
 ### Base class hierarchy and lifecycle hooks
 
@@ -65,7 +65,7 @@ Every `POST` and `PUT` takes the full editable entity: one DTO per entity serves
 
 ### Validation layers
 
-DTO decorators check only presence, type, dropdown membership and id format, and a failure there is a 400 `INVALID_REQUEST` (a frontend bug, logged). Since every field is required, a missing field or child array is one of these. Rules about user-entered values belong in the domain validator and come back as a 400 `VALIDATION_ERROR` tree. A validator gets the full request plus the stored entity (`ctx.stored`, none on create), so cross-field rules see the whole entity and an immutable field (`businessId`, `locationId`) passes when echoed and is `IMMUTABLE_FIELD` when changed. See `src/common/validation/CLAUDE.md` → "Division between DTO and business validator" before adding a check.
+DTO decorators check only presence, type, dropdown membership and id format, and a failure there is a 400 `INVALID_REQUEST` (a frontend bug, logged). Since every field is required, a missing field or child array is one of these. Rules about user-entered values belong in the domain validator and come back as a 400 `VALIDATION_ERROR` tree. A validator gets the full request plus the stored entity (`ctx.stored`, none on create), so cross-field rules see the whole entity and an immutable field (a setting's `name`, a dynamic-property config's holder fields) passes when echoed and is `IMMUTABLE_FIELD` when changed. See `src/common/validation/CLAUDE.md` → "Division between DTO and business validator" before adding a check.
 
 ### Database configuration
 
@@ -168,8 +168,6 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Versioning — create returns version 1; an update with the current version returns the next; a stale version throws `VersionConflictException` and leaves the row untouched; a write outside `update` that touches the root or its children bumps it
 - Validation exception propagation — one test per controller verifying the validator is wired correctly end-to-end
 - `findOne` throws `NotFoundException` for a non-existent ID — one per service spec, use sentinel `9_999_999`
-- Same-business edges — one rejection test per edge (a reference to a row in a second `seedBusiness` business), in the validator spec
-- `businessId` immutability — one `IMMUTABLE_FIELD` test per business-partitioned entity on update
 - Admin self-protection — one validator spec for removing your own `admin` role (`CONFLICTING_VALUES` on `roleIds`) and one HTTP spec for deleting yourself (400)
 
 **Never write:**
@@ -183,9 +181,9 @@ The guards run by default. `opts.user` omitted means unauthenticated (401 except
 - Global guards (`AuthGuard` (JWT), `RoleGuard`, `ThrottlerGuard`) are listed once in `GLOBAL_GUARDS` (`src/app.setup.ts`) and registered as `APP_GUARD`s in `AppModule`.
 - Use `@Public()` (`src/common/decorators/PublicLogin.ts`) on routes that should skip JWT verification.
 - Use `@Roles(...roles)` on routes/controllers that require specific roles.
-- There is no owner flag. A user holds a flat role set (`User.roles`, written as `roleIds` on the user's own `POST`/`PUT`); the JWT carries it as `roles: string[]` and `RoleGuard` admits a caller holding any one required role. `admin` is the top role: user writes, `POST`/`PUT /businesses`, `/locations`, and the Square connection and location-link routes are `@Roles(ROLE_ADMIN)`.
+- There is no owner flag. A user holds a flat role set (`User.roles`, written as `roleIds` on the user's own `POST`/`PUT`); the JWT carries it as `roles: string[]` and `RoleGuard` admits a caller holding any one required role. `admin` is the top role: user writes, settings `PUT`, and the Square connection and location-link routes are `@Roles(ROLE_ADMIN)`. There is no `OwnerGuard` and no per-location role.
 - An admin can't remove their own `admin` role (`VALIDATION_ERROR`, `CONFLICTING_VALUES` on `roleIds`) or delete their own account (400 `VALIDATION_ERROR`), so there is always an admin. Writers with no `userId` in the request context (CLI, seed) are exempt. The first admin comes from `npm run bootstrapAdmin` (`src/modules/users/CLAUDE.md`).
 
 ### Caching
 
-`ReadControllerBase` caches `findAll` and `findOne` results for 60 s using in-memory `CacheModule`, in the cache of the service's own module (`ReadServiceBase.cacheManager`, property-injected; `CacheModule.register()` is per module). Every stored key is tracked: `findAll` keys per service prefix and invalidation scope, `findOne` keys per entity id (every caller-scope variant). **Invalidation lives in the service write path, not the controller:** after commit, `ServiceBase.create`/`update`/`remove` call `invalidateCache(ids)`, which drops the written entity's `findOne` keys and all of the service's `findAll` keys. So any write through the service (a route, Square ingest, a cron, another module) leaves no stale entry. A write outside `create`/`update`/`remove` (the order and menu item reverts, the recurrence cron, a count creating inventory item sizes) goes through the owning service's `bumpVersion`, which invalidates after commit, or calls its `incrementVersion` in-transaction and then its `invalidateCache` after the commit. A cross-module write goes through the owning module's service. Controllers never invalidate. Cache lives in the container process; there is no shared external cache.
+`ReadControllerBase` caches `findAll` and `findOne` results for 60 s using in-memory `CacheModule`, in the cache of the service's own module (`ReadServiceBase.cacheManager`, property-injected; `CacheModule.register()` is per module). Every stored key is tracked: `findAll` keys per service prefix and invalidation scope, `findOne` keys per entity id (every caller-scope variant). Keys carry no business or location part: every service uses the base's constant cache scope, so all callers share one entry per set of `findAll` options. **Invalidation lives in the service write path, not the controller:** after commit, `ServiceBase.create`/`update`/`remove` call `invalidateCache(ids)`, which drops the written entity's `findOne` keys and all of the service's `findAll` keys. So any write through the service (a route, Square ingest, a cron, another module) leaves no stale entry. A write outside `create`/`update`/`remove` (the order and menu item reverts, the recurrence cron, a count creating inventory item sizes) goes through the owning service's `bumpVersion`, which invalidates after commit, or calls its `incrementVersion` in-transaction and then its `invalidateCache` after the commit. A cross-module write goes through the owning module's service. Controllers never invalidate. Cache lives in the container process; there is no shared external cache.

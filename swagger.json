@@ -164,15 +164,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -465,15 +456,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -642,613 +624,6 @@
         ]
       }
     },
-    "/locations": {
-      "post": {
-        "description": "Owner only. `businessId` is required and permanent: the update DTO has no `businessId`.",
-        "operationId": "LocationController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LocationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Location successfully created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Location"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "403": {
-            "description": "Caller is not the owner"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Creates a Location (owner only)",
-        "tags": [
-          "Location"
-        ]
-      },
-      "get": {
-        "operationId": "LocationController_findAll",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Field to sort by. Available options:\n\n                - name",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "description": "Sort order: ASC or DESC",
-            "schema": {
-              "enum": [
-                "ASC",
-                "DESC"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "filters",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "name": "dateBy",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "relations",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Location"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": "string",
-                      "example": "2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves an array of Locations",
-        "tags": [
-          "Location"
-        ]
-      }
-    },
-    "/locations/{id}": {
-      "put": {
-        "operationId": "LocationController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LocationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Location successfully updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Location"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "404": {
-            "description": "Location to update not found."
-          },
-          "409": {
-            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Updates a Location",
-        "tags": [
-          "Location"
-        ]
-      },
-      "delete": {
-        "operationId": "LocationController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Location successfully removed"
-          },
-          "404": {
-            "description": "Location not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a Location",
-        "tags": [
-          "Location"
-        ]
-      },
-      "get": {
-        "operationId": "LocationController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Location found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Location"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Location not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Location",
-        "tags": [
-          "Location"
-        ]
-      }
-    },
-    "/user-locations": {
-      "post": {
-        "operationId": "UserLocationController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UserLocationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "UserLocation successfully created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserLocation"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "403": {
-            "description": "Caller is not authorized for the target location"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Assigns a User to a Location with a set of Roles",
-        "tags": [
-          "UserLocation"
-        ]
-      },
-      "get": {
-        "operationId": "UserLocationController_findAll",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "dateBy",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "filters",
-            "required": false,
-            "in": "query",
-            "description": "Filterable fields. Use format: field=value. Available filters:\n\n          - **user** (e.g., `user=5`)",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "name": "relations",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/UserLocation"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": "string",
-                      "example": "2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves an array of UserLocation assignments",
-        "tags": [
-          "UserLocation"
-        ]
-      }
-    },
-    "/user-locations/{id}": {
-      "put": {
-        "operationId": "UserLocationController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UserLocationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "UserLocation successfully updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserLocation"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "403": {
-            "description": "Caller is not authorized for the target location"
-          },
-          "404": {
-            "description": "UserLocation to update not found."
-          },
-          "409": {
-            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Updates a UserLocation assignment",
-        "tags": [
-          "UserLocation"
-        ]
-      },
-      "delete": {
-        "operationId": "UserLocationController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "UserLocation successfully removed"
-          },
-          "404": {
-            "description": "UserLocation not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a UserLocation assignment",
-        "tags": [
-          "UserLocation"
-        ]
-      },
-      "get": {
-        "operationId": "UserLocationController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "UserLocation found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserLocation"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "UserLocation not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one UserLocation assignment",
-        "tags": [
-          "UserLocation"
-        ]
-      }
-    },
     "/inventory-areas": {
       "post": {
         "operationId": "InventoryAreaController_create",
@@ -1370,15 +745,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -1678,15 +1044,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -1943,15 +1300,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -2160,15 +1508,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -2464,15 +1803,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -2765,15 +2095,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -3028,15 +2349,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -3243,15 +2555,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -3549,15 +2852,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -3847,15 +3141,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -4151,15 +3436,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -4449,15 +3725,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -4752,15 +4019,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -5146,15 +4404,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -5359,15 +4608,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           }
         ],
@@ -6075,15 +5315,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -6339,15 +5570,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -6517,15 +5739,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -6737,15 +5950,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -7041,15 +6245,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -7307,15 +6502,6 @@
             }
           },
           {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
             "name": "relations",
             "required": false,
             "in": "query",
@@ -7485,15 +6671,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -7703,15 +6880,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -7968,15 +7136,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
             }
           },
           {
@@ -8261,453 +7420,6 @@
         ]
       }
     },
-    "/businesses": {
-      "post": {
-        "operationId": "BusinessController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BusinessDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Business successfully created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Business"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "403": {
-            "description": "Caller is not the owner"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Creates a Business (owner only)",
-        "tags": [
-          "Business"
-        ]
-      },
-      "get": {
-        "operationId": "BusinessController_findAll",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Field to sort by. Available options:\n\n                - name",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "description": "Sort order: ASC or DESC",
-            "schema": {
-              "enum": [
-                "ASC",
-                "DESC"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "filters",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "name": "dateBy",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "relations",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Business"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": "string",
-                      "example": "2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves an array of Businesses",
-        "tags": [
-          "Business"
-        ]
-      }
-    },
-    "/businesses/{id}": {
-      "put": {
-        "operationId": "BusinessController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BusinessDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Business successfully updated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Business"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "403": {
-            "description": "Caller is not the owner"
-          },
-          "404": {
-            "description": "Business to update not found."
-          },
-          "409": {
-            "description": "VERSION_CONFLICT: the sent version is stale; reload and reapply"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Renames a Business (owner only)",
-        "tags": [
-          "Business"
-        ]
-      },
-      "get": {
-        "operationId": "BusinessController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Business found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Business"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Business not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves one Business",
-        "tags": [
-          "Business"
-        ]
-      }
-    },
-    "/settings": {
-      "post": {
-        "operationId": "SettingsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SettingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Setting successfully created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Setting"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (validation error)"
-          },
-          "403": {
-            "description": "Caller is not the owner"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Creates a Setting (global default if businessId is null, business override otherwise; owner only)",
-        "tags": [
-          "Settings"
-        ]
-      },
-      "get": {
-        "operationId": "SettingsController_findAll",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Field to sort by. Available options:\n\n          - name",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "ASC",
-                "DESC"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "filters",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "name": "dateBy",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "businessId",
-            "required": false,
-            "in": "query",
-            "description": "Only rows of this business. Omit for every business. 400 if the entity has no business.",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Setting"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": "string",
-                      "example": "2"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Retrieves an array of Settings (raw rows)",
-        "tags": [
-          "Settings"
-        ]
-      }
-    },
     "/settings/{id}": {
       "put": {
         "operationId": "SettingsController_update",
@@ -8746,7 +7458,7 @@
             "description": "Bad request (validation error)"
           },
           "403": {
-            "description": "Caller is not the owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "Setting to update not found."
@@ -8760,43 +7472,7 @@
             "access-token": []
           }
         ],
-        "summary": "Updates a Setting's value (owner only)",
-        "tags": [
-          "Settings"
-        ]
-      },
-      "delete": {
-        "operationId": "SettingsController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Setting successfully removed"
-          },
-          "400": {
-            "description": "The setting is a global default, which cannot be removed"
-          },
-          "403": {
-            "description": "Caller is not the owner"
-          },
-          "404": {
-            "description": "Setting not found"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Removes a business override, after which that business falls back to the global default (owner only)",
+        "summary": "Updates a Setting's value (admin only)",
         "tags": [
           "Settings"
         ]
@@ -8839,28 +7515,66 @@
         ]
       }
     },
-    "/settings/effective": {
+    "/settings": {
       "get": {
-        "operationId": "SettingsController_getEffective",
+        "operationId": "SettingsController_findAll",
         "parameters": [
           {
-            "name": "locationId",
+            "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "description": "Field to sort by. Available options:\n\n          - name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ASC",
+                "DESC"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Effective settings",
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/EffectiveSettingDto"
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Setting"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "example": "2"
+                    }
                   }
                 }
               }
@@ -8872,7 +7586,7 @@
             "access-token": []
           }
         ],
-        "summary": "Returns the effective settings for one location in a single call: the global defaults with the location business overrides applied",
+        "summary": "Retrieves every Setting",
         "tags": [
           "Settings"
         ]
@@ -8897,7 +7611,7 @@
             }
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           }
         },
         "security": [
@@ -8905,7 +7619,7 @@
             "access-token": []
           }
         ],
-        "summary": "Lists the Square connections, one per business at most (owners)",
+        "summary": "Lists the Square connection, zero or one (admins)",
         "tags": [
           "Square"
         ]
@@ -8915,16 +7629,6 @@
       "post": {
         "operationId": "SquareConnectionController_authorize",
         "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SquareAuthorizeDto"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "",
@@ -8936,11 +7640,11 @@
               }
             }
           },
-          "400": {
-            "description": "VALIDATION_ERROR: the business does not exist"
-          },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
+          },
+          "409": {
+            "description": "SQUARE_ALREADY_CONNECTED: the connection is connected (a needs_reauth or disconnected one can be reconnected)"
           }
         },
         "security": [
@@ -8948,7 +7652,7 @@
             "access-token": []
           }
         ],
-        "summary": "Starts connecting a Square account to a business: returns the Square authorize URL to navigate to (owners)",
+        "summary": "Starts connecting the Square account: returns the Square authorize URL to navigate to (admins)",
         "tags": [
           "Square"
         ]
@@ -8979,7 +7683,7 @@
             }
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No connection with this id"
@@ -8990,7 +7694,7 @@
             "access-token": []
           }
         ],
-        "summary": "Disconnects one Square connection: revokes access and keeps all its mappings for a later reconnect (owners)",
+        "summary": "Disconnects the Square connection: revokes access and keeps all its mappings for a later reconnect (admins)",
         "tags": [
           "Square"
         ]
@@ -9014,7 +7718,7 @@
             "description": "Connection removed"
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No connection with this id"
@@ -9028,7 +7732,7 @@
             "access-token": []
           }
         ],
-        "summary": "Removes a disconnected Square connection and all its mappings, so the business can connect a different Square account (owners)",
+        "summary": "Removes a disconnected Square connection and all its mappings, so a different Square account can be connected (admins)",
         "tags": [
           "Square"
         ]
@@ -9072,7 +7776,7 @@
             "description": "VALIDATION_ERROR: the category does not exist"
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No connection with this id"
@@ -9083,7 +7787,7 @@
             "access-token": []
           }
         ],
-        "summary": "Sets or clears the order category stamped on this connection's imported orders (owners)",
+        "summary": "Sets or clears the order category stamped on this connection's imported orders (admins)",
         "tags": [
           "Square"
         ]
@@ -9117,7 +7821,7 @@
             }
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No such connection"
@@ -9128,123 +7832,7 @@
             "access-token": []
           }
         ],
-        "summary": "Lists a connection's Square locations and their mapping (owners)",
-        "tags": [
-          "Square"
-        ]
-      }
-    },
-    "/square/connections/{connectionId}/location-links/{id}/location": {
-      "patch": {
-        "operationId": "SquareLocationLinkController_setLocation",
-        "parameters": [
-          {
-            "name": "connectionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateSquareLocationLinkLocationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SquareLocationLinkDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VALIDATION_ERROR: the Petsi location does not exist in the connection's business"
-          },
-          "403": {
-            "description": "Caller is not an owner"
-          },
-          "404": {
-            "description": "No such connection, or no such location link on it"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Maps a Square location to a Petsi location, or unmaps and disables it with null (owners)",
-        "tags": [
-          "Square"
-        ]
-      }
-    },
-    "/square/connections/{connectionId}/location-links/{id}/create-location": {
-      "post": {
-        "operationId": "SquareLocationLinkController_createLocation",
-        "parameters": [
-          {
-            "name": "connectionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SquareLocationLinkDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VALIDATION_ERROR: the new location is invalid, e.g. its name is taken in the connection's business"
-          },
-          "403": {
-            "description": "Caller is not an owner"
-          },
-          "404": {
-            "description": "No such connection, or no such location link on it"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Creates a Petsi location named after the Square location, in the connection's business, and maps the link to it (owners)",
+        "summary": "Lists a connection's Square locations and their import settings (admins)",
         "tags": [
           "Square"
         ]
@@ -9292,11 +7880,8 @@
               }
             }
           },
-          "400": {
-            "description": "VALIDATION_ERROR (MISSING_PROPERTY on locationId): enabling an unmapped link"
-          },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No such connection, or no such location link on it"
@@ -9310,7 +7895,7 @@
             "access-token": []
           }
         ],
-        "summary": "Enables or disables importing a Square location's orders; enabling runs the initial import (owners)",
+        "summary": "Enables or disables importing a Square location's orders; enabling runs the initial import (admins)",
         "tags": [
           "Square"
         ]
@@ -9362,7 +7947,7 @@
             "description": "VALIDATION_ERROR (MISSING_PROPERTY on deliveryAddressOverride): deliver_to_spot with no override and no synced Square address"
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No such connection, or no such location link on it"
@@ -9373,7 +7958,7 @@
             "access-token": []
           }
         ],
-        "summary": "Sets how a Square location's pickups are imported (as is, or as deliveries to the location) and the delivery address override (owners)",
+        "summary": "Sets how a Square location's pickups are imported (as is, or as deliveries to the location) and the delivery address override (admins)",
         "tags": [
           "Square"
         ]
@@ -9415,7 +8000,7 @@
             "description": "VALIDATION_ERROR (INCONSISTENT_STATE on enabled): the link is disabled"
           },
           "403": {
-            "description": "Caller is not an owner"
+            "description": "Caller is not an admin"
           },
           "404": {
             "description": "No such connection, or no such location link on it"
@@ -9432,7 +8017,7 @@
             "access-token": []
           }
         ],
-        "summary": "Re-imports an enabled Square location's upcoming orders, e.g. after an outage; safe to repeat (owners, rate-limited)",
+        "summary": "Re-imports an enabled Square location's upcoming orders, e.g. after an outage; safe to repeat (admins, rate-limited)",
         "tags": [
           "Square"
         ]
@@ -10003,18 +8588,10 @@
         ]
       }
     },
-    "/square/locations/{locationId}/order-issues": {
+    "/square/order-issues": {
       "get": {
         "operationId": "SquareOrderIssueController_findAll",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "status",
             "required": false,
@@ -10045,7 +8622,7 @@
             }
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           }
         },
         "security": [
@@ -10053,24 +8630,16 @@
             "access-token": []
           }
         ],
-        "summary": "Lists the location's Square orders Petsi couldn't import (admins and managers at the location)",
+        "summary": "Lists the Square orders Petsi couldn't import (admins and managers)",
         "tags": [
           "Square"
         ]
       }
     },
-    "/square/locations/{locationId}/order-issues/{id}/retry": {
+    "/square/order-issues/{id}/retry": {
       "post": {
         "operationId": "SquareOrderIssueController_retry",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -10095,10 +8664,10 @@
             "description": "VALIDATION_ERROR: the issue is not open, or its reason cannot be retried"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No such issue at this location, or SQUARE_NOT_FOUND"
+            "description": "No such issue, or SQUARE_NOT_FOUND"
           },
           "409": {
             "description": "SQUARE_NOT_CONNECTED or SQUARE_REAUTH_REQUIRED"
@@ -10115,18 +8684,10 @@
         ]
       }
     },
-    "/square/locations/{locationId}/order-issues/{id}/dismiss": {
+    "/square/order-issues/{id}/dismiss": {
       "post": {
         "operationId": "SquareOrderIssueController_dismiss",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -10151,10 +8712,10 @@
             "description": "VALIDATION_ERROR: the issue is already resolved"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No such issue at this location"
+            "description": "No such issue"
           }
         },
         "security": [
@@ -10168,187 +8729,10 @@
         ]
       }
     },
-    "/square/connections/{connectionId}/order-issues": {
-      "get": {
-        "operationId": "SquareUnlocatedOrderIssueController_findAll",
-        "parameters": [
-          {
-            "name": "connectionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "open (default), resolved or dismissed",
-            "schema": {
-              "enum": [
-                "open",
-                "resolved",
-                "dismissed"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SquareOrderIssueDto"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Caller is not an owner"
-          },
-          "404": {
-            "description": "No such connection"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Lists the connection's Square order issues that have no Petsi location (owners)",
-        "tags": [
-          "Square"
-        ]
-      }
-    },
-    "/square/connections/{connectionId}/order-issues/{id}/retry": {
-      "post": {
-        "operationId": "SquareUnlocatedOrderIssueController_retry",
-        "parameters": [
-          {
-            "name": "connectionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SquareOrderIssueDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VALIDATION_ERROR: the issue is not open, or its reason cannot be retried"
-          },
-          "403": {
-            "description": "Caller is not an owner"
-          },
-          "404": {
-            "description": "No such connection, no such unlocated issue on it, or SQUARE_NOT_FOUND"
-          },
-          "409": {
-            "description": "SQUARE_NOT_CONNECTED or SQUARE_REAUTH_REQUIRED"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Re-fetches the order from Square and imports it again; success resolves the issue, and once its location is mapped it moves to that location (owners)",
-        "tags": [
-          "Square"
-        ]
-      }
-    },
-    "/square/connections/{connectionId}/order-issues/{id}/dismiss": {
-      "post": {
-        "operationId": "SquareUnlocatedOrderIssueController_dismiss",
-        "parameters": [
-          {
-            "name": "connectionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SquareOrderIssueDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "VALIDATION_ERROR: the issue is already resolved"
-          },
-          "403": {
-            "description": "Caller is not an owner"
-          },
-          "404": {
-            "description": "No such connection, or no such unlocated issue on it"
-          }
-        },
-        "security": [
-          {
-            "access-token": []
-          }
-        ],
-        "summary": "Dismisses an unlocated issue dealt with outside Petsi (owners)",
-        "tags": [
-          "Square"
-        ]
-      }
-    },
-    "/square/locations/{locationId}/unresolved-lines": {
+    "/square/unresolved-lines": {
       "get": {
         "operationId": "SquareUnresolvedLineController_findGroups",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
@@ -10364,7 +8748,7 @@
             }
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           }
         },
         "security": [
@@ -10372,24 +8756,16 @@
             "access-token": []
           }
         ],
-        "summary": "Lists the location's pending Square lines, grouped by the Square product that resolves them",
+        "summary": "Lists the pending Square lines, grouped by the Square product that resolves them",
         "tags": [
           "Square"
         ]
       }
     },
-    "/square/locations/{locationId}/unresolved-lines/{id}/map": {
+    "/square/unresolved-lines/{id}/map": {
       "post": {
         "operationId": "SquareUnresolvedLineController_mapAdHoc",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -10424,10 +8800,10 @@
             "description": "VALIDATION_ERROR: the line is not a pending ad-hoc line, or the menu item or size is invalid"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No such line at this location"
+            "description": "No such line"
           }
         },
         "security": [
@@ -10441,18 +8817,10 @@
         ]
       }
     },
-    "/square/locations/{locationId}/unresolved-lines/{id}/retry": {
+    "/square/unresolved-lines/{id}/retry": {
       "post": {
         "operationId": "SquareUnresolvedLineController_retry",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -10477,10 +8845,10 @@
             "description": "VALIDATION_ERROR: the line is not pending"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No such line at this location"
+            "description": "No such line"
           }
         },
         "security": [
@@ -10494,18 +8862,10 @@
         ]
       }
     },
-    "/square/locations/{locationId}/unresolved-lines/{id}/dismiss": {
+    "/square/unresolved-lines/{id}/dismiss": {
       "post": {
         "operationId": "SquareUnresolvedLineController_dismiss",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -10530,10 +8890,10 @@
             "description": "VALIDATION_ERROR: the line is already resolved"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No such line at this location"
+            "description": "No such line"
           }
         },
         "security": [
@@ -10547,18 +8907,10 @@
         ]
       }
     },
-    "/square/locations/{locationId}/unresolved-lines/{id}/disable-variation": {
+    "/square/unresolved-lines/{id}/disable-variation": {
       "post": {
         "operationId": "SquareUnresolvedLineController_disableVariation",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "id",
             "required": true,
@@ -10583,10 +8935,10 @@
             "description": "VALIDATION_ERROR: the line is not pending, or has no known variation"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No such line at this location"
+            "description": "No such line"
           }
         },
         "security": [
@@ -10621,24 +8973,16 @@
             "access-token": []
           }
         ],
-        "summary": "Counts of pending Square lines and open issues per location, and of unmapped and unreviewed links",
+        "summary": "Counts of pending Square lines and open issues, and of unmapped and unreviewed links",
         "tags": [
           "Square"
         ]
       }
     },
-    "/square/locations/{locationId}/orders/{orderId}/detach": {
+    "/square/orders/{orderId}/detach": {
       "post": {
         "operationId": "SquareOrderController_detach",
         "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "orderId",
             "required": true,
@@ -10653,10 +8997,10 @@
             "description": "Detached (or already detached)"
           },
           "403": {
-            "description": "Caller is not an admin or manager at the location"
+            "description": "Caller is not an admin or manager"
           },
           "404": {
-            "description": "No order imported from Square with this id at this location"
+            "description": "No order imported from Square with this id"
           }
         },
         "security": [
@@ -10729,6 +9073,31 @@
           "roles"
         ]
       },
+      "Role": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1,
+            "description": "The unique identifier of the entity"
+          },
+          "name": {
+            "type": "string",
+            "example": "Staff",
+            "description": "Name of the role"
+          },
+          "version": {
+            "type": "number",
+            "example": 1,
+            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version"
+        ]
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -10736,11 +9105,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the user"
-          },
-          "isOwner": {
-            "type": "boolean",
-            "example": false,
-            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment"
           },
           "createdAt": {
             "format": "date-time",
@@ -10771,6 +9135,19 @@
             "format": "email",
             "nullable": true
           },
+          "roles": {
+            "example": [
+              {
+                "id": 1,
+                "name": "staff"
+              }
+            ],
+            "description": "The roles the user holds",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
           "version": {
             "type": "number",
             "example": 1,
@@ -10779,12 +9156,12 @@
         },
         "required": [
           "id",
-          "isOwner",
           "createdAt",
           "updatedAt",
           "name",
           "password",
           "email",
+          "roles",
           "version"
         ]
       },
@@ -10808,10 +9185,16 @@
             "format": "email",
             "nullable": true
           },
-          "isOwner": {
-            "type": "boolean",
-            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment. Anyone may echo the current value; only an owner may change it.",
-            "example": false
+          "roleIds": {
+            "description": "The full set of role ids the user holds. Replaces the stored set; [] removes every role.",
+            "example": [
+              1,
+              2
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
           },
           "version": {
             "type": "number",
@@ -10822,7 +9205,7 @@
         "required": [
           "name",
           "email",
-          "isOwner"
+          "roleIds"
         ]
       },
       "UserDto": {
@@ -10845,10 +9228,16 @@
             "format": "email",
             "nullable": true
           },
-          "isOwner": {
-            "type": "boolean",
-            "description": "Marks the owner: access to every location and every role-gated route without a per-location UserLocation assignment. Anyone may echo the current value; only an owner may change it.",
-            "example": false
+          "roleIds": {
+            "description": "The full set of role ids the user holds. Replaces the stored set; [] removes every role.",
+            "example": [
+              1,
+              2
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
           },
           "version": {
             "type": "number",
@@ -10859,108 +9248,7 @@
         "required": [
           "name",
           "email",
-          "isOwner"
-        ]
-      },
-      "Role": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number",
-            "example": 1,
-            "description": "The unique identifier of the entity"
-          },
-          "name": {
-            "type": "string",
-            "example": "Staff",
-            "description": "Name of the role"
-          },
-          "userLocations": {
-            "example": [
-              {
-                "id": 1,
-                "locationId": 1,
-                "user": {},
-                "roles": [
-                  {}
-                ]
-              }
-            ],
-            "description": "List of location assignments where a user holds this role",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UserLocation"
-            }
-          },
-          "version": {
-            "type": "number",
-            "example": 1,
-            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "userLocations",
-          "version"
-        ]
-      },
-      "UserLocation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number",
-            "example": 1,
-            "description": "The unique identifier of the entity"
-          },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this assignment grants access to"
-          },
-          "user": {
-            "example": {
-              "id": 1,
-              "createdAt": "2026-12-22T19:03:18.139Z",
-              "updatedAt": "2026-12-22T19:03:18.139Z",
-              "name": "jim",
-              "email": "jim@email.com"
-            },
-            "description": "The user this assignment is for",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/User"
-              }
-            ]
-          },
-          "roles": {
-            "example": [
-              {
-                "id": 1,
-                "name": "staff",
-                "userLocations": [
-                  {}
-                ]
-              }
-            ],
-            "description": "Roles the user holds at this location",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Role"
-            }
-          },
-          "version": {
-            "type": "number",
-            "example": 1,
-            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
-          }
-        },
-        "required": [
-          "id",
-          "locationId",
-          "user",
-          "roles",
-          "version"
+          "roleIds"
         ]
       },
       "RoleDto": {
@@ -10981,152 +9269,6 @@
           "name"
         ]
       },
-      "Location": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number",
-            "example": 1,
-            "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this location belongs to"
-          },
-          "name": {
-            "type": "string",
-            "example": "Downtown",
-            "description": "Name of the location"
-          },
-          "address": {
-            "type": "string",
-            "description": "Street address of the location.",
-            "example": "1 Broken Dreams Blvd",
-            "nullable": true
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "Contact phone number for the location.",
-            "example": "555-420-6969",
-            "nullable": true
-          },
-          "email": {
-            "type": "string",
-            "description": "Contact email for the location.",
-            "example": "downtown@petsi.com",
-            "nullable": true,
-            "format": "email"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2025-06-06T19:22:07.102Z",
-            "description": "Date the location was created"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2025-06-06T19:22:07.102Z",
-            "description": "Date the location was last modified"
-          },
-          "version": {
-            "type": "number",
-            "example": 1,
-            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
-          }
-        },
-        "required": [
-          "id",
-          "businessId",
-          "name",
-          "createdAt",
-          "updatedAt",
-          "version"
-        ]
-      },
-      "LocationDto": {
-        "type": "object",
-        "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the location belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
-          "name": {
-            "type": "string",
-            "description": "Name of the Location entity.",
-            "example": "Downtown"
-          },
-          "address": {
-            "type": "string",
-            "description": "Street address of the location. Required; `null` for none.",
-            "example": "1 Broken Dreams Blvd",
-            "nullable": true
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "Contact phone number for the location. Required; `null` for none.",
-            "example": "555-420-6969",
-            "nullable": true
-          },
-          "email": {
-            "type": "string",
-            "description": "Contact email for the location. Required; `null` for none.",
-            "example": "downtown@petsi.com",
-            "nullable": true,
-            "format": "email"
-          },
-          "version": {
-            "type": "number",
-            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
-            "example": 1
-          }
-        },
-        "required": [
-          "businessId",
-          "name",
-          "address",
-          "phoneNumber",
-          "email"
-        ]
-      },
-      "UserLocationDto": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "number",
-            "description": "Id of the User being assigned to the location.",
-            "example": 1
-          },
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location the user is assigned to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
-          "roleIds": {
-            "description": "Ids of the roles the user holds at this location: the full set (`[]` for none).",
-            "example": [
-              1,
-              2
-            ],
-            "type": "array",
-            "items": {
-              "type": "number"
-            }
-          },
-          "version": {
-            "type": "number",
-            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
-            "example": 1
-          }
-        },
-        "required": [
-          "userId",
-          "locationId",
-          "roleIds"
-        ]
-      },
       "InventoryArea": {
         "type": "object",
         "properties": {
@@ -11134,11 +9276,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -11148,7 +9285,7 @@
           "inventoryCounts": {
             "example": {
               "id": 1,
-              "countDate": "2026-12-22T19:03:18.474Z",
+              "countDate": "2026-12-24T00:18:48.466Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11168,7 +9305,6 @@
         },
         "required": [
           "id",
-          "locationId",
           "name",
           "inventoryCounts",
           "version"
@@ -11181,11 +9317,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -11218,7 +9349,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "inventoryItems",
           "version"
@@ -11231,11 +9361,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -11268,7 +9393,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "inventoryItems",
           "version"
@@ -11281,11 +9405,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -11300,7 +9419,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "version"
         ]
@@ -11376,11 +9494,6 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
-          },
           "name": {
             "type": "string",
             "example": "",
@@ -11446,7 +9559,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "category",
           "vendor",
@@ -11461,11 +9573,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
           },
           "countedInventoryItem": {
             "example": {
@@ -11511,7 +9618,7 @@
           "parentInventoryCount": {
             "example": {
               "id": 1,
-              "countDate": "2026-12-22T19:03:18.473Z",
+              "countDate": "2026-12-24T00:18:48.466Z",
               "inventoryArea": {},
               "countedInventoryItems": [
                 {}
@@ -11527,7 +9634,6 @@
         },
         "required": [
           "id",
-          "locationId",
           "countedInventoryItem",
           "amount",
           "countedItemSize",
@@ -11541,11 +9647,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
           },
           "countDate": {
             "format": "date-time",
@@ -11610,7 +9711,6 @@
         },
         "required": [
           "id",
-          "locationId",
           "countDate",
           "inventoryArea",
           "countedInventoryItems",
@@ -11620,14 +9720,9 @@
       "InventoryAreaDto": {
         "type": "object",
         "properties": {
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location this area belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
-            "description": "Name of the inventory area.",
+            "description": "Name of the inventory area, unique among areas.",
             "example": "Dry Storage"
           },
           "version": {
@@ -11637,7 +9732,6 @@
           }
         },
         "required": [
-          "locationId",
           "name"
         ]
       },
@@ -11713,14 +9807,9 @@
       "InventoryAreaCountDto": {
         "type": "object",
         "properties": {
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location the count belongs to: the area's location. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "inventoryAreaId": {
             "type": "number",
-            "description": "Id of the InventoryArea counted. Must be an area of the count's location; on update it may change to another area of that location.",
+            "description": "Id of the InventoryArea counted. On update it may change to another area.",
             "example": 1
           },
           "countedInventoryItems": {
@@ -11755,7 +9844,6 @@
           }
         },
         "required": [
-          "locationId",
           "inventoryAreaId",
           "countedInventoryItems"
         ]
@@ -11800,11 +9888,6 @@
       "InventoryItemDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the item belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of InventoryItem entity.",
@@ -11851,7 +9934,6 @@
           }
         },
         "required": [
-          "businessId",
           "name",
           "categoryId",
           "vendorId",
@@ -11861,11 +9943,6 @@
       "InventoryItemCategoryDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "example": "Dairy",
@@ -11878,18 +9955,12 @@
           }
         },
         "required": [
-          "businessId",
           "name"
         ]
       },
       "InventoryItemPackageDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the package belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "example": "Box",
@@ -11902,18 +9973,12 @@
           }
         },
         "required": [
-          "businessId",
           "name"
         ]
       },
       "InventoryItemVendorDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the vendor belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of InventoryItemVendor entity.",
@@ -11926,7 +9991,6 @@
           }
         },
         "required": [
-          "businessId",
           "name"
         ]
       },
@@ -11938,11 +10002,6 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
-          },
           "name": {
             "type": "string",
             "example": "Pastry",
@@ -11952,8 +10011,8 @@
             "example": [
               {
                 "id": 1,
-                "createdAt": "2026-12-22T19:03:18.393Z",
-                "updatedAt": "2026-12-22T19:03:18.393Z",
+                "createdAt": "2026-12-24T00:18:48.426Z",
+                "updatedAt": "2026-12-24T00:18:48.426Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -11983,7 +10042,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "menuItems",
           "version"
@@ -11996,11 +10054,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -12015,7 +10068,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "version"
         ]
@@ -12027,11 +10079,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "createdAt": {
             "format": "date-time",
@@ -12094,7 +10141,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "createdAt",
           "updatedAt",
           "name",
@@ -12111,11 +10157,6 @@
             "type": "number",
             "description": "The unique identifier of the entity",
             "example": 1
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -12140,7 +10181,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "length",
           "width",
@@ -12163,8 +10203,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.518Z",
-              "updatedAt": "2026-12-22T19:03:18.518Z",
+              "createdAt": "2026-12-24T00:18:48.513Z",
+              "updatedAt": "2026-12-24T00:18:48.513Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12247,11 +10287,6 @@
       "LabelTypeDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the label type belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of the LabelType entity.",
@@ -12274,7 +10309,6 @@
           }
         },
         "required": [
-          "businessId",
           "name",
           "length",
           "width"
@@ -12283,11 +10317,6 @@
       "MenuItemCategoryDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "example": "Pastry",
@@ -12300,18 +10329,12 @@
           }
         },
         "required": [
-          "businessId",
           "name"
         ]
       },
       "MenuItemSizeDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the size belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of MenuItemSize entity.",
@@ -12324,7 +10347,6 @@
           }
         },
         "required": [
-          "businessId",
           "name"
         ]
       },
@@ -12581,7 +10603,7 @@
           },
           "containedMenuItemId": {
             "type": "number",
-            "description": "Id of the contained MenuItem, of type single and in the menu item's business. Not the menu item itself.",
+            "description": "Id of the contained MenuItem, of type single. Not the menu item itself.",
             "example": 3
           },
           "containedItemSizeId": {
@@ -12625,11 +10647,6 @@
       "MenuItemDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the menu item belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of MenuItem entity.",
@@ -12709,7 +10726,6 @@
           }
         },
         "required": [
-          "businessId",
           "name",
           "type",
           "categoryId",
@@ -12730,8 +10746,8 @@
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.392Z",
-              "updatedAt": "2026-12-22T19:03:18.392Z",
+              "createdAt": "2026-12-24T00:18:48.425Z",
+              "updatedAt": "2026-12-24T00:18:48.425Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12773,8 +10789,8 @@
           "parentMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.392Z",
-              "updatedAt": "2026-12-22T19:03:18.392Z",
+              "createdAt": "2026-12-24T00:18:48.425Z",
+              "updatedAt": "2026-12-24T00:18:48.425Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12943,16 +10959,11 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
-          },
           "containedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.487Z",
-              "updatedAt": "2026-12-22T19:03:18.487Z",
+              "createdAt": "2026-12-24T00:18:48.480Z",
+              "updatedAt": "2026-12-24T00:18:48.480Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -12997,8 +11008,8 @@
               "parentOrder": {},
               "menuItem": {
                 "id": 1,
-                "createdAt": "2026-12-22T19:03:18.487Z",
-                "updatedAt": "2026-12-22T19:03:18.487Z",
+                "createdAt": "2026-12-24T00:18:48.480Z",
+                "updatedAt": "2026-12-24T00:18:48.480Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -13032,7 +11043,6 @@
         },
         "required": [
           "id",
-          "locationId",
           "containedMenuItem",
           "containedItemSize",
           "quantity",
@@ -13047,16 +11057,11 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
-          },
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.487Z",
-              "updatedAt": "2026-12-22T19:03:18.487Z",
+              "createdAt": "2026-12-24T00:18:48.480Z",
+              "updatedAt": "2026-12-24T00:18:48.480Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -13102,8 +11107,8 @@
                 "parentOrderMenuItem": {},
                 "containedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-12-22T19:03:18.487Z",
-                  "updatedAt": "2026-12-22T19:03:18.487Z",
+                  "createdAt": "2026-12-24T00:18:48.480Z",
+                  "updatedAt": "2026-12-24T00:18:48.480Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13136,9 +11141,9 @@
               "id": 1,
               "category": {},
               "recipient": "alberto",
-              "createdAt": "2026-12-22T19:03:18.487Z",
-              "updatedAt": "2026-12-22T19:03:18.487Z",
-              "fulfillmentDate": "2026-12-22T19:03:18.487Z",
+              "createdAt": "2026-12-24T00:18:48.481Z",
+              "updatedAt": "2026-12-24T00:18:48.481Z",
+              "fulfillmentDate": "2026-12-24T00:18:48.481Z",
               "fulfilllmentType": "delivery",
               "fulfillmentContactName": "not alberto",
               "deliveryAddress": "123 main st",
@@ -13163,7 +11168,6 @@
         },
         "required": [
           "id",
-          "locationId",
           "menuItem",
           "size",
           "quantity",
@@ -13173,11 +11177,6 @@
       "RecurringOrderSchedule": {
         "type": "object",
         "properties": {
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
-          },
           "order": {
             "example": 1,
             "description": "The unique identifier of the order that this schedule is for",
@@ -13211,7 +11210,6 @@
           }
         },
         "required": [
-          "locationId",
           "order",
           "rrule",
           "startDate",
@@ -13226,11 +11224,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "locationId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Location this entity belongs to"
           },
           "createdAt": {
             "format": "date-time",
@@ -13327,8 +11320,8 @@
                 "parentOrder": {},
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-12-22T19:03:18.488Z",
-                  "updatedAt": "2026-12-22T19:03:18.488Z",
+                  "createdAt": "2026-12-24T00:18:48.482Z",
+                  "updatedAt": "2026-12-24T00:18:48.482Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -13354,8 +11347,8 @@
                     "parentOrderMenuItem": {},
                     "containedMenuItem": {
                       "id": 1,
-                      "createdAt": "2026-12-22T19:03:18.488Z",
-                      "updatedAt": "2026-12-22T19:03:18.488Z",
+                      "createdAt": "2026-12-24T00:18:48.482Z",
+                      "updatedAt": "2026-12-24T00:18:48.482Z",
                       "type": "container",
                       "name": "Classic Apple",
                       "category": {},
@@ -13390,8 +11383,8 @@
               "id": 1,
               "order": {},
               "rrule": "RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR",
-              "startDate": "2026-12-22T19:03:18.489Z",
-              "endDate": "2026-12-22T19:03:18.489Z"
+              "startDate": "2026-12-24T00:18:48.482Z",
+              "endDate": "2026-12-24T00:18:48.482Z"
             },
             "description": "The schedule of the recurring order",
             "nullable": true,
@@ -13430,7 +11423,6 @@
         },
         "required": [
           "id",
-          "locationId",
           "createdAt",
           "updatedAt",
           "recipient",
@@ -13460,11 +11452,6 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
-          },
           "name": {
             "type": "string",
             "example": "wholesale",
@@ -13476,9 +11463,9 @@
                 "id": 1,
                 "category": {},
                 "recipient": "alberto",
-                "createdAt": "2026-12-22T19:03:18.489Z",
-                "updatedAt": "2026-12-22T19:03:18.489Z",
-                "fulfillmentDate": "2026-12-22T19:03:18.489Z",
+                "createdAt": "2026-12-24T00:18:48.483Z",
+                "updatedAt": "2026-12-24T00:18:48.483Z",
+                "fulfillmentDate": "2026-12-24T00:18:48.483Z",
                 "fulfilllmentType": "delivery",
                 "fulfillmentContactName": "not alberto",
                 "deliveryAddress": "123 main st",
@@ -13508,7 +11495,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "orders",
           "version"
@@ -13524,7 +11510,7 @@
           },
           "containedMenuItemId": {
             "type": "number",
-            "description": "Id of the contained MenuItem, of type single, in the order location's business. It and its size must be one of the ordered container's lines for the ordered size.",
+            "description": "Id of the contained MenuItem, of type single. It and its size must be one of the ordered container's lines for the ordered size.",
             "example": 3
           },
           "containedItemSizeId": {
@@ -13554,7 +11540,7 @@
           },
           "menuItemId": {
             "type": "number",
-            "description": "Id of the MenuItem being ordered, in the order location's business.",
+            "description": "Id of the MenuItem being ordered.",
             "example": 2
           },
           "sizeId": {
@@ -13737,13 +11723,8 @@
           "categoryId": {
             "type": "number",
             "example": 1,
-            "description": "Id of the order's OrderCategory, in the order location's business. `null` for none.",
+            "description": "Id of the order's OrderCategory. `null` for none.",
             "nullable": true
-          },
-          "locationId": {
-            "type": "number",
-            "description": "Id of the Location this order belongs to. Set on create and echoed on update (a change is `IMMUTABLE_FIELD`).",
-            "example": 1
           },
           "orderedItems": {
             "description": "The full set of the order's items. A row without `id` creates an item; a row with `id` updates that item of this order (every field is required either way). Existing items missing from the array are deleted, with their contained items; `[]` deletes all of them. Required: leaving `orderedItems` out is a 400. On create every row is new (no `id`).",
@@ -13806,7 +11787,6 @@
           "isFrozen",
           "status",
           "categoryId",
-          "locationId",
           "orderedItems",
           "recurrenceSchedule"
         ]
@@ -14225,11 +12205,6 @@
       "OrderCategoryDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of the OrderCategory entity.",
@@ -14242,7 +12217,6 @@
           }
         },
         "required": [
-          "businessId",
           "name"
         ]
       },
@@ -14298,8 +12272,8 @@
               "name": "Classic Apple Pie",
               "producedMenuItem": {
                 "id": 1,
-                "createdAt": "2026-12-22T19:03:18.574Z",
-                "updatedAt": "2026-12-22T19:03:18.574Z",
+                "createdAt": "2026-12-24T00:18:48.557Z",
+                "updatedAt": "2026-12-24T00:18:48.557Z",
                 "type": "container",
                 "name": "Classic Apple",
                 "category": {},
@@ -14351,11 +12325,6 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
-          },
           "name": {
             "type": "string",
             "example": "Apple Mix",
@@ -14364,8 +12333,8 @@
           "producedMenuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.574Z",
-              "updatedAt": "2026-12-22T19:03:18.574Z",
+              "createdAt": "2026-12-24T00:18:48.558Z",
+              "updatedAt": "2026-12-24T00:18:48.558Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -14495,7 +12464,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "producedMenuItem",
           "batchResultQuantity",
@@ -14518,11 +12486,6 @@
             "example": 1,
             "description": "The unique identifier of the entity"
           },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
-          },
           "name": {
             "type": "string",
             "example": "Savory Pie",
@@ -14535,8 +12498,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-12-22T19:03:18.575Z",
-                  "updatedAt": "2026-12-22T19:03:18.575Z",
+                  "createdAt": "2026-12-24T00:18:48.560Z",
+                  "updatedAt": "2026-12-24T00:18:48.560Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14591,7 +12554,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "recipes",
           "parentCategory"
@@ -14604,11 +12566,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -14639,8 +12596,8 @@
                 "name": "Classic Apple Pie",
                 "producedMenuItem": {
                   "id": 1,
-                  "createdAt": "2026-12-22T19:03:18.575Z",
-                  "updatedAt": "2026-12-22T19:03:18.575Z",
+                  "createdAt": "2026-12-24T00:18:48.562Z",
+                  "updatedAt": "2026-12-24T00:18:48.562Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14682,7 +12639,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "subCategories",
           "recipes",
@@ -14728,11 +12684,6 @@
       "RecipeDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the recipe belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`).",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of the Recipe entity.",
@@ -14823,7 +12774,6 @@
           }
         },
         "required": [
-          "businessId",
           "name",
           "producedMenuItemId",
           "batchResultQuantity",
@@ -14858,11 +12808,6 @@
       "RecipeCategoryDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the category belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`). Its sub-categories take the same business.",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of the RecipeCategory entity.",
@@ -14891,7 +12836,6 @@
           }
         },
         "required": [
-          "businessId",
           "name",
           "subCategories"
         ]
@@ -14903,11 +12847,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this entity belongs to"
           },
           "name": {
             "type": "string",
@@ -14921,8 +12860,8 @@
                 "displayName": "CLAPPLE",
                 "menuItem": {
                   "id": 1,
-                  "createdAt": "2026-12-22T19:03:18.604Z",
-                  "updatedAt": "2026-12-22T19:03:18.604Z",
+                  "createdAt": "2026-12-24T00:18:48.591Z",
+                  "updatedAt": "2026-12-24T00:18:48.591Z",
                   "type": "container",
                   "name": "Classic Apple",
                   "category": {},
@@ -14955,7 +12894,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "templateMenuItems",
           "version"
@@ -14982,8 +12920,8 @@
           "menuItem": {
             "example": {
               "id": 1,
-              "createdAt": "2026-12-22T19:03:18.606Z",
-              "updatedAt": "2026-12-22T19:03:18.606Z",
+              "createdAt": "2026-12-24T00:18:48.591Z",
+              "updatedAt": "2026-12-24T00:18:48.591Z",
               "type": "container",
               "name": "Classic Apple",
               "category": {},
@@ -15040,7 +12978,7 @@
           },
           "displayName": {
             "type": "string",
-            "description": "Name printed on the baking list for the menu item. Unique among the template items of the template's business.",
+            "description": "Name printed on the baking list for the menu item. Unique among the template items of every other template.",
             "example": "CBP"
           },
           "tablePosIndex": {
@@ -15050,7 +12988,7 @@
           },
           "menuItemId": {
             "type": "number",
-            "description": "Id of the MenuItem shown on the row, in the template's business. Unique within the template.",
+            "description": "Id of the MenuItem shown on the row (any menu item). Unique within the template.",
             "example": 1
           }
         },
@@ -15063,11 +13001,6 @@
       "TemplateDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "number",
-            "description": "Id of the Business the template belongs to. Required on create and update; it never changes (a different value on update is `IMMUTABLE_FIELD`). Its template items take the same business.",
-            "example": 1
-          },
           "name": {
             "type": "string",
             "description": "Name of the Template entity.",
@@ -15100,7 +13033,6 @@
           }
         },
         "required": [
-          "businessId",
           "name",
           "templateMenuItems"
         ]
@@ -15154,70 +13086,12 @@
         "properties": {
           "params": {
             "type": "object",
-            "description": "Runtime values for the definition's param filters. Two reserved keys scope the run: `locationId` (rows at that location; needs an assignment there) or `businessId` (rows at that business's locations; needs an assignment at one of them). Neither means every row and is owner only. Sending both is a 400.",
+            "description": "Runtime values for the definition's param filters. No key is reserved; every run reads all data.",
             "example": {
-              "locationId": 1,
               "date": "2025-01-15"
             }
           }
         }
-      },
-      "Business": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number",
-            "example": 1,
-            "description": "The unique identifier of the entity"
-          },
-          "name": {
-            "type": "string",
-            "example": "Petsi Pies",
-            "description": "Unique name of the business"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2025-06-06T19:22:07.102Z",
-            "description": "Date the business was created"
-          },
-          "updatedAt": {
-            "format": "date-time",
-            "type": "string",
-            "example": "2025-06-06T19:22:07.102Z",
-            "description": "Date the business was last modified"
-          },
-          "version": {
-            "type": "number",
-            "example": 1,
-            "description": "Optimistic version: send the value last read on PUT; a stale value is a 409 VERSION_CONFLICT"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "createdAt",
-          "updatedAt",
-          "version"
-        ]
-      },
-      "BusinessDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Unique name of the Business.",
-            "example": "Petsi Pies"
-          },
-          "version": {
-            "type": "number",
-            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
-            "example": 1
-          }
-        },
-        "required": [
-          "name"
-        ]
       },
       "Setting": {
         "type": "object",
@@ -15226,12 +13100,6 @@
             "type": "number",
             "example": 1,
             "description": "The unique identifier of the entity"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Business this setting overrides, or null for the global default",
-            "nullable": true
           },
           "name": {
             "type": "string",
@@ -15269,7 +13137,6 @@
         },
         "required": [
           "id",
-          "businessId",
           "name",
           "valueType",
           "value",
@@ -15281,12 +13148,6 @@
       "SettingDto": {
         "type": "object",
         "properties": {
-          "businessId": {
-            "type": "integer",
-            "description": "Id of the Business this setting overrides, or `null` for the global default. Required; it never changes after create.",
-            "example": 1,
-            "nullable": true
-          },
           "name": {
             "type": "string",
             "enum": [
@@ -15294,7 +13155,7 @@
               "taxRate",
               "orderNumberPrefix"
             ],
-            "description": "Setting key. Must be a name registered in the backend SettingKey registry. It never changes after create.",
+            "description": "Setting key, one registered in the backend SettingKey registry. It never changes.",
             "example": "taxRate"
           },
           "value": {
@@ -15304,47 +13165,14 @@
           },
           "version": {
             "type": "number",
-            "description": "The version last read. Required on update (a stale value is 409 `VERSION_CONFLICT`); ignored on create.",
+            "description": "The version last read. A stale value is 409 `VERSION_CONFLICT`.",
             "example": 1
           }
         },
         "required": [
-          "businessId",
           "name",
-          "value"
-        ]
-      },
-      "EffectiveSettingDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "taxRate"
-          },
-          "valueType": {
-            "type": "string",
-            "enum": [
-              "string",
-              "number",
-              "boolean",
-              "json"
-            ]
-          },
-          "value": {
-            "type": "object",
-            "example": 0.08
-          },
-          "isOverridden": {
-            "type": "boolean",
-            "description": "True if this value comes from the business override rather than the global default.",
-            "example": false
-          }
-        },
-        "required": [
-          "name",
-          "valueType",
           "value",
-          "isOverridden"
+          "version"
         ]
       },
       "SquareConnectionStatus": {
@@ -15362,16 +13190,6 @@
             "type": "number",
             "example": 1,
             "description": "The connection id"
-          },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The Petsi business this Square account belongs to"
-          },
-          "businessName": {
-            "type": "string",
-            "example": "Petsi Pies",
-            "description": "Name of the Petsi business"
           },
           "merchantName": {
             "type": "string",
@@ -15396,24 +13214,9 @@
         },
         "required": [
           "id",
-          "businessId",
-          "businessName",
           "merchantName",
           "status",
           "defaultOrderCategoryId"
-        ]
-      },
-      "SquareAuthorizeDto": {
-        "type": "object",
-        "properties": {
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The business to connect a Square account to"
-          }
-        },
-        "required": [
-          "businessId"
         ]
       },
       "SquareAuthorizeUrlDto": {
@@ -15494,12 +13297,6 @@
             "type": "boolean",
             "example": false,
             "description": "Whether this location's orders are imported"
-          },
-          "locationId": {
-            "type": "number",
-            "nullable": true,
-            "example": 3,
-            "description": "The Petsi location it maps to, or null when unmapped"
           }
         },
         "required": [
@@ -15511,22 +13308,7 @@
           "squareAddress",
           "pickupHandling",
           "deliveryAddressOverride",
-          "enabled",
-          "locationId"
-        ]
-      },
-      "UpdateSquareLocationLinkLocationDto": {
-        "type": "object",
-        "properties": {
-          "locationId": {
-            "type": "number",
-            "nullable": true,
-            "example": 3,
-            "description": "Petsi location to map to; null unmaps (and disables) the link"
-          }
-        },
-        "required": [
-          "locationId"
+          "enabled"
         ]
       },
       "UpdateSquareLocationLinkEnabledDto": {
@@ -16112,12 +13894,6 @@
             "type": "string",
             "example": "L8ZJ1S4ABCDEF"
           },
-          "locationId": {
-            "type": "number",
-            "nullable": true,
-            "example": 3,
-            "description": "The Petsi location the order belongs to"
-          },
           "orderId": {
             "type": "number",
             "nullable": true,
@@ -16133,7 +13909,6 @@
             "type": "string",
             "enum": [
               "validation_failed",
-              "location_unmapped",
               "refund_received",
               "cancelled_while_detached",
               "delivery_address_missing"
@@ -16178,7 +13953,6 @@
           "id",
           "squareOrderId",
           "squareLocationId",
-          "locationId",
           "orderId",
           "squareVersion",
           "reason",
@@ -16397,30 +14171,6 @@
           "menuItemSizeId"
         ]
       },
-      "SquareLocationAttentionDto": {
-        "type": "object",
-        "properties": {
-          "locationId": {
-            "type": "number",
-            "example": 3
-          },
-          "pendingLines": {
-            "type": "number",
-            "example": 2,
-            "description": "Pending unresolved Square lines on its orders"
-          },
-          "openIssues": {
-            "type": "number",
-            "example": 1,
-            "description": "Open Square order issues"
-          }
-        },
-        "required": [
-          "locationId",
-          "pendingLines",
-          "openIssues"
-        ]
-      },
       "SquareLinkCountsDto": {
         "type": "object",
         "properties": {
@@ -16445,11 +14195,6 @@
             "type": "number",
             "example": 1
           },
-          "businessId": {
-            "type": "number",
-            "example": 1,
-            "description": "The connection's business"
-          },
           "unmappedLinks": {
             "description": "Enabled, live links that have no Petsi mapping yet",
             "allOf": [
@@ -16465,16 +14210,10 @@
                 "$ref": "#/components/schemas/SquareLinkCountsDto"
               }
             ]
-          },
-          "unlocatedIssues": {
-            "type": "number",
-            "example": 2,
-            "description": "Owner only (absent otherwise): open order issues with no Petsi location, listed at GET /square/connections/:id/order-issues"
           }
         },
         "required": [
           "connectionId",
-          "businessId",
           "unmappedLinks",
           "unreviewedLinks"
         ]
@@ -16482,15 +14221,18 @@
       "SquareAttentionDto": {
         "type": "object",
         "properties": {
-          "locations": {
-            "description": "Only locations whose orders the caller can read",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SquareLocationAttentionDto"
-            }
+          "pendingLines": {
+            "type": "number",
+            "example": 2,
+            "description": "Pending unresolved Square lines, listed at GET /square/unresolved-lines"
+          },
+          "openIssues": {
+            "type": "number",
+            "example": 1,
+            "description": "Open Square order issues, listed at GET /square/order-issues"
           },
           "connections": {
-            "description": "Every Square connection, in id order",
+            "description": "Every Square connection (at most one), in id order",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SquareConnectionAttentionDto"
@@ -16498,7 +14240,8 @@
           }
         },
         "required": [
-          "locations",
+          "pendingLines",
+          "openIssues",
           "connections"
         ]
       },
@@ -16515,7 +14258,8 @@
           "SQUARE_REAUTH_REQUIRED",
           "SQUARE_NOT_FOUND",
           "SQUARE_CONNECTION_NOT_DISCONNECTED",
-          "SQUARE_CONNECTION_HAS_ORDERS"
+          "SQUARE_CONNECTION_HAS_ORDERS",
+          "SQUARE_ALREADY_CONNECTED"
         ]
       },
       "ErrorResponseDto": {

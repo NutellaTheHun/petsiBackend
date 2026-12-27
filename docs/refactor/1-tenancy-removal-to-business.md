@@ -1,5 +1,8 @@
 # Refactor brief 1: Remove multi-tenancy, introduce `Business`
 
+> **Superseded by the single-business refactor** (`prd/single-business-single-site/prd.md`). The app now runs one business at one store, with no `Business` or `Location` entity, no owner and a single Square connection. Kept as history only.
+
+
 Grill me on this plan. Stress-test the model, the visibility rules and the migration order before I build it.
 
 ## Background

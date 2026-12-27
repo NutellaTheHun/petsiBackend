@@ -9,7 +9,7 @@ One entity, `Setting`: a named configuration value. The rows are **one fixed set
 
 `SettingsService` extends plain `ServiceBase`. Rows aren't scoped to the caller, and the cache scope is the default constant. `getString`/`getNumber`/`getBoolean`/`getJson(name)` are the typed accessors for other backend code. An unregistered name is a 400 `UNREGISTERED_SETTING_KEY`, and the wrong accessor for the key's type is a 500 `SETTING_TYPE_MISMATCH`.
 
-Routes (`/settings`): `GET` and `GET :id` take every role (class-level `@Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)`). `PUT :id` is `@Roles(ROLE_ADMIN)`. There is no `POST`, `DELETE` or `effective` route. The controller extends `ReadControllerBase` and declares its own `PUT`, because `ControllerBase` would route an inherited `POST` and `DELETE`. `findAll` takes no `businessId` filter.
+Routes (`/settings`): `GET` and `GET :id` take every role (class-level `@Roles(ROLE_STAFF, ROLE_MANAGER, ROLE_ADMIN)`). `PUT :id` is `@Roles(ROLE_ADMIN)`. There is no `POST`, `DELETE` or `effective` route. The controller extends `ReadControllerBase` and declares its own `PUT`, because `ControllerBase` would route an inherited `POST` and `DELETE`.
 
 ## Enforced Patterns
 

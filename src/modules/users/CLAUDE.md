@@ -7,7 +7,7 @@ last_reviewed: 2026-11-30
 
 Manages `app_users` — the accounts used to log into the app (distinct from any customer-facing concept). Users are global. A `User` has a `name` unique across the whole app (`@Unique(['name'])`), a hashed `password`, an optional `email`, and a flat set of `roles` (`@ManyToMany(() => Role, { eager: true })`, join table `app_user_roles`). There is no per-location role assignment. `UserController` is gated with `@Roles(ROLE_ADMIN)` at the class level (from `src/modules/roles`), so every route in this module requires an admin role — user management itself is an admin-only feature; this is a route guard only, not a data relationship.
 
-Follows the standard base-class stack: `UserService extends ServiceBase`, `UserValidator extends ValidatorBase`, `UserController extends ControllerBase`. `UserModule` depends on `RequestContextModule` like other domains. Users carry no business column, so `findAll`/`findOne` are unscoped and the cache scope is the base's constant.
+Follows the standard base-class stack: `UserService extends ServiceBase`, `UserValidator extends ValidatorBase`, `UserController extends ControllerBase`. `UserModule` depends on `RequestContextModule` like other domains. `findAll`/`findOne` are unscoped and the cache scope is the base's constant.
 
 ## Enforced Patterns
 

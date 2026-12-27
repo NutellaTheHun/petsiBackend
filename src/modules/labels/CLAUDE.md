@@ -20,7 +20,7 @@ Key relationships:
 
 ## Enforced Patterns
 
-- **`LabelType` and `Label` are global.** `LabelTypeDto` serves POST and PUT with no business field; `LabelDto` has none either. Both entities are versioned. Neither list takes a business filter: `?businessId=` on `GET /labels` is a 400 (`ServiceBase.applyScope`, no column) and `GET /label-types` ignores it.
+- **`LabelType` and `Label` are global.** `LabelTypeDto` serves POST and PUT with no business field; `LabelDto` has none either. Both entities are versioned. Neither list takes a business filter.
 - **`LabelValidator` checks only that the menu item and the label type exist** (`REFERENCE_NOT_FOUND`), plus the one-label-per-pair rule below. Any label type pairs with any menu item.
 - **`LabelTestingUtil` takes no business:** `seedLabelTypes(P)` and `seedLabels(P)` (menu items from `seedItems(P)`).
 

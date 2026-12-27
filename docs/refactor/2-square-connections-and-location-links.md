@@ -1,5 +1,8 @@
 # Refactor brief 2: Square connections and location links
 
+> **Superseded by the single-business refactor** (`prd/single-business-single-site/prd.md`). The app now runs one business at one store, with no `Business` or `Location` entity, no owner and a single Square connection. Kept as history only.
+
+
 Grill me on this plan. Stress-test the data model, the order-conversion rule and the edge cases before I build it.
 
 ## Background
